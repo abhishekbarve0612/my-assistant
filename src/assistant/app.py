@@ -36,6 +36,7 @@ from assistant.jobs.service import JobService
 from assistant.learning import routes as learning_routes
 from assistant.learning.recall import RecallService
 from assistant.learning.service import LearningService
+from assistant.library import review
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.review import ReviewService
@@ -139,6 +140,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.reviews = ReviewService(
         db, clock, services.library, services.jobs, services.continuity
     )
+    # Note reviews ask the conversation-tier model (paid models only; demo stays empty).
+    review.set_reviewer(review.PolicyReviewer(services.conversations.models))
     # Daily commissions fit About me's weekly availability and leave room for due recall.
     services.daily_plans = DailyPlanner(
         db, clock, availability=services.profiles, recall=services.recall

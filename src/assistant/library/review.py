@@ -26,6 +26,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
+from assistant.agent.contracts import ModelMessage, ModelPort
+from assistant.agent.policies import policy
+from assistant.agent.structured import run_policy
 from assistant.continuity import refs
 from assistant.continuity.scope import clean_text, not_found
 from assistant.continuity.service import ContinuityService
@@ -41,6 +44,9 @@ from assistant.learning.recall import insert_proposals
 from assistant.learning.service import MAX_ANSWER, insert_attempt, insert_feedback
 from assistant.library.models import MAX_DOCUMENT_BYTES, LibraryResult
 from assistant.library.service import LibraryService
+from assistant.retrieval.citations import lookup
+from assistant.usage.service import BudgetService
+from assistant.workspaces.service import SettingsService
 
 NOTE_REVIEW = "note_review"
 MARK_KINDS = ("mistake", "missed", "clarity", "good")
@@ -70,6 +76,116 @@ def get_reviewer() -> Reviewer | None:
 
 async def _demo_reviewer(runtime: JobRuntime, request: dict) -> dict:
     return {"rubric": DEMO_RUBRIC, "summary": None, "marks": [], "polished": None}
+
+
+MAX_MATERIAL = 6
+
+
+class PolicyReviewer:
+    """The reviewer that asks a model, using the note_review policy (Task 13).
+
+    Only a paid model is asked; with the demo model the review stays empty, so demo mode
+    never invents marks. `always` asks whatever model is configured (tests script one).
+    The policy anchors marks by exact quote; offsets are computed here, and the cited
+    locations must be ones we gave.
+    """
+
+    def __init__(self, models: dict[str, ModelPort], *, always: bool = False) -> None:
+        self.models = models
+        self.always = always
+
+    async def __call__(self, runtime: JobRuntime, request: dict) -> dict:
+        job = runtime.job
+        db, clock = runtime.service.db, runtime.service.clock
+        ctx = job.ctx
+        settings = SettingsService(db, clock).get(ctx)
+        pol = policy("note_review", settings)
+        model = self.models[pol.tier]
+        if not (model.capabilities.paid or self.always):
+            return await _demo_reviewer(runtime, request)
+        with db.read() as conn:
+            material = _material(conn, ctx, request["against"])
+        text = request["text"]
+        shape = (
+            "The note is Markdown: write polished_html as Markdown text, not HTML."
+            if request["format"] == "markdown"
+            else "The note is HTML: write polished_html as HTML."
+        )
+        message = f"Title: {request['title']}\n{shape}\n\nThe note:\n{text}"
+        sources = "\n\n".join(
+            f"[source_id={m['source_id']} location_id={m['location_id']}] {m['heading']}\n"
+            f"{m['text'][:4_000]}"
+            for m in material
+        )
+        result = await run_policy(
+            ctx,
+            pol,
+            pol.request(
+                [ModelMessage.text("user", message)],
+                volatile=f"Material the note is about:\n{sources or 'None was given.'}",
+                attribution={"job_id": job.id, "workspace_id": job.workspace_id},
+            ),
+            model,
+            budgets=BudgetService(db, clock),
+            study_session_id=job.study_session_id,
+            request_id=f"{job.id}:note_review",
+            inputs={"note_text": text, "location_ids": [m["location_id"] for m in material]},
+            on_dispatch=runtime.mark_dispatch,
+        )
+        return to_draft(result.data, text, material)
+
+
+def _material(conn: sqlite3.Connection, ctx: OwnerContext, against: list[dict]) -> list[dict]:
+    """The cited locations of the sources and guides the note is about."""
+    found = []
+    for ref in against:
+        location = ref.get("location_id")
+        if not isinstance(location, str):
+            continue
+        row = lookup(conn, ctx, ref["id"], ref.get("revision"), location)
+        if row is not None:
+            found.append(row)
+    return found[:MAX_MATERIAL]
+
+
+def to_draft(data: dict, text: str, material: list[dict]) -> dict:
+    """The policy's quote-anchored marks as span-anchored draft marks."""
+    by_location = {(m["source_id"], m["location_id"]): m for m in material}
+    used: set[int] = set()
+    marks = []
+    for mark in data["marks"]:
+        start = text.find(mark["quote"])
+        while start in used:  # the same quote marked twice anchors to its next occurrence
+            following = text.find(mark["quote"], start + 1)
+            if following < 0:
+                break
+            start = following
+        used.add(start)
+        cited = by_location.get((mark["source_id"], mark["location_id"]))
+        source_ref = None
+        if cited is not None:
+            source_ref = {
+                "kind": "source_location",
+                "id": cited["source_id"],
+                "revision": cited["revision"],
+                "location_id": cited["location_id"],
+            }
+        marks.append(
+            {
+                "kind": mark["kind"],
+                "start": start,
+                "end": start + len(mark["quote"]),
+                "message": mark["message"],
+                "suggestion": mark["suggestion"] or None,
+                "source_ref": source_ref,
+            }
+        )
+    return {
+        "rubric": data["rubric"],
+        "summary": None,
+        "marks": marks,
+        "polished": data["polished_html"],
+    }
 
 
 @dataclass(frozen=True)

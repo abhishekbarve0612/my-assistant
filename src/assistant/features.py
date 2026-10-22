@@ -17,6 +17,7 @@ from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
+from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews
 from assistant.interview.bank import QuestionBank
@@ -144,6 +145,14 @@ def _expire_interviews(ctx: WorkerContext) -> None:
 
 
 register_periodic("interview.expire_sessions", 30, _expire_interviews)
+
+
+def _queue_interview_feedback(ctx: WorkerContext) -> None:
+    """Review finished interviews (and finished practice answers) that aren't queued yet."""
+    feedback.tick_all(feedback.InterviewFeedback(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock)))
+
+
+register_periodic("interview.queue_feedback", 30, _queue_interview_feedback)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

@@ -402,10 +402,13 @@ def _event(
     question_id: str | None = None,
     detail: str = "",
 ) -> None:
+    # The thread's last message so far: feedback splits the transcript per question by it.
     conn.execute(
-        "INSERT INTO interview_events (owner_id, session_id, kind, question_id, detail, at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (ctx.owner_id, session_id, kind, question_id, detail, at),
+        "INSERT INTO interview_events (owner_id, session_id, kind, question_id, detail, at,"
+        " after_ordinal) VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(m.ordinal), 0)"
+        " FROM messages m JOIN interview_sessions s ON m.thread_id = s.thread_id"
+        " WHERE s.id = ?))",
+        (ctx.owner_id, session_id, kind, question_id, detail, at, session_id),
     )
 
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from assistant.core.contracts import DomainError
 from assistant.identity.routes import Owner
 from assistant.interview.bank import QuestionBank
+from assistant.interview.feedback import InterviewFeedback
 from assistant.interview.imports import enqueue_import
 from assistant.interview.sessions import InterviewSessions
 
@@ -156,4 +157,31 @@ ACTIONS = {
 def act(session_id: str, action: str, body: RequestOnly, ctx: Owner, request: Request) -> dict:
     if action not in ACTIONS:
         raise DomainError("not_found", "That interview action does not exist.")
-    return ACTIONS[action](interviews(request), ctx, session_id, body.request_id)
+    session = ACTIONS[action](interviews(request), ctx, session_id, body.request_id)
+    if action in ("next", "switch", "end"):
+        feedback(request).enqueue_due(ctx)  # the worker also sweeps, so this is only sooner
+    return session
+
+
+def feedback(request: Request) -> InterviewFeedback:
+    return request.app.state.services.interview_feedback
+
+
+class Dispute(BaseModel):
+    reason: str = Field(min_length=1, max_length=4_000)
+    request_id: str = RequestId
+
+
+@router.get("/sessions/{session_id}/feedback")
+def get_feedback(session_id: str, ctx: Owner, request: Request) -> dict:
+    return feedback(request).for_session(ctx, session_id)
+
+
+@router.post("/sessions/{session_id}/feedback/retry")
+def retry_feedback(session_id: str, body: RequestOnly, ctx: Owner, request: Request) -> dict:
+    return feedback(request).retry(ctx, session_id, body.request_id)
+
+
+@router.post("/scores/{score_id}/dispute")
+def dispute_score(score_id: str, body: Dispute, ctx: Owner, request: Request) -> dict:
+    return feedback(request).dispute_score(ctx, score_id, body.reason, body.request_id)

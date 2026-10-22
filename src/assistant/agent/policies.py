@@ -211,6 +211,39 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    "interview_feedback": _object(
+        {
+            "questions": {
+                "type": "array",
+                "maxItems": 6,
+                "items": _object(
+                    {
+                        "question_id": _text(64),
+                        "summary": _text(800),
+                        "gap": _text(400, 0),
+                        "recall_question": _text(500, 0),
+                        "recall_answer_hint": _text(500, 0),
+                        "scores": {
+                            "type": "array",
+                            "maxItems": 8,
+                            "items": _object(
+                                {
+                                    "dimension": _text(40),
+                                    "score": {"type": "integer", "minimum": 1, "maximum": 4},
+                                    "quote": _text(500),
+                                    "quote_from": {
+                                        "type": "string",
+                                        "enum": ["answer", "question"],
+                                    },
+                                    "note": _text(300),
+                                }
+                            ),
+                        },
+                    }
+                ),
+            }
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -239,6 +272,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
     "suggestion": ("suggestion", "background", 300, "mentor", True),
     "question_extract": ("question_extract", "background", 4_000, "tutor", False),
+    "interview_feedback": ("interview_feedback", "conversation", 3_000, "interviewer", False),
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer"}
@@ -304,6 +338,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     OutputRejected; returns `data` (unchanged) when it holds.
 
     inputs keys by policy: question_extract {sections: {location_id: squashed text}};
+    interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
@@ -335,6 +370,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 problems.append(f"questions[{i}] cites a location that was not given")
             elif not item["text"].strip() or squash(item["text"]) not in text:
                 problems.append(f"questions[{i}] is not in the file's words")
+    elif name == "interview_feedback":
+        problems += _interview_problems(data, inputs)
     elif name == "study_guide":
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):
@@ -358,6 +395,28 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     if problems:
         raise OutputRejected(name, problems)
     return data
+
+
+def _interview_problems(data: dict, inputs: dict) -> list[str]:
+    """Every question given is scored once, on exactly the kind's dimensions, and every
+    score quotes the owner's answer (or the question, for something left out)."""
+    problems: list[str] = []
+    given, dimensions = inputs["questions"], list(inputs["dimensions"])
+    seen = [q["question_id"] for q in data["questions"]]
+    if sorted(seen) != sorted(given):
+        problems.append("the questions scored are not the questions given")
+    for i, question in enumerate(data["questions"]):
+        texts = given.get(question["question_id"])
+        if texts is None:
+            continue
+        if sorted(s["dimension"] for s in question["scores"]) != sorted(dimensions):
+            problems.append(f"questions[{i}] is not scored on exactly {', '.join(dimensions)}")
+        for j, point in enumerate(question["scores"]):
+            quote = squash(point["quote"])
+            if not quote or quote not in texts[point["quote_from"]]:
+                where = "the transcript" if point["quote_from"] == "answer" else "the question"
+                problems.append(f"questions[{i}].scores[{j}] quote is not in {where}")
+    return problems
 
 
 def squash(text: str) -> str:

@@ -31,6 +31,7 @@ REQUIRED = {
     "onboarding",
     "suggestion",
     "question_extract",
+    "interview_feedback",
 }
 
 

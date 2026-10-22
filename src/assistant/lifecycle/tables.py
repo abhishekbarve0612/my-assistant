@@ -23,7 +23,8 @@ OWNER_TABLES = {
     "study_session_workspaces", "study_sessions", "threads", "turn_calls", "turn_events",
     "turns", "usefulness_signals", "weekly_checkins", "wellbeing_signals", "workspaces",
     "deletions", "note_reviews", "review_marks", "onboarding_turns", "evening_summaries",
-    "interview_questions", "interview_sessions", "interview_events",
+    "interview_questions", "interview_sessions", "interview_events", "interview_reviews",
+    "interview_scores",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).

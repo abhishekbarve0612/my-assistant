@@ -981,6 +981,51 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX interview_events_session ON interview_events(session_id, id);
         """,
     ),
+    (
+        602,
+        """
+        ALTER TABLE interview_events ADD COLUMN after_ordinal INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE interview_reviews (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES interview_sessions(id) ON DELETE CASCADE,
+            question_id TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            job_id TEXT,
+            state TEXT NOT NULL CHECK (state IN (
+                'queued', 'ready', 'rejected', 'no_model', 'unanswered'
+            )),
+            summary TEXT,
+            gap TEXT,
+            help_json TEXT NOT NULL DEFAULT '{}',
+            problem TEXT,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL,
+            feedback_id TEXT,
+            recall_item_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (session_id, question_id)
+        );
+        CREATE INDEX interview_reviews_owner ON interview_reviews(owner_id, session_id);
+        CREATE TABLE interview_scores (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            review_id TEXT NOT NULL REFERENCES interview_reviews(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            topic TEXT,
+            dimension TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 4),
+            quote TEXT NOT NULL,
+            quote_from TEXT NOT NULL CHECK (quote_from IN ('answer', 'question')),
+            note TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX interview_scores_readiness ON interview_scores(owner_id, kind, topic);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

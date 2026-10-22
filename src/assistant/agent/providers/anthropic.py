@@ -102,6 +102,11 @@ class AnthropicModel:
             "messages": messages,
             "output_config": {"effort": self.effort},
         }
+        if request.output_schema is not None:
+            params["output_config"]["format"] = {
+                "type": "json_schema",
+                "schema": request.output_schema,
+            }
         tools = [
             {"name": t.name, "description": t.description, "input_schema": t.input_schema}
             for t in request.tools

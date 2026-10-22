@@ -25,9 +25,16 @@ from dataclasses import dataclass, field
 from typing import get_args
 from zoneinfo import ZoneInfo
 
-from assistant.agent.contracts import ModelMessage, ModelPort, ModelRequest, ToolDefinition
+from assistant.agent.contracts import (
+    ModelMessage,
+    ModelPort,
+    ModelRequest,
+    SystemBlock,
+    ToolDefinition,
+)
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
-from assistant.agent.prompts import system_blocks
+from assistant.agent.policies import for_role
+from assistant.agent.prompts import volatile_text
 from assistant.conversations import events
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
@@ -49,11 +56,14 @@ POLL_SECONDS = 0.5
 
 # What the turn runner gets to build and stream a reply.
 Runner = Callable[["TurnHandle"], Awaitable[None]]
-# Extra slow/volatile system text for a turn (About me, bookmark, retrieved context).
-ContextLayers = Callable[[OwnerContext, str, str], tuple[str, str]]
+# Extra slow/volatile system text for a turn (About me, bookmark, retrieved context):
+# fn(ctx, workspace_id, thread_id, role, query) -> (slow, volatile). See agent/context.py.
+ContextLayers = Callable[[OwnerContext, str, str, str, str], tuple[str, str]]
 
 
-def _no_context(ctx: OwnerContext, workspace_id: str, thread_id: str) -> tuple[str, str]:
+def _no_context(
+    ctx: OwnerContext, workspace_id: str, thread_id: str, role: str, query: str
+) -> tuple[str, str]:
     return "", ""
 
 
@@ -420,6 +430,8 @@ class TurnHandle:
         self.study_session_id: str | None = turn["study_session_id"]
         self.request_id: str = turn["request_id"]
         self._stop = service._stops.get(turn_id) or asyncio.Event()
+        self._layers: tuple[str, str] | None = None
+        self.user_message_id: str = turn["user_message_id"]
 
     # State
 
@@ -479,6 +491,14 @@ class TurnHandle:
 
     # Requests
 
+    def user_text(self) -> str:
+        """The owner's message that started this turn."""
+        with self.service.db.read() as conn:
+            row = conn.execute(
+                "SELECT text FROM messages WHERE id = ?", (self.user_message_id,)
+            ).fetchone()
+        return row["text"] if row else ""
+
     def history(self) -> list[ModelMessage]:
         with self.service.db.read() as conn:
             rows = conn.execute(
@@ -508,13 +528,26 @@ class TurnHandle:
         messages: list[ModelMessage] | None = None,
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
         tool_choice: str = "auto",
+        extra_volatile: tuple[str, ...] = (),
     ) -> ModelRequest:
         service = self.service
         settings = service.settings.get(self.ctx)
         local_now = service.clock.now().astimezone(ZoneInfo(settings["timezone"]))
-        slow, volatile = service.context_layers(self.ctx, self.workspace_id, self.thread_id)
+        if self._layers is None:
+            # Packed once per turn, so every round of the turn sends the same prefix.
+            self._layers = service.context_layers(
+                self.ctx, self.workspace_id, self.thread_id, self.role, self.user_text()
+            )
+        slow, volatile = self._layers
+        system = list(for_role(self.role, settings).system_blocks)
+        if slow:
+            system.append(SystemBlock(slow, "slow", cache=True))
+        system.append(SystemBlock(volatile_text(local_now), "volatile"))
+        if volatile:
+            system.append(SystemBlock(volatile, "volatile"))
+        system += [SystemBlock(text, "volatile") for text in extra_volatile]
         return ModelRequest(
-            system=system_blocks(self.role, settings, local_now, slow=slow, volatile=volatile),
+            system=system,
             messages=messages if messages is not None else self.history(),
             tools=tools or [],
             server_tools=server_tools or [],

@@ -1,0 +1,330 @@
+"""Policies: what the assistant is asked to do, at which tier, with which output shape.
+
+A policy is the stable part of a model request. Its system blocks depend only on the
+policy and the owner's delivery settings, so repeated calls reuse the provider's prompt
+cache; everything per-call (About me, bookmark, retrieved material, the time) goes in the
+slow and volatile layers that `request()` adds.
+
+Conversation policies (tutor, coach, mentor) stream text. The others return JSON matching
+`output_schema`; `parse_output` validates it, and `check_output` applies the deterministic
+checks a schema cannot express (quotes that must appear in the owner's text, locations that
+must be ones we gave). A model answer that fails either is rejected, never stored.
+
+Context access: `context_role` is the role whose context the policy may see; personal (Me)
+records reach only policies with `personal=True`.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+from assistant.agent.contracts import ModelMessage, ModelRequest, SystemBlock, Tier
+from assistant.agent.prompts import prompt, style
+from assistant.agent.tools import check_schema, validate
+from assistant.core.contracts import DomainError
+
+
+@dataclass(frozen=True)
+class Policy:
+    name: str
+    tier: Tier
+    system_blocks: list[SystemBlock]
+    output_schema: dict | None = None
+    max_output_tokens: int = 1_200
+    context_role: str = "tutor"
+    personal: bool = False
+    # Owner-facing text follows the owner's directness and language settings.
+    styled: bool = True
+    extra: dict = field(default_factory=dict)
+
+    def request(
+        self,
+        messages: list[ModelMessage],
+        *,
+        slow: str = "",
+        volatile: str = "",
+        attribution: dict | None = None,
+        **kwargs,
+    ) -> ModelRequest:
+        system = list(self.system_blocks)
+        if slow:
+            system.append(SystemBlock(slow, "slow", cache=True))
+        if volatile:
+            system.append(SystemBlock(volatile, "volatile"))
+        return ModelRequest(
+            system=system,
+            messages=messages,
+            max_output_tokens=kwargs.pop("max_output_tokens", self.max_output_tokens),
+            tier=self.tier,
+            role=self.context_role,
+            output_schema=self.output_schema,
+            attribution=attribution or {},
+            **kwargs,
+        )
+
+
+def _object(properties: dict, required: list[str] | None = None) -> dict:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required if required is not None else list(properties),
+        "additionalProperties": False,
+    }
+
+
+def _text(limit: int, minimum: int = 1) -> dict:
+    return {"type": "string", "minLength": minimum, "maxLength": limit}
+
+
+_ACTION = _object(
+    {
+        "title": _text(200),
+        "reason": _text(500),
+        "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
+        "finish_condition": _text(300),
+        "smaller_version": _text(300),
+        "smaller_minutes": {"type": "integer", "minimum": 1, "maximum": 120},
+        # The active goal it serves, from the IDs given, or "" for a personal to-do.
+        "goal_id": _text(64, 0),
+    }
+)
+
+SCHEMAS: dict[str, dict] = {
+    "daily_proposal": _object(
+        {
+            "primary": _ACTION,
+            "stretch": {"type": "array", "items": _ACTION, "maxItems": 1},
+            "note": _text(300, 0),
+        }
+    ),
+    "feedback": _object({"gap": _text(200), "feedback": _text(1_200), "quote": _text(1_000, 0)}),
+    "repair": _object(
+        {
+            "gap": _text(200),
+            "prompt": _text(1_500),
+            "answer_hint": _text(600),
+            "minutes": {"type": "integer", "minimum": 5, "maximum": 15},
+        }
+    ),
+    "recall": _object(
+        {
+            "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 5,
+                "items": _object(
+                    {
+                        "question": _text(300),
+                        "answer_hint": _text(400),
+                        "location_id": _text(200),
+                    }
+                ),
+            }
+        }
+    ),
+    "bookmark": _object(
+        {
+            "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
+            "difficulty": _text(300, 0),
+            "next_step": _text(500),
+        }
+    ),
+    "study_guide": _object(
+        {
+            "title": _text(200),
+            "html": _text(200_000),
+            "citations": {
+                "type": "array",
+                "maxItems": 50,
+                "items": _object({"source_id": _text(64), "location_id": _text(200)}),
+            },
+        }
+    ),
+    "note_review": _object(
+        {
+            "marks": {
+                "type": "array",
+                "maxItems": 40,
+                "items": _object(
+                    {
+                        "kind": {
+                            "type": "string",
+                            "enum": ["mistake", "missed", "clarity", "good"],
+                        },
+                        "quote": _text(1_000),
+                        "message": _text(600),
+                        "suggestion": _text(1_000, 0),
+                        "source_id": _text(64, 0),
+                        "location_id": _text(200, 0),
+                    }
+                ),
+            },
+            "polished_html": _text(200_000),
+            "rubric": _text(600),
+        }
+    ),
+    "onboarding": _object(
+        {
+            "reply": _text(1_500),
+            "proposals": {
+                "type": "array",
+                "maxItems": 5,
+                "items": _object(
+                    {
+                        "field": {
+                            "type": "string",
+                            "enum": [
+                                "work_hours",
+                                "work_location",
+                                "routine",
+                                "weekly_availability",
+                                "goals",
+                                "directness",
+                                "language",
+                                "motivators",
+                                "avoid_topics",
+                            ],
+                        },
+                        # JSON text of the proposed value, as the owner said it.
+                        "value": _text(2_000),
+                        "reason": _text(300),
+                    }
+                ),
+            },
+        }
+    ),
+    "suggestion": _object(
+        {
+            "text": _text(300),
+            "minutes": {"type": "integer", "minimum": 1, "maximum": 120},
+            "smaller_version": _text(300),
+            "adapted_for": {"type": "string", "enum": ["none", "pain", "tired", "unwell"]},
+        }
+    ),
+}
+for _schema in SCHEMAS.values():
+    check_schema(_schema)
+
+# name: (behavior prompt, tier, max output tokens, context role, personal records allowed)
+_SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
+    "tutor": ("tutor", "conversation", 1_200, "tutor", False),
+    "coach": ("coach", "conversation", 1_200, "coach", False),
+    "mentor": ("mentor", "conversation", 1_200, "mentor", True),
+    "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
+    "feedback": ("feedback", "conversation", 800, "tutor", False),
+    "repair": ("repair", "conversation", 800, "tutor", False),
+    "recall": ("recall", "background", 800, "tutor", False),
+    "bookmark": ("bookmark", "background", 500, "tutor", False),
+    "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
+    "note_review": ("note_review", "conversation", 2_500, "tutor", False),
+    "onboarding": ("onboarding", "conversation", 800, "mentor", True),
+    "suggestion": ("suggestion", "background", 300, "mentor", True),
+}
+POLICY_NAMES = tuple(_SPECS)
+CONVERSATION_POLICIES = {"tutor", "coach", "mentor"}
+
+
+def policy(name: str, settings: dict | None = None) -> Policy:
+    """The policy, with the owner's delivery settings in its stable layer."""
+    if name not in _SPECS:
+        raise DomainError("invalid", f"Unknown policy: {name}.")
+    behavior, tier, max_tokens, role, personal = _SPECS[name]
+    text = prompt("base") + "\n\n" + prompt(behavior)
+    if name not in CONVERSATION_POLICIES:
+        text += "\n\nOnly the JSON object, no other text."
+    blocks = [SystemBlock(text, "stable", cache=False)]
+    # One cache point closes the stable layer, after the owner's style line.
+    blocks.append(SystemBlock(style(settings or {}), "stable", cache=True))
+    return Policy(
+        name=name,
+        tier=tier,
+        system_blocks=blocks,
+        output_schema=SCHEMAS.get(name),
+        max_output_tokens=max_tokens,
+        context_role=role,
+        personal=personal,
+    )
+
+
+def for_role(role: str, settings: dict | None = None) -> Policy:
+    return policy(role if role in CONVERSATION_POLICIES else "tutor", settings)
+
+
+def care_block() -> SystemBlock:
+    """Added to the volatile layer when a message looks like a crisis (see agent/care.py)."""
+    return SystemBlock(prompt("care"), "volatile")
+
+
+class OutputRejected(DomainError):
+    def __init__(self, policy_name: str, problems: list[str]) -> None:
+        super().__init__(
+            "output_rejected",
+            f"The {policy_name} result did not match its contract.",
+            retryable=True,
+            details={"problems": problems[:10]},
+        )
+
+
+def parse_output(policy_: Policy, text: str) -> dict:
+    """Parse and schema-check a structured result. Raises OutputRejected."""
+    if policy_.output_schema is None:
+        raise ValueError(f"{policy_.name} has no structured output")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise OutputRejected(policy_.name, ["not valid JSON"]) from None
+    problems = validate(data, policy_.output_schema)
+    if problems:
+        raise OutputRejected(policy_.name, problems)
+    return data
+
+
+def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
+    """Checks a schema cannot express, against what the policy was given. Raises
+    OutputRejected; returns `data` (unchanged) when it holds.
+
+    inputs keys by policy: feedback {answer}; recall {location_ids}; note_review {note_text,
+    location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
+    {available_minutes, goal_ids}; suggestion {minutes?}.
+    """
+    problems: list[str] = []
+    name = policy_.name
+    if name == "feedback":
+        if data["quote"] and data["quote"] not in inputs["answer"]:
+            problems.append("quote is not in the owner's answer")
+    elif name == "recall":
+        allowed = set(inputs["location_ids"])
+        for i, item in enumerate(data["items"]):
+            if item["location_id"] not in allowed:
+                problems.append(f"items[{i}] cites a location that was not given")
+    elif name == "note_review":
+        allowed = set(inputs.get("location_ids", []))
+        for i, mark in enumerate(data["marks"]):
+            if mark["quote"] not in inputs["note_text"]:
+                problems.append(f"marks[{i}] quote is not in the note")
+            if mark["location_id"] and mark["location_id"] not in allowed:
+                problems.append(f"marks[{i}] cites a location that was not given")
+            if mark["kind"] == "clarity" and not mark["suggestion"]:
+                problems.append(f"marks[{i}] is a clarity mark without a suggestion")
+    elif name == "study_guide":
+        allowed = {tuple(c) for c in inputs.get("citable", [])}
+        for i, citation in enumerate(data["citations"]):
+            if (citation["source_id"], citation["location_id"]) not in allowed:
+                problems.append(f"citations[{i}] does not resolve")
+    elif name == "daily_proposal":
+        goals = set(inputs.get("goal_ids", []))
+        actions = [data["primary"], *data["stretch"]]
+        if data["primary"]["minutes"] > inputs["available_minutes"]:
+            problems.append("the primary action does not fit the available minutes")
+        for i, action in enumerate(actions):
+            if action["goal_id"] and action["goal_id"] not in goals:
+                problems.append(f"action {i} names a goal that was not given")
+            if action["smaller_minutes"] >= action["minutes"]:
+                problems.append(f"action {i}'s smaller version is not smaller")
+    elif name == "suggestion":
+        if "minutes" in inputs and data["minutes"] > inputs["minutes"]:
+            problems.append("the suggestion does not fit the stated minutes")
+    if problems:
+        raise OutputRejected(name, problems)
+    return data

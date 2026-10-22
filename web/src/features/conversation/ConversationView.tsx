@@ -30,6 +30,15 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.items]);
 
+  // After a refresh, keep answering in the role the conversation last used.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !turns.items) return;
+    restored.current = true;
+    const last = [...turns.items].reverse().find((item) => item.role === "assistant" && item.answeredAs);
+    if (last?.answeredAs) setRole(last.answeredAs);
+  }, [turns.items]);
+
   const submit = async () => {
     if (!draft.trim() || tooLong) return;
     const sent = draft;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, createTurn, getMessages, newRequestId, stopTurn } from "../../api/client";
 import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
-import { streamTurnEvents } from "../../api/sse";
+import { streamTurnEvents } from "../../api/stream";
 
 export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "failed";
 
@@ -45,21 +45,19 @@ const replyItem = (turnId: string, role: ThreadRole | null): ChatItem => ({
 
 /** Applies one turn event to the reply it belongs to. Terminal events carry the saved text. */
 export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
-  const payload = event.payload;
   switch (event.type) {
     case "text_delta":
-      return { ...item, text: item.text + String(payload.text ?? "") };
+      return { ...item, text: item.text + event.payload.text };
     case "tool_activity": {
-      const activity = payload as unknown as ToolActivity;
-      const others = item.activities.filter((a) => a.call_id !== activity.call_id);
-      return { ...item, activities: [...others, activity] };
+      const others = item.activities.filter((a) => a.call_id !== event.payload.call_id);
+      return { ...item, activities: [...others, event.payload] };
     }
     case "completed":
-      return { ...item, state: "complete", text: typeof payload.text === "string" ? payload.text : item.text, cost: (payload.cost as TurnCost) ?? null };
+      return { ...item, state: "complete", text: event.payload.text ?? item.text, cost: event.payload.cost ?? null };
     case "stopped":
-      return { ...item, state: "stopped", text: typeof payload.text === "string" && payload.text ? payload.text : item.text, cost: (payload.cost as TurnCost) ?? null };
+      return { ...item, state: "stopped", text: event.payload.text || item.text, cost: event.payload.cost ?? null };
     case "error":
-      return { ...item, state: "failed", error: String(payload.message ?? "The reply failed."), cost: (payload.cost as TurnCost) ?? null };
+      return { ...item, state: "failed", text: event.payload.text || item.text, error: event.payload.message, cost: event.payload.cost ?? null };
     default:
       return item;
   }
@@ -111,7 +109,8 @@ export function useTurns(threadId: string) {
         return;
       } catch (error) {
         if (abort.signal.aborted || !mounted.current) return;
-        const ended = error instanceof ApiError && (error.code === "stream_ended" || error.code === "offline");
+        // A refused connection surfaces as a TypeError from fetch; treat it like a dropped stream.
+        const ended = !(error instanceof ApiError) || error.code === "stream_ended";
         if (!ended || attempt === RECONNECT_DELAYS_MS.length) {
           setNotice({
             message: "The reply connection dropped. What arrived so far is kept; reconnect to see the rest.",

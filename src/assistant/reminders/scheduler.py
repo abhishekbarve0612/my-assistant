@@ -519,6 +519,13 @@ def _validate_setting(key: str, value):
         raise DomainError("invalid", f"Unknown reminder setting: {key}.")
     if key in {"quiet_start", "quiet_end", "weekly_checkin_time", "commission_time"}:
         return parse_clock_time(value, key.replace("_", " ")).strftime("%H:%M")
+    if key == "evening_summary_time":
+        if value is None:
+            return None
+        parsed = parse_clock_time(value, "evening summary time")
+        if parsed < time(17, 0):
+            raise DomainError("invalid", "The evening summary comes at 17:00 or later.")
+        return parsed.strftime("%H:%M")
     if key == "morning_prompt":
         if value is None:
             return None
@@ -534,6 +541,15 @@ def _validate_setting(key: str, value):
     if not isinstance(value, bool):
         raise DomainError("invalid", f"{key} is on or off.")
     return value
+
+
+def owner_settings(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:
+    """The owner's reminder settings, with defaults filled in."""
+    return _settings(conn, ctx)
+
+
+def in_quiet_hours(when: datetime, settings: dict, zone: ZoneInfo) -> bool:
+    return _in_quiet(when, settings, zone)
 
 
 def _settings(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:

@@ -18,6 +18,7 @@ import type {
   AuthSession,
   Budgets,
   CalendarStatus,
+  EveningSummary,
   DeliverySettings,
   Message,
   Profile,
@@ -91,6 +92,7 @@ export class FakeServer {
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
   pushEndpoints = new Set<string>();
+  eveningSummary: EveningSummary = { local_date: "2026-10-22", workspaces: [], dismissed: false };
   pushSent = 0;
   nodes: FakeNode[] = [];
   libraryRevisions = new Map<string, number>();
@@ -320,6 +322,11 @@ export class FakeServer {
       if (!endpoint.startsWith("https://")) return error(422, "invalid", "A push endpoint is an https address.");
       this.pushEndpoints.add(endpoint);
       return json({ subscribed: true });
+    }
+    if (path === "/companion/evening-summary") return json(this.eveningSummary);
+    if (path === "/companion/evening-summary/dismiss") {
+      this.eveningSummary = { ...this.eveningSummary, dismissed: true };
+      return json({ local_date: this.eveningSummary.local_date, dismissed: true });
     }
     if (path === "/companion/push-test") {
       this.pushSent += this.pushEndpoints.size;

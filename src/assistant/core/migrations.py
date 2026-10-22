@@ -878,6 +878,24 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        501,
+        """
+        CREATE TABLE evening_summaries (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            local_date TEXT NOT NULL,
+            done_json TEXT NOT NULL,
+            moved_json TEXT NOT NULL,
+            next_action_id TEXT,
+            created_at TEXT NOT NULL,
+            dismissed_at TEXT,
+            UNIQUE (owner_id, workspace_id, local_date)
+        );
+        CREATE INDEX evening_summaries_day ON evening_summaries(owner_id, local_date);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

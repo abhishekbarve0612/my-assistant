@@ -95,6 +95,7 @@ export function ReminderSettingsSection() {
       <div className="field-row">
         <Field label="Remind me of today's work at"><input type="time" value={draft.commission_time} onChange={(e) => set("commission_time", e.target.value)} /></Field>
         <Field label="Morning planning prompt" hint="Leave empty for none."><input type="time" value={draft.morning_prompt ?? ""} onChange={(e) => set("morning_prompt", e.target.value || null)} /></Field>
+        <Field label="Evening summary at" hint="17:00 or later. Leave empty for none."><input type="time" min="17:00" value={draft.evening_summary_time ?? ""} onChange={(e) => set("evening_summary_time", e.target.value || null)} /></Field>
       </div>
       <div className="field-row">
         <Field label="Weekly check-in day"><select value={draft.weekly_checkin_day ?? ""} onChange={(e) => set("weekly_checkin_day", e.target.value === "" ? null : Number(e.target.value))}>

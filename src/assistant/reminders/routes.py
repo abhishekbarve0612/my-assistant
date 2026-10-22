@@ -27,6 +27,7 @@ class PatchSettings(BaseModel):
     weekly_checkin_day: int | None = None
     weekly_checkin_time: str | None = None
     commission_time: str | None = None
+    evening_summary_time: str | None = None
     request_id: str = RequestId
 
 

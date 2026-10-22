@@ -15,6 +15,7 @@ import type {
   CheckIn,
   CheckInProposal,
   DailyPlan,
+  EveningSummary,
   Goal,
   MentorSuggestion,
   Practice,
@@ -296,6 +297,9 @@ export const savePushSubscription = (subscription: { endpoint: string; keys: { p
 export const removePushSubscription = (endpoint: string) =>
   request<{ removed: number }>("DELETE", "/companion/push-subscriptions", mutation({ endpoint }));
 export const sendTestPush = () => request<PushResult>("POST", "/companion/push-test", mutation({}));
+export const getEveningSummary = () => request<EveningSummary>("GET", "/companion/evening-summary");
+export const dismissEveningSummary = (localDate: string) =>
+  request<{ dismissed: true }>("POST", "/companion/evening-summary/dismiss", mutation({ local_date: localDate }));
 
 // Library (workstream B).
 

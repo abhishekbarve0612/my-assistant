@@ -9,6 +9,7 @@ import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 import { CatchUpCard } from "./CatchUpCard";
+import { EveningSummaryCard } from "./EveningSummaryCard";
 import { CommissionCard } from "./CommissionCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
@@ -30,6 +31,7 @@ export function TodayView({ data }: { data: ShellData }) {
 
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
+    <EveningSummaryCard key={`evening:${today}:${shown}`} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}

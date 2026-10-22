@@ -1,9 +1,11 @@
-"""Phone companion routes: push subscriptions for this device. Bodies carry the request ID."""
+"""Phone companion routes: push subscriptions and the evening summary. Bodies carry the
+request ID."""
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from assistant.companion.push import PushService
+from assistant.companion.summary import EveningSummaries
 from assistant.identity.routes import Owner
 
 RequestId = Field(min_length=1, max_length=128)
@@ -65,3 +67,23 @@ def unsubscribe(body: Unsubscribe, ctx: Owner, request: Request) -> dict:
 def push_test(body: RequestOnly, ctx: Owner, request: Request) -> dict:
     """Send a test notification to every device that has notifications on."""
     return push(request).send(ctx.owner_id, TEST_MESSAGE)
+
+
+class DismissSummary(BaseModel):
+    local_date: str = Field(max_length=10)
+    request_id: str = RequestId
+
+
+def summaries(request: Request) -> EveningSummaries:
+    return request.app.state.services.evening_summaries
+
+
+@router.get("/evening-summary")
+def evening_summary(ctx: Owner, request: Request, local_date: str | None = None) -> dict:
+    """Today's evening summary, or another day's; empty when nothing happened."""
+    return summaries(request).get(ctx, local_date)
+
+
+@router.post("/evening-summary/dismiss")
+def dismiss_summary(body: DismissSummary, ctx: Owner, request: Request) -> dict:
+    return summaries(request).dismiss(ctx, body.local_date, body.request_id)

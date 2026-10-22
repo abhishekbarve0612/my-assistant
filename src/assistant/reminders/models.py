@@ -26,6 +26,8 @@ DEFAULT_SETTINGS = {
     "weekly_checkin_time": "19:00",
     # When an accepted commission is reminded on the day it is planned for.
     "commission_time": "18:00",
+    # When the evening summary is written and sent (V2): 17:00 to 23:59, or None for off.
+    "evening_summary_time": "18:00",
 }
 
 

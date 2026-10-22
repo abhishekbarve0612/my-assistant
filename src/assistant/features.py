@@ -12,6 +12,7 @@ from assistant.calendar.google import build_calendar
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
+from assistant.companion import summary as evening
 from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
@@ -122,6 +123,15 @@ def _tick_reminders(ctx: WorkerContext) -> None:
 
 
 register_periodic("reminders.tick", 60, _tick_reminders)
+
+
+def _evening_summaries(ctx: WorkerContext) -> None:
+    """Write and send each owner's evening summary once its time has come."""
+    push = build_push(ctx.db, ctx.clock, ctx.settings)
+    evening.tick_all(evening.EveningSummaries(ctx.db, ctx.clock, push), ctx.clock.now())
+
+
+register_periodic("companion.evening_summary", 60, _evening_summaries)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

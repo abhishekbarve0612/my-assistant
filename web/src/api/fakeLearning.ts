@@ -50,6 +50,7 @@ export class FakeLearning {
   reminderSettings: ReminderSettings = {
     quiet_start: "22:00", quiet_end: "08:00", max_action_reminders: 3, browser_notifications: false,
     morning_prompt: null, weekly_checkin_day: 6, weekly_checkin_time: "19:00", commission_time: "18:00",
+    evening_summary_time: "18:00",
   };
   routine: RoutineItem[] = [
     { id: "ri-eye", kind: "eye_break", schedule: { every_minutes: 60 }, enabled: false, title: "Eye break", revision: "1" },

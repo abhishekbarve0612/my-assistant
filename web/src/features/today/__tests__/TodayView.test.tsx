@@ -31,6 +31,31 @@ describe("Today", () => {
     expect(within(suggestion).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
+  it("shows the evening summary until it is closed", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/today", {}, (fake) => {
+      const workspace = seed(fake);
+      fake.eveningSummary = {
+        local_date: "2026-10-22",
+        dismissed: false,
+        workspaces: [{
+          workspace_id: workspace.id,
+          workspace_title: workspace.title,
+          done: [{ id: "a1", title: "Read chapter 3", minutes: 20 }],
+          moved: [],
+          next: { id: "a2", title: "Solve two DSA problems", minutes: 30 },
+        }],
+      };
+    });
+    const card = await screen.findByRole("region", { name: "This evening" });
+    expect(within(card).getByText(/Read chapter 3/)).toBeTruthy();
+    expect(within(card).getByText(/Solve two DSA problems \(30 min\)/)).toBeTruthy();
+    expect(within(card).queryByText(/Moved/)).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Got it" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "This evening" })).toBeNull());
+    expect(fake.eveningSummary.dismissed).toBe(true);
+  });
+
   it("shows a completion on the task at once", async () => {
     const user = userEvent.setup();
     const { fake } = renderApp("/today", {}, (fake) => { seed(fake); });

@@ -502,6 +502,8 @@ export interface ReminderSettings {
   weekly_checkin_day: number | null;
   weekly_checkin_time: string;
   commission_time: string;
+  /** 17:00 or later; null turns the evening summary off. */
+  evening_summary_time: string | null;
 }
 
 // Learning (workstream D, Tasks 11 and 15). Evidence is never stronger than what was observed;
@@ -627,4 +629,25 @@ export interface PushResult {
   sent: number;
   removed: number;
   failed: number;
+}
+
+/** One day's evening summary. Only workspaces with activity appear; nothing counts streaks. */
+export interface EveningSummary {
+  local_date: string;
+  workspaces: EveningSummaryWorkspace[];
+  dismissed: boolean;
+}
+
+export interface SummaryAction {
+  id: string;
+  title: string;
+  minutes: number;
+}
+
+export interface EveningSummaryWorkspace {
+  workspace_id: string;
+  workspace_title: string;
+  done: SummaryAction[];
+  moved: SummaryAction[];
+  next: SummaryAction | null;
 }

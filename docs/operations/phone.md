@@ -58,7 +58,7 @@ out from Settings to end one.
 
 ## Notifications
 
-Reminders (and, from task A5, the evening summary) can arrive as phone notifications. Turn
+Reminders and the evening summary can arrive as phone notifications. Turn
 them on once on each device, from inside the installed app:
 
 - **Android:** open the address in Chrome, choose *Install app* (or *Add to Home screen*),
@@ -76,3 +76,11 @@ you open the app.
 Notifications are signed with a key made on first start in `data/push/vapid.json`. Backups
 do not include it. If that file is lost, a new one is made and each phone turns
 notifications on again. Signing out on a device turns its notifications off.
+
+## Evening summary
+
+At 18:00 (change it under Me, then Reminders, to any time from 17:00, or leave it empty to
+turn it off) the assistant writes a short summary for each workspace you worked in that
+day: what you finished, what you moved, and where tomorrow starts. It shows at the top of
+Today and arrives as a notification with counts only. A day with no activity gets no
+summary. During quiet hours it waits in the app without a notification.

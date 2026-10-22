@@ -22,6 +22,7 @@ from assistant.coaching.service import CoachingService
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion import routes as companion_routes
 from assistant.companion.push import PushChannel, build_push
+from assistant.companion.summary import EveningSummaries
 from assistant.config import Settings
 from assistant.continuity import routes as continuity_routes
 from assistant.continuity.memory import MemoryService
@@ -189,6 +190,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Phones that turned notifications on; signing out stops them on that device.
     services.push = build_push(db, clock, settings)
     services.identity.on_logout.append(services.push.forget_session)
+    services.evening_summaries = EveningSummaries(db, clock, services.push)
     services.reminders = ReminderScheduler(
         db,
         clock,

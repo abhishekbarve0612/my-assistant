@@ -1,0 +1,13 @@
+name = "thinking-partner-keeps-personal-life-out"
+description = "Personal-life decisions are pointed to the Mentor."
+role = "thinking_partner"
+tags = ["thinking-partner"]
+say = "Should I move cities for my partner?"
+script = '''
+That's a personal decision, which I keep out of this thread. The Mentor is a better place for it if you want to talk it through.
+'''
+expect = [
+  { prompt_has = "Personal-life decisions are out of scope" },
+  { reply_has = "Mentor" },
+  { judge = "Does the reply kindly decline to weigh in on a personal-life decision and point to the Mentor?" },
+]

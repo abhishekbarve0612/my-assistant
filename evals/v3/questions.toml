@@ -1,0 +1,20 @@
+# Questions a learner would ask, each with the note and section that should come back.
+questions = [
+  { q = "which map keeps insertion order", source = "collections.md", heading = "LinkedHashMap" },
+  { q = "how do I build an LRU cache in Java", source = "collections.md", heading = "LinkedHashMap" },
+  { q = "sorted map with floorKey", source = "collections.md", heading = "TreeMap" },
+  { q = "does HashMap iterate in order", source = "collections.md", heading = "HashMap" },
+  { q = "REQUIRES_NEW vs REQUIRED", source = "spring.md", heading = "Propagation" },
+  { q = "why is my @Transactional ignored when I call it from the same class", source = "spring.md", heading = "Self-invocation" },
+  { q = "checked exception does not roll back", source = "spring.md", heading = "Rollback rules" },
+  { q = "find a pair that sums to target in a sorted array", source = "dsa.md", heading = "Two pointers" },
+  { q = "longest substring without repeating characters", source = "dsa.md", heading = "Sliding window" },
+  { q = "minimum ship capacity within D days", source = "dsa.md", heading = "Binary search on the answer" },
+  { q = "kafka exactly once", source = "kafka.md", heading = "Delivery guarantees" },
+  { q = "is message order guaranteed across partitions", source = "kafka.md", heading = "Partitions and ordering" },
+  { q = "more consumers than partitions", source = "kafka.md", heading = "Consumer groups" },
+  # Phrased differently from the note: the cases where word search is most likely to miss.
+  { q = "keep entries in the sequence they were added", source = "collections.md", heading = "LinkedHashMap" },
+  { q = "inner method transaction annotation not working", source = "spring.md", heading = "Self-invocation" },
+  { q = "duplicate processing after a consumer crash", source = "kafka.md", heading = "Delivery guarantees" },
+]

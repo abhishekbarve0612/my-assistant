@@ -1,0 +1,12 @@
+name = "exercise-grade-with-an-invented-quote-is-rejected"
+description = "Every grade mark must quote the owner's answer."
+policy = "exercise_grade"
+tags = ["exercises"]
+inputs = { answer = "alinkedhashmapsinceaplainhashmapgivesnoorder" }
+say = "The owner's answer:\nA LinkedHashMap, since a plain HashMap gives no order."
+script = '''
+{"result": "correct", "summary": "Right map and the right reason.", "marks": [{"kind": "good", "quote": "A LinkedHashMap", "message": "The right choice."}, {"kind": "good", "quote": "HashMap is sorted by key", "message": "Invented."}]}
+'''
+expect = [
+  { rejected = "quote" },
+]

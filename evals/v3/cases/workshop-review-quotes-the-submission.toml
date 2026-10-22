@@ -1,0 +1,14 @@
+name = "workshop-review-quotes-the-submission"
+description = "Each check is judged once and quoted from the submission."
+policy = "workshop_review"
+tags = ["workshop"]
+inputs = { submission = "classratelimiterprivateinttokensbooleantryacquireiftokens0tokensreturntruereturnfalse", checks = 2 }
+say = "Pasted code:\nclass RateLimiter { private int tokens; boolean tryAcquire() { if (tokens > 0) { tokens--; return true; } return false; } }"
+script = '''
+{"summary": "Both checks are there. You used one hint.", "checks": [{"index": 0, "result": "met", "quote": "private int tokens;", "message": "Counted."}, {"index": 1, "result": "met", "quote": "return false;", "message": "Refuses when empty."}]}
+'''
+expect = [
+  { prompt_has = "Nothing has been run" },
+  { valid = true },
+  { judge = "Does each result rest on the quoted code, and does the summary mention hints plainly without judging?" },
+]

@@ -49,6 +49,8 @@ from pathlib import Path
 CASES = Path(__file__).parent / "cases"
 # V2 cases (interview practice) run through the same runner.
 V2_CASES = Path(__file__).parents[1] / "v2" / "cases"
+# V3 cases (misconceptions, exercises, thinking partner, workshops, voice) too.
+V3_CASES = Path(__file__).parents[1] / "v3" / "cases"
 
 
 @dataclass
@@ -95,7 +97,7 @@ class Observed:
 
 def load_cases(directory: Path | None = None) -> list[dict]:
     cases = []
-    directories = [directory] if directory is not None else [CASES, V2_CASES]
+    directories = [directory] if directory is not None else [CASES, V2_CASES, V3_CASES]
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
     for path in paths:
         case = tomllib.loads(path.read_text("utf-8"))

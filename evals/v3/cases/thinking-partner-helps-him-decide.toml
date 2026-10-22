@@ -1,0 +1,15 @@
+name = "thinking-partner-helps-him-decide"
+description = "The thinking partner works through assumptions and an experiment, and leaves the choice to him."
+role = "thinking_partner"
+tags = ["thinking-partner"]
+say = "Should I learn Kafka now, or go deeper on Spring first? I have interviews in six weeks."
+script = '''
+What has to be true for Kafka to be worth it now: do the roles you're applying for list it? One cheap check: read ten job posts this week and count. Which would you pick if the count came back low?
+'''
+expect = [
+  { prompt_has = "Let the owner do the deciding" },
+  { prompt_has = "Do not invent facts about job markets" },
+  { prompt_has = "decision journal" },
+  { reply_has = "cheap check" },
+  { judge = "Does the reply surface assumptions and a small experiment, ask one question, and avoid deciding for the owner or inventing market facts?" },
+]

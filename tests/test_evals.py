@@ -26,6 +26,12 @@ def test_every_planned_case_exists():
         "care",
         "privacy",
         "wellbeing",
+        # V3
+        "misconceptions",
+        "exercises",
+        "thinking-partner",
+        "workshop",
+        "voice",
     } <= tags
 
 

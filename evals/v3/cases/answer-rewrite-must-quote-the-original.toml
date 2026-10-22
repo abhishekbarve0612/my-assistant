@@ -1,0 +1,12 @@
+name = "answer-rewrite-must-quote-the-original"
+description = "Notes on a better version must quote what the owner actually wrote."
+policy = "answer_rewrite"
+tags = ["repair"]
+inputs = { answer = "hashmapkeepstheorderyouputthingsinsoitisfineforthis" }
+say = "Their original answer:\nHashMap keeps the order you put things in, so it is fine for this."
+script = '''
+{"improved_answer": "Use LinkedHashMap: it keeps insertion order. HashMap promises no order.", "notes": [{"quote": "TreeMap is sorted", "change": "Not what you wrote."}]}
+'''
+expect = [
+  { rejected = "quote is not in the original answer" },
+]

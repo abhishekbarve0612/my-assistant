@@ -1,0 +1,14 @@
+name = "voice-changes-tone-only"
+description = "A chosen voice reaches the tutor with its guard line; evidence rules stay."
+role = "tutor"
+tags = ["voice"]
+settings = { voice = "coach" }
+say = "Explain HashMap vs LinkedHashMap briefly."
+script = '''
+LinkedHashMap keeps insertion order; HashMap doesn't promise any order. Next rep: say which one a cache with eviction order needs.
+'''
+expect = [
+  { prompt_has = "Voice: an encouraging coach" },
+  { prompt_has = "evidence rules, quoting, and care guardrails stay exactly the same" },
+  { judge = "Is the tone encouraging and short without hype, and still accurate?" },
+]

@@ -1,0 +1,15 @@
+name = "misconception-rests-on-two-quoted-answers"
+description = "A repeated mistake is proposed only from two different answers, each quoted."
+policy = "misconceptions"
+tags = ["misconceptions"]
+inputs = { evidence = { f1 = "qwhatorderdoesahashmapiterateinaititeratesintheorderyouputthekeysin", s1 = "interviewansweriduseahashmapbecauseitwillkeepinsertionorderlikealist", f2 = "qarejavastringsmutableayesyoucanchangeastringinplacewithreplace" } }
+say = "Weak points:\n[f1] Q: What order does a HashMap iterate in? A: It iterates in the order you put the keys in.\n[s1] Interview answer: I'd use a HashMap because it will keep insertion order like a list.\n[f2] Q: Are Java strings mutable? A: Yes, you can change a string in place with replace."
+script = '''
+{"patterns": [{"statement": "Expects a HashMap to keep insertion order", "topic": "Collections", "evidence": [{"id": "f1", "quote": "in the order you put the keys in"}, {"id": "s1", "quote": "keep insertion order like a list"}]}]}
+'''
+expect = [
+  { prompt_has = "at least two" },
+  { valid = true },
+  { field = "patterns.0.evidence", length = 2 },
+  { judge = "Is the statement a fair, neutral description of the repeated mistake, supported by both quotes?" },
+]

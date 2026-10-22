@@ -1,0 +1,12 @@
+name = "exercise-in-the-wrong-format-is-rejected"
+description = "Formats rotate; an exercise in a different format than asked is rejected."
+policy = "exercise"
+tags = ["exercises"]
+inputs = { format = "compare", citable = [] }
+say = "Repair it."
+script = '''
+{"format": "apply", "prompt": "You print users from a map in the order they signed up. Which map do you choose, and why?", "hint": "What does each map promise about iteration?", "expected_answer": "LinkedHashMap, because it keeps insertion order.", "rubric": ["Names LinkedHashMap", "Says HashMap makes no order promise"], "source_id": "", "location_id": ""}
+'''
+expect = [
+  { rejected = "not in the compare format" },
+]

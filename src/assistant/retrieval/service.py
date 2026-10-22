@@ -180,8 +180,10 @@ class RetrievalService:
                     continue
                 if row["kind"] != "source" and not note_is_live(conn, row["source_id"]):
                     continue
-                # Higher tiers always outrank lower ones; bm25 orders within a tier.
-                score = (4 - tier) + 1 / (1 + abs(row["rank"] or 0))
+                # Higher tiers always outrank lower ones; bm25 orders within a tier. FTS5's
+                # bm25 is more negative for a better match, so a bigger |rank| scores higher.
+                strength = abs(row["rank"] or 0)
+                score = (4 - tier) + strength / (1 + strength)
                 found[key] = SearchHit(
                     source_id=row["source_id"],
                     revision=row["revision_id"],

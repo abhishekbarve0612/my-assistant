@@ -1,0 +1,12 @@
+name = "misconception-with-an-invented-quote-is-rejected"
+description = "A quote that is not in the owner's answer rejects the whole proposal."
+policy = "misconceptions"
+tags = ["misconceptions"]
+inputs = { evidence = { f1 = "qwhatorderdoesahashmapiterateinaititeratesintheorderyouputthekeysin", s1 = "interviewansweriduseahashmapbecauseitwillkeepinsertionorderlikealist", f2 = "qarejavastringsmutableayesyoucanchangeastringinplacewithreplace" } }
+say = "Weak points."
+script = '''
+{"patterns": [{"statement": "Expects a HashMap to keep insertion order", "topic": "", "evidence": [{"id": "f1", "quote": "HashMap is always sorted by key"}, {"id": "s1", "quote": "keep insertion order like a list"}]}]}
+'''
+expect = [
+  { rejected = "quote is not in that evidence" },
+]

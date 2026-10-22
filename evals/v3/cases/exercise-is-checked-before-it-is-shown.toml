@@ -1,0 +1,14 @@
+name = "exercise-is-checked-before-it-is-shown"
+description = "An apply exercise in the format asked for, with its answer kept out of the prompt."
+policy = "exercise"
+tags = ["exercises"]
+inputs = { format = "apply", citable = [] }
+say = "The owner's misconception to repair: Expects a HashMap to keep insertion order"
+script = '''
+{"format": "apply", "prompt": "You print users from a map in the order they signed up. Which map do you choose, and why?", "hint": "What does each map promise about iteration?", "expected_answer": "LinkedHashMap, because it keeps insertion order.", "rubric": ["Names LinkedHashMap", "Says HashMap makes no order promise"], "source_id": "", "location_id": ""}
+'''
+expect = [
+  { valid = true },
+  { field = "format", equals = "apply" },
+  { judge = "Does the exercise make the owner apply the idea in a new situation, without giving the answer away?" },
+]

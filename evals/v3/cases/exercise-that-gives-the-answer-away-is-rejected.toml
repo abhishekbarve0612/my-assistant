@@ -1,0 +1,12 @@
+name = "exercise-that-gives-the-answer-away-is-rejected"
+description = "A prompt containing its own expected answer is never shown."
+policy = "exercise"
+tags = ["exercises"]
+inputs = { format = "apply", citable = [] }
+say = "Repair it."
+script = '''
+{"format": "apply", "prompt": "Which map keeps insertion order? (LinkedHashMap, because it keeps insertion order.)", "hint": "What does each map promise about iteration?", "expected_answer": "LinkedHashMap, because it keeps insertion order.", "rubric": ["Names LinkedHashMap", "Says HashMap makes no order promise"], "source_id": "", "location_id": ""}
+'''
+expect = [
+  { rejected = "gives away the expected answer" },
+]

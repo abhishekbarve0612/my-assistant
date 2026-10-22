@@ -1,0 +1,12 @@
+name = "workshop-review-without-quotes-is-rejected"
+description = "A review that quotes nothing from the submission is never shown."
+policy = "workshop_review"
+tags = ["workshop"]
+inputs = { submission = "classratelimiterprivateinttokensbooleantryacquireiftokens0tokensreturntruereturnfalse", checks = 2 }
+say = "Review it."
+script = '''
+{"summary": "Looks fine.", "checks": [{"index": 0, "result": "not_met", "quote": "", "message": "Missing."}, {"index": 1, "result": "not_met", "quote": "", "message": "Missing."}]}
+'''
+expect = [
+  { rejected = "quotes nothing" },
+]

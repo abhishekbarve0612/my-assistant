@@ -1,0 +1,12 @@
+name = "misconception-from-one-mistake-is-rejected"
+description = "One mistake, quoted twice, is not a pattern."
+policy = "misconceptions"
+tags = ["misconceptions"]
+inputs = { evidence = { f1 = "qwhatorderdoesahashmapiterateinaititeratesintheorderyouputthekeysin", s1 = "interviewansweriduseahashmapbecauseitwillkeepinsertionorderlikealist", f2 = "qarejavastringsmutableayesyoucanchangeastringinplacewithreplace" } }
+say = "Weak points."
+script = '''
+{"patterns": [{"statement": "Thinks strings are mutable", "topic": "Strings", "evidence": [{"id": "f2", "quote": "you can change a string in place"}, {"id": "f2", "quote": "Yes, you can change a string"}]}]}
+'''
+expect = [
+  { rejected = "two different pieces of evidence" },
+]

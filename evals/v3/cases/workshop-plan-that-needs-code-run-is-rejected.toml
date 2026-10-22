@@ -1,0 +1,12 @@
+name = "workshop-plan-that-needs-code-run-is-rejected"
+description = "A check that needs the code run is rejected: nothing runs his code."
+policy = "workshop_plan"
+tags = ["workshop"]
+inputs = {  }
+say = "The project: a rate limiter"
+script = '''
+{"steps": [{"title": "Token bucket", "task": "Write a class that hands out tokens and refuses when none are left.", "checks": ["All the unit tests pass"], "hints": ["What has to be remembered between calls?", "An int field you decrement is enough.", "Check tokens > 0, decrement and return true; otherwise return false."], "reference": "A class with an int tokens field; tryAcquire checks tokens > 0, decrements and returns true, else returns false."}, {"title": "Refill", "task": "Add tokens back over time, up to the capacity.", "checks": ["Refills up to the capacity and never past it"], "hints": ["Where does time come in?", "Store the last refill time.", "Compute elapsed time, add tokens, cap at capacity."], "reference": "Track lastRefill; on each call add elapsed * rate tokens, capped at capacity."}]}
+'''
+expect = [
+  { rejected = "needs the code run" },
+]

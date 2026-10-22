@@ -60,7 +60,7 @@ export interface Workspace {
   created_at: string;
 }
 
-export type ThreadRole = "tutor" | "coach" | "mentor";
+export type ThreadRole = "tutor" | "coach" | "mentor" | "interviewer";
 
 export interface Thread {
   id: string;
@@ -650,4 +650,144 @@ export interface EveningSummaryWorkspace {
   done: SummaryAction[];
   moved: SummaryAction[];
   next: SummaryAction | null;
+}
+
+// Interview practice (V2 Phase B).
+
+export type InterviewKind = "dsa" | "java_spring" | "lld" | "hld" | "hr" | "screening";
+export type QuestionKind = InterviewKind | "unsorted";
+export type InterviewLevel = "basic" | "intermediate" | "advanced";
+
+export interface InterviewQuestion {
+  id: string;
+  kind: QuestionKind;
+  topic: string;
+  level: InterviewLevel;
+  state: "pending" | "approved" | "retired";
+  version: number;
+  text: string;
+  rubric_notes: string;
+  reference_notes: string;
+  origin: string;
+  /** A reworded version from a later import, waiting for a decision. */
+  pending_version: { version: number; text: string } | null;
+  sources: { source_id: string; name: string; location_id: string }[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type QuestionDecision = "approve" | "retire" | "reject_version" | "separate";
+
+/** The result of an `interview.import` job. */
+export interface ImportReport {
+  new: number;
+  versions: number;
+  duplicates: number;
+  sources: number;
+  items: { question_id: string; outcome: "new" | "version" | "duplicate"; text: string }[];
+  model_problems: { source: string; reason: string }[];
+  unreadable: string[];
+  no_questions_found: string[];
+}
+
+export interface InterviewEvent {
+  kind: "question" | "hint" | "clarification" | "help" | "pause" | "resume" | "switch" | "end";
+  question_id: string | null;
+  detail: string;
+  at: string;
+}
+
+export interface InterviewSession {
+  id: string;
+  workspace_id: string;
+  thread_id: string;
+  kind: InterviewKind;
+  topic: string | null;
+  level: InterviewLevel;
+  mode: "interviewer" | "practice" | "retrospective";
+  hint_policy: "none" | "on_request" | "guided";
+  timebox_minutes: number;
+  state: "running" | "paused" | "ended" | "switched_to_tutoring";
+  deadline_at: string | null;
+  /** Seconds left on the server's clock when this was read. */
+  remaining_seconds: number;
+  question_count: number;
+  question_number: number;
+  question: { id: string; text: string } | null;
+  hints_used: number;
+  events: InterviewEvent[];
+  reviewed_session_id: string | null;
+  end_reason: string | null;
+  created_at: string;
+  ended_at: string | null;
+}
+
+export interface InterviewScore {
+  id: string;
+  dimension: string;
+  score: number;
+  quote: string;
+  quote_from: "answer" | "question";
+  note: string;
+  disputed: boolean;
+}
+
+export interface InterviewReview {
+  id: string;
+  question_id: string;
+  question_text: string;
+  state: "queued" | "ready" | "rejected" | "no_model" | "unanswered";
+  summary: string | null;
+  gap: string | null;
+  help: { hints: number; clarifications: number; help: number };
+  problem: string | null;
+  attempt_id: string | null;
+  feedback_id: string | null;
+  recall_item_id: string | null;
+  scores: InterviewScore[];
+  updated_at: string;
+}
+
+export interface InterviewFeedback {
+  session_id: string;
+  reviews: InterviewReview[];
+}
+
+export interface ReadinessDimension {
+  dimension: string;
+  label: string;
+  median: number;
+  count: number;
+}
+
+export interface ReadinessSummary {
+  sessions: number;
+  latest_at: string;
+  confidence: { label: "not_enough_evidence" | "old" | "recent"; text: string };
+  dimensions: ReadinessDimension[];
+}
+
+export interface ReadinessItem extends ReadinessSummary {
+  kind: InterviewKind;
+  title: string;
+  topics: (ReadinessSummary & { topic: string })[];
+}
+
+export interface ReadinessSuggestion {
+  review_id: string;
+  session_id: string;
+  workspace_id: string;
+  kind: InterviewKind;
+  retry_question_id: string;
+  question_text: string;
+  title: string;
+  reason: string;
+  lowest_score: number;
+  material: { kind: string; source_id: string; location_id: string; title: string; heading: string }[];
+}
+
+export interface Readiness {
+  items: ReadinessItem[];
+  suggestions: ReadinessSuggestion[];
+  note: string;
 }

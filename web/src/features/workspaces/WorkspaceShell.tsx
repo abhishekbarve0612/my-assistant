@@ -7,6 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
 import { EmptyState } from "../../ui/Notice";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
+import { InterviewView } from "../interview/InterviewView";
 import { LibraryView } from "../library/LibraryView";
 import { AboutMeRoute, MeView } from "../me/MeView";
 import { useReminderNotifications } from "../today/useReminderNotifications";
@@ -85,6 +86,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "me": return <MeView data={data} />;
     case "onboarding": return <AboutMeRoute />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
+    case "interview": return <InterviewView route={route} data={data} />;
     case "settings": return <SettingsView providerMode={data.providerMode} />;
     case "missing": return <section className="page"><EmptyState title="Nothing here" action={<Link className="button button-outline" to="/today">Go to Today</Link>}>This address doesn't match a page.</EmptyState></section>;
   }
@@ -94,6 +96,7 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
   { to: "/today", label: "Today", icon: "today", area: ["today"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/library", label: "Library", icon: "library", area: ["library"] },
+  { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
   { to: "/me", label: "Me", icon: "me", area: ["me", "onboarding"] },
 ];
 
@@ -126,5 +129,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", settings: "Settings", missing: "Assistant" }[route.area];
+  return { today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", settings: "Settings", missing: "Assistant" }[route.area];
 }

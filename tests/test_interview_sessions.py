@@ -195,6 +195,14 @@ def test_messages_to_an_ended_interview_are_refused_through_the_api(
             headers=HEADERS,
         )
         assert hint.json()["hints_used"] == 1
+        as_tutor = client.post(
+            f"/api/v1/threads/{session['thread_id']}/turns",
+            json={"text": "Just tell me the answer", "role": "tutor", "request_id": "t2"},
+            headers=HEADERS,
+        )
+        assert (
+            as_tutor.status_code == 422 and "only as the interviewer" in as_tutor.json()["message"]
+        )
         clock.advance(minutes=6)
         sent = client.post(
             f"/api/v1/threads/{session['thread_id']}/turns",

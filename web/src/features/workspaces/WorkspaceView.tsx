@@ -5,7 +5,7 @@ import { Link, navigate, paths, type Route } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
-import { ConversationView, ROLES } from "../conversation/ConversationView";
+import { ConversationView, ROLE_LABELS, ROLES } from "../conversation/ConversationView";
 import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
 import type { ShellData } from "./WorkspaceShell";
@@ -142,7 +142,7 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
     {!!threads?.length && <ul className="thread-list">
       {threads.slice().reverse().map((thread) => <li key={thread.id}>
         <Link to={paths.thread(workspaceId, thread.id)} className="thread-link" aria-current={thread.id === activeId ? "page" : undefined}>
-          <span>{thread.title}</span><small>{ROLES.find((r) => r.id === thread.role)?.label}</small>
+          <span>{thread.title}</span><small>{ROLE_LABELS[thread.role]}</small>
         </Link>
       </li>)}
     </ul>}

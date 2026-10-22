@@ -28,6 +28,7 @@ import type {
   TurnEvent,
   Workspace,
 } from "./contracts";
+import { FakeInterview } from "./fakeInterview";
 import { FakeLearning } from "./fakeLearning";
 import { TERMINAL_EVENTS } from "./contracts";
 
@@ -89,6 +90,8 @@ export class FakeServer {
   actions: Action[] = [];
   /** Coaching, learning, reminder, and Me records (workstreams C and D). */
   readonly learning: FakeLearning = new FakeLearning(this);
+  /** The question bank, interview sessions, feedback, and readiness (V2 Phase B). */
+  readonly interview: FakeInterview = new FakeInterview(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
   pushEndpoints = new Set<string>();
@@ -390,6 +393,8 @@ export class FakeServer {
       return json({ id: this.nextId("job"), workspace_id: "", kind: "sources.scan_folder", state: "queued", attempts: 0, result: null, error: null, created_at: this.now(), updated_at: this.now() }, 202);
     }
 
+    const interview = this.interview.route(method, path, query, body);
+    if (interview) return interview;
     const learning = this.learning.route(method, path, query, body);
     if (learning) return learning;
     return error(404, "not_found", `The fake API has no ${method} ${path}.`);
@@ -549,8 +554,14 @@ export class FakeServer {
     if (!thread) return error(404, "not_found", "That thread was not found.");
     const text = String(body?.text ?? "").trim();
     if (!text) return error(422, "invalid", "Write a message first.");
+    const role = body?.role as Thread["role"] | undefined;
+    if ((role === "interviewer" || thread.role === "interviewer") && role && role !== thread.role) {
+      return error(422, "invalid", "An interview thread answers only as the interviewer.");
+    }
     const replay = this.replay(body, { threadId, text });
     if (replay) return replay;
+    const refused = this.interview.beforeTurn(threadId);
+    if (refused) return refused;
     const running = [...this.turns.values()].some((t) => t.threadId === threadId && !t.events.some((e) => TERMINAL_EVENTS.has(e.type)));
     if (running) return error(409, "conflict", "A reply is still being written in this thread.");
     const turn: FakeTurn = { id: this.nextId("turn"), threadId, role: (body?.role as Thread["role"]) ?? thread.role, events: [], listeners: new Set() };

@@ -15,13 +15,16 @@ export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
   { id: "mentor", label: "Mentor", description: "Routine, habits, and how you're doing." },
 ];
 
+/** Labels for every role, including the interviewer, which only interview threads use. */
+export const ROLE_LABELS: Record<ThreadRole, string> = { tutor: "Tutor", coach: "Coach", mentor: "Mentor", interviewer: "Interviewer" };
+
 const MAX_MESSAGE = 8000;
 
 /**
  * One thread's conversation. The role can change at any time; it applies from the next message
- * and never clears the history.
+ * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode }: { thread: Thread; providerMode: Health["provider_mode"] }) {
+export function ConversationView({ thread, providerMode, closed }: { thread: Thread; providerMode: Health["provider_mode"]; closed?: string }) {
   const turns = useTurns(thread.id);
   const [role, setRole] = useState<ThreadRole>(thread.role);
   const [draft, setDraft] = useState("");
@@ -39,8 +42,10 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
     if (restored.current || !turns.items) return;
     restored.current = true;
     const last = [...turns.items].reverse().find((item) => item.role === "assistant" && item.answeredAs);
-    if (last?.answeredAs) setRole(last.answeredAs);
-  }, [turns.items]);
+    // An interview thread answers only as the interviewer, and nothing else does.
+    if (last?.answeredAs && last.answeredAs !== "interviewer" && thread.role !== "interviewer") setRole(last.answeredAs);
+  }, [turns.items, thread.role]);
+  const interview = thread.role === "interviewer";
 
   const submit = async () => {
     if (!draft.trim() || tooLong) return;
@@ -60,13 +65,13 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
   return <div className="conversation">
     <div className="conversation-bar">
       <h2 className="conversation-title">{thread.title}</h2>
-      <fieldset className="segmented" aria-describedby={`role-help-${thread.id}`}>
+      {!interview && <fieldset className="segmented" aria-describedby={`role-help-${thread.id}`}>
         <legend className="sr-only">Reply as</legend>
         {ROLES.map((option) => <label key={option.id} className={option.id === role ? "is-selected" : ""} title={option.description}>
           <input type="radio" name={`role-${thread.id}`} value={option.id} checked={option.id === role} onChange={() => setRole(option.id)} />
           <span>{option.label}</span>
         </label>)}
-      </fieldset>
+      </fieldset>}
       <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
     </div>
 
@@ -82,14 +87,14 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
     </div>
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
 
-    <div className="composer-area">
+    {closed ? <p className="muted composer-closed">{closed}</p> : <div className="composer-area">
       {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : undefined }}>
         {turns.notice.paused && <> <Link to="/settings">Open Settings</Link>.</>}
       </Notice>}
       <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className={`composer-input${tooLong ? " is-invalid" : ""}`}>
           <label htmlFor={`message-${thread.id}`} className="sr-only">Message</label>
-          <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} placeholder={`Message your ${ROLES.find((r) => r.id === role)?.label.toLowerCase()}…`}
+          <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} placeholder={interview ? "Answer the interviewer…" : `Message your ${ROLE_LABELS[role].toLowerCase()}…`}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-invalid={tooLong || undefined}
             style={{ height: "auto" }} onInput={(event) => { const el = event.currentTarget; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }} />
           {speech.supported && <Button type="button" className="icon-button" aria-pressed={speech.listening} aria-label={speech.listening ? "Stop dictation" : "Dictate"} onClick={speech.toggle}>
@@ -104,7 +109,7 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
             : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
         </p>
       </form>
-    </div>
+    </div>}
   </div>;
 }
 

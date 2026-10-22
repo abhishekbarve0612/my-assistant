@@ -22,6 +22,7 @@ const paths = {
   thread: <><path d="M4 5h16v11H9l-5 4Z" /></>,
   pen: <><path d="m4 20 4-1 11-11-3-3L5 16Z" /><path d="m14 7 3 3" /></>,
   download: <><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></>,
+  timer: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M9 2h6" /></>,
   link: <><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1" /><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" /></>,
 } as const;
 export type IconName = keyof typeof paths;

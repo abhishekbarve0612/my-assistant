@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, getHealth, getInterview, interviewAction, newRequestId, type InterviewAction } from "../../api/client";
+import type { Health, InterviewSession, Thread } from "../../api/contracts";
+import { Link, paths } from "../../router";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { ConversationView } from "../conversation/ConversationView";
+import { FeedbackPanel } from "./FeedbackPanel";
+import { KIND_TITLES } from "./kinds";
+import { formatClock, useCountdown } from "./useCountdown";
+
+const LIVE = new Set<InterviewSession["state"]>(["running", "paused"]);
+
+/** One interview: the server-timed clock and controls, the conversation, and then its feedback. */
+export function SessionView({ sessionId }: { sessionId: string }) {
+  const [session, setSession] = useState<InterviewSession | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [mode, setMode] = useState<Health["provider_mode"]>("demo");
+  const [busy, setBusy] = useState<InterviewAction | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<"end" | "switch" | null>(null);
+
+  const load = useCallback(async () => {
+    try { setSession(await getInterview(sessionId)); setError(null); }
+    catch (failure) { setError(failure instanceof ApiError ? failure : new ApiError({ code: "offline", message: "Couldn't load the interview." })); }
+  }, [sessionId]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { getHealth().then((h) => setMode(h.provider_mode)).catch(() => {}); }, []);
+
+  // Coming back to the tab re-reads the server's clock.
+  useEffect(() => {
+    const shown = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [load]);
+
+  const running = session?.state === "running";
+  const left = useCountdown(session?.remaining_seconds ?? 0, running, () => void load());
+
+  if (error?.code === "not_found") {
+    return <section className="page"><EmptyState title="Interview not found" action={<Link className="button button-outline" to={paths.interview}>All interviews</Link>}>The link may be wrong.</EmptyState></section>;
+  }
+  if (!session) {
+    return <section className="page">{error ? <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} /> : <Loading label="Opening the interview…" />}</section>;
+  }
+
+  const act = async (action: InterviewAction) => {
+    setBusy(action); setNotice(null); setConfirm(null);
+    try { setSession(await interviewAction(session.id, action, newRequestId())); }
+    catch (failure) {
+      setNotice(failure instanceof ApiError ? failure.message : "That didn't go through. Try again.");
+      void load();
+    } finally { setBusy(null); }
+  };
+
+  const live = LIVE.has(session.state);
+  const hintsThisQuestion = session.events.filter((e) => e.kind === "hint" && e.question_id === session.question?.id).length;
+  const thread: Thread = {
+    id: session.thread_id, workspace_id: session.workspace_id, title: `${KIND_TITLES[session.kind]} interview`,
+    role: session.state === "switched_to_tutoring" ? "tutor" : "interviewer", created_at: session.created_at,
+  };
+  const low = running && left <= 5 * 60;
+
+  return <section className="page interview-session" aria-label={`${KIND_TITLES[session.kind]} interview`}>
+    <header className="interview-bar">
+      <div className="interview-bar-title">
+        <Link to={paths.interview} className="eyebrow">Interview</Link>
+        <h1>{KIND_TITLES[session.kind]} interview</h1>
+        {live && <p className="muted">Question {session.question_number} of {session.question_count}{session.mode === "practice" ? " · Practice mode" : ""}</p>}
+      </div>
+      {live && <div className={`interview-timer${low ? " is-low" : ""}${session.state === "paused" ? " is-paused" : ""}`} role="timer" aria-label="Time left">
+        {formatClock(running ? left : session.remaining_seconds)}
+        {session.state === "paused" && <small>Paused</small>}
+      </div>}
+      {live && <div className="interview-controls">
+        {session.state === "running" && session.hint_policy !== "none" && <Button type="button" variant="outline" busy={busy === "hint"} onClick={() => void act("hint")}
+          aria-describedby="hint-note">Ask for a hint</Button>}
+        {session.state === "running"
+          ? <Button type="button" busy={busy === "pause"} onClick={() => void act("pause")}>Pause</Button>
+          : <Button type="button" variant="primary" busy={busy === "resume"} onClick={() => void act("resume")}>Resume</Button>}
+        {session.state === "running" && <Button type="button" busy={busy === "next"} onClick={() => void act("next")}>
+          {session.question_number < session.question_count ? "Next question" : "Finish"}
+        </Button>}
+        <Button type="button" onClick={() => setConfirm("switch")}>Switch to tutoring</Button>
+        <Button type="button" onClick={() => setConfirm("end")}>End interview</Button>
+      </div>}
+    </header>
+    {live && <p id="hint-note" className="muted interview-hint-note">
+      {session.hint_policy === "none" ? "Hints are off for this interview." : `Hints are counted in your feedback. Used on this question: ${hintsThisQuestion}.`}
+    </p>}
+    {notice && <Notice notice={{ message: notice }} />}
+    {live && session.question && <article className="card interview-question" aria-label="Current question">
+      <p className="eyebrow">Question {session.question_number}</p>
+      <p>{session.question.text}</p>
+    </article>}
+    {session.state === "paused" && <p className="muted">The clock is stopped. Resume when you're ready; messages wait until then.</p>}
+    {!live && <p className="muted" role="status">{endText(session)}</p>}
+    {(!live || session.mode === "practice") && <FeedbackPanel sessionId={session.id} live={live} />}
+    <div className="interview-conversation">
+      <ConversationView key={`${thread.id}:${thread.role}`} thread={thread} providerMode={mode}
+        closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : undefined} />
+    </div>
+    {confirm && <Dialog title={confirm === "end" ? "End the interview?" : "Switch to tutoring?"} onClose={() => setConfirm(null)}>
+      <p>{confirm === "end"
+        ? "The clock stops and feedback on your answers so far is prepared. You can't add answers afterwards."
+        : "The timed interview stops here and this thread carries on as tutoring, where the answer can be taught. Your answers so far still get feedback."}</p>
+      <div className="form-actions">
+        <Button type="button" variant="primary" busy={busy === confirm} onClick={() => void act(confirm)}>{confirm === "end" ? "End interview" : "Switch to tutoring"}</Button>
+        <Button type="button" onClick={() => setConfirm(null)}>Keep going</Button>
+      </div>
+    </Dialog>}
+  </section>;
+}
+
+function endText(session: InterviewSession): string {
+  if (session.state === "switched_to_tutoring") return "You switched this interview to tutoring. Ask anything below.";
+  switch (session.end_reason) {
+    case "timebox": return "Time's up. The interview ended when the clock ran out.";
+    case "questions_done": return "You answered every question. The interview has ended.";
+    default: return "This interview has ended.";
+  }
+}

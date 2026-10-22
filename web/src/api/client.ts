@@ -54,6 +54,15 @@ import type {
   TurnCreated,
   UsageDay,
   Workspace,
+  InterviewFeedback,
+  InterviewKind,
+  InterviewLevel,
+  InterviewQuestion,
+  InterviewScore,
+  InterviewSession,
+  QuestionDecision,
+  QuestionKind,
+  Readiness,
 } from "./contracts";
 import { ApiError } from "./errors";
 
@@ -351,3 +360,46 @@ export const disputeMark = (reviewId: string, markId: string, reason: string) =>
 function enc(value: string): string {
   return encodeURIComponent(value);
 }
+
+// Interview practice (V2 Phase B).
+
+export const listQuestions = (filter: { state?: InterviewQuestion["state"]; kind?: QuestionKind } = {}) => {
+  const query = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]).toString();
+  return request<{ items: InterviewQuestion[] }>("GET", `/interview/questions${query ? `?${query}` : ""}`).then((r) => r.items);
+};
+export const addQuestion = (input: { text: string; kind: QuestionKind; topic: string; level: InterviewLevel; rubric_notes?: string; reference_notes?: string }, requestId?: string) =>
+  request<InterviewQuestion>("POST", "/interview/questions", mutation(input, requestId));
+export const updateQuestion = (id: string, changes: Partial<Pick<InterviewQuestion, "kind" | "topic" | "level" | "text" | "rubric_notes" | "reference_notes">>, requestId?: string) =>
+  request<InterviewQuestion>("PATCH", `/interview/questions/${enc(id)}`, mutation(changes, requestId));
+export const decideQuestions = (decisions: { question_id: string; action: QuestionDecision }[], requestId?: string) =>
+  request<{ questions: InterviewQuestion[] }>("POST", "/interview/questions/decide", mutation({ decisions }, requestId)).then((r) => r.questions);
+export const importQuestions = (input: { source_ids?: string[]; folder_id?: string; use_model?: boolean }, requestId?: string) =>
+  request<Job>("POST", "/interview/imports", mutation(input, requestId));
+
+export interface StartInterview {
+  workspace_id: string;
+  kind: InterviewKind;
+  level?: InterviewLevel;
+  topic?: string | null;
+  mode?: InterviewSession["mode"];
+  hint_policy?: InterviewSession["hint_policy"];
+  timebox_minutes?: number | null;
+  include_pending?: boolean;
+  question_ids?: string[];
+}
+export const startInterview = (input: StartInterview, requestId?: string) =>
+  request<InterviewSession>("POST", "/interview/sessions", mutation(input, requestId));
+export const listInterviews = (workspaceId?: string) =>
+  request<{ items: InterviewSession[] }>("GET", `/interview/sessions${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
+export const getInterview = (id: string) => request<InterviewSession>("GET", `/interview/sessions/${enc(id)}`);
+export type InterviewAction = "pause" | "resume" | "next" | "hint" | "switch" | "end";
+export const interviewAction = (id: string, action: InterviewAction, requestId?: string) =>
+  request<InterviewSession>("POST", `/interview/sessions/${enc(id)}/${action}`, mutation({}, requestId));
+export const getInterviewFeedback = (id: string) => request<InterviewFeedback>("GET", `/interview/sessions/${enc(id)}/feedback`);
+export const retryInterviewFeedback = (id: string, requestId?: string) =>
+  request<InterviewFeedback>("POST", `/interview/sessions/${enc(id)}/feedback/retry`, mutation({}, requestId));
+export const disputeScore = (scoreId: string, reason: string, requestId?: string) =>
+  request<InterviewScore>("POST", `/interview/scores/${enc(scoreId)}/dispute`, mutation({ reason }, requestId));
+export const getReadiness = () => request<Readiness>("GET", "/interview/readiness");
+export const acceptInterviewSuggestion = (reviewId: string, goalId: string | null, requestId?: string) =>
+  request<Action>("POST", "/interview/suggestions/accept", mutation({ review_id: reviewId, goal_id: goalId }, requestId));

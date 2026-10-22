@@ -136,6 +136,14 @@ class ConversationService:
         def mutation(conn: sqlite3.Connection) -> dict:
             nonlocal created
             thread = _thread(conn, ctx, thread_id)
+            # Interviews keep their own thread: no other role answers in it, and the
+            # interviewer answers nowhere else.
+            if "interviewer" in (role, thread["role"]) and role not in (None, thread["role"]):
+                raise DomainError(
+                    "invalid",
+                    "An interview thread answers only as the interviewer. Switch to tutoring"
+                    " from the interview to change that.",
+                )
             if conn.execute(
                 "SELECT 1 FROM turns WHERE thread_id = ? AND state = 'running'", (thread_id,)
             ).fetchone():

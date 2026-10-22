@@ -11,6 +11,7 @@ import type { ShellData } from "../workspaces/WorkspaceShell";
 import { CatchUpCard } from "./CatchUpCard";
 import { EveningSummaryCard } from "./EveningSummaryCard";
 import { CommissionCard } from "./CommissionCard";
+import { ReadinessTodayCard } from "./ReadinessTodayCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
 import { useLocalDate } from "./useLocalDate";
@@ -37,6 +38,7 @@ export function TodayView({ data }: { data: ShellData }) {
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}
     {!!data.workspaces?.length && <SuggestedSection key={`suggested:${shown}`} workspaces={data.workspaces} />}
     <PersonalSection key={`${today}:${shown}`} />
+    <ReadinessTodayCard key={`readiness:${shown}`} />
   </section>;
 }
 

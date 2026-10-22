@@ -136,3 +136,12 @@ def test_job_routes(tmp_path):
         cancelled = client.post(f"/api/v1/jobs/{job.id}/cancel", headers=HEADERS)
         assert cancelled.json()["state"] == "cancelled"
         assert client.get("/api/v1/jobs/nope").status_code == 404
+
+
+def test_a_job_deleted_while_running_settles_quietly(jobs, owner, db):
+    jobs.enqueue(owner, "workspace-a", "echo", {}, "r1")
+    job = jobs.claim("w1")
+    with db.write() as conn:
+        conn.execute("DELETE FROM jobs WHERE id = ?", (job.id,))
+    assert jobs.finish(job, "w1", {"ok": True}).id == job.id
+    assert jobs.fail(job, "w1", "boom", retryable=True).id == job.id

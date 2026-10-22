@@ -69,13 +69,37 @@ class DailyPlanner:
         self.recall = recall or NoRecall()
 
     def open_today(self, ctx: OwnerContext, workspace_id: str) -> DailyPlan:
-        """Today's plan, made once per local date. Opening Today again returns it unchanged."""
+        """Today's plan, made once per local date. Opening Today again returns it, adding
+        work accepted since then when it still fits."""
         with self.db.read() as conn:
             local_date = self.clock.local_date(owner_timezone(conn, ctx)).isoformat()
             require_workspace(conn, ctx, workspace_id)
             existing = _current(conn, ctx, workspace_id, local_date)
+            planned = set(existing.action_ids) if existing else set()
+            waiting = [
+                a for a in _waiting(conn, ctx, workspace_id, local_date) if a["id"] not in planned
+            ]
         if existing is not None:
-            return existing
+            room = existing.available_minutes - sum(i["minutes"] for i in existing.items)
+            fits = len(existing.items) < MAX_ITEMS and any(a["minutes"] <= room for a in waiting)
+            if not fits:
+                return existing  # nothing new would change the plan
+            # Keyed by the plan revision and the new work, so a second tab adds it once.
+            request_id = f"daily-plan:{workspace_id}:{local_date}:{existing.revision}:accepted"
+            try:
+                return self.save(
+                    ctx,
+                    workspace_id,
+                    local_date,
+                    existing.available_minutes,
+                    [],
+                    existing.revision,
+                    request_id,
+                )
+            except DomainError as exc:
+                if exc.code != "stale_revision":
+                    raise
+                return self.get(ctx, workspace_id, local_date)
         request_id = f"daily-plan:{workspace_id}:{local_date}:new"
         try:
             return self.save(ctx, workspace_id, local_date, None, [], None, request_id)

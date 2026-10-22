@@ -78,10 +78,8 @@ Each line names the automated tests (in `tests/`, unless marked as web or eval) 
 
 ## Known limitations carried into V1
 
-- Opening Today returns the day's existing plan. Work accepted later that day appears after
-  "Plan my day" is pressed again. The web app does that refresh itself.
-- Job finish and fail expect the job row to exist. Deleting a workspace while one of its jobs
-  is running is settled at the next finish, not during the run.
+- In demo mode a note review has no marks. Demo mode never invents marks, so try the review
+  view with a live model.
 - A new study guide whose title already exists at the library root fails with a conflict. The
   owner can rename one and ask again.
 - Searching uses SQLite FTS5 keyword ranking. There is no semantic search in V1.

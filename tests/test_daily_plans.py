@@ -254,3 +254,17 @@ def test_daily_plan_routes(tmp_path):
             base, json={"local_date": "2026-10-23", "request_id": "p2"}, headers=HEADERS
         )
         assert no_minutes.status_code == 422
+
+
+def test_opening_today_adds_work_accepted_later(db, clock, coaching, owner, goal):
+    planner = make_planner(db, clock, availability=FakeAvailability({3: 30}))
+    first = planner.open_today(owner, "workspace-a")
+    assert first.action_ids == []
+    later = coaching.create(owner, "workspace-a", draft(goal["id"], "Accepted later", 20), "c1")
+    second = planner.open_today(owner, "workspace-a")
+    assert second.action_ids == [later["id"]]
+    too_big = coaching.create(owner, "workspace-a", draft(goal["id"], "Too big", 20), "c2")
+    assert too_big["state"] == "accepted"
+    third = planner.open_today(owner, "workspace-a")
+    assert third == second  # nothing fits, so no new revision
+    assert len(planner.revisions(owner, "workspace-a", TODAY)) == 2

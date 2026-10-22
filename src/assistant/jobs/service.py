@@ -220,6 +220,8 @@ class JobService:
             row = conn.execute(
                 "SELECT state, lease_owner, workspace_id FROM jobs WHERE id = ?", (job.id,)
             ).fetchone()
+            if row is None:
+                return job  # deleted with its data while it ran; nothing left to settle
             if row["state"] != "running" or row["lease_owner"] != worker_id:
                 return self._load(conn, job.id)  # cancelled, or another worker owns it now
             if row["workspace_id"] is not None and not _workspace_live(
@@ -254,6 +256,8 @@ class JobService:
                 " FROM jobs WHERE id = ?",
                 (job.id,),
             ).fetchone()
+            if row is None:
+                return job  # deleted with its data while it ran; nothing left to settle
             if row["state"] != "running" or row["lease_owner"] != worker_id:
                 return self._load(conn, job.id)
             if row["dispatched_at"] is not None:

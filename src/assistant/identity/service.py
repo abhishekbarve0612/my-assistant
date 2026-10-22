@@ -14,7 +14,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from assistant.config import Settings
-from assistant.core.clock import Clock
+from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 
@@ -93,7 +93,7 @@ class IdentityService:
         with self.db.read() as conn:
             failures = conn.execute(
                 "SELECT COUNT(*) FROM login_failures WHERE failed_at > ?",
-                ((now - LOCKOUT).isoformat(),),
+                (stamp(now - LOCKOUT),),
             ).fetchone()[0]
             row = conn.execute(
                 "SELECT passphrase_hash FROM owner_credentials WHERE owner_id = ?", (OWNER_ID,)
@@ -105,9 +105,7 @@ class IdentityService:
         if row is None or not self._verify(row["passphrase_hash"], passphrase):
             # Recorded in its own transaction so the failure counts even though we raise.
             with self.db.write() as conn:
-                conn.execute(
-                    "INSERT INTO login_failures (failed_at) VALUES (?)", (now.isoformat(),)
-                )
+                conn.execute("INSERT INTO login_failures (failed_at) VALUES (?)", (stamp(now),))
             raise _unauthenticated()
 
         token = secrets.token_urlsafe(32)

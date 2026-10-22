@@ -1,6 +1,9 @@
 """Schema migrations. Each step runs once, in order, inside one transaction.
 
 Later plan tasks append their own steps; a step is never edited after it ships.
+Parallel workstreams own separate version ranges (see docs/build/workstreams.md), so a
+database can be missing a lower version than its highest one: every unapplied step runs,
+in version order.
 """
 
 from assistant.core.db import Database, UnsupportedSchemaError
@@ -134,9 +137,41 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE jobs (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            input_revision TEXT,
+            study_session_id TEXT REFERENCES study_sessions(id),
+            origin_turn_id TEXT,
+            reservation_id TEXT REFERENCES budget_reservations(id),
+            state TEXT NOT NULL CHECK (state IN (
+                'queued', 'running', 'succeeded', 'failed', 'cancelled', 'needs_reconciliation'
+            )),
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 2,
+            lease_owner TEXT,
+            lease_expires_at TEXT,
+            dispatched_at TEXT,
+            result_json TEXT,
+            error_json TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX jobs_queue ON jobs(state, created_at);
+        CREATE INDEX jobs_owner ON jobs(owner_id, workspace_id);
+        """,
+    ),
 ]
 
-LATEST_VERSION = MIGRATIONS[-1][0]
+LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 
 def migrate(db: Database) -> None:
@@ -145,13 +180,14 @@ def migrate(db: Database) -> None:
             "CREATE TABLE IF NOT EXISTS schema_version ("
             " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
         )
-        current = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] or 0
-        if current > LATEST_VERSION:
+        applied = {row[0] for row in conn.execute("SELECT version FROM schema_version")}
+        unknown = applied - {version for version, _ in MIGRATIONS}
+        if unknown:
             raise UnsupportedSchemaError(
-                f"database schema {current} is newer than this app supports ({LATEST_VERSION})"
+                f"database has schema steps {sorted(unknown)} that this app does not know"
             )
-        for version, sql in MIGRATIONS:
-            if version <= current:
+        for version, sql in sorted(MIGRATIONS):
+            if version in applied:
                 continue
             for statement in _statements(sql):
                 conn.execute(statement)

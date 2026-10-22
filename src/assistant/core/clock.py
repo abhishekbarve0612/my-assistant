@@ -40,3 +40,8 @@ class FrozenClock:
 
     def advance(self, **delta: float) -> None:
         self._at += timedelta(**delta)
+
+
+def stamp(at: datetime) -> str:
+    """A UTC timestamp with fixed-width microseconds, so stored stamps sort as text."""
+    return at.astimezone(UTC).isoformat(timespec="microseconds")

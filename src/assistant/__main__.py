@@ -6,12 +6,14 @@
 import argparse
 import getpass
 import logging
+import threading
 
 import uvicorn
 
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
+from assistant.jobs.worker import run_worker
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -30,10 +32,16 @@ def main(argv: list[str] | None = None) -> None:
         init_owner(settings, parser)
         return
     if command == "worker":
-        # The durable worker arrives with the job queue (plan Task 5).
-        parser.error("the worker is not available yet")
-    # Until the job queue exists, "run" and "api" both start only the API.
-    uvicorn.run(create_app(settings), host=settings.bind_host, port=settings.port, workers=1)
+        run_worker(settings)
+        return
+    app = create_app(settings)
+    stop = threading.Event()
+    if command == "run":
+        threading.Thread(target=run_worker, args=(settings, stop), daemon=True).start()
+    try:
+        uvicorn.run(app, host=settings.bind_host, port=settings.port, workers=1)
+    finally:
+        stop.set()
 
 
 def init_owner(settings: Settings, parser: argparse.ArgumentParser) -> None:

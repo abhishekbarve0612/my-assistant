@@ -67,3 +67,19 @@ def test_provenance_links_are_owner_scoped(db, owner, other_owner, clock):
     with db.read() as conn:
         assert [row["to_id"] for row in links_from(conn, owner, ("action", "a1"))] == ["m1"]
         assert links_from(conn, other_owner, ("action", "a1")) == []
+
+
+def test_a_missing_lower_step_still_runs(tmp_path, monkeypatch):
+    """Workstreams own separate version ranges, so steps can land out of order."""
+    from assistant.core import migrations
+
+    database = Database(tmp_path / "gap.sqlite3")
+    migrate(database)
+    late = (LATEST_VERSION + 100, "CREATE TABLE late_step (id TEXT)")
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, late])
+    migrate(database)
+    early = (LATEST_VERSION + 50, "CREATE TABLE early_step (id TEXT)")
+    monkeypatch.setattr(migrations, "MIGRATIONS", [*migrations.MIGRATIONS, early])
+    migrate(database)
+    with database.read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM early_step").fetchone()[0] == 0

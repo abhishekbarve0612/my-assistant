@@ -13,6 +13,8 @@ from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
+from assistant.jobs import routes as job_routes
+from assistant.jobs.service import JobService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -62,6 +64,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         settings=SettingsService(db, clock),
         study_sessions=StudySessions(db, clock),
         budgets=BudgetService(db, clock),
+        jobs=JobService(db, clock),
     )
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
@@ -81,5 +84,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(identity_routes.router)
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
+    api.include_router(job_routes.router)
     app.include_router(api)
     return app

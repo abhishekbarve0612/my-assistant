@@ -242,5 +242,16 @@ def _serve_web(app: FastAPI, dist: Path) -> None:
             raise HTTPException(status_code=404)
         candidate = (root / path).resolve()
         if path and candidate.is_relative_to(root) and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(index)
+            return _web_file(candidate)
+        return _web_file(index)
+
+
+# The installable app's files: browsers need these types, and the page and service worker
+# must be checked for a new build every time (hashed assets can be cached normally).
+_WEB_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
+_ALWAYS_FRESH = {"index.html", "sw.js", "manifest.webmanifest"}
+
+
+def _web_file(path: Path) -> FileResponse:
+    headers = {"Cache-Control": "no-cache"} if path.name in _ALWAYS_FRESH else None
+    return FileResponse(path, media_type=_WEB_TYPES.get(path.suffix), headers=headers)

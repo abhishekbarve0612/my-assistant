@@ -17,3 +17,13 @@ async function start() {
 }
 
 void start();
+
+// The installed phone app: a service worker keeps the app shell for offline opening. Only the
+// production build registers it, so development reloads are never served stale files.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Not a secure context, or blocked: the app works the same without it.
+    });
+  });
+}

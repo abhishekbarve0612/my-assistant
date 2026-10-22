@@ -38,3 +38,20 @@ def test_no_build_means_no_web_routes(tmp_path):
     settings = Settings(data_dir=tmp_path, allowed_hosts=["testserver"], web_dist=tmp_path / "x")
     with TestClient(create_app(settings)) as client:
         assert client.get("/library").status_code == 404
+
+
+def test_installable_app_files_have_the_right_types_and_freshness(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>Assistant</title>")
+    (dist / "manifest.webmanifest").write_text('{"name": "Assistant"}')
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {});")
+    settings = Settings(data_dir=tmp_path / "data", allowed_hosts=["testserver"], web_dist=dist)
+    with TestClient(create_app(settings)) as client:
+        manifest = client.get("/manifest.webmanifest")
+        assert manifest.headers["content-type"].startswith("application/manifest+json")
+        worker = client.get("/sw.js")
+        assert "javascript" in worker.headers["content-type"]
+        assert worker.headers["cache-control"] == "no-cache"
+        page = client.get("/today")
+        assert page.headers["cache-control"] == "no-cache"  # a new build shows at once

@@ -100,7 +100,12 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     identity = IdentityService(db, clock, settings)
     if settings.is_loopback:
         identity.ensure_local_owner()
-    elif not identity.is_initialised():
+    if settings.phone_host and not identity.is_initialised():
+        raise RuntimeError(
+            f"Phone access through {settings.phone_host} needs an owner passphrase. "
+            "Run `python -m assistant init` to set it first."
+        )
+    if not settings.is_loopback and not identity.is_initialised():
         raise RuntimeError(
             f"Binding to {settings.bind_host} needs an owner passphrase. "
             "Run `python -m assistant init` to initialise it first."

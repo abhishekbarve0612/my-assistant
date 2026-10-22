@@ -43,9 +43,25 @@ def identity(request: Request) -> IdentityService:
     return request.app.state.services.identity
 
 
+FORWARDED_HEADERS = ("x-forwarded-for", "forwarded")
+
+
+def is_local(request: Request) -> bool:
+    """A request straight from this Mac to a loopback bind. Anything a proxy forwarded (such
+    as `tailscale serve` for the phone), or sent for the phone's host name, is remote and
+    needs a signed-in session."""
+    settings = request.app.state.settings
+    if not settings.is_loopback:
+        return False
+    if any(name in request.headers for name in FORWARDED_HEADERS):
+        return False
+    host = (request.url.hostname or "").lower()
+    return not (settings.phone_host and host == settings.phone_host)
+
+
 def require_owner(request: Request) -> OwnerContext:
     service = identity(request)
-    if request.app.state.settings.is_loopback:
+    if is_local(request):
         return service.local_context()
     return service.authenticate(request.cookies.get(SESSION_COOKIE, ""))
 
@@ -62,7 +78,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/session")
 def session(request: Request) -> dict:
-    if request.app.state.settings.is_loopback:
+    if is_local(request):
         return {"mode": "loopback", "authenticated": True}
     try:
         require_owner(request)
@@ -79,8 +95,8 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
         token,
         max_age=int(ABSOLUTE_LIMIT.total_seconds()),
         httponly=True,
-        # Secure everywhere except loopback development over plain http.
-        secure=not request.app.state.settings.is_loopback,
+        # Secure everywhere except this Mac's own plain-http loopback.
+        secure=not is_local(request),
         samesite="lax",
         path="/",
     )

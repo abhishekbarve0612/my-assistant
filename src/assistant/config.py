@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Host names the API answers to. Requests with another Host header are refused, and a
     # mutation's Origin must name one of these hosts.
     allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
+    # The phone's way in (V2): the Mac's Tailscale name that `tailscale serve` answers on, for
+    # example "my-mac.tail1234.ts.net". Requests for it always need the owner's passphrase,
+    # even though the app itself stays on loopback.
+    phone_host: str | None = None
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
     # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and
@@ -50,6 +54,22 @@ class Settings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError(f"unknown timezone: {value}") from exc
         return value
+
+    @field_validator("phone_host")
+    @classmethod
+    def _plain_host(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        host = value.strip().lower().rstrip(".")
+        if "/" in host or ":" in host:
+            raise ValueError("phone_host is a host name only, without scheme or port")
+        return host
+
+    @model_validator(mode="after")
+    def _phone_host_is_allowed(self) -> "Settings":
+        if self.phone_host and self.phone_host not in self.allowed_hosts:
+            self.allowed_hosts = [*self.allowed_hosts, self.phone_host]
+        return self
 
     @property
     def is_loopback(self) -> bool:

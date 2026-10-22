@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +15,8 @@ from assistant.learning.service import LearningService
 from assistant.library import review
 from assistant.library.review import ReviewService
 from assistant.library.service import LibraryService
+from assistant.usage.service import BudgetService
+from model_fakes import DONE, GatedModel, text, usage
 
 HEADERS = {"X-Assistant-Request": "1"}
 NOTE = (
@@ -340,3 +344,103 @@ async def test_review_routes(tmp_path):
             assert accepted.json()["note_revision"] != made["note_revision"]
     finally:
         review.set_reviewer(saved)
+
+
+def policy_reply(*marks, polished=POLISHED, rubric="Correct, complete, clear."):
+    body = {"marks": list(marks), "polished_html": polished, "rubric": rubric}
+    return [text(json.dumps(body)), DONE]
+
+
+def policy_mark(kind, quote, message, suggestion="", source_id="", location_id=""):
+    return {
+        "kind": kind,
+        "quote": quote,
+        "message": message,
+        "suggestion": suggestion,
+        "source_id": source_id,
+        "location_id": location_id,
+    }
+
+
+async def test_the_note_review_policy_anchors_quotes_to_spans(db, clock, reviews, owner, note):
+    model = GatedModel(
+        policy_reply(
+            policy_mark(
+                "mistake",
+                "Processes are always faster than threads.",
+                "Usually the other way round.",
+            ),
+            policy_mark(
+                "clarity",
+                "A lock makes a critical section safe.",
+                "Say how.",
+                "A lock lets one thread in at a time.",
+            ),
+            policy_mark("good", "Threads share one address space.", "Exactly right."),
+        )
+    )
+    saved = review.get_reviewer()
+    review.set_reviewer(review.PolicyReviewer({"conversation": model}, always=True))
+    try:
+        done = await run_review(db, clock, reviews, owner, note)
+    finally:
+        review.set_reviewer(saved)
+    assert [m.kind for m in done.marks] == ["mistake", "clarity", "good"]
+    assert [NOTE[m.start : m.end] for m in done.marks] == [
+        "Processes are always faster than threads.",
+        "A lock makes a critical section safe.",
+        "Threads share one address space.",
+    ]
+    assert done.polished == POLISHED
+    sent = model.requests[0]
+    assert sent.output_schema is not None and sent.tier == "conversation"
+    assert NOTE in sent.messages[0].plain_text()
+    assert "Markdown" in sent.messages[0].plain_text()
+
+
+async def test_a_quote_not_in_the_note_is_rejected_and_nothing_is_stored(
+    db, clock, reviews, owner, note
+):
+    model = GatedModel(policy_reply(policy_mark("mistake", "Something I never wrote.", "x")))
+    saved = review.get_reviewer()
+    review.set_reviewer(review.PolicyReviewer({"conversation": model}, always=True))
+    try:
+        job = reviews.request(owner, note.id, [], "r1")
+        await run_once(JobService(db, clock), HANDLERS, "w1")
+    finally:
+        review.set_reviewer(saved)
+    assert JobService(db, clock).get(owner, job.id).state in {"failed", "needs_reconciliation"}
+    with pytest.raises(DomainError):
+        reviews.get(owner, job.id)
+
+
+async def test_a_paid_review_is_reserved_and_charged(db, clock, reviews, owner, note):
+    BudgetService(db, clock).set_limits(
+        owner, session_microusd=1_000_000, day_microusd=2_000_000, request_id="b1"
+    )
+    body = {"marks": [], "polished_html": POLISHED, "rubric": "Correct."}
+    model = GatedModel([text(json.dumps(body)), usage(), DONE], paid=True)
+    saved = review.get_reviewer()
+    review.set_reviewer(review.PolicyReviewer({"conversation": model}))
+    try:
+        done = await run_review(db, clock, reviews, owner, note)
+    finally:
+        review.set_reviewer(saved)
+    assert done.polished == POLISHED
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT state, purpose FROM budget_reservations WHERE owner_id = ?",
+            (owner.owner_id,),
+        ).fetchone()
+    assert (row["state"], row["purpose"]) == ("observed", "policy:note_review")
+
+
+async def test_demo_models_are_not_asked(db, clock, reviews, owner, note):
+    model = GatedModel()
+    saved = review.get_reviewer()
+    review.set_reviewer(review.PolicyReviewer({"conversation": model}))
+    try:
+        done = await run_review(db, clock, reviews, owner, note)
+    finally:
+        review.set_reviewer(saved)
+    assert model.dispatches == 0 and done.marks == []

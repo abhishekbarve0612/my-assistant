@@ -1,7 +1,7 @@
 """The Me mentor's records and rules: routine nudges, suggestions, and reflections.
 
-Everything here is deterministic; model wording for onboarding and suggestions comes in
-wave 2. The rules:
+Everything here is deterministic; a paid model only words suggestions (mentor/wording.py)
+and leads onboarding (mentor/onboarding.py). The rules:
 
 - Every nudge type starts off. Eye breaks and stretches fall inside the day's work hours
   (skipping a lunch span); lunch and wind-down sit on About me routine anchors. A day with

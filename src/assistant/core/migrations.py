@@ -705,6 +705,44 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
     (
+        403,
+        """
+        CREATE TABLE onboarding_turns (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            request_id TEXT NOT NULL,
+            topic TEXT,
+            message TEXT NOT NULL,
+            reply TEXT NOT NULL,
+            care INTEGER NOT NULL DEFAULT 0,
+            proposals_json TEXT NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX onboarding_turns_owner ON onboarding_turns(owner_id, created_at);
+        ALTER TABLE mentor_suggestions ADD COLUMN worded INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE bookmarks_next (
+            seq INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL UNIQUE,
+            parent_revision TEXT,
+            resolved_json TEXT NOT NULL,
+            difficulty TEXT,
+            next_step TEXT NOT NULL,
+            refs_json TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('owner', 'assistant', 'fallback', 'model')),
+            study_session_id TEXT,
+            created_at TEXT NOT NULL
+        );
+        INSERT INTO bookmarks_next SELECT * FROM bookmarks;
+        DROP TABLE bookmarks;
+        ALTER TABLE bookmarks_next RENAME TO bookmarks;
+        CREATE INDEX bookmarks_scope ON bookmarks(owner_id, workspace_id, seq)
+        """,
+    ),
+    (
         301,
         """
         CREATE TABLE reminder_settings (

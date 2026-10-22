@@ -39,6 +39,15 @@ export default function App() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // The installed phone app comes back to the foreground often: retry a failed start then.
+  useEffect(() => {
+    if (boot.stage !== "offline") return;
+    const retry = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", retry);
+    window.addEventListener("online", retry);
+    return () => { document.removeEventListener("visibilitychange", retry); window.removeEventListener("online", retry); };
+  }, [boot.stage, load]);
+
   useEffect(() => {
     const signedOut = () => setBoot((current) => current.stage === "login" ? current : { stage: "login" });
     window.addEventListener(UNAUTHENTICATED, signedOut);
@@ -52,7 +61,9 @@ export default function App() {
       return <main className="boot">
         <div className="boot-card">
           <h1>The assistant isn't reachable</h1>
-          <p>{boot.message} Start it with <code>python -m assistant run</code>, then try again.</p>
+          {isLoopbackPage()
+            ? <p>{boot.message} Start it with <code>python -m assistant run</code>, then try again.</p>
+            : <p>The assistant runs on your Mac. Check that the Mac is awake with the assistant running, and that Tailscale is on here, then try again.</p>}
           <Button type="button" variant="primary" onClick={() => void load()}>Try again</Button>
         </div>
       </main>;
@@ -65,3 +76,6 @@ export default function App() {
   }
 }
 
+function isLoopbackPage(): boolean {
+  return ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+}

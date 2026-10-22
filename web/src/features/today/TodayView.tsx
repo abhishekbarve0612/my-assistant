@@ -23,16 +23,33 @@ export function TodayView({ data }: { data: ShellData }) {
   const today = useLocalDate();
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  // Coming back to the page after a while reloads every section, catch-up card included.
+  const [shown, setShown] = useState(0);
+  useRefreshWhenShown(useCallback(() => setShown((n) => n + 1), []));
   const date = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
-    <CatchUpCard onChanged={refresh} />
-    <ResumeSection workspaces={data.workspaces} />
-    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}`} workspace={workspace} />)}
-    {!!data.workspaces?.length && <SuggestedSection workspaces={data.workspaces} />}
-    <PersonalSection key={today} />
+    <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
+    <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
+    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}
+    {!!data.workspaces?.length && <SuggestedSection key={`suggested:${shown}`} workspaces={data.workspaces} />}
+    <PersonalSection key={`${today}:${shown}`} />
   </section>;
+}
+
+/** Reloads Today when the page comes back into view after a while, e.g. reopening the phone app,
+ * so a change made on the laptop shows without a manual refresh. */
+function useRefreshWhenShown(refresh: () => void, afterMs = 30_000) {
+  useEffect(() => {
+    let hiddenAt = 0;
+    const changed = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt >= afterMs) refresh();
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  }, [refresh, afterMs]);
 }
 
 function ResumeSection({ workspaces }: { workspaces: Workspace[] | null }) {

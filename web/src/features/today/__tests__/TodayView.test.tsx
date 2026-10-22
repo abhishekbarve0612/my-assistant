@@ -41,6 +41,20 @@ describe("Today", () => {
     expect(fake.actions.find((a) => a.id === "c1")!.state).toBe("completed");
   });
 
+  it("reloads when the app comes back after a while, showing changes made elsewhere", async () => {
+    const { fake } = renderApp("/today", {}, (fake) => { seed(fake); });
+    within(await plan()).getByRole("button", { name: "Done" });
+    fake.actions.find((a) => a.id === "c1")!.state = "completed"; // marked done on the laptop
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    const now = vi.spyOn(Date, "now");
+    visibility.mockReturnValue("hidden"); now.mockReturnValue(1_000_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    visibility.mockReturnValue("visible"); now.mockReturnValue(1_000_000 + 60_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Plan for Distributed systems" })).queryByRole("button", { name: "Done" })).toBeNull());
+    visibility.mockRestore(); now.mockRestore();
+  });
+
   it("opens the same plan again after a refresh, without duplicating items", async () => {
     const first = renderApp("/today", {}, (fake) => { seed(fake); });
     expect(within(await plan()).getAllByRole("article")).toHaveLength(1);

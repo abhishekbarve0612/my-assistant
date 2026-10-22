@@ -59,10 +59,18 @@ app installs on Android Chrome and iPhone Safari (checked in A6).
 
 ### A3. Phone Today
 
-`GET /api/v1/companion/today` returns today's plan items, open to-dos, the catch-up card, and
-`generated_at` for every workspace in one response. The phone view lists them with done,
-snooze, shrink and skip, using the existing action and reminder routes. A banner says when the
-data is older than 10 minutes, which is what an asleep Mac looks like.
+The V1 Today view already shows commissions, to-dos and the catch-up card, with done, snooze,
+shrink and skip, and it fits at 360 to 430 px. So the phone uses that same view instead of a
+second one, plus two changes for an app that sits in the background:
+
+- Today reloads when the app returns to the foreground after 30 seconds or more, so a change
+  made on the laptop shows up without a manual refresh.
+- When the Mac can't be reached (asleep, the app stopped, or Tailscale off), the phone says
+  that in plain words. It retries when the app is reopened or the network comes back.
+
+Because API responses are never cached, there is no stale data to warn about. A combined
+`/companion/today` endpoint is deferred until real use shows the per-workspace requests are
+slow.
 
 ### A4. Phone notifications
 

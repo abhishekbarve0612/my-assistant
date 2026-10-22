@@ -34,6 +34,8 @@ from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
+from assistant.focus import routes as focus_routes
+from assistant.focus.service import FocusService
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.interview import routes as interview_routes
@@ -165,6 +167,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.research = ResearchService(services.sources, services.jobs)
+    # Session purpose: an intention per thread, tangents parked for later (V3 task D1).
+    services.focus = FocusService(db, clock)
+    services.continuity.intentions = services.focus.session_intentions
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))
     services.conversations.context_layers = ContextPacker(services)
@@ -260,6 +265,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
     api.include_router(adaptive_routes.router)
+    api.include_router(focus_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

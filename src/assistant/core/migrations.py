@@ -1128,6 +1128,39 @@ MIGRATIONS: list[tuple[int, str]] = [
             CHECK (confidence IS NULL OR confidence IN ('low', 'ok', 'high'))
         """,
     ),
+    (
+        710,
+        """
+        CREATE TABLE thread_intentions (
+            thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            study_session_id TEXT,
+            text TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('open', 'met', 'partly', 'not_met')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            closed_at TEXT
+        );
+        CREATE TABLE parked_tangents (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+            message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+            text TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'proposed', 'parked', 'dismissed', 'done', 'converted'
+            )),
+            origin TEXT NOT NULL CHECK (origin IN ('assistant', 'owner')),
+            converted_kind TEXT CHECK (converted_kind IN ('todo', 'thread')),
+            converted_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX parked_tangents_scope ON parked_tangents(owner_id, workspace_id, state)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -64,6 +64,10 @@ class ContextPacker:
         if pack["role"] == "interviewer":
             interview = self.interview_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (interview, volatile) if p)
+        focus = getattr(self.services, "focus", None)
+        if focus is not None:
+            purpose = focus.context_block(ctx, thread_id)
+            volatile = "\n\n".join(p for p in (purpose, volatile) if p)
         return self.render_slow(pack), volatile
 
     def interview_block(self, ctx: OwnerContext, thread_id: str) -> str:

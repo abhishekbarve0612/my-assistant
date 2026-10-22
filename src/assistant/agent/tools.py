@@ -32,6 +32,9 @@ class ToolCall:
     ctx: OwnerContext
     workspace_id: str
     call_id: str
+    # The turn's thread and the owner's message it answers, for tools that point back at them.
+    thread_id: str | None = None
+    message_id: str | None = None
 
     @property
     def request_id(self) -> str:
@@ -105,7 +108,15 @@ class ToolRegistry:
         return tool.describe(arguments) if tool else name
 
     async def execute(
-        self, ctx: OwnerContext, workspace_id: str, call_id: str, name: str, arguments: dict
+        self,
+        ctx: OwnerContext,
+        workspace_id: str,
+        call_id: str,
+        name: str,
+        arguments: dict,
+        *,
+        thread_id: str | None = None,
+        message_id: str | None = None,
     ) -> dict:
         """Run one call. Always returns a result dict: {"ok": True, "result": ...} or
         {"ok": False, "error": {code, message}}."""
@@ -116,7 +127,8 @@ class ToolRegistry:
         if problems:
             return _error("invalid_arguments", "; ".join(problems[:5]))
         try:
-            result = tool.handler(ToolCall(ctx, workspace_id, call_id), arguments)
+            call = ToolCall(ctx, workspace_id, call_id, thread_id, message_id)
+            result = tool.handler(call, arguments)
             if inspect.isawaitable(result):
                 result = await result
         except DomainError as exc:
@@ -583,6 +595,38 @@ def research_tools(research) -> list[Tool]:
     ]
 
 
+def focus_tools(focus) -> list[Tool]:
+    """Offer to park a tangent. It waits for the owner's tap; nothing is parked by itself."""
+
+    def park(call: ToolCall, arguments: dict) -> dict:
+        if call.thread_id is None:
+            raise DomainError("invalid", "Tangents belong to a conversation.")
+        made = focus.propose_tangent(
+            call.ctx, call.thread_id, call.message_id, arguments["text"], call.request_id
+        )
+        return {"id": made["id"], "state": made["state"]}
+
+    return [
+        Tool(
+            name="park_tangent",
+            description=(
+                "Offer to park a tangent that deserves its own time, so the session can get back"
+                " to its intention. The owner decides whether to park it; it can later become a"
+                " to-do or its own thread. Use it sparingly, only for a real drift."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 300}},
+                "required": ["text"],
+                "additionalProperties": False,
+            },
+            handler=park,
+            effect="propose",
+            summary=lambda a: f"Offered to park \u201c{a.get('text', '')}\u201d"[:120],
+        )
+    ]
+
+
 def default_registry(services) -> ToolRegistry:
     tools = workspace_tools(services.workspaces)
     for name, build in (
@@ -592,6 +636,7 @@ def default_registry(services) -> ToolRegistry:
         ("continuity", continuity_tools),
         ("retrieval", retrieval_tools),
         ("research", research_tools),
+        ("focus", focus_tools),
     ):
         service = getattr(services, name, None)
         if service is not None:

@@ -19,7 +19,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from assistant.continuity import refs
 from assistant.continuity.memory import read_settings
@@ -52,6 +52,9 @@ class Bookmark:
     origin: str = "owner"
     created_at: str = ""
     workspace_id: str = ""
+    study_session_id: str | None = None
+    # What the session's threads were for, and whether he met it (V3 task D1).
+    intentions: list[dict] = field(default_factory=list)
 
     def to_json(self) -> dict:
         return asdict(self)
@@ -73,6 +76,7 @@ def _bookmark(row: sqlite3.Row, annotated: list[dict] | None = None) -> Bookmark
         origin=row["origin"],
         created_at=row["created_at"],
         workspace_id=row["workspace_id"],
+        study_session_id=row["study_session_id"],
     )
 
 
@@ -129,6 +133,8 @@ class ContinuityService:
         self.sessions = sessions or StudySessions(db, clock)
         self.jobs = jobs or JobService(db, clock)
         self.profiles = profiles or ProfileService(db, clock)
+        # (ctx, workspace_id, study_session_id) -> the session's intentions; set by the app.
+        self.intentions = None
 
     # Bookmarks
 
@@ -199,7 +205,12 @@ class ContinuityService:
             row = _latest(conn, ctx, workspace_id)
             if row is None:
                 return None
-            return _bookmark(row, refs.annotate(conn, ctx, json.loads(row["refs_json"])))
+            found = _bookmark(row, refs.annotate(conn, ctx, json.loads(row["refs_json"])))
+        if self.intentions is not None:
+            found = replace(
+                found, intentions=self.intentions(ctx, workspace_id, found.study_session_id)
+            )
+        return found
 
     # Session boundaries
 

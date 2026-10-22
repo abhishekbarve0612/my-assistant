@@ -169,7 +169,13 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
                 summary = registry.describe(name, arguments)
                 handle.tool_activity(call_id, name, summary, "running")
                 outcome = await registry.execute(
-                    handle.ctx, handle.workspace_id, call_id, name, arguments
+                    handle.ctx,
+                    handle.workspace_id,
+                    call_id,
+                    name,
+                    arguments,
+                    thread_id=handle.thread_id,
+                    message_id=handle.user_message_id,
                 )
                 handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
                 results_by_call[key] = outcome

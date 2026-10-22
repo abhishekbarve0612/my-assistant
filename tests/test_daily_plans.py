@@ -26,7 +26,7 @@ class FakeRecall:
     def __init__(self, items: list[dict]) -> None:
         self.items = items
 
-    def due(self, ctx, workspace_id: str, local_date: str) -> list[dict]:
+    def due_on(self, ctx, workspace_id: str, local_date: str) -> list[dict]:
         return self.items
 
 

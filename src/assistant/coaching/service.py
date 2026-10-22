@@ -536,3 +536,22 @@ def apply_goal_transition(
         (state, new_revision(), stamp(clock.now()), goal_id),
     )
     return goal_json(_load_goal(conn, ctx, goal_id))
+
+
+def open_actions(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> list[dict]:
+    """Accepted and in-progress work in a workspace, most relevant first (for bookmarks)."""
+    rows = conn.execute(
+        "SELECT id, title FROM actions WHERE owner_id = ? AND workspace_id = ?"
+        " AND state IN ('accepted', 'in_progress')"
+        " ORDER BY state = 'in_progress' DESC, planned_on DESC, updated_at DESC",
+        (ctx.owner_id, workspace_id),
+    ).fetchall()
+    return [{"id": row["id"], "title": row["title"]} for row in rows]
+
+
+def action_ref_available(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -> bool:
+    """Whether a reference to an action still points at one the owner has."""
+    row = conn.execute(
+        "SELECT 1 FROM actions WHERE id = ? AND owner_id = ?", (ref.get("id"), ctx.owner_id)
+    ).fetchone()
+    return row is not None

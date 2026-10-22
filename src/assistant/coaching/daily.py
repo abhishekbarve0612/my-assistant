@@ -42,7 +42,7 @@ class AvailabilitySource(Protocol):
 class RecallSource(Protocol):
     """Recall items due on a local date: dicts with at least an `id`."""
 
-    def due(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]: ...
+    def due_on(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]: ...
 
 
 class NoAvailability:
@@ -51,7 +51,7 @@ class NoAvailability:
 
 
 class NoRecall:
-    def due(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]:
+    def due_on(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]:
         return []
 
 
@@ -104,7 +104,7 @@ class DailyPlanner:
             )
         if not 0 <= available_minutes <= 24 * 60:
             raise DomainError("invalid", "Available minutes must be between 0 and 1440.")
-        due_recall = [item["id"] for item in self.recall.due(ctx, workspace_id, local_date)]
+        due_recall = [item["id"] for item in self.recall.due_on(ctx, workspace_id, local_date)]
 
         def mutation(conn: sqlite3.Connection) -> dict:
             return self._build(

@@ -240,3 +240,19 @@ def test_action_routes(tmp_path):
             headers=HEADERS,
         )
         assert bad.status_code == 422
+
+
+def test_open_actions_for_bookmarks(db, coaching, owner, other_owner, goal):
+    from assistant.coaching.service import action_ref_available, open_actions
+
+    started = coaching.create(owner, "workspace-a", draft(goal["id"], title="Started"), "c1")
+    coaching.transition(owner, started["id"], "in_progress", started["revision"], "t1")
+    waiting = coaching.create(owner, "workspace-a", draft(goal["id"], title="Waiting"), "c2")
+    coaching.propose(owner, "workspace-a", draft(goal["id"], title="Only an idea"), "c3")
+    with db.read() as conn:
+        assert [a["title"] for a in open_actions(conn, owner, "workspace-a")] == [
+            "Started",
+            "Waiting",
+        ]
+        assert action_ref_available(conn, owner, {"kind": "action", "id": waiting["id"]})
+        assert not action_ref_available(conn, other_owner, {"kind": "action", "id": waiting["id"]})

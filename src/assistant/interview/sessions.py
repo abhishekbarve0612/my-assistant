@@ -60,8 +60,10 @@ class InterviewSessions:
         timebox_minutes: int | None = None,
         include_pending: bool = False,
         reviewed_session_id: str | None = None,
+        question_ids: list[str] | None = None,
         request_id: str,
     ) -> dict:
+        """`question_ids` asks those questions (approved, of this kind) instead of picking."""
         if kind not in KINDS_FOR_SESSIONS:
             raise DomainError("invalid", f"Unknown interview kind: {kind}.")
         if level not in LEVELS:
@@ -79,7 +81,10 @@ class InterviewSessions:
             "workspace_id": workspace_id, "kind": kind, "level": level, "topic": topic,
             "mode": mode, "hint_policy": hint_policy, "timebox_minutes": minutes,
             "include_pending": include_pending, "reviewed_session_id": reviewed_session_id,
+            "question_ids": question_ids,
         }  # fmt: skip
+        if question_ids is not None and not 1 <= len(question_ids) <= 10:
+            raise DomainError("invalid", "Choose 1 to 10 questions.")
 
         def mutation(conn: sqlite3.Connection) -> dict:
             if (
@@ -94,6 +99,15 @@ class InterviewSessions:
             if reviewed_session_id is not None:
                 _owned(conn, ctx, reviewed_session_id)
                 questions = []
+            elif question_ids is not None:
+                allowed = {
+                    q["id"] for q in self.bank.approved(ctx, kind, include_pending=include_pending)
+                }
+                if not set(question_ids) <= allowed:
+                    raise DomainError(
+                        "invalid", f"Choose approved {TITLES[kind]} questions from the bank."
+                    )
+                questions = list(dict.fromkeys(question_ids))
             else:
                 questions = self._pick(conn, ctx, kind, level, topic, include_pending)
                 if not questions:

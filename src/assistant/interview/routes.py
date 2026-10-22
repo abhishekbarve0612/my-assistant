@@ -11,6 +11,7 @@ from assistant.identity.routes import Owner
 from assistant.interview.bank import QuestionBank
 from assistant.interview.feedback import InterviewFeedback
 from assistant.interview.imports import enqueue_import
+from assistant.interview.readiness import InterviewReadiness
 from assistant.interview.sessions import InterviewSessions
 
 RequestId = Field(min_length=1, max_length=128)
@@ -116,6 +117,7 @@ class StartSession(BaseModel):
     timebox_minutes: int | None = None
     include_pending: bool = False
     reviewed_session_id: str | None = None
+    question_ids: list[str] | None = Field(default=None, max_length=10)
     request_id: str = RequestId
 
 
@@ -185,3 +187,24 @@ def retry_feedback(session_id: str, body: RequestOnly, ctx: Owner, request: Requ
 @router.post("/scores/{score_id}/dispute")
 def dispute_score(score_id: str, body: Dispute, ctx: Owner, request: Request) -> dict:
     return feedback(request).dispute_score(ctx, score_id, body.reason, body.request_id)
+
+
+def readiness(request: Request) -> InterviewReadiness:
+    return request.app.state.services.interview_readiness
+
+
+class AcceptSuggestion(BaseModel):
+    review_id: str
+    # With a goal it becomes a commitment toward it; without one, a to-do.
+    goal_id: str | None = None
+    request_id: str = RequestId
+
+
+@router.get("/readiness")
+def get_readiness(ctx: Owner, request: Request) -> dict:
+    return readiness(request).overview(ctx)
+
+
+@router.post("/suggestions/accept", status_code=201)
+def accept_suggestion(body: AcceptSuggestion, ctx: Owner, request: Request) -> dict:
+    return readiness(request).accept(ctx, body.review_id, body.goal_id, body.request_id)

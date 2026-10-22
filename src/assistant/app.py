@@ -39,6 +39,7 @@ from assistant.identity.service import IdentityService
 from assistant.interview import routes as interview_routes
 from assistant.interview.bank import QuestionBank
 from assistant.interview.feedback import InterviewFeedback
+from assistant.interview.readiness import InterviewReadiness
 from assistant.interview.sessions import InterviewSessions
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
@@ -202,6 +203,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.interviews.pause_interrupted()
     services.conversations.before_turn.append(services.interviews.before_turn)
     services.interview_feedback = InterviewFeedback(db, clock, services.jobs)
+    services.interview_readiness = InterviewReadiness(
+        db, clock, services.coaching, services.retrieval
+    )
     services.reminders = ReminderScheduler(
         db,
         clock,

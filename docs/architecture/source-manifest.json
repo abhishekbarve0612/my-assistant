@@ -1,0 +1,106 @@
+{
+  "source": "chatty",
+  "baseline_commit": "d1bc5078d2f48ddd24c6a3a3304cec5f8f448456",
+  "imported_at": "2026-10-22T05:40:51+00:00",
+  "excluded_parts": [
+    ".git",
+    ".env",
+    "data",
+    "node_modules",
+    "dist",
+    ".next",
+    ".content",
+    "Library",
+    "content",
+    "worktrees",
+    ".worktrees"
+  ],
+  "files": [
+    {
+      "source": "src/chatty/pricing.py",
+      "target": "src/chatty/pricing.py",
+      "sha256": "f2b79b57bdd0906e70a3e8ebf54de078f31ce372b2cb3290cc336d153345526c"
+    },
+    {
+      "source": "src/chatty/providers/__init__.py",
+      "target": "src/chatty/providers/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "src/chatty/providers/base.py",
+      "target": "src/chatty/providers/base.py",
+      "sha256": "ea4d7da0131383e9ee82b2bd4b77d5254c6a6fbcb5a54dd09232bb6092b6191b"
+    },
+    {
+      "source": "src/chatty/providers/anthropic_provider.py",
+      "target": "src/chatty/providers/anthropic_provider.py",
+      "sha256": "b937fd61ec9c888aa9310bd4acf2b54fd25c47277006907bb88742a31b91b876"
+    },
+    {
+      "source": "src/chatty/providers/openai_compat.py",
+      "target": "src/chatty/providers/openai_compat.py",
+      "sha256": "c89dc902221f178798e6b392adc1e4772da409509f53f734608296ecfa9707e8"
+    },
+    {
+      "source": "src/chatty/providers/catalog.py",
+      "target": "src/chatty/providers/catalog.py",
+      "sha256": "947c2f1b06ae04669b5c3bea4078ca7e98486a5a23cd4274b322758f26dee412"
+    },
+    {
+      "source": "tests/test_pricing.py",
+      "target": "tests/chatty/test_pricing.py",
+      "sha256": "99550d6db5bea1747b69bb8de731b61c4db3cf59277ca189e31a8545df80ce79"
+    },
+    {
+      "source": "tests/test_anthropic_provider.py",
+      "target": "tests/chatty/test_anthropic_provider.py",
+      "sha256": "7cf03f96fb6a95eada10c4d256b26f92f2a4445225a51e74637824438231fafa"
+    },
+    {
+      "source": "uv.lock",
+      "target": "uv.lock",
+      "sha256": "f16e426baf50fb023c3f8f6fbe0ff70d53ac5adfc1c4d8e86e9f476256ab9dd5"
+    },
+    {
+      "source": "web/package.json",
+      "target": "web/package.json",
+      "sha256": "bba9dab7326008d21d2765ab3cc7be75f9cd8d7a63781cf6232b3f740c315d02"
+    },
+    {
+      "source": "web/package-lock.json",
+      "target": "web/package-lock.json",
+      "sha256": "6aad52498eac35668f8246bc969baf4117e5ad838a13b50fc72155ae0df2ed42"
+    },
+    {
+      "source": "web/tsconfig.json",
+      "target": "web/tsconfig.json",
+      "sha256": "dac5ec40e9f15d15432681bf605a3ee87635fa7dc16a2db17ca37b4dc89ccf98"
+    },
+    {
+      "source": "web/vite.config.ts",
+      "target": "web/vite.config.ts",
+      "sha256": "773cec50a330190b126fc41df24d460ea844ee5bc2c4533dbee9562e334cebf0"
+    },
+    {
+      "source": "web/src/ui/Button.tsx",
+      "target": "web/src/ui/Button.tsx",
+      "sha256": "d520ac320ba4cb16ed058c3a8e61fadb9bb2d860cc4a05f7d43aac8662c28713"
+    },
+    {
+      "source": "web/src/ui/Icon.tsx",
+      "target": "web/src/ui/Icon.tsx",
+      "sha256": "fbf26b5334799e7b17ad805ce4b058b7dacf5926ffb049802e1711d65858a54a"
+    },
+    {
+      "source": "web/src/spending/format.ts",
+      "target": "web/src/spending/format.ts",
+      "sha256": "46f66f1cee0cfac208852b3e505c49e21c9f1be975355c173c5c3386bc6f4f13"
+    },
+    {
+      "source": "web/src/spending/format.test.ts",
+      "target": "web/src/spending/format.test.ts",
+      "sha256": "1c63fda34b3788816ca6ad4cc6928029c70d04b6adee59dfc75987fd006fa657"
+    }
+  ],
+  "notes": "Chatty and this project have the same owner; Chatty has no separate licence file. The source checkout was read only; nothing was written to it."
+}

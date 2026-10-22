@@ -1,0 +1,45 @@
+"""Runtime settings, read from environment variables prefixed with ASSISTANT_."""
+
+from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ASSISTANT_", env_file=".env", extra="ignore")
+
+    # Where the database, blobs, and backups live. Never inside a source folder.
+    data_dir: Path = Path("data")
+    # "demo" needs no credentials and makes no paid calls. "live" sends model work to the
+    # configured provider, and only within a positive daily budget.
+    provider_mode: Literal["demo", "live"] = "demo"
+    # The owner's IANA timezone: daily plans, reminders, and daily budgets use its dates.
+    timezone: str = "Asia/Kolkata"
+    # V1 runs on the owner's Mac. Loopback needs no passphrase; any other address turns
+    # on passphrase login (see identity).
+    bind_host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and
+    # background (bookmarks, recall items, classification). Unset in demo mode.
+    conversation_model: str | None = None
+    background_model: str | None = None
+    anthropic_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+    )
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown timezone: {value}") from exc
+        return value
+
+    @property
+    def is_loopback(self) -> bool:
+        return self.bind_host in {"127.0.0.1", "::1", "localhost"}

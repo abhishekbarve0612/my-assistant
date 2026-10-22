@@ -16,9 +16,10 @@ import asyncio
 import json
 from dataclasses import dataclass
 
+from assistant.agent import care
 from assistant.agent.contracts import ModelMessage
 from assistant.agent.tools import ToolRegistry
-from assistant.conversations.service import Runner, TurnHandle, direct_chat
+from assistant.conversations.service import Runner, TurnHandle, care_chat, direct_chat
 from assistant.core.contracts import DomainError
 
 BUDGET_CODES = {"budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced"}
@@ -49,6 +50,9 @@ def agent_runner(registry: ToolRegistry, limits: Limits | None = None) -> Runner
 
 
 async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) -> None:
+    if care.classify(handle.user_text()):
+        await care_chat(handle)  # no tools and no study while the owner may be in crisis
+        return
     model = handle.model("conversation")
     if not model.capabilities.native_tools:
         await direct_chat(handle)

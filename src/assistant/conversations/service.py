@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import get_args
 from zoneinfo import ZoneInfo
 
+from assistant.agent import care
 from assistant.agent.contracts import (
     ModelMessage,
     ModelPort,
@@ -34,7 +35,7 @@ from assistant.agent.contracts import (
 )
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.policies import for_role
-from assistant.agent.prompts import volatile_text
+from assistant.agent.prompts import prompt, volatile_text
 from assistant.conversations import events
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
@@ -690,6 +691,9 @@ class TurnHandle:
 
 async def direct_chat(handle: TurnHandle) -> None:
     """The Task 6 runner: one model call, no tools."""
+    if care.classify(handle.user_text()):
+        await care_chat(handle)
+        return
     model = handle.model("conversation")
     result = await handle.call(model, handle.build_request(), 0)
     if result.stopped:
@@ -705,6 +709,28 @@ async def direct_chat(handle: TurnHandle) -> None:
         handle.fail("timeout", "The reply took too long. The text so far was kept.", True)
     else:
         handle.complete()
+
+
+async def care_chat(handle: TurnHandle) -> None:
+    """The care path: one call with the care instructions and no tools.
+
+    The owner always gets a caring answer. When no model can give one (demo mode, a budget
+    refusal, a failure or timeout), CARE_REPLY is written instead, or after any partial text.
+    """
+    model = handle.model("conversation")
+    result = None
+    if model.capabilities.paid:
+        try:
+            request = handle.build_request(extra_volatile=(prompt("care"),))
+            result = await handle.call(model, request, 0)
+        except DomainError:
+            log.warning("care reply fell back for turn %s", handle.turn_id, exc_info=True)
+        if result is not None and result.stopped:
+            return
+    if result is None or result.failure or result.timed_out or not result.text.strip():
+        partial = result is not None and result.text.strip()
+        handle.text(f"\n\n{care.CARE_REPLY}" if partial else care.CARE_REPLY)
+    handle.complete()
 
 
 def _thread(conn: sqlite3.Connection, ctx: OwnerContext, thread_id: str) -> sqlite3.Row:

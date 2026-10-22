@@ -9,6 +9,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
+from assistant.agent.context import ContextPacker
 from assistant.agent.loop import agent_runner
 from assistant.agent.providers import build_models
 from assistant.agent.tools import default_registry
@@ -130,6 +131,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.learning = LearningService(db, clock, services.continuity)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))
+    services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)
     services.reviews = ReviewService(

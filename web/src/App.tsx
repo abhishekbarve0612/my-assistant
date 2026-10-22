@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, UNAUTHENTICATED, getAuthSession, getHealth, getProfile, isRouteMissing } from "./api/client";
+import { ApiError, UNAUTHENTICATED, getAuthSession, getHealth, getProfile } from "./api/client";
 import type { AuthSession, Health, ProfileResponse } from "./api/contracts";
 import { Login } from "./features/auth/Login";
 import { Onboarding } from "./features/me/Onboarding";
@@ -28,8 +28,8 @@ export default function App() {
     try {
       const session = await getAuthSession();
       if (!session.authenticated) { setBoot({ stage: "login" }); return; }
-      const [health, about] = await Promise.all([getHealth(), loadProfile()]);
-      if (about && !about.profile.onboarded_at) { setBoot({ stage: "onboarding", about }); return; }
+      const [health, about] = await Promise.all([getHealth(), getProfile()]);
+      if (!about.profile.onboarded_at) { setBoot({ stage: "onboarding", about }); return; }
       setBoot({ stage: "ready", session, health });
     } catch (error) {
       if (error instanceof ApiError && error.code === "unauthenticated") { setBoot({ stage: "login" }); return; }
@@ -65,12 +65,3 @@ export default function App() {
   }
 }
 
-/** About me arrives with workstream D; until its route exists, the app opens without onboarding. */
-async function loadProfile(): Promise<ProfileResponse | null> {
-  try {
-    return await getProfile();
-  } catch (error) {
-    if (isRouteMissing(error)) return null;
-    throw error;
-  }
-}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getProfile } from "../../api/client";
 import type { ProfileResponse } from "../../api/contracts";
 import { Link, navigate } from "../../router";
-import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { Loading, Notice } from "../../ui/Notice";
 import { FIELD_LABEL } from "../inbox/InboxView";
 import { Onboarding, ROUTINE, WEEKDAYS } from "./Onboarding";
 
@@ -23,8 +23,7 @@ export function MeView() {
   const { about, error, load } = useProfile();
   return <section className="page">
     <header className="page-header"><h1>Me</h1><p>What the assistant knows about you. It only changes when you change it or accept a proposal.</p></header>
-    {error?.code === "route_missing" && <EmptyState title="About me isn't available yet">It opens once the profile service is installed.</EmptyState>}
-    {error && error.code !== "route_missing" && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
+    {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
     {!about && !error && <Loading />}
     {about && <section className="card about-me" aria-labelledby="about-heading">
       <div className="card-head"><h2 id="about-heading">About me</h2><Link className="button button-outline" to="/onboarding">Update</Link></div>

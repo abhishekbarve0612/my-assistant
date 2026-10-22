@@ -31,7 +31,7 @@ export type Route =
   | { area: "today" }
   | { area: "workspaces" }
   | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice"; threadId: string | null }
-  | { area: "library"; noteId: string | null }
+  | { area: "library"; noteId: string | null; folderId: string | null }
   | { area: "me" }
   | { area: "onboarding" }
   | { area: "inbox" }
@@ -51,7 +51,7 @@ export function parseRoute(path: string): Route {
       if (third === "material" || third === "practice") return { area: "workspace", workspaceId: second, view: third, threadId: null };
       return { area: "workspace", workspaceId: second, view: "conversation", threadId: null };
     case "library":
-      return { area: "library", noteId: second === "notes" && third ? third : null };
+      return { area: "library", noteId: second === "notes" && third ? third : null, folderId: second === "folders" && third ? third : null };
     case "me":
     case "onboarding":
     case "inbox":
@@ -66,6 +66,7 @@ export const paths = {
   workspace: (id: string) => `/workspaces/${encodeURIComponent(id)}`,
   thread: (workspaceId: string, threadId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
   view: (workspaceId: string, view: "material" | "practice") => `/workspaces/${encodeURIComponent(workspaceId)}/${view}`,
+  note: (id: string) => `/library/notes/${encodeURIComponent(id)}`,
 };
 
 /** An anchor that navigates in-app, keeping modified clicks (new tab, etc.) native. */

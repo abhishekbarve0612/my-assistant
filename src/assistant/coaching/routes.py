@@ -80,6 +80,12 @@ class Shrink(BaseModel):
     request_id: str = RequestId
 
 
+class Reschedule(BaseModel):
+    due_at: datetime | None
+    expected_revision: str
+    request_id: str = RequestId
+
+
 class SavePlan(BaseModel):
     local_date: str | None = None
     available_minutes: int | None = Field(default=None, ge=0, le=24 * 60)
@@ -157,6 +163,13 @@ def transition_action(action_id: str, body: ActionTransition, ctx: Owner, reques
 @router.post("/actions/{action_id}/shrink")
 def shrink_action(action_id: str, body: Shrink, ctx: Owner, request: Request) -> dict:
     return coaching(request).shrink(ctx, action_id, body.expected_revision, body.request_id)
+
+
+@router.post("/actions/{action_id}/reschedule")
+def reschedule_action(action_id: str, body: Reschedule, ctx: Owner, request: Request) -> dict:
+    return coaching(request).reschedule(
+        ctx, action_id, body.due_at, body.expected_revision, body.request_id
+    )
 
 
 @router.post("/workspaces/{workspace_id}/daily-plans", status_code=201)

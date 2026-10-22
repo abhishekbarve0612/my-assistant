@@ -665,6 +665,69 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX reflections_owner ON reflections(owner_id, created_at)
         """,
     ),
+    (
+        301,
+        """
+        CREATE TABLE reminder_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            settings_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE reminders (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            target_kind TEXT NOT NULL CHECK (
+                target_kind IN ('action', 'routine', 'weekly_checkin', 'morning_prompt')
+            ),
+            target_id TEXT NOT NULL,
+            occurrence TEXT NOT NULL,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            is_action INTEGER NOT NULL,
+            on_calendar INTEGER NOT NULL,
+            due_at TEXT NOT NULL,
+            original_due_at TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'scheduled', 'delivered', 'snoozed', 'skipped', 'missed', 'held', 'withdrawn'
+            )),
+            channel_refs_json TEXT NOT NULL DEFAULT '{}',
+            delivered_at TEXT,
+            catch_up_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, target_kind, target_id, occurrence)
+        );
+        CREATE INDEX reminders_due ON reminders(owner_id, state, due_at);
+        CREATE TABLE catch_up_cards (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            items_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            dismissed_at TEXT
+        );
+        CREATE TABLE calendar_links (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'connected', 'disconnected')),
+            calendar_name TEXT NOT NULL,
+            calendar_id TEXT,
+            oauth_state TEXT,
+            code_verifier TEXT,
+            connected_at TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE calendar_events (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            calendar_id TEXT NOT NULL,
+            event_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            start_at TEXT NOT NULL,
+            end_at TEXT,
+            synced_at TEXT NOT NULL,
+            PRIMARY KEY (owner_id, key)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

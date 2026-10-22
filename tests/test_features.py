@@ -1,6 +1,7 @@
 import subprocess
 import sys
 
+from assistant.config import Settings
 from assistant.continuity import refs
 from assistant.jobs.worker import PeriodicRunner, WorkerContext
 
@@ -47,3 +48,14 @@ def test_idle_session_sweep_is_registered():
     from assistant.jobs.worker import _PERIODIC
 
     assert "continuity.sweep_closed_sessions" in _PERIODIC
+
+
+def test_routine_nudges_reach_the_reminder_scheduler(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from assistant.app import create_app
+    from assistant.reminders.scheduler import MentorRoutine
+
+    app = create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]))
+    with TestClient(app):
+        assert isinstance(app.state.services.reminders.routine, MentorRoutine)

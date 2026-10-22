@@ -12,6 +12,8 @@ from assistant import features  # noqa: F401
 from assistant.agent.loop import agent_runner
 from assistant.agent.providers import build_models
 from assistant.agent.tools import default_registry
+from assistant.calendar import routes as calendar_routes
+from assistant.calendar.google import build_calendar
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
@@ -39,6 +41,8 @@ from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.service import MentorService
+from assistant.reminders import routes as reminder_routes
+from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
 from assistant.sources import routes as source_routes
 from assistant.sources.service import SourceService
 from assistant.usage import routes as usage_routes
@@ -62,6 +66,7 @@ STATUS_BY_CODE = {
     "budget_not_configured": 429,
     "budget_blocked": 429,
     "unpriced": 422,
+    "calendar_not_configured": 422,
     "model_not_configured": 503,
 }
 
@@ -125,6 +130,15 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.daily_plans = DailyPlanner(
         db, clock, availability=services.profiles, recall=services.recall
     )
+    # Reminders: the worker ticks them each minute; the app answers catch-up on demand.
+    services.calendar = build_calendar(db, clock, settings)
+    services.reminders = ReminderScheduler(
+        db,
+        clock,
+        calendar=services.calendar,
+        on_morning=morning_plans(services.workspaces, services.daily_plans),
+        routine=MentorRoutine(db, services.mentor),
+    )
     # Sessions that closed while the app was not running still get their bookmark jobs.
     services.continuity.sweep_all()
 
@@ -153,6 +167,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(continuity_routes.router)
     api.include_router(source_routes.router)
     api.include_router(mentor_routes.router)
+    api.include_router(reminder_routes.router)
+    api.include_router(calendar_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

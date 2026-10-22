@@ -44,6 +44,15 @@ def register_periodic(name: str, interval_seconds: float, fn: Periodic) -> None:
     _PERIODIC[name] = (interval_seconds, fn)
 
 
+Startup = Callable[[WorkerContext], None]
+_STARTUP: list[Startup] = []
+
+
+def register_worker_start(fn: Startup) -> None:
+    """Run `fn` once when a worker starts, e.g. to give a job module its model clients."""
+    _STARTUP.append(fn)
+
+
 @dataclass
 class PeriodicRunner:
     ctx: WorkerContext
@@ -134,5 +143,8 @@ def run_worker(settings: Settings, stop: threading.Event | None = None) -> None:
     clock = SystemClock()
     worker_id = f"{socket.gethostname()}:{os.getpid()}:{threading.get_ident()}"
     log.info("worker %s started", worker_id)
-    periodic = PeriodicRunner(WorkerContext(settings, db, clock))
+    ctx = WorkerContext(settings, db, clock)
+    for start in _STARTUP:
+        start(ctx)
+    periodic = PeriodicRunner(ctx)
     asyncio.run(_loop(JobService(db, clock), periodic, worker_id, stop))

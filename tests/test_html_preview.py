@@ -96,3 +96,25 @@ def test_standard_page_is_standalone_with_stylesheet():
     assert page.startswith("<!doctype html>")
     assert ".reader" in page and "<p>Body</p>" in page
     assert "<script>x()" not in page
+
+
+def test_markdown_pipe_tables_render_as_escaped_tables():
+    from assistant.library.preview import markdown_to_html, render_markdown_preview
+
+    text = "| Lock | Fair |\n| --- | :-: |\n| `ReentrantLock` | <b>yes</b> |\n\nAfter."
+    html = markdown_to_html(text)
+    assert "<thead><tr><th>Lock</th><th>Fair</th></tr></thead>" in html
+    assert "<td><code>ReentrantLock</code></td>" in html
+    assert "&lt;b&gt;yes&lt;/b&gt;" in html
+    assert "<p>After.</p>" in html
+    assert "<table>" in render_markdown_preview(text)
+    # A lone pipe in prose is not a table.
+    assert "<table>" not in markdown_to_html("a | b\nnext line")
+
+
+def test_frame_ancestors_only_in_the_header_policy():
+    from assistant.library.preview import CONTENT_POLICY, SANDBOX_POLICY, render_safe_preview
+
+    assert "frame-ancestors" not in CONTENT_POLICY
+    assert "frame-ancestors 'self'" in SANDBOX_POLICY and "sandbox" in SANDBOX_POLICY
+    assert "frame-ancestors" not in render_safe_preview("<p>x</p>")

@@ -59,3 +59,15 @@ def test_routine_nudges_reach_the_reminder_scheduler(tmp_path):
     app = create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]))
     with TestClient(app):
         assert isinstance(app.state.services.reminders.routine, MentorRoutine)
+
+
+def test_a_lone_worker_gets_the_live_reviewer(tmp_path):
+    import assistant.features  # noqa: F401
+    from assistant.jobs.worker import _STARTUP, WorkerContext
+    from assistant.library import review
+
+    ctx = WorkerContext(Settings(data_dir=tmp_path), None, None)
+    for start in _STARTUP:
+        start(ctx)
+    assert isinstance(review._reviewer, review.PolicyReviewer)
+    review.set_reviewer(None)

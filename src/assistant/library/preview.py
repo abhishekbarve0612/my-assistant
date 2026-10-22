@@ -37,12 +37,13 @@ ATTRIBUTES = {
 }
 _DATA_IMAGE = re.compile(r"^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$")
 
-# Served as a header too, where `sandbox` (not allowed in a meta tag) is added.
+# The meta copy travels with a downloaded file. Browsers ignore frame-ancestors and
+# sandbox in a meta tag, so only the response header (SANDBOX_POLICY) carries them.
 CONTENT_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none';"
-    " form-action 'none'; frame-ancestors 'self'"
+    " form-action 'none'"
 )
-SANDBOX_POLICY = CONTENT_POLICY + "; sandbox"
+SANDBOX_POLICY = CONTENT_POLICY + "; frame-ancestors 'self'; sandbox"
 
 READING_CSS = """
 :root { color-scheme: light dark; --ink: #1f2328; --muted: #59636e; --rule: #d1d9e0;
@@ -94,7 +95,8 @@ def sanitize(html: str) -> str:
 
 
 def markdown_to_html(text: str) -> str:
-    """A small, escaped Markdown subset for my notes: headings, lists, code, paragraphs."""
+    """A small, escaped Markdown subset for my notes: headings, lists, code, tables,
+    paragraphs."""
     out: list[str] = []
     paragraph: list[str] = []
     items: list[str] = []
@@ -128,6 +130,20 @@ def markdown_to_html(text: str) -> str:
                 code.append(lines[i])
                 i += 1
             out.append(f"<pre><code>{htmlib.escape(chr(10).join(code))}</code></pre>")
+        elif _is_table_row(line) and i + 1 < len(lines) and _TABLE_RULE.match(lines[i + 1]):
+            flush()
+            header = _cells(line)
+            i += 2
+            rows = []
+            while i < len(lines) and _is_table_row(lines[i]):
+                rows.append(_cells(lines[i]))
+                i += 1
+            head = "".join(f"<th>{inline(c)}</th>" for c in header)
+            body = "".join(
+                "<tr>" + "".join(f"<td>{inline(c)}</td>" for c in row) + "</tr>" for row in rows
+            )
+            out.append(f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
+            continue
         elif heading := re.match(r"^(#{1,6})\s+(.*)$", line):
             flush()
             level = len(heading.group(1))
@@ -147,6 +163,17 @@ def markdown_to_html(text: str) -> str:
         i += 1
     flush()
     return "\n".join(out)
+
+
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+
+
+def _is_table_row(line: str) -> bool:
+    return "|" in line and line.strip() != ""
+
+
+def _cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
 def _document(title: str, body: str, policy: bool) -> str:

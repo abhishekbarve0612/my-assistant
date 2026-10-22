@@ -6,6 +6,7 @@ on its own (`python -m assistant worker`) knows every job kind the API can queue
 Cross-module hooks live here rather than in either module, so features stay independent.
 """
 
+from assistant.agent.providers import build_models
 from assistant.calendar.google import build_calendar
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
@@ -14,11 +15,11 @@ from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
 from assistant.jobs.service import JobService
-from assistant.jobs.worker import WorkerContext, register_periodic
+from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.learning.recall import RecallService
-from assistant.library import review as _review  # noqa: F401 - the note_review job
+from assistant.library import review
 from assistant.library.blobs import BlobStore
 from assistant.library.service import note_ref_available
 from assistant.lifecycle import export as _export  # noqa: F401 - registers the export job
@@ -120,3 +121,11 @@ def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
 
 
 register_periodic("lifecycle.sweep_orphan_blobs", 24 * 60 * 60, _sweep_orphan_blobs)
+
+
+def _worker_models(ctx: WorkerContext) -> None:
+    """A worker started on its own gets the same live note reviewer as the app."""
+    review.set_reviewer(review.PolicyReviewer(build_models(ctx.settings)))
+
+
+register_worker_start(_worker_models)

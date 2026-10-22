@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import json
 import uuid
 
@@ -192,3 +193,42 @@ def test_a_prompt_is_required(setup, owner):
     research = setup[0]
     with pytest.raises(DomainError):
         research.prepare_study_guide(owner, "workspace-a", "   ", None, "g1")
+
+
+async def test_a_cancel_after_writing_keeps_the_guide_out(db, clock, owner, setup):
+    research, jobs, library, source, tmp_path = setup
+    set_budget(db, clock, owner)
+    live(tmp_path, guide_reply(db, clock, owner))
+    job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
+    real = HANDLERS[job.kind]
+
+    async def run_then_cancel(claimed, runtime):
+        result = await real.run(claimed, runtime)
+        jobs.cancel(owner, claimed.id)  # lands after the model finished, before publish
+        return result
+
+    handlers = {job.kind: dataclasses.replace(real, run=run_then_cancel)}
+    assert await run_once(jobs, handlers, "w1")
+    assert jobs.get(owner, job.id).state == "cancelled"
+    assert guides(db) == 0
+
+
+async def test_a_refused_publish_fails_the_job_not_the_worker(db, clock, owner, setup):
+    research, jobs, library, source, tmp_path = setup
+    set_budget(db, clock, owner)
+    create = {
+        "type": "create_note",
+        "kind": "study_guide",
+        "parent_id": None,
+        "title": "Mutexes",
+        "html": "<p>mine</p>",
+    }
+    tree = library.tree(owner, "workspace-a")["revision"]
+    library.apply(owner, "workspace-a", create, tree, "n1")
+    live(tmp_path, guide_reply(db, clock, owner))
+    job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
+    assert await run_once(jobs, HANDLERS, "w1")
+    done = jobs.get(owner, job.id)
+    assert done.state in {"failed", "needs_reconciliation"}
+    assert "already used" in done.error["message"]
+    assert guides(db) == 1

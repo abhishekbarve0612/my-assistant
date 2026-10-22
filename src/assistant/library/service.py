@@ -233,7 +233,8 @@ class LibraryService:
             for row in active
         ]
 
-    def note_revision_reader(self, note_id: str) -> Callable[[sqlite3.Connection], str | None]:
+    @staticmethod
+    def note_revision_reader(note_id: str) -> Callable[[sqlite3.Connection], str | None]:
         """For a job's `revision_of`: the note's current revision, read inside its finish."""
 
         def read(conn: sqlite3.Connection) -> str | None:
@@ -256,6 +257,19 @@ class LibraryService:
         *,
         actor: Actor = "owner",
     ) -> LibraryResult:
+        staged = self.prepare(operation)
+        with self.db.write() as conn:
+            return self.apply_in(
+                conn, ctx, workspace_id, staged, request_id, expected_revision, actor=actor
+            )
+
+    def prepare(self, operation: Operation | dict) -> StagedOperation:
+        """Validate an operation and store its content, outside any transaction.
+
+        Search chunks are cut here, and the blob goes in before the metadata that refers to
+        it. A staged operation that is never applied leaves only an orphan blob, which the
+        daily sweep removes.
+        """
         if isinstance(operation, dict):
             try:
                 operation = parse_operation(operation)
@@ -265,10 +279,23 @@ class LibraryService:
         if isinstance(operation, CreateNote | EditNote):
             fmt, text = _body(operation)
             data = text.encode()
-            # Search chunks are cut before the transaction, and the blob goes in before the
-            # metadata that refers to it.
-            chunks = _search_chunks(fmt, data)
-            content = _Content(fmt, self.blobs.put(data), len(data), chunks)
+            content = _Content(fmt, self.blobs.put(data), len(data), _search_chunks(fmt, data))
+        return StagedOperation(operation, content)
+
+    def apply_in(
+        self,
+        conn: sqlite3.Connection,
+        ctx: OwnerContext,
+        workspace_id: str,
+        staged: StagedOperation,
+        request_id: str,
+        expected_revision: str | None,
+        *,
+        actor: Actor = "owner",
+    ) -> LibraryResult:
+        """Apply a staged operation inside the caller's write transaction, e.g. a job's
+        publish step. `expected_revision=None` applies against whatever is current."""
+        operation, content = staged.operation, staged.content
         payload = {
             "workspace_id": workspace_id,
             "operation": operation.model_dump(),
@@ -279,7 +306,7 @@ class LibraryService:
         def mutation(conn: sqlite3.Connection) -> dict:
             _workspace(conn, ctx, workspace_id)
             current = _tree_revision(conn, workspace_id)
-            if current != expected_revision:
+            if expected_revision is not None and current != expected_revision:
                 raise DomainError(
                     "stale_revision",
                     "The library changed in another tab. Refresh before saving.",
@@ -288,11 +315,16 @@ class LibraryService:
             change = _Change(conn, ctx, workspace_id, actor, self.clock, current)
             return change.run(operation, content)
 
-        with self.db.write() as conn:
-            result = apply_once(
-                conn, ctx, request_id, "library.apply", payload, mutation, self.clock
-            )
+        result = apply_once(conn, ctx, request_id, "library.apply", payload, mutation, self.clock)
         return LibraryResult(**result)
+
+
+@dataclass(frozen=True)
+class StagedOperation:
+    """A validated library operation whose content is already in the blob store."""
+
+    operation: Operation
+    content: _Content | None
 
 
 class _Change:

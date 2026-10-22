@@ -114,13 +114,17 @@ async def run_once(
         service.fail(job, worker_id, str(exc) or type(exc).__name__, retryable=False)
     else:
         result = result or {}
-        service.finish(
-            job,
-            worker_id,
-            result,
-            publish=handler.publish(job, result) if handler.publish else None,
-            revision_of=handler.revision_of(job) if handler.revision_of else None,
-        )
+        try:
+            service.finish(
+                job,
+                worker_id,
+                result,
+                publish=handler.publish(job, result) if handler.publish else None,
+                revision_of=handler.revision_of(job) if handler.revision_of else None,
+            )
+        except Exception as exc:  # noqa: BLE001 - a refused publish fails the job, not the worker
+            log.exception("job %s (%s) could not publish", job.id, job.kind)
+            service.fail(job, worker_id, str(exc) or type(exc).__name__, retryable=False)
     finally:
         beating.cancel()
     return True

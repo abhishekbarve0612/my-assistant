@@ -23,6 +23,7 @@ from assistant.retrieval.service import RetrievalService
 from assistant.sources.service import SourceService
 
 PREPARE_STUDY_GUIDE = "prepare_study_guide"
+STAGED = "_staged"  # run hands the staged guide to publish; never stored
 MAX_PROMPT = 2_000
 
 
@@ -166,20 +167,36 @@ async def _run_prepare(job: Job, runtime: JobRuntime) -> dict:
             "title": result.data["title"],
             "html": page,
         }
-    saved = library.apply(
-        ctx,
-        workspace_id,
-        operation,
-        library.tree(ctx, workspace_id)["revision"],
-        f"job:{job.id}:guide",
-        actor="assistant",
-    )
+    # The guide is saved in the job's publish step, so a cancel or a newer edit that lands
+    # before the job finishes keeps it out of the library.
     return {
-        "note_id": saved.id,
-        "note_revision": saved.note_revision,
-        "href": saved.href,
         "citations": len(result.data["citations"]),
+        STAGED: (library.prepare(operation), library),
     }
 
 
-register(PREPARE_STUDY_GUIDE, Handler(run=_run_prepare))
+def _publish_prepare(job: Job, result: dict):
+    staged, library = result.pop(STAGED, (None, None))
+
+    def publish(conn) -> None:
+        if staged is None:
+            return  # skipped: nothing to save
+        saved = library.apply_in(
+            conn, job.ctx, job.workspace_id, staged, f"job:{job.id}:guide", None, actor="assistant"
+        )
+        result.update(note_id=saved.id, note_revision=saved.note_revision, href=saved.href)
+
+    return publish
+
+
+def _revision_of_prepare(job: Job):
+    note_id = job.payload["note_id"]
+    if note_id is None:
+        return None
+    return LibraryService.note_revision_reader(note_id)
+
+
+register(
+    PREPARE_STUDY_GUIDE,
+    Handler(run=_run_prepare, publish=_publish_prepare, revision_of=_revision_of_prepare),
+)

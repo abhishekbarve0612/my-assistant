@@ -169,6 +169,48 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX jobs_owner ON jobs(owner_id, workspace_id);
         """,
     ),
+    # Workstream B (200-299): the library.
+    (
+        200,
+        """
+        CREATE TABLE library_trees (
+            workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE library_nodes (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            parent_id TEXT REFERENCES library_nodes(id),
+            kind TEXT NOT NULL CHECK (kind IN ('folder', 'study_guide', 'my_note')),
+            title TEXT NOT NULL,
+            name_key TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            current_revision_id TEXT,
+            trashed_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX library_nodes_children
+            ON library_nodes(owner_id, workspace_id, parent_id, position);
+        CREATE TABLE note_revisions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            note_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE,
+            number INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            format TEXT NOT NULL CHECK (format IN ('html', 'markdown')),
+            blob_digest TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            author TEXT NOT NULL CHECK (author IN ('owner', 'assistant')),
+            review_id TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE (note_id, number)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -15,6 +15,9 @@ from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
+from assistant.library import routes as library_routes
+from assistant.library.blobs import BlobStore
+from assistant.library.service import LibraryService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -53,6 +56,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
             "Run `python -m assistant init` to initialise it first."
         )
 
+    blobs = BlobStore(settings.data_dir / "blobs")
     app = FastAPI(title="Assistant", docs_url=None, redoc_url=None)
     app.state.settings = settings
     app.state.clock = clock
@@ -65,6 +69,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         study_sessions=StudySessions(db, clock),
         budgets=BudgetService(db, clock),
         jobs=JobService(db, clock),
+        library=LibraryService(db, clock, blobs),
     )
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
@@ -85,5 +90,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
     api.include_router(job_routes.router)
+    api.include_router(library_routes.router)
     app.include_router(api)
     return app

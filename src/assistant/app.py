@@ -13,6 +13,8 @@ from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
+from assistant.usage import routes as usage_routes
+from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
 from assistant.workspaces.service import SettingsService, WorkspaceService
 
@@ -29,6 +31,9 @@ STATUS_BY_CODE = {
     "request_id_required": 422,
     "too_many_attempts": 429,
     "budget_exceeded": 429,
+    "budget_not_configured": 429,
+    "budget_blocked": 429,
+    "unpriced": 422,
 }
 
 
@@ -55,6 +60,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         identity=identity,
         workspaces=WorkspaceService(db, clock),
         settings=SettingsService(db, clock),
+        study_sessions=StudySessions(db, clock),
+        budgets=BudgetService(db, clock),
     )
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
@@ -73,5 +80,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
 
     api.include_router(identity_routes.router)
     api.include_router(workspace_routes.router)
+    api.include_router(usage_routes.router)
     app.include_router(api)
     return app

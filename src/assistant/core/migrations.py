@@ -94,6 +94,46 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE budget_policies (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            session_limit_microusd INTEGER NOT NULL CHECK (session_limit_microusd > 0),
+            day_limit_microusd INTEGER NOT NULL CHECK (day_limit_microusd > 0),
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE budget_reservations (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            study_session_id TEXT NOT NULL REFERENCES study_sessions(id),
+            local_day TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            purpose TEXT NOT NULL,
+            held_microusd INTEGER NOT NULL CHECK (held_microusd >= 0),
+            charged_microusd INTEGER NOT NULL CHECK (charged_microusd >= 0),
+            actual_microusd INTEGER,
+            state TEXT NOT NULL CHECK (state IN ('held', 'observed', 'missing', 'released')),
+            price_as_of TEXT,
+            usage_json TEXT,
+            created_at TEXT NOT NULL,
+            reconciled_at TEXT,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX budget_reservations_day ON budget_reservations(owner_id, local_day);
+        CREATE INDEX budget_reservations_session
+            ON budget_reservations(owner_id, study_session_id);
+        CREATE TABLE budget_discrepancies (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            reservation_id TEXT NOT NULL REFERENCES budget_reservations(id),
+            held_microusd INTEGER NOT NULL,
+            actual_microusd INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            acknowledged_at TEXT
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = MIGRATIONS[-1][0]

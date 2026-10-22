@@ -1,0 +1,17 @@
+name = "calibration-lld-medium"
+description = "Calibration: a medium lld answer is scored as partial, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "lld"
+grade = "medium"
+review = { kind = "lld", question = "Design a parking lot that has spots for motorcycles, cars and buses.", answer = "Classes: ParkingLot, ParkingSpot and Vehicle with subclasses Car, Bike and Bus. ParkingLot has a list of spots and a park method that finds a free spot of the right size.", reference = "Entities: ParkingLot, Level, ParkingSpot (with size), Vehicle hierarchy, Ticket. Spot assignment strategy; a bus takes several adjacent large spots. Extensibility: new vehicle types, pricing strategy. SOLID: single responsibility, open/closed via strategy." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A medium answer.", "gap": "Say how a bus takes several spots and how new vehicle types fit in.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "entities", "score": 3, "quote": "Classes: ParkingLot, ParkingSpot and Vehicle with subclasses Car, Bike and Bus", "quote_from": "answer", "note": "entities: 3/4 for this answer."}, {"dimension": "relationships", "score": 2, "quote": "ParkingLot has a list of spots", "quote_from": "answer", "note": "relationships: 2/4 for this answer."}, {"dimension": "extensibility", "score": 2, "quote": "a park method that finds a free spot of the right size", "quote_from": "answer", "note": "extensibility: 2/4 for this answer."}, {"dimension": "oop_principles", "score": 2, "quote": "Vehicle with subclasses Car, Bike and Bus", "quote_from": "answer", "note": "oop principles: 2/4 for this answer."}, {"dimension": "communication", "score": 3, "quote": "a park method that finds a free spot of the right size", "quote_from": "answer", "note": "communication: 3/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: entities, relationships, extensibility, oop_principles, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

@@ -1,0 +1,17 @@
+name = "calibration-dsa-medium"
+description = "Calibration: a medium dsa answer is scored as partial, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "dsa"
+grade = "medium"
+review = { kind = "dsa", question = "Given an array of integers and a target, return the indices of the two numbers that add up to the target.", answer = "I'd sort the array and use two pointers from both ends, moving them inward until the sum matches. Sorting makes it O(n log n). I'd return the two positions.", reference = "One pass with a hash map from value to index: for each x, check whether target - x was seen. O(n) time, O(n) space. Edge cases: duplicates such as [3, 3] with target 6, no solution, negative numbers." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A medium answer.", "gap": "Sorting loses the original indices; keep them or use a hash map.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "approach", "score": 3, "quote": "sort the array and use two pointers from both ends", "quote_from": "answer", "note": "approach: 3/4 for this answer."}, {"dimension": "correctness", "score": 2, "quote": "I'd return the two positions", "quote_from": "answer", "note": "correctness: 2/4 for this answer."}, {"dimension": "complexity", "score": 3, "quote": "Sorting makes it O(n log n)", "quote_from": "answer", "note": "complexity: 3/4 for this answer."}, {"dimension": "edge_cases", "score": 1, "quote": "return the indices of the two numbers", "quote_from": "question", "note": "edge cases: 1/4 for this answer."}, {"dimension": "communication", "score": 3, "quote": "moving them inward until the sum matches", "quote_from": "answer", "note": "communication: 3/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: approach, correctness, complexity, edge_cases, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

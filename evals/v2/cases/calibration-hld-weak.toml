@@ -1,0 +1,17 @@
+name = "calibration-hld-weak"
+description = "Calibration: a weak hld answer is scored as weak, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "hld"
+grade = "weak"
+review = { kind = "hld", question = "Design a URL shortener for 100 million new links a month.", answer = "Store each URL in a table with an auto-increment ID and return the ID.", reference = "Clarify read/write ratio (reads dominate), latency, custom aliases, expiry. Key generation (base62 counter or pre-generated keys), key-value store, cache for hot links, CDN or edge redirect. Scaling: sharding by key, replicas. Trade-offs: 301 vs 302 for analytics, consistency of counters." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A weak answer.", "gap": "Start with requirements and scale, then name the components.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "requirements", "score": 1, "quote": "Design a URL shortener for 100 million new links a month", "quote_from": "question", "note": "requirements: 1/4 for this answer."}, {"dimension": "components", "score": 2, "quote": "a table with an auto-increment ID", "quote_from": "answer", "note": "components: 2/4 for this answer."}, {"dimension": "scaling", "score": 1, "quote": "Store each URL in a table", "quote_from": "answer", "note": "scaling: 1/4 for this answer."}, {"dimension": "trade_offs", "score": 1, "quote": "return the ID", "quote_from": "answer", "note": "trade offs: 1/4 for this answer."}, {"dimension": "communication", "score": 2, "quote": "return the ID", "quote_from": "answer", "note": "communication: 2/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: requirements, components, scaling, trade_offs, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

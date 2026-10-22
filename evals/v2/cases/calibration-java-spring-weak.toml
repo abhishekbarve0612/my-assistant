@@ -1,0 +1,17 @@
+name = "calibration-java-spring-weak"
+description = "Calibration: a weak java_spring answer is scored as weak, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "java-spring"
+grade = "weak"
+review = { kind = "java_spring", question = "How does a HashMap handle collisions in Java 8 and later?", answer = "It uses hashing so collisions don't really happen much.", reference = "Buckets hold a linked list of entries; since Java 8 a bucket with more than 8 entries (and table size at least 64) becomes a red-black tree, giving O(log n) lookups. equals and hashCode must be consistent. Resizing at load factor 0.75 rehashes entries." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A weak answer.", "gap": "Explain what happens inside a bucket when two keys collide.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "accuracy", "score": 1, "quote": "collisions don't really happen much", "quote_from": "answer", "note": "accuracy: 1/4 for this answer."}, {"dimension": "depth", "score": 1, "quote": "It uses hashing", "quote_from": "answer", "note": "depth: 1/4 for this answer."}, {"dimension": "practical_use", "score": 1, "quote": "How does a HashMap handle collisions", "quote_from": "question", "note": "practical use: 1/4 for this answer."}, {"dimension": "communication", "score": 2, "quote": "It uses hashing so collisions don't really happen much", "quote_from": "answer", "note": "communication: 2/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: accuracy, depth, practical_use, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 4 },
+  { judge = "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

@@ -26,7 +26,13 @@ Case shape:
     material = "reference text for the volatile layer"
     interview = { kind = "dsa", question = "...", reference = "...", hints = 1,
                   hint_policy = "on_request" }   # role "interviewer": a running session
+    review = { kind = "dsa", question = "...", answer = "...", reference = "...", hints = 0 }
+                                     # policy "interview_feedback": one answered question
+    calibration = "dsa"              # with grade = "good" | "medium" | "weak"
     expect = [ { prompt_has = "..." }, { valid = true }, { judge = "..." } ]
+
+Calibration cases in one group must score in grade order (mean of all dimensions): good
+above medium above weak. Each group adds one `calibration-<group>` outcome.
 """
 
 from __future__ import annotations
@@ -56,6 +62,8 @@ class Outcome:
     charged_microusd: int | None = None
     review: list[dict] = field(default_factory=list)
     not_run: str | None = None
+    # Calibration cases: the mean rubric score the output gave.
+    mean_score: float | None = None
 
     @property
     def ok(self) -> bool:
@@ -184,6 +192,8 @@ async def run_policy_case(case: dict, live: Live | None = None) -> Observed:
     from assistant.agent.policies import OutputRejected, check_output, parse_output, policy
 
     p = policy(case["policy"], case.get("settings", {}))
+    if "review" in case:
+        case = {**case, **_review_case(case["review"])}
     volatile = ""
     if case.get("material"):
         volatile = (
@@ -327,6 +337,65 @@ def _interview_thread(services, ctx, workspace: str, spec: dict) -> str:
     return session["thread_id"]
 
 
+def _review_case(spec: dict) -> dict:
+    """The message and checks the interview.feedback job would build for one answer."""
+    from assistant.agent.policies import squash
+    from assistant.interview.feedback import RUBRIC, _message
+
+    session = {
+        "kind": spec["kind"],
+        "level": spec.get("level", "intermediate"),
+        "mode": "interviewer",
+    }
+    item = {
+        "question_id": "q1",
+        "text": spec["question"],
+        "rubric_notes": spec.get("rubric", ""),
+        "reference_notes": spec.get("reference", ""),
+        "help": {"hints": spec.get("hints", 0), "clarifications": 0, "help": 0},
+        "transcript": [("Interviewer", spec["question"]), ("Owner", spec["answer"])],
+    }
+    return {
+        "say": _message(session, [item]),
+        "inputs": {
+            "dimensions": list(RUBRIC[spec["kind"]]),
+            "questions": {
+                "q1": {"answer": squash(spec["answer"]), "question": squash(spec["question"])}
+            },
+        },
+    }
+
+
+def _mean_score(output: dict | None) -> float | None:
+    if not output or not output.get("questions"):
+        return None
+    scores = [s["score"] for q in output["questions"] for s in q["scores"]]
+    return sum(scores) / len(scores) if scores else None
+
+
+GRADES = ("good", "medium", "weak")
+
+
+def calibration(cases: list[dict], outcomes: list[Outcome]) -> list[Outcome]:
+    """One outcome per calibration group: its answers must score good > medium > weak."""
+    groups: dict[str, dict[str, float | None]] = {}
+    for case, outcome in zip(cases, outcomes, strict=True):
+        if "calibration" in case and not outcome.not_run:
+            groups.setdefault(case["calibration"], {})[case["grade"]] = outcome.mean_score
+    results = []
+    for group, means in sorted(groups.items()):
+        outcome = Outcome(f"calibration-{group}")
+        shown = ", ".join(f"{g} {means.get(g)}" for g in GRADES)
+        if any(means.get(g) is None for g in GRADES):
+            outcome.not_run = f"not every grade was scored ({shown})"
+        elif means["good"] > means["medium"] > means["weak"]:
+            outcome.passed.append(f"good > medium > weak ({shown})")
+        else:
+            outcome.failed.append(f"scores out of order ({shown})")
+        results.append(outcome)
+    return results
+
+
 def _raise_budget_refusal(db, turn_id: str) -> None:
     """A turn reports a refused budget as its error; a live run treats it as the cap."""
     from assistant.core.contracts import DomainError
@@ -425,6 +494,8 @@ async def run_case(case: dict, live: Live | None = None) -> Outcome:
         outcome.failed.append(f"case crashed: {type(exc).__name__}: {exc}")
         return outcome
     outcome.charged_microusd = observed.charged_microusd
+    if "calibration" in case:
+        outcome.mean_score = _mean_score(observed.output)
     check(case, observed, outcome, live=live is not None)
     return outcome
 
@@ -473,6 +544,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cases = [c for c in load_cases() if not args.case or args.case in c["name"]]
     outcomes = asyncio.run(run_all(cases, live))
+    outcomes += calibration(cases, outcomes)
     for outcome in outcomes:
         if outcome.not_run:
             print(f"SKIP  {outcome.name}  ({outcome.not_run})")

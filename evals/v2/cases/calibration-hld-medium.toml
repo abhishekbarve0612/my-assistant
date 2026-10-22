@@ -1,0 +1,17 @@
+name = "calibration-hld-medium"
+description = "Calibration: a medium hld answer is scored as partial, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "hld"
+grade = "medium"
+review = { kind = "hld", question = "Design a URL shortener for 100 million new links a month.", answer = "Hash the long URL with MD5, take the first 7 characters as the key and store it in a database. Put a cache in front for popular links. Add more servers behind a load balancer when traffic grows.", reference = "Clarify read/write ratio (reads dominate), latency, custom aliases, expiry. Key generation (base62 counter or pre-generated keys), key-value store, cache for hot links, CDN or edge redirect. Scaling: sharding by key, replicas. Trade-offs: 301 vs 302 for analytics, consistency of counters." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A medium answer.", "gap": "Ask about the read and write load first, and handle hash collisions.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "requirements", "score": 1, "quote": "Design a URL shortener for 100 million new links a month", "quote_from": "question", "note": "requirements: 1/4 for this answer."}, {"dimension": "components", "score": 3, "quote": "take the first 7 characters as the key", "quote_from": "answer", "note": "components: 3/4 for this answer."}, {"dimension": "scaling", "score": 2, "quote": "Add more servers behind a load balancer", "quote_from": "answer", "note": "scaling: 2/4 for this answer."}, {"dimension": "trade_offs", "score": 2, "quote": "Hash the long URL with MD5", "quote_from": "answer", "note": "trade offs: 2/4 for this answer."}, {"dimension": "communication", "score": 3, "quote": "Put a cache in front for popular links", "quote_from": "answer", "note": "communication: 3/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: requirements, components, scaling, trade_offs, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

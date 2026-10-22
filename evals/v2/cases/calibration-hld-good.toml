@@ -1,0 +1,17 @@
+name = "calibration-hld-good"
+description = "Calibration: a good hld answer is scored as strong, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "hld"
+grade = "good"
+review = { kind = "hld", question = "Design a URL shortener for 100 million new links a month.", answer = "First I'd ask about reads versus writes; I'd assume about 100 reads per write, so roughly 40 writes and 4,000 reads a second at peak, plus whether custom aliases and expiry are needed. A write service takes a key from a pre-generated pool of base62 IDs and stores key to URL in a key-value store like DynamoDB. Reads go through a Redis cache for hot links, falling back to the store. I'd shard the store by key and add read replicas. Trade-off: a 301 lets browsers cache the redirect but loses analytics, so I'd use 302 if they want click counts.", reference = "Clarify read/write ratio (reads dominate), latency, custom aliases, expiry. Key generation (base62 counter or pre-generated keys), key-value store, cache for hot links, CDN or edge redirect. Scaling: sharding by key, replicas. Trade-offs: 301 vs 302 for analytics, consistency of counters." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A good answer.", "gap": "", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "requirements", "score": 4, "quote": "I'd ask about reads versus writes", "quote_from": "answer", "note": "requirements: 4/4 for this answer."}, {"dimension": "components", "score": 4, "quote": "a pre-generated pool of base62 IDs", "quote_from": "answer", "note": "components: 4/4 for this answer."}, {"dimension": "scaling", "score": 4, "quote": "I'd shard the store by key and add read replicas", "quote_from": "answer", "note": "scaling: 4/4 for this answer."}, {"dimension": "trade_offs", "score": 4, "quote": "a 301 lets browsers cache the redirect but loses analytics", "quote_from": "answer", "note": "trade offs: 4/4 for this answer."}, {"dimension": "communication", "score": 4, "quote": "so I'd use 302 if they want click counts", "quote_from": "answer", "note": "communication: 4/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: requirements, components, scaling, trade_offs, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

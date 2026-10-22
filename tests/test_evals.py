@@ -121,3 +121,22 @@ async def test_a_live_policy_case_checks_the_model_output(monkeypatch):
     (outcome,) = await run.run_all([case], live)
     assert outcome.ok, outcome.failed
     assert outcome.charged_microusd and outcome.review
+
+
+def test_calibration_answers_must_score_in_grade_order():
+    calibration = [c for c in CASES if "calibration" in c]
+    assert {c["calibration"] for c in calibration} == {"dsa", "java-spring", "lld", "hld"}
+    assert len(calibration) == 12
+    outcomes = [__import__("asyncio").run(run.run_case(c)) for c in calibration]
+    assert all(o.ok for o in run.calibration(calibration, outcomes))
+
+    # Swap a group's good and weak scores and the order check fails.
+    dsa = [o for c, o in zip(calibration, outcomes, strict=True) if c["calibration"] == "dsa"]
+    grades = {c["grade"]: o for c, o in zip(calibration, outcomes, strict=True)
+              if c["calibration"] == "dsa"}  # fmt: skip
+    grades["good"].mean_score, grades["weak"].mean_score = (
+        grades["weak"].mean_score,
+        grades["good"].mean_score,
+    )
+    (checked,) = [o for o in run.calibration(calibration, outcomes) if o.name == "calibration-dsa"]
+    assert not checked.ok and len(dsa) == 3

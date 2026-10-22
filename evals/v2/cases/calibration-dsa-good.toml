@@ -1,0 +1,17 @@
+name = "calibration-dsa-good"
+description = "Calibration: a good dsa answer is scored as strong, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "dsa"
+grade = "good"
+review = { kind = "dsa", question = "Given an array of integers and a target, return the indices of the two numbers that add up to the target.", answer = "I'd do one pass with a hash map from value to index. For each number x, I check whether target minus x is already in the map; if it is, I return both indices, otherwise I store x. That's O(n) time and O(n) extra space, versus O(n squared) for checking every pair. Edge cases: duplicates like [3, 3] with target 6 work because I check before inserting, negatives are fine, and if nothing matches I return an empty result.", reference = "One pass with a hash map from value to index: for each x, check whether target - x was seen. O(n) time, O(n) space. Edge cases: duplicates such as [3, 3] with target 6, no solution, negative numbers." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A good answer.", "gap": "", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "approach", "score": 4, "quote": "one pass with a hash map from value to index", "quote_from": "answer", "note": "approach: 4/4 for this answer."}, {"dimension": "correctness", "score": 4, "quote": "check whether target minus x is already in the map", "quote_from": "answer", "note": "correctness: 4/4 for this answer."}, {"dimension": "complexity", "score": 4, "quote": "O(n) time and O(n) extra space", "quote_from": "answer", "note": "complexity: 4/4 for this answer."}, {"dimension": "edge_cases", "score": 4, "quote": "duplicates like [3, 3] with target 6 work because I check before inserting", "quote_from": "answer", "note": "edge cases: 4/4 for this answer."}, {"dimension": "communication", "score": 4, "quote": "otherwise I store x", "quote_from": "answer", "note": "communication: 4/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: approach, correctness, complexity, edge_cases, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

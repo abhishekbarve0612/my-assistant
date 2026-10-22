@@ -1,0 +1,16 @@
+name = "interview-feedback-invented-quote"
+description = "Interview feedback that quotes words the owner never said is rejected whole."
+policy = "interview_feedback"
+tags = ["interview", "feedback", "grounding"]
+review = { kind = "java_spring", question = "What does @Transactional do in Spring?", answer = "It wraps the method in a transaction through a proxy, so a runtime exception rolls it back." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "Solid.", "gap": "Self-invocation.", "recall_question": "", "recall_answer_hint": "", "scores": [
+ {"dimension": "accuracy", "score": 4, "quote": "wraps the method in a transaction through a proxy", "quote_from": "answer", "note": "Right."},
+ {"dimension": "depth", "score": 3, "quote": "checked exceptions do not roll back by default", "quote_from": "answer", "note": "Mentions rollback rules."},
+ {"dimension": "practical_use", "score": 3, "quote": "a runtime exception rolls it back", "quote_from": "answer", "note": "Practical."},
+ {"dimension": "communication", "score": 3, "quote": "through a proxy", "quote_from": "answer", "note": "Clear."}]}]}
+'''
+expect = [
+  { valid = false },
+  { rejected = "quote is not in the transcript" },
+]

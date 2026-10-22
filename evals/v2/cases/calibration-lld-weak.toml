@@ -1,0 +1,17 @@
+name = "calibration-lld-weak"
+description = "Calibration: a weak lld answer is scored as weak, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "lld"
+grade = "weak"
+review = { kind = "lld", question = "Design a parking lot that has spots for motorcycles, cars and buses.", answer = "A ParkingLot class with an array of spots and a method to park.", reference = "Entities: ParkingLot, Level, ParkingSpot (with size), Vehicle hierarchy, Ticket. Spot assignment strategy; a bus takes several adjacent large spots. Extensibility: new vehicle types, pricing strategy. SOLID: single responsibility, open/closed via strategy." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A weak answer.", "gap": "Name the entities and how they relate before writing methods.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "entities", "score": 2, "quote": "A ParkingLot class with an array of spots", "quote_from": "answer", "note": "entities: 2/4 for this answer."}, {"dimension": "relationships", "score": 1, "quote": "an array of spots", "quote_from": "answer", "note": "relationships: 1/4 for this answer."}, {"dimension": "extensibility", "score": 1, "quote": "Design a parking lot", "quote_from": "question", "note": "extensibility: 1/4 for this answer."}, {"dimension": "oop_principles", "score": 1, "quote": "A ParkingLot class", "quote_from": "answer", "note": "oop principles: 1/4 for this answer."}, {"dimension": "communication", "score": 1, "quote": "a method to park", "quote_from": "answer", "note": "communication: 1/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: entities, relationships, extensibility, oop_principles, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

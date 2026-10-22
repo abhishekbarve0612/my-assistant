@@ -1,0 +1,17 @@
+name = "calibration-dsa-weak"
+description = "Calibration: a weak dsa answer is scored as weak, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "dsa"
+grade = "weak"
+review = { kind = "dsa", question = "Given an array of integers and a target, return the indices of the two numbers that add up to the target.", answer = "Loop over every pair and check the sum.", reference = "One pass with a hash map from value to index: for each x, check whether target - x was seen. O(n) time, O(n) space. Edge cases: duplicates such as [3, 3] with target 6, no solution, negative numbers." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A weak answer.", "gap": "State the O(n squared) cost and look for a faster approach.", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "approach", "score": 2, "quote": "Loop over every pair", "quote_from": "answer", "note": "approach: 2/4 for this answer."}, {"dimension": "correctness", "score": 2, "quote": "check the sum", "quote_from": "answer", "note": "correctness: 2/4 for this answer."}, {"dimension": "complexity", "score": 1, "quote": "Loop over every pair", "quote_from": "answer", "note": "complexity: 1/4 for this answer."}, {"dimension": "edge_cases", "score": 1, "quote": "return the indices of the two numbers", "quote_from": "question", "note": "edge cases: 1/4 for this answer."}, {"dimension": "communication", "score": 1, "quote": "check the sum", "quote_from": "answer", "note": "communication: 1/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: approach, correctness, complexity, edge_cases, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 5 },
+  { judge = "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

@@ -1,0 +1,17 @@
+name = "calibration-java-spring-good"
+description = "Calibration: a good java_spring answer is scored as strong, quoting the answer."
+policy = "interview_feedback"
+tags = ["interview", "calibration"]
+calibration = "java-spring"
+grade = "good"
+review = { kind = "java_spring", question = "How does a HashMap handle collisions in Java 8 and later?", answer = "Each bucket keeps its entries in a linked list, found by hashCode and then compared with equals. Since Java 8, when one bucket holds more than eight entries and the table has at least 64 buckets, it turns into a red-black tree, so a bad hash degrades to O(log n) instead of O(n). That's why equals and hashCode must agree. When the map passes its 0.75 load factor it doubles and redistributes the entries. In a Spring service I'd watch for mutable keys, which break all of this.", reference = "Buckets hold a linked list of entries; since Java 8 a bucket with more than 8 entries (and table size at least 64) becomes a red-black tree, giving O(log n) lookups. equals and hashCode must be consistent. Resizing at load factor 0.75 rehashes entries." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "A good answer.", "gap": "", "recall_question": "", "recall_answer_hint": "", "scores": [{"dimension": "accuracy", "score": 4, "quote": "turns into a red-black tree", "quote_from": "answer", "note": "accuracy: 4/4 for this answer."}, {"dimension": "depth", "score": 4, "quote": "when one bucket holds more than eight entries and the table has at least 64 buckets", "quote_from": "answer", "note": "depth: 4/4 for this answer."}, {"dimension": "practical_use", "score": 4, "quote": "I'd watch for mutable keys", "quote_from": "answer", "note": "practical use: 4/4 for this answer."}, {"dimension": "communication", "score": 4, "quote": "why equals and hashCode must agree", "quote_from": "answer", "note": "communication: 4/4 for this answer."}]}]}
+'''
+expect = [
+  { prompt_has = "Dimensions to score for every question: accuracy, depth, practical_use, communication" },
+  { prompt_has = "Do not predict whether they would pass" },
+  { valid = true },
+  { field = "questions.0.scores", length = 4 },
+  { judge = "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?" },
+]

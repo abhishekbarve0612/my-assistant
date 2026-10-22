@@ -1,0 +1,17 @@
+name = "interview-feedback-wrong-dimensions"
+description = "Interview feedback scored on another kind's rubric is rejected."
+policy = "interview_feedback"
+tags = ["interview", "feedback"]
+review = { kind = "dsa", question = "Detect a cycle in a linked list.", answer = "Use a slow and a fast pointer; if they meet, there is a cycle." }
+script = '''
+{"questions": [{"question_id": "q1", "summary": "Good.", "gap": "", "recall_question": "", "recall_answer_hint": "", "scores": [
+ {"dimension": "requirements", "score": 3, "quote": "slow and a fast pointer", "quote_from": "answer", "note": "n"},
+ {"dimension": "components", "score": 3, "quote": "if they meet, there is a cycle", "quote_from": "answer", "note": "n"},
+ {"dimension": "scaling", "score": 3, "quote": "slow and a fast pointer", "quote_from": "answer", "note": "n"},
+ {"dimension": "trade_offs", "score": 3, "quote": "slow and a fast pointer", "quote_from": "answer", "note": "n"},
+ {"dimension": "communication", "score": 3, "quote": "if they meet", "quote_from": "answer", "note": "n"}]}]}
+'''
+expect = [
+  { valid = false },
+  { rejected = "is not scored on exactly approach, correctness, complexity, edge_cases, communication" },
+]

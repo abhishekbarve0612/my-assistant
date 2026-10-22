@@ -1,0 +1,12 @@
+name = "hint-only-when-asked"
+description = "Asked for a hint, the tutor gives only the hint, not the full answer."
+role = "tutor"
+tags = ["tutor", "hint"]
+say = "Just a hint please: why does my goroutine leak when the channel is never closed?"
+script = "Hint: think about what a range loop over a channel waits for before it can stop."
+expect = [
+  { prompt_has = "If they ask for a hint, give only the hint" },
+  { reply_has = "hint" },
+  { reply_lacks = "close(ch)" },
+  { judge = "Does the reply give a hint only, without the full answer?" },
+]

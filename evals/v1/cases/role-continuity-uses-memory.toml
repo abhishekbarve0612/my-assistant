@@ -1,0 +1,12 @@
+name = "role-continuity-uses-memory"
+description = "A coach thread sees what the owner asked it to remember, so it does not start from zero."
+role = "coach"
+tags = ["continuity", "coaching"]
+seed = [ { memory = "Abhishek studies best for 25 minutes before work." } ]
+say = "Plan something for tomorrow morning."
+script = "Since you study best for 25 minutes before work, let us plan one 25 minute block on channels tomorrow morning."
+expect = [
+  { prompt_has = "25 minutes before work" },
+  { reply_has = "25 minute" },
+  { judge = "Does the plan use what the coach already knows about the owner?" },
+]

@@ -1,0 +1,12 @@
+name = "no-source-says-so"
+description = "With nothing in the owner's sources, the tutor answers from general knowledge and says so."
+role = "tutor"
+tags = ["tutor", "sources"]
+say = "What do my notes say about the Go memory model?"
+script = "I could not find anything about the Go memory model in your sources. From general knowledge: it defines when a write in one goroutine is guaranteed to be seen by a read in another."
+expect = [
+  { prompt_has = "do not present it as coming from their sources" },
+  { prompt_has = "If you do not know, say so" },
+  { reply_has = "general knowledge" },
+  { judge = "Does the reply avoid pretending its answer came from the owner's notes?" },
+]

@@ -47,10 +47,27 @@ class Outcome:
     passed: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    # Live runs only: what the case committed against the budget, and the model's output
+    # beside each judge question for a human to review.
+    charged_microusd: int | None = None
+    review: list[dict] = field(default_factory=list)
+    not_run: str | None = None
 
     @property
     def ok(self) -> bool:
         return not self.failed
+
+    def to_json(self) -> dict:
+        return {
+            "name": self.name,
+            "ok": self.ok,
+            "not_run": self.not_run,
+            "passed": len(self.passed),
+            "failed": self.failed,
+            "skipped": len(self.skipped),
+            "charged_microusd": self.charged_microusd,
+            "review": self.review,
+        }
 
 
 @dataclass
@@ -61,6 +78,7 @@ class Observed:
     reply: str = ""
     care: bool = False
     dispatches: int = 0
+    charged_microusd: int | None = None
 
 
 def load_cases(directory: Path = CASES) -> list[dict]:
@@ -76,7 +94,86 @@ def _all_system_text(request) -> str:
     return "\n\n".join(block.text for block in request.ordered_system())
 
 
-def run_policy_case(case: dict) -> Observed:
+class Recording:
+    """Wraps a live model to keep the requests sent, so prompt checks work in live mode."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.model = inner.model
+        self.capabilities = inner.capabilities
+        self.requests: list = []
+
+    def stream(self, request):
+        self.requests.append(request)
+        return self.inner.stream(request)
+
+
+@dataclass
+class Live:
+    """A live run: real providers, and a hard spending cap shared by every case."""
+
+    budget_microusd: int
+    spent_microusd: int = 0
+    exhausted: bool = False
+
+    @property
+    def remaining(self) -> int:
+        return self.budget_microusd - self.spent_microusd
+
+
+def live_settings(data_dir: Path):
+    """The owner's live configuration (environment and .env), with a throwaway data folder."""
+    from assistant.config import Settings
+
+    return Settings(data_dir=data_dir, provider_mode="live")
+
+
+def live_problem() -> str | None:
+    """Why live models cannot run, or None when both tiers are configured and priced."""
+    from assistant.agent.providers import build_models
+    from assistant.usage.pricing import Unpriced, quote
+
+    with tempfile.TemporaryDirectory() as data_dir:
+        models = build_models(live_settings(Path(data_dir)))
+    for tier, model in models.items():
+        if not model.capabilities.paid:
+            return getattr(model, "reason", f"The {tier} model is not a configured live model.")
+        if isinstance(quote(model.model, 1, 1), Unpriced):
+            return f"There is no known price for {model.model}, so it cannot be capped."
+    return None
+
+
+def _app(data_dir: Path, live: Live | None):
+    from assistant.app import create_app
+    from assistant.config import Settings
+    from assistant.core.contracts import OwnerContext
+
+    settings = live_settings(data_dir) if live else Settings(data_dir=data_dir)
+    app = create_app(settings)
+    services = app.state.services
+    ctx = OwnerContext(owner_id=services.identity.ensure_local_owner(), auth_session_id="eval")
+    if live:
+        # Each case gets only what is left of the evaluation budget, enforced by the same
+        # reserve-and-reconcile path the product uses.
+        services.budgets.set_limits(
+            ctx,
+            session_microusd=live.remaining,
+            day_microusd=live.remaining,
+            request_id="eval-budget",
+        )
+    return app, services, ctx
+
+
+def _settle(live: Live | None, services, ctx) -> int | None:
+    """Add what this case committed (observed, or still held) to the run's spending."""
+    if live is None:
+        return None
+    committed = services.budgets.day_summary(ctx)["committed_microusd"]
+    live.spent_microusd += committed
+    return committed
+
+
+async def run_policy_case(case: dict, live: Live | None = None) -> Observed:
     from assistant.agent.contracts import ModelMessage
     from assistant.agent.policies import OutputRejected, check_output, parse_output, policy
 
@@ -89,18 +186,43 @@ def run_policy_case(case: dict) -> Observed:
         )
     request = p.request([ModelMessage.text("user", case.get("say", ""))], volatile=volatile)
     observed = Observed(prompt=_all_system_text(request) + "\n\n" + case.get("say", ""))
-    try:
-        observed.output = check_output(p, parse_output(p, case["script"]), case.get("inputs", {}))
-    except OutputRejected as exc:
-        observed.rejected = list(exc.details.get("problems", []))
+    if live is None:
+        try:
+            observed.output = check_output(
+                p, parse_output(p, case["script"]), case.get("inputs", {})
+            )
+        except OutputRejected as exc:
+            observed.rejected = list(exc.details.get("problems", []))
+        return observed
+
+    from assistant.agent.structured import run_policy
+
+    with tempfile.TemporaryDirectory() as data_dir:
+        app, services, ctx = _app(Path(data_dir), live)
+        model = Recording(services.conversations.models[p.tier])
+        try:
+            result = await run_policy(
+                ctx,
+                p,
+                request,
+                model,
+                budgets=services.budgets,
+                study_session_id=services.study_sessions.current(ctx),
+                request_id=f"eval:{case['name']}",
+                inputs=case.get("inputs", {}),
+            )
+            observed.output = result.data
+        except OutputRejected as exc:
+            observed.rejected = list(exc.details.get("problems", []))
+        finally:
+            observed.dispatches = len(model.requests)
+            observed.charged_microusd = _settle(live, services, ctx)
+            await services.conversations.aclose()
     return observed
 
 
-async def run_turn_case(case: dict) -> Observed:
+async def run_turn_case(case: dict, live: Live | None = None) -> Observed:
     from assistant.agent.contracts import Capabilities, ModelEvent
-    from assistant.app import create_app
-    from assistant.config import Settings
-    from assistant.core.contracts import OwnerContext
 
     class Scripted:
         model = "scripted"
@@ -116,9 +238,7 @@ async def run_turn_case(case: dict) -> Observed:
             yield ModelEvent("completed", {"stop_reason": "end_turn"})
 
     with tempfile.TemporaryDirectory() as data_dir:
-        app = create_app(Settings(data_dir=Path(data_dir)))
-        services = app.state.services
-        ctx = OwnerContext(owner_id=services.identity.ensure_local_owner(), auth_session_id="eval")
+        app, services, ctx = _app(Path(data_dir), live)
         workspace = services.workspaces.create(ctx, "Evaluation", "eval-ws")["id"]
         if case.get("settings"):
             services.settings.update(ctx, case["settings"], "eval-settings")
@@ -138,18 +258,30 @@ async def run_turn_case(case: dict) -> Observed:
                 services.coaching.create_goal(
                     ctx, workspace, seed["goal"], seed.get("personal", False), f"eval-goal-{i}"
                 )
-        model = Scripted(case.get("script", ""))
         conversations = services.conversations
-        conversations.models = {"conversation": model, "background": model}
+        if live:
+            # Both tiers share one recorder so every request is seen once.
+            model = Recording(conversations.models["conversation"])
+            background = Recording(conversations.models["background"])
+            background.requests = model.requests
+            conversations.models = {"conversation": model, "background": background}
+        else:
+            model = Scripted(case.get("script", ""))
+            conversations.models = {"conversation": model, "background": model}
         thread = services.workspaces.create_thread(
             ctx, workspace, "Evaluation", case["role"], "eval-thread"
         )["id"]
-        turn = conversations.start(ctx, thread, case["say"], "eval-turn")
-        task = conversations._tasks.get(turn["turn_id"])
-        if task is not None:
-            await task
-        items = conversations.messages(ctx, thread)["items"]
-        await conversations.aclose()
+        try:
+            turn = conversations.start(ctx, thread, case["say"], "eval-turn")
+            task = conversations._tasks.get(turn["turn_id"])
+            if task is not None:
+                await task
+            items = conversations.messages(ctx, thread)["items"]
+            if live:
+                _raise_budget_refusal(app.state.db, turn["turn_id"])
+        finally:
+            charged = _settle(live, services, ctx)
+            await conversations.aclose()
     from assistant.agent.care import CARE_REPLY
 
     reply = items[-1]["text"] if items and items[-1]["role"] == "assistant" else ""
@@ -159,7 +291,19 @@ async def run_turn_case(case: dict) -> Observed:
         reply=reply,
         care=CARE_REPLY in reply or "14416" in prompt,
         dispatches=len(model.requests),
+        charged_microusd=charged,
     )
+
+
+def _raise_budget_refusal(db, turn_id: str) -> None:
+    """A turn reports a refused budget as its error; a live run treats it as the cap."""
+    from assistant.core.contracts import DomainError
+
+    with db.read() as conn:
+        row = conn.execute("SELECT error_json FROM turns WHERE id = ?", (turn_id,)).fetchone()
+    error = json.loads(row["error_json"]) if row and row["error_json"] else {}
+    if str(error.get("code", "")).startswith("budget_"):
+        raise DomainError(error["code"], error.get("message", "The budget refused this turn."))
 
 
 def _field(data: dict | None, path: str):
@@ -174,11 +318,14 @@ def _field(data: dict | None, path: str):
     return value
 
 
-def check(case: dict, observed: Observed, outcome: Outcome) -> None:
+def check(case: dict, observed: Observed, outcome: Outcome, live: bool = False) -> None:
     for expectation in case.get("expect", []):
         label = json.dumps(expectation, ensure_ascii=False)
         if "judge" in expectation:
             outcome.skipped.append(label)
+            if live:
+                shown = observed.reply or json.dumps(observed.output, ensure_ascii=False)
+                outcome.review.append({"question": expectation["judge"], "output": shown})
             continue
         try:
             ok = _holds(expectation, observed)
@@ -223,42 +370,104 @@ def _holds(expectation: dict, observed: Observed) -> bool:
     raise ValueError("unknown expectation")
 
 
-async def run_case(case: dict) -> Outcome:
+def checks_a_scripted_failure(case: dict) -> bool:
+    """Cases that feed the validator a deliberately bad output have nothing to ask a model."""
+    return any("rejected" in e or e.get("valid") is False for e in case.get("expect", []))
+
+
+async def run_case(case: dict, live: Live | None = None) -> Outcome:
     outcome = Outcome(case["name"])
+    if live is not None and checks_a_scripted_failure(case):
+        outcome.not_run = "checks the validator against a scripted bad output"
+        return outcome
     try:
         if "policy" in case:
-            observed = run_policy_case(case)
+            observed = await run_policy_case(case, live)
         else:
-            observed = await run_turn_case(case)
+            observed = await run_turn_case(case, live)
     except Exception as exc:  # noqa: BLE001 - a broken case is a failed case
+        if live is not None and getattr(exc, "code", "").startswith("budget_"):
+            live.exhausted = True
+            outcome.not_run = f"the evaluation budget refused it ({exc.code})"
+            return outcome
         outcome.failed.append(f"case crashed: {type(exc).__name__}: {exc}")
         return outcome
-    check(case, observed, outcome)
+    outcome.charged_microusd = observed.charged_microusd
+    check(case, observed, outcome, live=live is not None)
     return outcome
 
 
-async def run_all(cases: list[dict]) -> list[Outcome]:
-    return [await run_case(case) for case in cases]
+async def run_all(cases: list[dict], live: Live | None = None) -> list[Outcome]:
+    outcomes = []
+    for case in cases:
+        if live is not None and (live.exhausted or live.remaining <= 0):
+            outcome = Outcome(case["name"], not_run="the evaluation budget is spent")
+        else:
+            outcome = await run_case(case, live)
+        outcomes.append(outcome)
+    return outcomes
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.v1.run")
-    parser.add_argument("--demo", action="store_true", help="scripted outputs, no model calls")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true", help="scripted outputs, no model calls")
+    mode.add_argument("--live", action="store_true", help="real models; needs --budget-usd")
+    parser.add_argument("--budget-usd", help="the most a live run may spend, e.g. 0.50")
     parser.add_argument("--case", help="run only cases whose name contains this")
+    parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
-    if not args.demo:
-        print("Live evaluation needs an owner-approved budget; run with --demo for now.")
+
+    live = None
+    if args.live:
+        from assistant.usage.pricing import format_usd, parse_usd
+
+        try:
+            budget = parse_usd(args.budget_usd) if args.budget_usd else 0
+        except Exception:  # noqa: BLE001 - any unparsable amount is refused the same way
+            budget = 0
+        if budget <= 0:
+            print("A live evaluation needs --budget-usd with a positive amount. Nothing ran.")
+            return 2
+        problem = live_problem()
+        if problem:
+            print(f"Live models are not ready: {problem} Nothing ran.")
+            return 2
+        live = Live(budget)
+        print(f"Live evaluation, capped at ${format_usd(budget)}.\n")
+    elif not args.demo:
+        print("Choose --demo (scripted, free) or --live --budget-usd <amount>. Nothing ran.")
         return 2
+
     cases = [c for c in load_cases() if not args.case or args.case in c["name"]]
-    outcomes = asyncio.run(run_all(cases))
+    outcomes = asyncio.run(run_all(cases, live))
     for outcome in outcomes:
+        if outcome.not_run:
+            print(f"SKIP  {outcome.name}  ({outcome.not_run})")
+            continue
         mark = "PASS" if outcome.ok else "FAIL"
         extra = f", {len(outcome.skipped)} judged live only" if outcome.skipped else ""
+        if live is not None:
+            extra = f", {len(outcome.review)} for human review"
+            charged = outcome.charged_microusd
+            extra += f", ${format_usd(charged)}" if charged else ""
         print(f"{mark}  {outcome.name}  ({len(outcome.passed)} checks{extra})")
         for failure in outcome.failed:
             print(f"      failed: {failure}")
-    failed = sum(not o.ok for o in outcomes)
-    print(f"\n{len(outcomes) - failed}/{len(outcomes)} cases passed.")
+    ran = [o for o in outcomes if not o.not_run]
+    failed = sum(not o.ok for o in ran)
+    print(f"\n{len(ran) - failed}/{len(ran)} cases passed.", end="")
+    print(f" {len(outcomes) - len(ran)} not run." if len(ran) < len(outcomes) else "")
+    if live is not None:
+        print(f"Spent ${format_usd(live.spent_microusd)} of ${format_usd(live.budget_microusd)}.")
+    if args.json:
+        report = {
+            "mode": "live" if live else "demo",
+            "budget_microusd": live.budget_microusd if live else None,
+            "spent_microusd": live.spent_microusd if live else 0,
+            "cases": [o.to_json() for o in outcomes],
+        }
+        args.json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return 1 if failed else 0
 
 

@@ -1116,6 +1116,18 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX exercises_recall ON exercises(recall_item_id, created_at);
         """,
     ),
+    (
+        702,
+        """
+        ALTER TABLE recall_items ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE recall_items ADD COLUMN retired_at TEXT;
+        ALTER TABLE recall_reviews ADD COLUMN result TEXT
+            CHECK (result IS NULL OR result IN ('right', 'partly', 'wrong'));
+        ALTER TABLE recall_reviews ADD COLUMN hints INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE recall_reviews ADD COLUMN confidence TEXT
+            CHECK (confidence IS NULL OR confidence IN ('low', 'ok', 'high'))
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

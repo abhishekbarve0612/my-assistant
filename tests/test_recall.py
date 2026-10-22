@@ -29,8 +29,9 @@ def propose_one(recall, owner, request_id="p1"):
 
 
 def test_ladder():
-    assert INTERVALS == (1, 3, 7, 21, 60)
-    assert [next_interval(i, True) for i in INTERVALS] == [3, 7, 21, 60, 60]
+    # V3 (task C3) adds a 120-day step at the top of the ladder.
+    assert INTERVALS == (1, 3, 7, 21, 60, 120)
+    assert [next_interval(i, True) for i in INTERVALS] == [3, 7, 21, 60, 120, 120]
     assert all(next_interval(i, False) == 1 for i in INTERVALS)
 
 
@@ -41,23 +42,23 @@ def test_proposed_items_wait_for_the_owner(recall, owner, clock):
     assert recall.due(owner) == []
 
 
-def test_items_follow_1_3_7_21_60_and_a_failure_resets(recall, owner, clock):
+def test_items_follow_1_3_7_21_60_120_and_a_failure_resets(recall, owner, clock):
     today = date(2026, 10, 22)  # the fixture clock's local date in Asia/Kolkata
     item = recall.accept(owner, propose_one(recall, owner).id, "a1")
     assert (item.state, item.interval_days, item.due_on) == ("active", 1, "2026-10-23")
     seen = []
-    for n, expected in enumerate([3, 7, 21, 60, 60]):
+    for n, expected in enumerate([3, 7, 21, 60, 120]):
         clock.advance(days=item.interval_days)
         assert [d.id for d in recall.due(owner)] == [item.id]
         item = recall.record_result(owner, item.id, passed=True, request_id=f"r{n}")
         seen.append(item.interval_days)
         assert item.interval_days == expected
-    assert seen == [3, 7, 21, 60, 60]
+    assert seen == [3, 7, 21, 60, 120]
     assert recall.due(owner) == []
-    clock.advance(days=60)
+    clock.advance(days=120)
     item = recall.record_result(owner, item.id, passed=False, request_id="fail")
     assert item.interval_days == 1
-    local_today = today + timedelta(days=1 + 3 + 7 + 21 + 60 + 60)
+    local_today = today + timedelta(days=1 + 3 + 7 + 21 + 60 + 120)
     assert item.due_on == (local_today + timedelta(days=1)).isoformat()
 
 

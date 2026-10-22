@@ -50,7 +50,16 @@ class ProposeRecall(Body):
 
 
 class RecallResult(Body):
-    passed: bool
+    # V1 sends `passed`; V3 sends `result`, with the hints used and how sure he felt.
+    passed: bool | None = None
+    result: Literal["right", "partly", "wrong"] | None = None
+    hints: int = Field(default=0, ge=0, le=10)
+    confidence: Literal["low", "ok", "high"] = "ok"
+    request_id: str = RequestId
+
+
+class Pin(Body):
+    pinned: bool
     request_id: str = RequestId
 
 
@@ -151,4 +160,28 @@ def dismiss_recall(item_id: str, body: Decide, ctx: Owner, request: Request) -> 
 
 @router.post("/recall-items/{item_id}/results")
 def recall_result(item_id: str, body: RecallResult, ctx: Owner, request: Request) -> dict:
-    return recall(request).record_result(ctx, item_id, body.passed, body.request_id).to_json()
+    item = recall(request).record_result(
+        ctx,
+        item_id,
+        body.passed,
+        body.request_id,
+        result=body.result,
+        hints=body.hints,
+        confidence=body.confidence,
+    )
+    return item.to_json()
+
+
+@router.post("/recall-items/{item_id}/pin")
+def pin_recall(item_id: str, body: Pin, ctx: Owner, request: Request) -> dict:
+    return recall(request).pin(ctx, item_id, body.pinned, body.request_id).to_json()
+
+
+@router.post("/recall-items/{item_id}/slow-down")
+def slow_recall(item_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return recall(request).slow_down(ctx, item_id, body.request_id).to_json()
+
+
+@router.post("/recall-items/{item_id}/retire")
+def retire_recall(item_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return recall(request).retire(ctx, item_id, body.request_id).to_json()

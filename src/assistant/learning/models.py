@@ -38,6 +38,10 @@ class RecallItem:
     due_on: str | None
     state: str
     workspace_id: str = ""
+    pinned: bool = False
+    retired: bool = False
+    # Why it is due, from its history (V3 adaptive recall).
+    why: str = ""
 
     def to_json(self) -> dict:
         return asdict(self)

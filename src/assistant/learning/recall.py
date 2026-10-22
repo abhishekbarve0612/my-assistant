@@ -1,9 +1,16 @@
 """Recall items: a few questions that come back at growing intervals.
 
 The assistant proposes 1 to 5 items after a study guide, note review, or attempt; nothing is
-scheduled until the owner accepts an item. An accepted item is due the next local day, and
-each review moves it along 1, 3, 7, 21, then 60 days (staying at 60). A failed recall
-resets it to 1 day. Due dates are the owner's local dates.
+scheduled until the owner accepts an item. An accepted item is due the next local day. Due
+dates are the owner's local dates.
+
+V3 (task C3) makes the next gap depend on how the answer went, by a rule he can read
+(`next_gap`): right without a hint moves up the ladder 1, 3, 7, 21, 60, 120 days; partly
+right keeps the gap; right with a hint halves it; wrong goes back to 1 day; low confidence
+shortens a right or partly right gap by about a third. Gaps stay between 1 and 120 days.
+A pinned item keeps its gap whatever the result. Each due item says why it is due (`why`).
+The daily plan's review slot still takes at most a few items a day, oldest first, so a
+backlog spreads over the following days instead of landing on one.
 """
 
 from __future__ import annotations
@@ -11,7 +18,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 
 from assistant.continuity import refs
 from assistant.continuity.scope import clean_text, not_found, owner_today, require_workspace
@@ -21,21 +28,36 @@ from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.learning.models import RecallItem
 
-INTERVALS = (1, 3, 7, 21, 60)
+INTERVALS = (1, 3, 7, 21, 60, 120)
+MAX_GAP = INTERVALS[-1]
 MAX_PROPOSED = 5
 ORIGIN_KINDS = {"study_guide", "note_review", "attempt", "source", "my_note"}
+RESULTS = ("right", "partly", "wrong")
+CONFIDENCE = ("low", "ok", "high")
+RESULT_WORDS = {"right": "right", "partly": "partly right", "wrong": "wrong"}
+
+
+def next_gap(current: int, result: str, hints: int = 0, confidence: str = "ok") -> int:
+    """The next gap in days. The same history always gives the same gap."""
+    if result == "wrong":
+        return 1
+    if result == "right" and hints:
+        gap = current // 2
+    elif result == "right":
+        gap = next((step for step in INTERVALS if step > current), MAX_GAP)
+    else:  # partly right
+        gap = current
+    if confidence == "low":
+        gap = round(gap * 0.7)
+    return max(1, min(MAX_GAP, gap))
 
 
 def next_interval(current: int, passed: bool) -> int:
-    if not passed:
-        return INTERVALS[0]
-    for step in INTERVALS:
-        if step > current:
-            return step
-    return INTERVALS[-1]
+    """V1's two-button result: remembered (right) or not yet (wrong)."""
+    return next_gap(current, "right" if passed else "wrong")
 
 
-def _item(row: sqlite3.Row) -> RecallItem:
+def _item(row: sqlite3.Row, why: str = "") -> RecallItem:
     return RecallItem(
         id=row["id"],
         question=row["question"],
@@ -45,7 +67,37 @@ def _item(row: sqlite3.Row) -> RecallItem:
         due_on=row["due_on"],
         state=row["state"],
         workspace_id=row["workspace_id"],
+        pinned=bool(row["pinned"]),
+        retired=row["retired_at"] is not None,
+        why=why,
     )
+
+
+def why(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
+    """One line on why the item is due, from its stored history."""
+    if row["state"] != "active" or row["due_on"] is None:
+        return ""
+    last = conn.execute(
+        "SELECT * FROM recall_reviews WHERE item_id = ? ORDER BY id DESC LIMIT 1", (row["id"],)
+    ).fetchone()
+    if last is None:
+        line = "New: first review since you kept it"
+    else:
+        result = last["result"] or ("right" if last["passed"] else "wrong")
+        words = RESULT_WORDS[result]
+        if result == "right" and last["hints"]:
+            words = "right with a hint"
+        ago = (today - date.fromisoformat(last["reviewed_on"])).days
+        when = "today" if ago == 0 else "yesterday" if ago == 1 else f"{ago} days ago"
+        line = f"Last answered {words} {when}"
+        if last["confidence"] == "low":
+            line += ", not sure of it"
+    if row["pinned"]:
+        days = row["interval_days"]
+        line += f"; pinned at {days} {'day' if days == 1 else 'days'}"
+    if row["due_on"] < today.isoformat():
+        line += f"; waiting since {row['due_on']}"
+    return line + "."
 
 
 class RecallService:
@@ -89,7 +141,8 @@ class RecallService:
 
     def get(self, ctx: OwnerContext, item_id: str) -> RecallItem:
         with self.db.read() as conn:
-            return _item(self._row(conn, ctx, item_id))
+            row = self._row(conn, ctx, item_id)
+            return _item(row, why(conn, row, owner_today(conn, ctx, self.clock)))
 
     def list(
         self, ctx: OwnerContext, workspace_id: str, state: str | None = None
@@ -101,7 +154,8 @@ class RecallService:
                 " AND (? IS NULL OR state = ?) ORDER BY created_at, rowid",
                 (ctx.owner_id, workspace_id, state, state),
             ).fetchall()
-        return [_item(row) for row in rows]
+            today = owner_today(conn, ctx, self.clock)
+            return [_item(row, why(conn, row, today)) for row in rows]
 
     def accept(self, ctx: OwnerContext, item_id: str, request_id: str) -> RecallItem:
         return self._decide(ctx, item_id, "active", request_id)
@@ -148,7 +202,8 @@ class RecallService:
                 " ORDER BY r.due_on, r.created_at, r.rowid LIMIT ?",
                 (ctx.owner_id, today, workspace_id, workspace_id, max(1, min(limit, 100))),
             ).fetchall()
-        return [_item(row) for row in rows]
+            local = owner_today(conn, ctx, self.clock)
+            return [_item(row, why(conn, row, local)) for row in rows]
 
     def due_on(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]:
         """Items due on or before a given local date (the daily plan's review slot)."""
@@ -162,43 +217,107 @@ class RecallService:
         return [_item(row).to_json() for row in rows]
 
     def record_result(
-        self, ctx: OwnerContext, item_id: str, passed: bool, request_id: str
+        self,
+        ctx: OwnerContext,
+        item_id: str,
+        passed: bool | None,
+        request_id: str,
+        *,
+        result: str | None = None,
+        hints: int = 0,
+        confidence: str = "ok",
     ) -> RecallItem:
+        """How the answer went: `result` (right, partly or wrong), or V1's `passed`."""
+        if result is None:
+            if passed is None:
+                raise DomainError("invalid", "Say how the answer went.")
+            result = "right" if passed else "wrong"
+        if result not in RESULTS:
+            raise DomainError("invalid", f"Result must be one of {', '.join(RESULTS)}.")
+        if confidence not in CONFIDENCE:
+            raise DomainError("invalid", f"Confidence must be one of {', '.join(CONFIDENCE)}.")
+        if not 0 <= hints <= 10:
+            raise DomainError("invalid", "Hints must be between 0 and 10.")
+
         def mutation(conn: sqlite3.Connection) -> dict:
             row = self._row(conn, ctx, item_id)
             if row["state"] != "active":
                 raise DomainError("conflict", "Only an accepted recall item can be reviewed.")
             today = owner_today(conn, ctx, self.clock)
-            after = next_interval(row["interval_days"], passed)
-            conn.execute(
-                "UPDATE recall_items SET interval_days = ?, due_on = ?, updated_at = ?"
-                " WHERE id = ?",
-                (
-                    after,
-                    (today + timedelta(days=after)).isoformat(),
-                    stamp(self.clock.now()),
-                    item_id,
-                ),
-            )
+            before = row["interval_days"]
+            after = before if row["pinned"] else next_gap(before, result, hints, confidence)
+            self._schedule(conn, item_id, after, today)
             conn.execute(
                 "INSERT INTO recall_reviews (owner_id, item_id, passed, interval_before,"
-                " interval_after, reviewed_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " interval_after, reviewed_on, created_at, result, hints, confidence)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    ctx.owner_id,
-                    item_id,
-                    int(bool(passed)),
-                    row["interval_days"],
-                    after,
-                    today.isoformat(),
-                    stamp(self.clock.now()),
+                    ctx.owner_id, item_id, int(result == "right"), before, after,
+                    today.isoformat(), stamp(self.clock.now()), result, hints, confidence,
                 ),
-            )
-            return _item(self._row(conn, ctx, item_id)).to_json()
+            )  # fmt: skip
+            row = self._row(conn, ctx, item_id)
+            return _item(row, why(conn, row, today)).to_json()
 
-        payload = {"id": item_id, "passed": bool(passed)}
+        payload = {"id": item_id, "result": result, "hints": hints, "confidence": confidence}
         with self.db.write() as conn:
             done = apply_once(conn, ctx, request_id, "recall.result", payload, mutation, self.clock)
         return RecallItem(**done)
+
+    def pin(self, ctx: OwnerContext, item_id: str, pinned: bool, request_id: str) -> RecallItem:
+        """A pinned item keeps its gap whatever the result."""
+
+        def change(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> None:
+            conn.execute(
+                "UPDATE recall_items SET pinned = ?, updated_at = ? WHERE id = ?",
+                (int(pinned), stamp(self.clock.now()), item_id),
+            )
+
+        return self._control(ctx, item_id, f"recall.pin.{int(pinned)}", change, request_id)
+
+    def slow_down(self, ctx: OwnerContext, item_id: str, request_id: str) -> RecallItem:
+        """Half as often again: the gap grows by half and counts from today."""
+
+        def change(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> None:
+            gap = max(2, min(MAX_GAP, round(row["interval_days"] * 1.5)))
+            self._schedule(conn, item_id, gap, today)
+
+        return self._control(ctx, item_id, "recall.slow_down", change, request_id)
+
+    def retire(self, ctx: OwnerContext, item_id: str, request_id: str) -> RecallItem:
+        """He knows it well enough: it stops coming back, and its history stays."""
+
+        def change(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> None:
+            now = stamp(self.clock.now())
+            conn.execute(
+                "UPDATE recall_items SET state = 'dismissed', due_on = NULL, retired_at = ?,"
+                " updated_at = ? WHERE id = ?",
+                (now, now, item_id),
+            )
+
+        return self._control(ctx, item_id, "recall.retire", change, request_id)
+
+    def _control(self, ctx, item_id: str, operation: str, change, request_id: str) -> RecallItem:
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = self._row(conn, ctx, item_id)
+            if row["state"] != "active":
+                raise DomainError("conflict", "Only an accepted recall item can be changed.")
+            today = owner_today(conn, ctx, self.clock)
+            change(conn, row, today)
+            row = self._row(conn, ctx, item_id)
+            return _item(row, why(conn, row, today)).to_json()
+
+        with self.db.write() as conn:
+            done = apply_once(
+                conn, ctx, request_id, operation, {"id": item_id}, mutation, self.clock
+            )
+        return RecallItem(**done)
+
+    def _schedule(self, conn: sqlite3.Connection, item_id: str, gap: int, today: date) -> None:
+        conn.execute(
+            "UPDATE recall_items SET interval_days = ?, due_on = ?, updated_at = ? WHERE id = ?",
+            (gap, (today + timedelta(days=gap)).isoformat(), stamp(self.clock.now()), item_id),
+        )
 
     @staticmethod
     def _row(conn: sqlite3.Connection, ctx: OwnerContext, item_id: str) -> sqlite3.Row:

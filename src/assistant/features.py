@@ -7,6 +7,7 @@ Cross-module hooks live here rather than in either module, so features stay inde
 """
 
 from assistant.coaching import service as coaching
+from assistant.coaching.models import ActionDraft
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
@@ -15,6 +16,7 @@ from assistant.jobs.worker import WorkerContext, register_periodic
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.library.service import note_ref_available
+from assistant.mentor import ports as mentor_ports
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
 from assistant.usage.service import StudySessions
@@ -26,6 +28,45 @@ refs.register("action", coaching.action_ref_available)
 refs.register("study_guide", note_ref_available)
 refs.register("my_note", note_ref_available)
 refs.register("source", source_ref_available)
+
+
+def _personal_goals(conn, ctx) -> list[dict]:
+    """The mentor suggests only for the owner's personal goals, and only active ones."""
+    rows = conn.execute(
+        "SELECT id, state FROM goals WHERE owner_id = ? AND personal = 1", (ctx.owner_id,)
+    ).fetchall()
+    return [{"id": row["id"], "state": row["state"]} for row in rows]
+
+
+def _accept_suggestion(db, clock, ctx, suggestion: dict, request_id: str) -> str | None:
+    """An accepted mentor suggestion becomes an accepted action on its goal."""
+    if suggestion["kind"] == "rest":
+        return None  # rest is not a task
+    with db.read() as conn:
+        goal = conn.execute(
+            "SELECT workspace_id FROM goals WHERE id = ? AND owner_id = ?",
+            (suggestion["goal_id"], ctx.owner_id),
+        ).fetchone()
+    if goal is None:
+        return None
+    draft = ActionDraft(
+        kind="commitment",
+        goal_id=suggestion["goal_id"],
+        title=suggestion["text"],
+        reason="You accepted this suggestion from your mentor.",
+        minutes=max(1, suggestion["minutes"]),
+        finish_condition="Done once today.",
+        smaller_version=suggestion["smaller_version"],
+        origin_message_id=None,
+    )
+    action = coaching.CoachingService(db, clock).create(
+        ctx, goal["workspace_id"], draft, request_id
+    )
+    return action["id"]
+
+
+mentor_ports.register_personal_goals(_personal_goals)
+mentor_ports.register_accept_suggestion(_accept_suggestion)
 
 
 def _sweep_closed_sessions(ctx: WorkerContext) -> None:

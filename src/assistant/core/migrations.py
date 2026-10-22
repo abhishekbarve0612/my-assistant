@@ -590,6 +590,81 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX source_chunks_source ON source_chunks(source_id, revision_id);
         """,
     ),
+    (
+        401,
+        """
+        CREATE TABLE routine_items (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN (
+                'eye_break', 'stretch', 'lunch', 'wind_down', 'custom'
+            )),
+            title TEXT NOT NULL,
+            schedule_json TEXT NOT NULL,
+            enabled INTEGER NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 1,
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX routine_items_built_in ON routine_items(owner_id, kind)
+            WHERE kind != 'custom';
+        CREATE TABLE personal_practices (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            goal_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            minutes INTEGER NOT NULL,
+            smaller_version TEXT NOT NULL,
+            smaller_minutes INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active', 'paused')),
+            personal INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE mentor_suggestions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            practice_id TEXT REFERENCES personal_practices(id) ON DELETE CASCADE,
+            goal_id TEXT NOT NULL,
+            local_date TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('practice', 'rest')),
+            text TEXT NOT NULL,
+            minutes INTEGER NOT NULL,
+            smaller_version TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'suggested', 'accepted', 'done', 'skipped', 'withdrawn'
+            )),
+            action_id TEXT,
+            signal_mark INTEGER NOT NULL DEFAULT 0,
+            personal INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE INDEX mentor_suggestions_day ON mentor_suggestions(owner_id, local_date);
+        CREATE TABLE wellbeing_signals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('tired', 'pain', 'illness', 'stop')),
+            goal_id TEXT,
+            note TEXT,
+            local_date TEXT NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX wellbeing_signals_day ON wellbeing_signals(owner_id, local_date);
+        CREATE TABLE reflections (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            summary TEXT NOT NULL,
+            next_step TEXT,
+            crisis INTEGER NOT NULL DEFAULT 0,
+            personal INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX reflections_owner ON reflections(owner_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

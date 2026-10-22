@@ -1,0 +1,165 @@
+"""Me: routine items and nudges, practices, suggestions, signals, and reflections."""
+
+from typing import Literal
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from assistant.identity.routes import Owner
+from assistant.mentor.service import MentorService
+
+RequestId = Field(min_length=1, max_length=128)
+LocalDate = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigureRoutine(Body):
+    kind: Literal["eye_break", "stretch", "lunch", "wind_down", "custom"]
+    enabled: bool
+    schedule: dict = Field(default_factory=dict)
+    request_id: str = RequestId
+
+
+class EnableRoutine(Body):
+    enabled: bool
+    request_id: str = RequestId
+
+
+class AddPractice(Body):
+    goal_id: str
+    title: str
+    minutes: int
+    smaller_version: str
+    smaller_minutes: int
+    request_id: str = RequestId
+
+
+class Decide(Body):
+    request_id: str = RequestId
+
+
+class Suggest(Body):
+    local_date: str | None = LocalDate
+    request_id: str = RequestId
+
+
+class Report(Body):
+    kind: Literal["tired", "pain", "illness", "stop"]
+    goal_id: str | None = None
+    note: str | None = None
+    request_id: str = RequestId
+
+
+class Reflect(Body):
+    message: str
+    next_step: str | None = None
+    request_id: str = RequestId
+
+
+def mentor(request: Request) -> MentorService:
+    return request.app.state.services.mentor
+
+
+def _today(ctx, request: Request) -> str:
+    timezone = request.app.state.services.settings.get(ctx)["timezone"]
+    return request.app.state.clock.local_date(timezone).isoformat()
+
+
+router = APIRouter()
+
+
+@router.get("/routine-items")
+def list_routine(ctx: Owner, request: Request) -> dict:
+    return {"items": [item.to_json() for item in mentor(request).routine(ctx)]}
+
+
+@router.post("/routine-items")
+def configure_routine(body: ConfigureRoutine, ctx: Owner, request: Request) -> dict:
+    return (
+        mentor(request)
+        .configure(ctx, body.kind, body.enabled, body.schedule, body.request_id)
+        .to_json()
+    )
+
+
+@router.get("/routine-items/nudges")
+def routine_nudges(
+    ctx: Owner,
+    request: Request,
+    date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+) -> dict:
+    local_date = date or _today(ctx, request)
+    return {"local_date": local_date, "items": mentor(request).nudges(ctx, local_date)}
+
+
+@router.patch("/routine-items/{item_id}")
+def enable_routine(item_id: str, body: EnableRoutine, ctx: Owner, request: Request) -> dict:
+    return mentor(request).set_enabled(ctx, item_id, body.enabled, body.request_id).to_json()
+
+
+@router.get("/me/practices")
+def list_practices(ctx: Owner, request: Request) -> dict:
+    return {"items": mentor(request).practices(ctx)}
+
+
+@router.post("/me/practices", status_code=201)
+def add_practice(body: AddPractice, ctx: Owner, request: Request) -> dict:
+    return mentor(request).add_practice(
+        ctx,
+        body.goal_id,
+        body.title,
+        body.minutes,
+        body.smaller_version,
+        body.smaller_minutes,
+        body.request_id,
+    )
+
+
+@router.post("/me/practices/{practice_id}/{action}")
+def set_practice(
+    practice_id: str,
+    action: Literal["pause", "resume"],
+    body: Decide,
+    ctx: Owner,
+    request: Request,
+) -> dict:
+    service = mentor(request)
+    change = service.pause_practice if action == "pause" else service.resume_practice
+    return change(ctx, practice_id, body.request_id)
+
+
+@router.post("/me/suggestions")
+def suggest(body: Suggest, ctx: Owner, request: Request) -> dict:
+    # Deterministic and free; the request ID is accepted for symmetry with other mutations.
+    local_date = body.local_date or _today(ctx, request)
+    items = mentor(request).suggest(ctx, local_date)
+    return {"local_date": local_date, "items": [item.to_json() for item in items]}
+
+
+@router.post("/me/suggestions/{suggestion_id}/{decision}")
+def decide_suggestion(
+    suggestion_id: str,
+    decision: Literal["accept", "skip", "done"],
+    body: Decide,
+    ctx: Owner,
+    request: Request,
+) -> dict:
+    return mentor(request).decide(ctx, suggestion_id, decision, body.request_id)
+
+
+@router.post("/me/signals", status_code=201)
+def report(body: Report, ctx: Owner, request: Request) -> dict:
+    return mentor(request).report(ctx, body.kind, body.goal_id, body.note, body.request_id)
+
+
+@router.get("/reflections")
+def list_reflections(ctx: Owner, request: Request) -> dict:
+    return {"items": [r.to_json() for r in mentor(request).reflections(ctx)]}
+
+
+@router.post("/reflections", status_code=201)
+def reflect(body: Reflect, ctx: Owner, request: Request) -> dict:
+    return mentor(request).reflect(ctx, body.message, body.request_id, body.next_step).to_json()

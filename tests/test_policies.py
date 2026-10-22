@@ -29,6 +29,7 @@ REQUIRED = {
     "note_review",
     "onboarding",
     "suggestion",
+    "question_extract",
 }
 
 
@@ -39,6 +40,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "recall",
         "bookmark",
         "suggestion",
+        "question_extract",
     }
     for name in POLICY_NAMES:
         p = policy(name)

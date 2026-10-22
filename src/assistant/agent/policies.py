@@ -202,6 +202,15 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    "question_extract": _object(
+        {
+            "questions": {
+                "type": "array",
+                "maxItems": 150,
+                "items": _object({"text": _text(600), "location_id": _text(200)}),
+            }
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -228,6 +237,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
     "suggestion": ("suggestion", "background", 300, "mentor", True),
+    "question_extract": ("question_extract", "background", 4_000, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor"}
@@ -292,7 +302,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     """Checks a schema cannot express, against what the policy was given. Raises
     OutputRejected; returns `data` (unchanged) when it holds.
 
-    inputs keys by policy: feedback {answer}; recall {location_ids}; note_review {note_text,
+    inputs keys by policy: question_extract {sections: {location_id: squashed text}};
+    feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
     """
@@ -315,6 +326,14 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 problems.append(f"marks[{i}] cites a location that was not given")
             if mark["kind"] == "clarity" and not mark["suggestion"]:
                 problems.append(f"marks[{i}] is a clarity mark without a suggestion")
+    elif name == "question_extract":
+        sections = inputs["sections"]
+        for i, item in enumerate(data["questions"]):
+            text = sections.get(item["location_id"])
+            if text is None:
+                problems.append(f"questions[{i}] cites a location that was not given")
+            elif not item["text"].strip() or squash(item["text"]) not in text:
+                problems.append(f"questions[{i}] is not in the file's words")
     elif name == "study_guide":
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):
@@ -338,3 +357,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     if problems:
         raise OutputRejected(name, problems)
     return data
+
+
+def squash(text: str) -> str:
+    """Lowercase letters and digits only, for checking that extracted words are the file's."""
+    return "".join(ch for ch in text.lower() if ch.isalnum())

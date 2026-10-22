@@ -9,19 +9,24 @@ from __future__ import annotations
 
 import sqlite3
 
+from assistant.agent.jobs import call_policy
+from assistant.agent.policies import squash
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.interview.bank import QuestionBank, SourceCandidates
-from assistant.interview.extract import extract_questions
+from assistant.interview.extract import Candidate, extract_questions, normalize
 from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job, JobService
 from assistant.library.blobs import BlobStore
 from assistant.sources.html import extract_html, extract_markdown, extract_text
+from assistant.sources.models import ExtractedSection
 from assistant.sources.pdf import extract_pdf
 
 IMPORT_JOB = "interview.import"
 STAGED = "_staged"
 MAX_SOURCES = 200
+# The most file text one model extraction call sees; longer files are read in part.
+MODEL_CHARS = 60_000
 _EXTRACTORS = {
     "html": extract_html,
     "markdown": extract_markdown,
@@ -38,6 +43,8 @@ def enqueue_import(
     source_ids: list[str] | None,
     folder_id: str | None,
     request_id: str,
+    use_model: bool = False,
+    study_session_id: str | None = None,
 ) -> Job:
     if bool(source_ids) == bool(folder_id):
         raise DomainError("invalid", "Choose some files or one source folder to import.")
@@ -45,8 +52,14 @@ def enqueue_import(
         raise DomainError("invalid", f"Import at most {MAX_SOURCES} files at once.")
     with db.read() as conn:
         _sources(conn, ctx, source_ids, folder_id)  # refuses unknown files before queueing
-    payload = {"source_ids": sorted(source_ids or []), "folder_id": folder_id}
-    return jobs.enqueue(ctx, None, IMPORT_JOB, payload, request_id)
+    payload = {
+        "source_ids": sorted(source_ids or []),
+        "folder_id": folder_id,
+        "use_model": use_model,
+    }
+    return jobs.enqueue(
+        ctx, None, IMPORT_JOB, payload, request_id, study_session_id=study_session_id
+    )
 
 
 def _sources(
@@ -88,19 +101,66 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
             found.append((row, revision["blob_digest"] if revision else None))
     staged: list[SourceCandidates] = []
     unreadable: list[str] = []
+    model_problems: list[dict] = []
     for row, digest in found:
         try:
             sections = _EXTRACTORS[row["kind"]](blobs.read(digest)) if digest else []
         except (DomainError, OSError):
             unreadable.append(row["name"])
             continue
-        staged.append(SourceCandidates(row["id"], row["name"], extract_questions(sections)))
+        candidates = extract_questions(sections)
+        if not candidates or job.payload.get("use_model"):
+            try:
+                candidates = _merge(candidates, await _model_questions(job, runtime, row, sections))
+            except DomainError as refused:  # budget refused, or the answer was rejected
+                model_problems.append({"source": row["name"], "reason": refused.message})
+        staged.append(SourceCandidates(row["id"], row["name"], candidates))
     empty = [s.source_name for s in staged if not s.candidates]
     return {
+        "model_problems": model_problems,
         STAGED: (QuestionBank(db, runtime.service.clock), staged),
         "unreadable": unreadable,
         "no_questions_found": empty,
     }
+
+
+async def _model_questions(
+    job: Job, runtime: JobRuntime, source: sqlite3.Row, sections: list[ExtractedSection]
+) -> list[Candidate]:
+    """Ask the background model for the file's questions. Without a live model, nothing."""
+    parts, used = [], 0
+    for section in sections:
+        block = f"[{section.location_id}] {section.heading}\n{section.text}"
+        if used + len(block) > MODEL_CHARS:
+            break
+        parts.append(block)
+        used += len(block)
+    shown = sections[: len(parts)]
+    if not shown:
+        return []
+    message = f"File: {source['name']}\n\n" + "\n\n".join(parts)
+    inputs = {"sections": {s.location_id: squash(f"{s.heading} {s.text}") for s in shown}}
+    result = await call_policy(
+        job, runtime, "question_extract", message, inputs=inputs, name_suffix=source["id"]
+    )
+    if result is None:
+        return []
+    headings = {s.location_id: s.heading for s in shown}
+    return [
+        Candidate(" ".join(q["text"].split()), headings[q["location_id"]], q["location_id"])
+        for q in result.data["questions"]
+    ]
+
+
+def _merge(found: list[Candidate], more: list[Candidate]) -> list[Candidate]:
+    seen = {normalize(c.text) for c in found}
+    merged = list(found)
+    for candidate in more:
+        key = normalize(candidate.text)
+        if key and key not in seen:
+            seen.add(key)
+            merged.append(candidate)
+    return merged
 
 
 def _publish(job: Job, result: dict):

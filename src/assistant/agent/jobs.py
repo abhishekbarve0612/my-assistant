@@ -76,8 +76,12 @@ async def call_policy(
     inputs: dict | None = None,
     volatile: str = "",
     research: bool = False,
+    name_suffix: str = "",
 ) -> StructuredResult | None:
     """One structured call for a job, or None when no live model is configured.
+
+    A job that makes several calls of one policy gives each a `name_suffix`, so each call has
+    its own budget request ID.
 
     With `research`, the call may use the provider's web search and fetch (two searches and
     three pages), when the model supports and prices them."""
@@ -103,7 +107,7 @@ async def call_policy(
         model,
         budgets=BudgetService(db, clock),
         study_session_id=session,
-        request_id=f"job:{job.id}:{job.attempts}:{name}",
+        request_id=f"job:{job.id}:{job.attempts}:{name}{':' + name_suffix if name_suffix else ''}",
         inputs=inputs,
         on_dispatch=runtime.mark_dispatch,
     )

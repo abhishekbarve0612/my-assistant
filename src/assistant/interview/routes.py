@@ -15,6 +15,8 @@ RequestId = Field(min_length=1, max_length=128)
 class StartImport(BaseModel):
     source_ids: list[str] | None = None
     folder_id: str | None = None
+    # Also ask the background model (within budget), not only for files the rules can't read.
+    use_model: bool = False
     request_id: str = RequestId
 
 
@@ -65,6 +67,7 @@ def start_import(body: StartImport, ctx: Owner, request: Request) -> dict:
         source_ids=body.source_ids,
         folder_id=body.folder_id,
         request_id=body.request_id,
+        use_model=body.use_model,
     )
     return job.to_json()
 

@@ -338,3 +338,85 @@ def test_routes_scope_to_the_owner_and_import_through_the_api(app, services, ctx
         )
         assert changed.json()["kind"] == "lld"
         assert len(client.get("/api/v1/interview/questions").json()["items"]) == 6
+
+
+# The model pass, for files the rules can't read
+
+MESSY = (
+    b"Interview with Acme, round 2. They started with the difference between an abstract "
+    b"class and an interface in Java, then moved to designing a URL shortener for a "
+    b"million users a day.\n"
+)
+
+
+@pytest.fixture
+def no_models():
+    from assistant.agent import jobs as agent_jobs
+
+    yield agent_jobs
+    agent_jobs.configure({})
+
+
+def live(agent_jobs, *calls):
+    from model_fakes import GatedModel
+
+    model = GatedModel(*calls, paid=True)
+    agent_jobs.configure({"conversation": model, "background": model})
+    return model
+
+
+def reply(data: dict) -> list:
+    import json
+
+    from model_fakes import DONE, text, usage
+
+    return [text(json.dumps(data)), usage(300, 60), DONE]
+
+
+def test_without_a_model_a_messy_file_is_reported_not_guessed(services, app, ctx, workspace):
+    messy = upload(services, ctx, workspace, "acme.txt", MESSY, "u1")
+    report = import_files(services, app, ctx, [messy], "i1")
+    assert report["new"] == 0 and report["no_questions_found"] == ["acme.txt"]
+
+
+def test_the_model_reads_a_messy_file_in_its_own_words_only(
+    services, app, ctx, workspace, clock, no_models
+):
+    from model_fakes import set_budget
+
+    set_budget(app.state.db, clock, ctx)
+    messy = upload(services, ctx, workspace, "acme.txt", MESSY, "u1")
+    model = live(
+        no_models,
+        reply(
+            {
+                "questions": [
+                    {
+                        "text": "the difference between an abstract class and an interface in Java",
+                        "location_id": "top",
+                    },
+                    {
+                        "text": "designing a URL shortener for a million users a day",
+                        "location_id": "top",
+                    },
+                ]
+            }
+        ),
+        reply(
+            {
+                "questions": [
+                    {"text": "How would you shard the URL table?", "location_id": "top"},
+                ]
+            }
+        ),
+    )
+    report = import_files(services, app, ctx, [messy], "i1")
+    assert report["new"] == 2 and model.dispatches == 1
+    kinds = sorted(q["kind"] for q in services.question_bank.list(ctx))
+    assert kinds == ["hld", "java_spring"]
+
+    # An invented question is rejected, and nothing from that answer is stored.
+    report = import_files(services, app, ctx, [messy], "i2")  # rules find nothing again
+    assert report["new"] == 0 and report["duplicates"] == 0
+    assert report["model_problems"][0]["source"] == "acme.txt"
+    assert len(services.question_bank.list(ctx)) == 2

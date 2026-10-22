@@ -38,6 +38,7 @@ from assistant.learning.recall import RecallService
 from assistant.learning.service import LearningService
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
+from assistant.library.review import ReviewService
 from assistant.library.service import LibraryService
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.service import MentorService
@@ -131,6 +132,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.conversations.runner = agent_runner(default_registry(services))
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)
+    services.reviews = ReviewService(
+        db, clock, services.library, services.jobs, services.continuity
+    )
     # Daily commissions fit About me's weekly availability and leave room for due recall.
     services.daily_plans = DailyPlanner(
         db, clock, availability=services.profiles, recall=services.recall

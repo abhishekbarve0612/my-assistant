@@ -79,28 +79,7 @@ class RecallService:
 
         def mutation(conn: sqlite3.Connection) -> dict:
             require_workspace(conn, ctx, workspace_id)
-            now = stamp(self.clock.now())
-            ids = []
-            for item in cleaned:
-                item_id = uuid.uuid4().hex
-                conn.execute(
-                    "INSERT INTO recall_items (id, owner_id, workspace_id, question, answer_hint,"
-                    " origin_json, interval_days, due_on, state, created_at, updated_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'proposed', ?, ?)",
-                    (
-                        item_id,
-                        ctx.owner_id,
-                        workspace_id,
-                        item["question"],
-                        item["answer_hint"],
-                        json.dumps(origin),
-                        INTERVALS[0],
-                        now,
-                        now,
-                    ),
-                )
-                ids.append(item_id)
-            return {"ids": ids}
+            return {"ids": insert_proposals(conn, ctx, self.clock, workspace_id, cleaned, origin)}
 
         with self.db.write() as conn:
             made = apply_once(
@@ -229,6 +208,39 @@ class RecallService:
         if row is None:
             raise not_found("recall item")
         return row
+
+
+def insert_proposals(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    clock: Clock,
+    workspace_id: str,
+    items: list[dict],
+    origin: dict,
+) -> list[str]:
+    """Store proposed items ({question, answer_hint}) inside the caller's transaction."""
+    now = stamp(clock.now())
+    ids = []
+    for item in items[:MAX_PROPOSED]:
+        item_id = uuid.uuid4().hex
+        conn.execute(
+            "INSERT INTO recall_items (id, owner_id, workspace_id, question, answer_hint,"
+            " origin_json, interval_days, due_on, state, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'proposed', ?, ?)",
+            (
+                item_id,
+                ctx.owner_id,
+                workspace_id,
+                item["question"],
+                item["answer_hint"],
+                json.dumps(origin),
+                INTERVALS[0],
+                now,
+                now,
+            ),
+        )
+        ids.append(item_id)
+    return ids
 
 
 def _resolve(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -> bool:

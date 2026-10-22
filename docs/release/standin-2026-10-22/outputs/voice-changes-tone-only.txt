@@ -1,0 +1,10 @@
+Short answer: same map, different promise about order.
+
+- **HashMap**: no ordering guarantee. Iteration order can look random and can change as the map resizes. Allows one null key and null values. Average O(1) get/put.
+- **LinkedHashMap**: a HashMap plus a doubly linked list running through the entries. Iteration follows **insertion order** by default, or **access order** if you construct it with `accessOrder = true`. Same O(1) get/put, slightly more memory per entry.
+
+Why access order matters: combine it with overriding `removeEldestEntry()` and you get a simple LRU cache in a few lines. That's a classic interview follow-up.
+
+Rule of thumb: need predictable iteration order (or an LRU cache)? LinkedHashMap. Otherwise, HashMap.
+
+Next rep: sketch an LRU cache of capacity 3 using LinkedHashMap, then trace what gets evicted after a few gets and puts. Nice quick win.

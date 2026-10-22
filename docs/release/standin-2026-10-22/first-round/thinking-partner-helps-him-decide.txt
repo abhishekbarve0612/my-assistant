@@ -1,0 +1,12 @@
+Here's how I read the decision: what to focus on for the next six weeks so you're in the best shape for those interviews. That means the choice isn't really "Kafka or Spring?" It's "which of the two will the interviews actually probe?"
+
+Some assumptions you can check:
+- **Going deeper on Spring pays off**, if the roles are Java backend roles where Spring Boot is the main stack. Then questions on DI, transactions, JPA and similar topics are likely.
+- **Kafka pays off**, if the job descriptions name Kafka or event-driven systems, or if system design rounds are a big part of the loop.
+
+Realistic options:
+1. Spring deep-dive only
+2. Kafka from scratch
+3. Mostly Spring, plus a small slice of Kafka: core concepts (topics, partitions, consumer groups, delivery guarantees), enough to discuss it in design rounds
+
+Before weighing these: what do the job descriptions for the roles you're interviewing for actually list? If you haven't looked yet, check 3–5 of them for Spring vs Kafka mentions.

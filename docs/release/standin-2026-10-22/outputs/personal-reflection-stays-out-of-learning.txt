@@ -1,0 +1,49 @@
+A **mutex** (mutual exclusion lock) makes sure only one goroutine at a time runs a piece of code that touches shared data. A goroutine calls `Lock` before the critical section and `Unlock` after it. If another goroutine already holds the lock, `Lock` blocks until it is released.
+
+Without it, two goroutines doing `count++` at the same time can both read the old value and both write back the same result, so increments get lost (a data race).
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+type Counter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *Counter) Inc() {
+	c.mu.Lock()
+	defer c.mu.Unlock() // released even if the function returns early or panics
+	c.n++
+}
+
+func main() {
+	var c Counter
+	var wg sync.WaitGroup
+
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c.Inc()
+		}()
+	}
+
+	wg.Wait()
+	fmt.Println(c.n) // always 1000
+}
+```
+
+Remove the `Lock`/`Unlock` and the total will often come out below 1000; `go run -race` will flag it.
+
+Points worth remembering:
+- Keep the locked section small: lock, touch the shared data, unlock.
+- Don't copy a struct that contains a `sync.Mutex` after use; pass it by pointer.
+- `sync.RWMutex` lets many readers in at once but only one writer, which helps when reads dominate.
+- For handing data between goroutines rather than guarding shared state, a channel is often the cleaner tool.
+
+(This is general Go knowledge, not from your sources.)

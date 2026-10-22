@@ -1,0 +1,18 @@
+Good one to think through before committing six weeks.
+
+**The decision:** where to put most of your prep time for the next six weeks. Kafka breadth, or Spring depth. Your deadline is the first interview.
+
+**Assumptions to check:**
+- *The roles you're interviewing for will ask about Kafka.* You can check this: read the job descriptions, or ask the recruiter what the technical rounds cover.
+- *Your Spring is "good enough" already.* You can check this too (see the experiment below). It may be weaker or stronger than it feels.
+- *Six weeks is enough to get interview-ready on Kafka from scratch.* That's plausible for concepts (topics, partitions, consumer groups, delivery guarantees). Being convincing about production experience is a different thing.
+- *Depth in your core stack counts for more than a new tool.* That's my reasoning, not a fact. It depends on the role.
+
+**Options:**
+1. **Spring depth first.** Strengthen what interviewers will almost certainly probe.
+2. **Kafka now.** Close a gap if the roles clearly list it.
+3. **Smaller version, mostly Spring plus a thin Kafka layer.** Spend roughly 80/20. Learn enough Kafka to explain the core ideas and how a Spring app would use it (e.g. Spring for Kafka with one producer and one consumer).
+
+**A cheap experiment (this week):** do a 45-minute mock where you answer five Spring questions out loud without notes, recording yourself. Use questions like how a bean's lifecycle works, how `@Transactional` behaves across self-calls, and how auto-configuration picks beans. Then do the same with three Kafka basics. Notice where you stall. Pair that with checking the job descriptions. Together they'll show you where the real gap is.
+
+One question to start: what do the job descriptions for these interviews actually say? Do they mention Kafka or event-driven systems, or is it mainly Spring/backend?

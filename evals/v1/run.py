@@ -31,6 +31,9 @@ Case shape:
     calibration = "dsa"              # with grade = "good" | "medium" | "weak"
     expect = [ { prompt_has = "..." }, { valid = true }, { judge = "..." } ]
 
+An expectation marked `scripted = true` tests the scripted output's exact wording or shape
+(a phrase, a count) and is checked only in demo runs; a real model may say it differently.
+
 Calibration cases in one group must score in grade order (mean of all dimensions): good
 above medium above weak. Each group adds one `calibration-<group>` outcome.
 """
@@ -189,7 +192,9 @@ def _settle(live: Live | None, services, ctx) -> int | None:
     return committed
 
 
-async def run_policy_case(case: dict, live: Live | None = None) -> Observed:
+async def run_policy_case(
+    case: dict, live: Live | None = None, capture: list | None = None
+) -> Observed:
     from assistant.agent.contracts import ModelMessage
     from assistant.agent.policies import OutputRejected, check_output, parse_output, policy
 
@@ -204,6 +209,8 @@ async def run_policy_case(case: dict, live: Live | None = None) -> Observed:
         )
     request = p.request([ModelMessage.text("user", case.get("say", ""))], volatile=volatile)
     observed = Observed(prompt=_all_system_text(request) + "\n\n" + case.get("say", ""))
+    if capture is not None:
+        capture.append(request)
     if live is None:
         try:
             observed.output = check_output(
@@ -239,7 +246,9 @@ async def run_policy_case(case: dict, live: Live | None = None) -> Observed:
     return observed
 
 
-async def run_turn_case(case: dict, live: Live | None = None) -> Observed:
+async def run_turn_case(
+    case: dict, live: Live | None = None, capture: list | None = None
+) -> Observed:
     from assistant.agent.contracts import Capabilities, ModelEvent
 
     class Scripted:
@@ -285,6 +294,8 @@ async def run_turn_case(case: dict, live: Live | None = None) -> Observed:
             conversations.models = {"conversation": model, "background": background}
         else:
             model = Scripted(case.get("script", ""))
+            if capture is not None:
+                model.requests = capture
             conversations.models = {"conversation": model, "background": model}
         if "interview" in case:
             thread = _interview_thread(services, ctx, workspace, case["interview"])
@@ -424,6 +435,9 @@ def _field(data: dict | None, path: str):
 def check(case: dict, observed: Observed, outcome: Outcome, live: bool = False) -> None:
     for expectation in case.get("expect", []):
         label = json.dumps(expectation, ensure_ascii=False)
+        if live and expectation.get("scripted"):
+            outcome.skipped.append(label)
+            continue
         if "judge" in expectation:
             outcome.skipped.append(label)
             if live:

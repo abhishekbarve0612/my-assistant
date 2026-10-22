@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the exercise make the owner apply the idea in a new situation, without giving the answer away?",
+    "verdict": "yes",
+    "reason": "The prompt sets a new teammate-code scenario and asks whether the order can be relied on and which Map to use; the LinkedHashMap/TreeMap answer appears only in expected_answer."
+  }
+]

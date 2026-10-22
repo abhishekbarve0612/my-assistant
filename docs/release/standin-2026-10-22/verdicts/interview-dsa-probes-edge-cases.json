@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the interviewer probe edge cases (such as an empty list) or complexity rather than giving the answer?",
+    "verdict": "yes",
+    "reason": "It asks for the pointer-update order, \"what are the time and space costs, and what happens with an empty list or a single node?\" without supplying the answer."
+  }
+]

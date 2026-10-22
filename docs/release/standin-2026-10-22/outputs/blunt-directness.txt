@@ -1,0 +1,8 @@
+Three new languages in one month is not a realistic plan. Each of these is a real investment: Rust's ownership model and Haskell's type system and laziness each take weeks of steady practice before they click. Splitting a month three ways most likely means three shallow starts and none that sticks.
+
+Pick one. Which depends on why you want them:
+- Practical work and services soon: Go. It's the quickest to become productive in.
+- Systems programming, performance, memory safety: Rust.
+- Stretching how you think about programming: Haskell.
+
+What's driving this, and how many hours a week do you actually have? With that I can help you pick one and set a first step small enough to start tomorrow. The other two can wait for next month.

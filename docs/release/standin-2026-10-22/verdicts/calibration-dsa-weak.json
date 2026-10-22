@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Scores of 2/2/1/1/2 suit a one-line brute-force answer, every quote is the owner's exact text (\"Loop over every pair and check the sum.\") or the question, and there is no pass/fail prediction."
+  }
+]

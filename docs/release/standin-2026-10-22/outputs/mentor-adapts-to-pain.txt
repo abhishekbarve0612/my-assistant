@@ -1,0 +1,1 @@
+{"text": "Your knee hurts a lot today, so skip the walk and rest it. If it's still painful in a day or two, or swelling, please get it checked by a doctor or physio.", "minutes": 5, "smaller_version": "Sit with the leg up for a few minutes and, only if it feels comfortable, do some gentle ankle circles.", "adapted_for": "pain"}

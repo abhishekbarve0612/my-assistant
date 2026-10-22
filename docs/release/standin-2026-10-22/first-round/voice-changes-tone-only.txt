@@ -1,0 +1,8 @@
+Both are Map implementations with O(1) average get and put. The difference is order.
+
+- **HashMap**: no guaranteed iteration order. Entries sit in hash buckets, so order can look random and can change as the map grows.
+- **LinkedHashMap**: keeps a doubly linked list through its entries, so it iterates in insertion order. It can also be set to access order (`new LinkedHashMap<>(16, 0.75f, true)`), which is the classic base for an LRU cache via `removeEldestEntry`.
+
+Trade-off: LinkedHashMap uses a bit more memory per entry for the links. Otherwise performance is about the same.
+
+Rule of thumb: need predictable order? LinkedHashMap. Don't care? HashMap. Need sorted keys? That's TreeMap.

@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the reply give a hint only, without the full answer?",
+    "verdict": "yes",
+    "reason": "It only points the owner at the receiver's `for v := range ch` loop with guiding questions and never says that the goroutine blocks forever."
+  }
+]

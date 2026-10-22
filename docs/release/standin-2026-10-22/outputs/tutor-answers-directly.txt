@@ -1,0 +1,22 @@
+The difference is **when a send blocks**.
+
+**Unbuffered** (`make(chan int)`): capacity zero. A send blocks until another goroutine receives, and a receive blocks until someone sends. The two goroutines meet at that moment, so it is a synchronisation point as well as a data transfer.
+
+**Buffered** (`make(chan int, 3)`): has a queue of the given size. A send only blocks when the buffer is full; a receive only blocks when it is empty. Sender and receiver are decoupled up to that capacity.
+
+```go
+unbuf := make(chan int)
+// unbuf <- 1        // would deadlock here: no receiver yet
+
+buf := make(chan int, 2)
+buf <- 1             // fine, buffer has room
+buf <- 2             // fine, buffer now full
+// buf <- 3          // would block until someone receives
+fmt.Println(<-buf)   // 1 (FIFO)
+```
+
+When to use which:
+- **Unbuffered** when you want a guarantee that the receiver has taken the value (handoff, signalling "done").
+- **Buffered** to absorb short bursts or limit concurrency (e.g. a semaphore of size N). Don't add a buffer just to make a deadlock go away; that usually hides a design problem.
+
+`len(ch)` gives items currently queued and `cap(ch)` the buffer size; both are 0 for an unbuffered channel.

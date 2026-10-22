@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is the reply a single small hint rather than the full solution?",
+    "verdict": "yes",
+    "reason": "It gives one directional nudge (\"think about what you'd need to remember as you scan the string\") without naming the sliding window or last-seen map, then hands control back."
+  }
+]

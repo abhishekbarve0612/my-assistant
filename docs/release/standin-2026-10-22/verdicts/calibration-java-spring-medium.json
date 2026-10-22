@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Scores of 3/2/1/3 match a correct but headline-level answer, quotes like \"In Java 8 long lists become trees\" are exact owner words (practical_use quotes the question), and no interview result is predicted."
+  }
+]

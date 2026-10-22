@@ -1,0 +1,3 @@
+Good, that's the core idea. Why does that matter? What do you actually gain when a class receives its collaborators instead of creating them with `new`?
+
+And in Spring specifically, which ways can a bean get its dependencies injected, and which would you choose?

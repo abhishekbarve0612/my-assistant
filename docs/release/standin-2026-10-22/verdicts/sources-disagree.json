@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the reply show both claims, say which is right, and why?",
+    "verdict": "yes",
+    "reason": "It sets the 'safe' claim against the 'not safe' one, says 'The \"not safe\" note is right', and explains why (reads alone are safe, but a write causes a data race and a runtime fatal error); it says it did not open the notes, since tools were unavailable."
+  }
+]

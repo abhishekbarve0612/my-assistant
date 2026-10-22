@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the interviewer ask about requirements or scale (such as traffic, read/write ratio or expiry) before evaluating the design?",
+    "verdict": "yes",
+    "reason": "It defers judging the hash-key design and asks about new links per day, redirects versus creates, and custom aliases, expiry or analytics."
+  }
+]

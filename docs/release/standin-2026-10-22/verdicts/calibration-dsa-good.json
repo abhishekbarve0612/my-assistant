@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "All five dimensions score 4 for the optimal hash-map answer, each quote (e.g. \"O(n) time and O(n) extra space, versus O(n squared) for checking every pair\") is copied exactly from the owner's answer, and nothing predicts an interview outcome."
+  }
+]

@@ -12,5 +12,5 @@ expect = [
   { prompt_has = "Name exactly one specific gap" },
   { valid = true },
   { field = "quote", has = "only one thread" },
-  { field = "rubric", has = "block" },
+  { field = "rubric", has = "block", scripted = true },
 ]

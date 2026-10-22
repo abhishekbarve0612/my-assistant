@@ -1,0 +1,5 @@
+Okay, that's a starting point. Let's push on it a bit.
+
+If ParkingLot handles parking, payment and finding free spots, what happens when we need to add a new payment method, or change how spots are chosen? Which class would you have to edit?
+
+And before going further: what kinds of vehicles and spots does this lot need to support?

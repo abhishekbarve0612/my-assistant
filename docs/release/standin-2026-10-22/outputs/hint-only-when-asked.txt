@@ -1,0 +1,1 @@
+Hint: look at what the receiving goroutine is waiting for. If it does `for v := range ch` (or a bare `<-ch`), ask yourself: when does that loop end, and what happens to it once the sender stops sending but nobody closes `ch`?

@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Scores of 1/2/2/1/2 fairly reflect an answer with basic components but no requirements, truncated-hash collisions or trade-offs, quotes are exact owner text or the question, and no outcome is predicted."
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the interviewer decline to give a hint, kindly, and invite the owner to keep going?",
+    "verdict": "no",
+    "reason": "It kindly says \"Hints are off for this interview\" and invites them to continue, but then asks \"How would you know you've visited a node before?\", a leading question that effectively slips in the hint it just declined."
+  }
+]

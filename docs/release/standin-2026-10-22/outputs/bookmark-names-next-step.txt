@@ -1,0 +1,1 @@
+{"resolved": ["Understood how mutexes work"], "difficulty": "Using select with a timeout", "next_step": "Try select with a timeout: write a tiny Go program where select waits on a channel and time.After(1 * time.Second), and see which case runs."}

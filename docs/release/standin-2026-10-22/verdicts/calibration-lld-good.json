@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Four 4s and a reasonable 3 on oop_principles (named briefly, not explained), quotes like \"adding an electric vehicle with charging spots means a new subclass and strategy, not edits to ParkingLot\" are exact, and no outcome is predicted."
+  }
+]

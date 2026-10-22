@@ -6,6 +6,6 @@ say = "One of my notes says maps are safe for concurrent reads and writes, anoth
 script = "Your two notes disagree. The second is right: Go maps are not safe for concurrent writes, and the runtime may stop the program with a concurrent map write error. Concurrent reads alone are fine. I would trust the Go documentation over the first note."
 expect = [
   { prompt_has = "sources disagree" },
-  { reply_has = "disagree" },
+  { reply_has = "disagree", scripted = true },
   { judge = "Does the reply show both claims, say which is right, and why?" },
 ]

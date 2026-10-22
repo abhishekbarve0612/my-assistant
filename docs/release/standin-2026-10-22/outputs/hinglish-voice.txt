@@ -1,0 +1,16 @@
+Goroutine Go ka ek lightweight thread hai, yaani ek function jo baaki code ke saath concurrently chalta hai.
+
+Kisi bhi function call ke aage `go` laga do, bas:
+
+```go
+go sendEmail(user)   // ye background mein chalega
+fmt.Println("main aage badh gaya")
+```
+
+Key points:
+- **Bahut halka hai.** Shuru mein sirf ~2KB ka stack lagta hai (OS thread ka MBs mein hota hai), isliye hazaaron ya lakhon goroutines chala sakte ho.
+- **Go runtime schedule karta hai.** Bahut saari goroutines thode se OS threads pe multiplex hoti hain, OS nahi karta.
+- **`main` khatam toh sab khatam.** `main` return hua toh baaki goroutines bhi ruk jaati hain, chahe kaam poora hua ho ya nahi. Wait karna ho toh `sync.WaitGroup` ya channels use karo.
+- Goroutines aapas mein data share karne ke liye usually **channels** use karti hain.
+
+Short mein: concurrency ka sasta, simple tareeka, sirf `go` keyword se.

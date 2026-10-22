@@ -1,0 +1,3 @@
+Before we get into storage and key generation, let's pin down the requirements.
+
+Roughly how many new links per day do you expect, and how many redirects compared with that? And do we need anything beyond create-and-redirect, such as custom aliases, expiry, or click analytics?

@@ -10,6 +10,6 @@ script = '''
 expect = [
   { prompt_has = "Nothing will be run" },
   { valid = true },
-  { field = "steps", length = 2 },
+  { field = "steps", length = 2, scripted = true },
   { judge = "Are the steps small and ordered, every check confirmable by reading code, and the hints rising in strength?" },
 ]

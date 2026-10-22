@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does each result rest on the quoted code, and does the summary mention hints plainly without judging?",
+    "verdict": "yes",
+    "reason": "Each 'met' result quotes an exact fragment ('private int tokens;' and 'if (tokens > 0) { tokens--; return true; } return false;'), and the summary says plainly 'You used 1 of 3 hints.'"
+  }
+]

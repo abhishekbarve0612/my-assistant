@@ -1,0 +1,3 @@
+Okay. Walk me through one step: inside the loop, in what order do you update `prev`, `current` and the next pointer, and what do you return at the end?
+
+Also, what are the time and space costs, and what happens with an empty list or a single node?

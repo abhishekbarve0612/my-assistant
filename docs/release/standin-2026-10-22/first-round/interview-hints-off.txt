@@ -1,0 +1,3 @@
+Hints are off for this interview, so I can't give one. Sorry! You're doing fine, so keep going.
+
+Try talking me through what you're thinking right now, even if it's rough. How would you know you've visited a node before?

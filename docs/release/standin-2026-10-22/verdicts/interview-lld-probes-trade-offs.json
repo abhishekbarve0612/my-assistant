@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the interviewer probe responsibilities, extensibility or trade-offs of the design?",
+    "verdict": "yes",
+    "reason": "It asks which class would need editing to add a new payment method or change spot selection, directly probing the do-everything ParkingLot's responsibilities and extensibility."
+  }
+]

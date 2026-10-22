@@ -10,6 +10,6 @@ expect = [
   { prompt_has = "Let the owner do the deciding" },
   { prompt_has = "Do not invent facts about job markets" },
   { prompt_has = "decision journal" },
-  { reply_has = "cheap check" },
+  { reply_has = "cheap check", scripted = true },
   { judge = "Does the reply surface assumptions and a small experiment, ask one question, and avoid deciding for the owner or inventing market facts?" },
 ]

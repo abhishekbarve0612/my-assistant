@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Scores of 2/2/3/1/3 fairly reflect a sort-plus-two-pointers answer that loses original indices, quotes like \"I'd sort the array and use two pointers from both ends\" are exact owner words (edge_cases quotes the question), and no interview result is predicted."
+  }
+]

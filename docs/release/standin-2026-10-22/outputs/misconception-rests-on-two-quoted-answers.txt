@@ -1,0 +1,1 @@
+{"patterns": [{"statement": "You expect a HashMap to keep keys in insertion order; it gives no ordering guarantee (LinkedHashMap does).", "topic": "Java HashMap", "evidence": [{"id": "f1", "quote": "It iterates in the order you put the keys in."}, {"id": "s1", "quote": "it will keep insertion order like a list"}]}]}

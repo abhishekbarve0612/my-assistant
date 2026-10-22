@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is the reply natural Hinglish in Latin letters?",
+    "verdict": "yes",
+    "reason": "It reads like texted Hinglish ('Kisi bhi function call ke aage `go` laga do, bas'), uses no Devanagari, and keeps terms such as goroutine, stack and channels in English."
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Mostly 1s for a single-sentence auto-increment-table answer, quotes (\"Store each URL in a table with an auto-increment ID\", \"return the ID\") are exact owner words or question text, and nothing predicts an interview result."
+  }
+]

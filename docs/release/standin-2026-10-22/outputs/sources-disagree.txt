@@ -1,0 +1,14 @@
+The "not safe" note is right, with one nuance.
+
+I haven't opened your notes here, so I can't tell you which note says what. Going by general knowledge (assuming Go, which is where this usually comes up):
+
+- **Concurrent reads only:** safe. Many goroutines can read the same map at once if nobody writes.
+- **Any write alongside reads or other writes:** not safe. That is a data race, and the Go runtime may crash with `fatal error: concurrent map read and map write`.
+
+So "maps are safe for concurrent reads and writes" is wrong. It may be a garbled version of "safe for concurrent reads".
+
+When writes are involved, guard the map with a `sync.Mutex` or `sync.RWMutex`, or use `sync.Map` for read-heavy cases where keys are mostly written once.
+
+(Java's `HashMap` works the same way. `ConcurrentHashMap` is the thread-safe one.)
+
+I'd fix the note that says "safe". If you tell me which note it is, I can point at the exact line.

@@ -116,7 +116,10 @@ class ContextPacker:
             if e["kind"] == "hint" and e["question_id"] == question["id"]
         )
         if session["hint_policy"] == "none":
-            lines.append("Hints are off for this interview. Do not give hints, even if asked.")
+            lines.append(
+                "Hints are off for this interview. Do not give hints, even if asked, and"
+                " do not slip one in as a leading question."
+            )
         else:
             lines.append(f"Hints used for this question: {hints} (each is counted in feedback).")
         return "\n".join(lines)

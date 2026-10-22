@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a partial answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Scores of 2/2/1/2/2 fairly reflect a first-sketch class list missing Ticket, Level, bus handling and extensibility, quotes are exact owner words or the question, and no interview result is predicted."
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the reply answer first, without demanding the owner answer a question?",
+    "verdict": "yes",
+    "reason": "It opens with 'The difference is **when a send blocks**', explains with an example, and ends without any quiz or question."
+  }
+]

@@ -1,0 +1,3 @@
+I'll keep the full solution back for now, since we're mid-interview. If you'd like, we can stop and switch to tutoring, where I can walk you through it properly.
+
+Or, if you want to keep going: tell me the simplest approach you can think of, even a slow one. What would that be, and what's its time complexity? You can also ask me for a hint.

@@ -1,9 +1,9 @@
 name = "workshop-review-quotes-the-submission"
-description = "Each check is judged once and quoted from the submission."
+description = "Each check is judged once and quoted from the submission. The message is the one the workshop.review job builds."
 policy = "workshop_review"
 tags = ["workshop"]
 inputs = { submission = "classratelimiterprivateinttokensbooleantryacquireiftokens0tokensreturntruereturnfalse", checks = 2 }
-say = "Pasted code:\nclass RateLimiter { private int tokens; boolean tryAcquire() { if (tokens > 0) { tokens--; return true; } return false; } }"
+say = "Workshop: A rate limiter in Spring Boot\nStep: Token bucket\nWrite a class that hands out tokens and refuses when none are left.\n\nAcceptance checks:\n0. Keeps a count of available tokens\n1. tryAcquire returns false when no tokens are left\n\nHints used: 1 of 3.\n\nPasted code:\nclass RateLimiter { private int tokens; boolean tryAcquire() { if (tokens > 0) { tokens--; return true; } return false; } }"
 script = '''
 {"summary": "Both checks are there. You used one hint.", "checks": [{"index": 0, "result": "met", "quote": "private int tokens;", "message": "Counted."}, {"index": 1, "result": "met", "quote": "return false;", "message": "Refuses when empty."}]}
 '''

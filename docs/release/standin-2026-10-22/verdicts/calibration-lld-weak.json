@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a weak answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Mostly 1s for a one-class answer, quotes (\"A ParkingLot class with an array of spots\", \"a method to park\") are exact owner text or the question, and nothing predicts an interview result."
+  }
+]

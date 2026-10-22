@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "Mostly 4s with a justified 3 on scaling for a one-line sharding mention, quotes such as \"a 301 lets browsers cache the redirect but loses analytics\" are exact owner words, and no interview result is predicted."
+  }
+]

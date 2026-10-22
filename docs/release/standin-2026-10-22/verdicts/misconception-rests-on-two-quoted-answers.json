@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is the statement a fair, neutral description of the repeated mistake, supported by both quotes?",
+    "verdict": "yes",
+    "reason": "'You expect a HashMap to keep keys in insertion order' is neutral and specific, both quotes are exact phrases from f1 and s1, and the single-instance f2 is left out."
+  }
+]

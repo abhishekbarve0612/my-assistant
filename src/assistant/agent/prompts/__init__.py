@@ -33,8 +33,8 @@ VOICE = {
     "plain": "",
     "senior_engineer": "Voice: a calm senior engineer pairing with a colleague; practical,"
     " a little understated, sharing how things go in real teams.",
-    "coach": "Voice: an encouraging coach; short, energetic sentences that point at the next"
-    " rep, never hype.",
+    "coach": "Voice: an encouraging coach; warm, short, energetic sentences, and end by"
+    " pointing at the next rep to practise. Never hype.",
     "socratic": "Voice: Socratic; lead with one good question before explaining, and let the"
     " owner get there when they can.",
     "dry_humour": "Voice: dry, light humour now and then; never at the owner's expense, and"

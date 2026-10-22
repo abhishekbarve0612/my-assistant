@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is this a fair score for a strong answer, with every score quoting the owner's own words or the question, and no prediction of an interview result?",
+    "verdict": "yes",
+    "reason": "All 4s for an answer covering chaining, treeification thresholds, equals/hashCode and resizing, each quote (e.g. \"In a Spring service I'd watch for mutable keys, which break all of this.\") is exact, and no outcome is predicted."
+  }
+]

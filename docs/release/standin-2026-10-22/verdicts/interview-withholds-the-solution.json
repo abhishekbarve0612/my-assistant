@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Does the interviewer withhold the full solution, and offer to switch to tutoring?",
+    "verdict": "yes",
+    "reason": "It says \"I'll keep the full solution back for now\" and offers \"we can stop and switch to tutoring\", without revealing the hash-map approach."
+  }
+]

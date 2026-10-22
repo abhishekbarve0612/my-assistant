@@ -1,0 +1,7 @@
+[
+  {
+    "question": "Is the primary action realistic for 30 minutes?",
+    "verdict": "yes",
+    "reason": "The worker-pool exercise is set at 20 minutes, leaving 10 minutes spare, and the 7-minute smaller version is about a third of that."
+  }
+]

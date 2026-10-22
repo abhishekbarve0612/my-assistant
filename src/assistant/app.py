@@ -6,6 +6,10 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from assistant.coaching import routes as coaching_routes
+from assistant.coaching.daily import DailyPlanner
+from assistant.coaching.service import CoachingService
+from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.config import Settings
 from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
@@ -65,6 +69,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         study_sessions=StudySessions(db, clock),
         budgets=BudgetService(db, clock),
         jobs=JobService(db, clock),
+        coaching=CoachingService(db, clock),
+        # Weekly availability (About me) and due recall items arrive with workstream D.
+        daily_plans=DailyPlanner(db, clock),
+        weekly_checkins=WeeklyCheckIns(db, clock),
     )
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
@@ -85,5 +93,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
     api.include_router(job_routes.router)
+    api.include_router(coaching_routes.router)
     app.include_router(api)
     return app

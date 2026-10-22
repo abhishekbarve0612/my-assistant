@@ -169,6 +169,100 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX jobs_owner ON jobs(owner_id, workspace_id);
         """,
     ),
+    # Workstream C (coaching and reminders) owns versions 300-399.
+    (
+        300,
+        """
+        CREATE TABLE goals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL CHECK (state IN ('active', 'paused', 'achieved', 'dropped')),
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX goals_scope ON goals(owner_id, workspace_id);
+        CREATE TABLE actions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            goal_id TEXT REFERENCES goals(id),
+            kind TEXT NOT NULL CHECK (
+                kind IN ('suggestion', 'commitment', 'open_question', 'todo')
+            ),
+            title TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            minutes INTEGER NOT NULL CHECK (minutes >= 0),
+            finish_condition TEXT NOT NULL,
+            smaller_version TEXT,
+            smaller_minutes INTEGER,
+            origin_message_id TEXT,
+            created_by TEXT NOT NULL CHECK (created_by IN ('assistant', 'owner')),
+            personal INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL CHECK (state IN (
+                'suggested', 'accepted', 'in_progress', 'completed', 'deferred', 'dropped'
+            )),
+            deferred_until TEXT,
+            due_at TEXT,
+            refs_json TEXT NOT NULL DEFAULT '[]',
+            planned_on TEXT,
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX actions_scope ON actions(owner_id, workspace_id, state);
+        CREATE INDEX actions_goal ON actions(owner_id, goal_id);
+        CREATE TABLE action_transitions (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            action_id TEXT NOT NULL REFERENCES actions(id) ON DELETE CASCADE,
+            from_state TEXT NOT NULL,
+            to_state TEXT NOT NULL,
+            at TEXT NOT NULL
+        );
+        CREATE INDEX action_transitions_time ON action_transitions(owner_id, at);
+        CREATE TABLE daily_plans (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            local_date TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, workspace_id, local_date)
+        );
+        CREATE TABLE daily_plan_revisions (
+            plan_id TEXT NOT NULL REFERENCES daily_plans(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL,
+            available_minutes INTEGER NOT NULL CHECK (available_minutes >= 0),
+            items_json TEXT NOT NULL,
+            missed_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plan_id, revision)
+        );
+        CREATE TABLE weekly_checkins (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            week_start TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (owner_id, week_start)
+        );
+        CREATE TABLE checkin_proposals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            checkin_id TEXT NOT NULL REFERENCES weekly_checkins(id) ON DELETE CASCADE,
+            goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+            change TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('suggested', 'accepted', 'declined')),
+            decided_at TEXT
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

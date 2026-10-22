@@ -1,4 +1,4 @@
-"""V3 adaptive learning routes: misconceptions. Bodies carry the request ID."""
+"""V3 adaptive learning routes: misconceptions and exercises. Bodies carry the request ID."""
 
 from typing import Literal
 
@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from assistant.identity.routes import Owner
+from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
 
 RequestId = Field(min_length=1, max_length=128)
@@ -41,8 +42,28 @@ class Scan(Body):
     request_id: str = RequestId
 
 
+class NewExercise(Body):
+    teach_back: bool = False
+    request_id: str = RequestId
+
+
+class Answer(Body):
+    answer: str
+    hints_used: int = Field(default=0, ge=0, le=1)
+    request_id: str = RequestId
+
+
+class SelfGrade(Body):
+    result: Literal["correct", "partly", "wrong"]
+    request_id: str = RequestId
+
+
 def misconceptions(request: Request) -> Misconceptions:
     return request.app.state.services.misconceptions
+
+
+def exercises(request: Request) -> Exercises:
+    return request.app.state.services.exercises
 
 
 router = APIRouter()
@@ -94,3 +115,58 @@ def decide_misconception(
 @router.post("/misconceptions/{misconception_id}/merge")
 def merge_misconceptions(misconception_id: str, body: Merge, ctx: Owner, request: Request) -> dict:
     return misconceptions(request).merge(ctx, misconception_id, body.other_id, body.request_id)
+
+
+@router.post("/misconceptions/{misconception_id}/exercises", status_code=201)
+def misconception_exercise(
+    misconception_id: str, body: NewExercise, ctx: Owner, request: Request
+) -> dict:
+    return exercises(request).request(
+        ctx, "misconception", misconception_id, body.request_id, teach_back=body.teach_back
+    )
+
+
+@router.post("/recall-items/{item_id}/exercises", status_code=201)
+def recall_exercise(item_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return exercises(request).request(ctx, "recall_item", item_id, body.request_id)
+
+
+@router.get("/workspaces/{workspace_id}/exercises")
+def list_exercises(
+    workspace_id: str,
+    ctx: Owner,
+    request: Request,
+    misconception_id: str | None = None,
+    recall_item_id: str | None = None,
+) -> dict:
+    items = exercises(request).list(
+        ctx, workspace_id, misconception_id=misconception_id, recall_item_id=recall_item_id
+    )
+    return {"items": items}
+
+
+@router.get("/exercises/{exercise_id}")
+def get_exercise(exercise_id: str, ctx: Owner, request: Request) -> dict:
+    return exercises(request).get(ctx, exercise_id)
+
+
+@router.post("/exercises/{exercise_id}/answer")
+def answer_exercise(exercise_id: str, body: Answer, ctx: Owner, request: Request) -> dict:
+    return exercises(request).answer(
+        ctx, exercise_id, body.answer, body.hints_used, body.request_id
+    )
+
+
+@router.post("/exercises/{exercise_id}/self-grade")
+def self_grade_exercise(exercise_id: str, body: SelfGrade, ctx: Owner, request: Request) -> dict:
+    return exercises(request).self_grade(ctx, exercise_id, body.result, body.request_id)
+
+
+@router.post("/exercises/{exercise_id}/retry")
+def retry_exercise(exercise_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return exercises(request).retry(ctx, exercise_id, body.request_id)
+
+
+@router.post("/exercises/{exercise_id}/retire")
+def retire_exercise(exercise_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return exercises(request).retire(ctx, exercise_id, body.request_id)

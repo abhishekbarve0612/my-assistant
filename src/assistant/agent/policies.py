@@ -264,6 +264,41 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    "exercise": _object(
+        {
+            "format": {
+                "type": "string",
+                "enum": ["explain", "apply", "spot_mistake", "compare"],
+            },
+            "prompt": _text(3_000),
+            "hint": _text(500),
+            "expected_answer": _text(2_000),
+            "rubric": {"type": "array", "minItems": 1, "maxItems": 5, "items": _text(300)},
+            "source_id": _text(64, 0),
+            "location_id": _text(200, 0),
+        }
+    ),
+    "exercise_grade": _object(
+        {
+            "result": {"type": "string", "enum": ["correct", "partly", "wrong"]},
+            "summary": _text(800),
+            "marks": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": _object(
+                    {
+                        "kind": {
+                            "type": "string",
+                            "enum": ["mistake", "missed", "clarity", "good"],
+                        },
+                        "quote": _text(500),
+                        "message": _text(400),
+                    }
+                ),
+            },
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -294,6 +329,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "question_extract": ("question_extract", "background", 4_000, "tutor", False),
     "interview_feedback": ("interview_feedback", "conversation", 3_000, "interviewer", False),
     "misconceptions": ("misconceptions", "background", 1_200, "tutor", False),
+    "exercise": ("exercise", "background", 1_500, "tutor", False),
+    "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer"}
@@ -360,7 +397,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
 
     inputs keys by policy: question_extract {sections: {location_id: squashed text}};
     interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
-    misconceptions {evidence: {label: squashed text}};
+    misconceptions {evidence: {label: squashed text}}; exercise {format, citable};
+    exercise_grade {answer} (squashed);
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
@@ -396,6 +434,22 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         problems += _interview_problems(data, inputs)
     elif name == "misconceptions":
         problems += _misconception_problems(data, inputs)
+    elif name == "exercise":
+        if data["format"] != inputs["format"]:
+            problems.append(f"the exercise is not in the {inputs['format']} format asked for")
+        if squash(data["expected_answer"]) in squash(data["prompt"]):
+            problems.append("the prompt gives away the expected answer")
+        if not all(point.strip() for point in data["rubric"]):
+            problems.append("a rubric point is empty")
+        if data["location_id"] and (data["source_id"], data["location_id"]) not in {
+            tuple(c) for c in inputs.get("citable", [])
+        }:
+            problems.append("the exercise cites a location that was not given")
+    elif name == "exercise_grade":
+        for i, mark in enumerate(data["marks"]):
+            quote = squash(mark["quote"])
+            if not quote or quote not in inputs["answer"]:
+                problems.append(f"marks[{i}] quote is not in the owner's answer")
     elif name == "study_guide":
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):

@@ -1074,6 +1074,48 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        701,
+        """
+        CREATE TABLE exercises (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            misconception_id TEXT REFERENCES misconceptions(id) ON DELETE CASCADE,
+            recall_item_id TEXT REFERENCES recall_items(id) ON DELETE CASCADE,
+            format TEXT NOT NULL CHECK (format IN (
+                'explain', 'apply', 'spot_mistake', 'compare', 'teach_back'
+            )),
+            state TEXT NOT NULL CHECK (state IN (
+                'preparing', 'ready', 'rejected', 'no_model', 'answered', 'graded', 'retired'
+            )),
+            prompt TEXT NOT NULL DEFAULT '',
+            hint TEXT NOT NULL DEFAULT '',
+            expected TEXT NOT NULL DEFAULT '',
+            rubric_json TEXT NOT NULL DEFAULT '[]',
+            source_ref_json TEXT,
+            problem TEXT,
+            job_id TEXT,
+            answer TEXT,
+            hints_used INTEGER NOT NULL DEFAULT 0,
+            answered_on TEXT,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL,
+            grade_state TEXT CHECK (grade_state IN ('queued', 'ready', 'no_model', 'rejected')),
+            grade_job_id TEXT,
+            grade_problem TEXT,
+            result TEXT CHECK (result IN ('correct', 'partly', 'wrong')),
+            result_origin TEXT CHECK (result_origin IN ('model', 'owner')),
+            summary TEXT,
+            marks_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK ((misconception_id IS NULL) != (recall_item_id IS NULL))
+        );
+        CREATE INDEX exercises_scope ON exercises(owner_id, workspace_id, created_at);
+        CREATE INDEX exercises_misconception ON exercises(misconception_id, created_at);
+        CREATE INDEX exercises_recall ON exercises(recall_item_id, created_at);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

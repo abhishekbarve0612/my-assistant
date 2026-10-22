@@ -45,6 +45,7 @@ from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
+from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.recall import RecallService
 from assistant.learning.service import LearningService
@@ -207,6 +208,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.interview_feedback = InterviewFeedback(db, clock, services.jobs)
     # V3: repeated mistakes, proposed from evidence and confirmed by the owner.
     services.misconceptions = Misconceptions(db, clock, services.jobs)
+    services.exercises = Exercises(db, clock, services.jobs)
     services.interview_readiness = InterviewReadiness(
         db, clock, services.coaching, services.retrieval
     )

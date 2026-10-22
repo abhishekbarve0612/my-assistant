@@ -281,6 +281,7 @@ def weak_points(
         " AND NOT EXISTS (SELECT 1 FROM misconception_evidence e WHERE e.feedback_id = f.id)"
         " AND NOT EXISTS (SELECT 1 FROM interview_reviews r WHERE r.attempt_id = f.attempt_id)"
         " AND NOT EXISTS (SELECT 1 FROM note_reviews n WHERE n.attempt_id = f.attempt_id)"
+        " AND NOT EXISTS (SELECT 1 FROM exercises x WHERE x.attempt_id = f.attempt_id)"
         " AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.owner_id = f.owner_id"
         " AND d.target_kind = 'attempt_feedback' AND d.target_id = f.id)",
         (ctx.owner_id, workspace_id, since),

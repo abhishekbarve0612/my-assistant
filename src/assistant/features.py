@@ -23,6 +23,7 @@ from assistant.interview import sessions as interviews
 from assistant.interview.bank import QuestionBank
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
+from assistant.learning import exercises as _exercises  # noqa: F401 - exercise jobs
 from assistant.learning import misconceptions
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers

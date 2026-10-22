@@ -34,6 +34,8 @@ from assistant.learning.service import LearningService
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
+from assistant.mentor import routes as mentor_routes
+from assistant.mentor.service import MentorService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -108,6 +110,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.recall = RecallService(db, clock)
+    services.mentor = MentorService(db, clock, services.profiles)
     # Daily commissions fit About me's weekly availability and leave room for due recall.
     services.daily_plans = DailyPlanner(
         db, clock, availability=services.profiles, recall=services.recall
@@ -138,5 +141,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(conversation_routes.router)
     api.include_router(learning_routes.router)
     api.include_router(continuity_routes.router)
+    api.include_router(mentor_routes.router)
     app.include_router(api)
     return app

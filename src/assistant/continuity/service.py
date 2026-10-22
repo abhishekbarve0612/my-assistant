@@ -36,6 +36,7 @@ NO_BOOKMARK = "none"  # the input revision of a job queued before any bookmark e
 MAX_RESOLVED = 10
 FALLBACK_REFS = 8
 EVIDENCE_LIMIT = 5
+REFLECTION_LIMIT = 3
 ROLES = {"tutor", "coach", "mentor"}
 
 
@@ -399,7 +400,17 @@ class ContinuityService:
                     " AND state = 'active' AND due_on <= ?",
                     (ctx.owner_id, workspace_id, owner_today(conn, ctx, self.clock).isoformat()),
                 ).fetchone()[0]
-        return {
+            reflections = []
+            if personal:
+                reflections = [
+                    dict(row)
+                    for row in conn.execute(
+                        "SELECT id, summary, next_step, created_at FROM reflections"
+                        " WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                        (ctx.owner_id, REFLECTION_LIMIT),
+                    )
+                ]
+        inputs = {
             "profile": profile,
             "bookmark": bookmark.to_json() if bookmark else None,
             "memory": memory,
@@ -407,6 +418,9 @@ class ContinuityService:
             "recall_due": recall_due,
             "includes_personal": bool(personal),
         }
+        if personal:
+            inputs["reflections"] = reflections
+        return inputs
 
 
 # The write_bookmark job (demo / deterministic fallback).

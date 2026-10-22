@@ -5,7 +5,7 @@
  * only after he has tried or asked.
  */
 
-import type { Action, AnswerRewrite, Decision, Intention, IntentionStatus, Preference, PreferencePreset, Prepared, ReturnBriefData, Tangent } from "./contracts";
+import type { Action, AnswerRewrite, Decision, Intention, IntentionStatus, LookBack, LookBackFigure, Preference, PreferencePreset, Prepared, ReturnBriefData, Tangent } from "./contracts";
 import type { FakeServer } from "./fake";
 
 type Body = Record<string, unknown> | null;
@@ -34,6 +34,10 @@ export class FakeFocus {
   rewrites: AnswerRewrite[] = [];
   /** Background preparations (V3 Phase F); tests add ready ones. */
   prepared: Prepared[] = [];
+  lookbackEvery = 30;
+  lookbacks: LookBack[] = [];
+  /** The figures the next look-back reports; tests set them. */
+  nextLookBack: LookBackFigure[] = [];
   /** The brief shown on return, per workspace; tests set it. */
   returnBriefs = new Map<string, ReturnBriefData>();
   /** The assistant's next better version of an answer; without it, there's no model. */
@@ -147,6 +151,16 @@ export class FakeFocus {
     }
 
     if ((match = m(/^\/workspaces\/([^/]+)\/return-brief$/))) return json({ brief: this.returnBriefs.get(match[1]) ?? null });
+    if (path === "/lookbacks/settings") {
+      if (method === "PUT") this.lookbackEvery = Number(body?.every_days ?? 30);
+      return json({ every_days: this.lookbackEvery });
+    }
+    if (path === "/lookbacks") {
+      if (method === "GET") return json({ items: this.lookbacks });
+      const made: LookBack = { id: this.fake.nextId("lb"), period_start: "2026-09-23", period_end: "2026-10-22", origin: "owner", created_at: this.fake.now(), figures: this.nextLookBack };
+      this.lookbacks.unshift(made);
+      return json(made, 201);
+    }
     if (path === "/preparations") {
       const workspace = query.get("workspace_id");
       return json({ items: this.prepared.filter((p) => p.state === "ready" && (!workspace || p.workspace_id === workspace)) });

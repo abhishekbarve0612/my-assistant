@@ -1015,3 +1015,25 @@ export interface ReturnBriefData {
   upcoming: { id: string; title: string; due_at: string | null }[];
   prepared: Prepared[];
 }
+
+// Evidence-based look-backs (V3 Phase F).
+
+export interface LookBackFigure {
+  key: string;
+  label: string;
+  /** A count, or for interview dimensions an average out of 4 (null when every score is disputed). */
+  value: number | null;
+  records: { kind: string; id: string; label: string }[];
+  previous?: number | null;
+  disputed?: number;
+  evidence?: string;
+}
+
+export interface LookBack {
+  id: string;
+  period_start: string;
+  period_end: string;
+  origin: "owner" | "schedule";
+  created_at: string;
+  figures: LookBackFigure[];
+}

@@ -9,6 +9,7 @@ Cross-module hooks live here rather than in either module, so features stay inde
 from assistant.agent import jobs as agent_jobs
 from assistant.agent.providers import build_models
 from assistant.calendar.google import build_calendar
+from assistant.coaching import lookback
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
@@ -176,6 +177,14 @@ def _prepare(ctx: WorkerContext) -> None:
 
 
 register_periodic("prep.tick", 15 * 60, _prepare)
+
+
+def _lookbacks(ctx: WorkerContext) -> None:
+    """Make each owner's scheduled look-back when it is due."""
+    lookback.tick_all(lookback.LookBacks(ctx.db, ctx.clock))
+
+
+register_periodic("coaching.lookbacks", 60 * 60, _lookbacks)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

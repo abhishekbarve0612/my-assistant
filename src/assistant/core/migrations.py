@@ -1313,6 +1313,26 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX preparations_target ON preparations(owner_id, kind, target_id)
         """,
     ),
+    (
+        731,
+        """
+        CREATE TABLE lookback_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            every_days INTEGER NOT NULL CHECK (every_days IN (0, 7, 14, 30)),
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE lookbacks (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            body_json TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('owner', 'schedule')),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX lookbacks_owner ON lookbacks(owner_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

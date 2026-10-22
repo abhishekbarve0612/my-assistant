@@ -16,8 +16,10 @@ from assistant.agent.providers import build_models
 from assistant.agent.tools import default_registry
 from assistant.calendar import routes as calendar_routes
 from assistant.calendar.google import build_calendar
+from assistant.coaching import lookback_routes
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
+from assistant.coaching.lookback import LookBacks
 from assistant.coaching.service import CoachingService
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion import routes as companion_routes
@@ -226,6 +228,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.revisions = Revisions(db, clock, services.learning, services.jobs)
     services.workshops = Workshops(db, clock, services.jobs)
     services.preparation = Preparation(db, clock, services.jobs)
+    services.lookbacks = LookBacks(db, clock)
     services.return_brief = ReturnBrief(
         db, clock, services.continuity, services.focus, services.recall, services.preparation
     )
@@ -282,6 +285,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(adaptive_routes.router)
     api.include_router(focus_routes.router)
     api.include_router(prep_routes.router)
+    api.include_router(lookback_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

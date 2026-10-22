@@ -33,6 +33,7 @@ import type {
   Tangent,
   Workshop,
   Prepared,
+  LookBack,
   ReturnBriefData,
   WorkshopSubmission,
   Exercise,
@@ -529,3 +530,11 @@ export const listPrepared = (workspaceId?: string) =>
 export const dismissPrepared = (id: string) => request<Prepared>("POST", `/preparations/${enc(id)}/dismiss`, mutation({}));
 export const getReturnBrief = (workspaceId: string) =>
   request<{ brief: ReturnBriefData | null }>("GET", `/workspaces/${enc(workspaceId)}/return-brief`).then((r) => r.brief);
+
+// Evidence-based look-backs (V3 Phase F).
+
+export const getLookBackEvery = () => request<{ every_days: number }>("GET", "/lookbacks/settings").then((r) => r.every_days);
+export const setLookBackEvery = (everyDays: 0 | 7 | 14 | 30) =>
+  request<{ every_days: number }>("PUT", "/lookbacks/settings", { every_days: everyDays }).then((r) => r.every_days);
+export const listLookBacks = () => request<{ items: LookBack[] }>("GET", "/lookbacks").then((r) => r.items);
+export const createLookBack = (days?: 7 | 14 | 30) => request<LookBack>("POST", "/lookbacks", { days: days ?? null });

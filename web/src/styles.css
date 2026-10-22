@@ -628,3 +628,6 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .return-brief p { margin: 0; }
 .return-brief li { line-height: 1.5; overflow-wrap: anywhere; }
 .return-brief .button { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.lookback { display: grid; gap: 6px; }
+.lookback summary { cursor: pointer; line-height: 1.5; }
+.lookback-records { padding-left: 16px; font-size: 13px; }

@@ -11,6 +11,7 @@ import { Onboarding } from "./Onboarding";
 import { ReflectionView } from "./ReflectionView";
 import { ReminderSettingsSection, RoutineSettings } from "./RoutineSettings";
 import { WeeklyCheckIn } from "./WeeklyCheckIn";
+import { LookBacks } from "./LookBacks";
 
 /**
  * Me: About me, personal goals and the small practices chosen for them, routine nudges and
@@ -24,6 +25,7 @@ export function MeView({ data }: { data: ShellData }) {
     <PersonalGoals key={goalsVersion} workspaces={data.workspaces} />
     <Wellbeing />
     <WeeklyCheckIn onGoalsChanged={() => setGoalsVersion((v) => v + 1)} />
+    <LookBacks />
     <ReflectionView />
     <RoutineSettings />
     <ReminderSettingsSection />

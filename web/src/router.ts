@@ -1,0 +1,80 @@
+import { createElement, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
+
+/**
+ * A small path router. URLs are stable paths so refresh and back/forward restore the view and
+ * library links (`/library/notes/{id}`) keep working after a note moves.
+ */
+
+const CHANGE = "assistant:navigate";
+
+function subscribe(listener: () => void) {
+  window.addEventListener("popstate", listener);
+  window.addEventListener(CHANGE, listener);
+  return () => {
+    window.removeEventListener("popstate", listener);
+    window.removeEventListener(CHANGE, listener);
+  };
+}
+
+export function usePath(): string {
+  return useSyncExternalStore(subscribe, () => window.location.pathname);
+}
+
+export function navigate(path: string, { replace = false } = {}) {
+  if (path === window.location.pathname) return;
+  if (replace) window.history.replaceState(null, "", path);
+  else window.history.pushState(null, "", path);
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+export type Route =
+  | { area: "today" }
+  | { area: "workspaces" }
+  | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice"; threadId: string | null }
+  | { area: "library"; noteId: string | null }
+  | { area: "me" }
+  | { area: "onboarding" }
+  | { area: "inbox" }
+  | { area: "settings" }
+  | { area: "missing" };
+
+export function parseRoute(path: string): Route {
+  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const [first, second, third, fourth] = parts;
+  switch (first) {
+    case undefined:
+    case "today":
+      return { area: "today" };
+    case "workspaces":
+      if (!second) return { area: "workspaces" };
+      if (third === "threads" && fourth) return { area: "workspace", workspaceId: second, view: "conversation", threadId: fourth };
+      if (third === "material" || third === "practice") return { area: "workspace", workspaceId: second, view: third, threadId: null };
+      return { area: "workspace", workspaceId: second, view: "conversation", threadId: null };
+    case "library":
+      return { area: "library", noteId: second === "notes" && third ? third : null };
+    case "me":
+    case "onboarding":
+    case "inbox":
+    case "settings":
+      return { area: first };
+    default:
+      return { area: "missing" };
+  }
+}
+
+export const paths = {
+  workspace: (id: string) => `/workspaces/${encodeURIComponent(id)}`,
+  thread: (workspaceId: string, threadId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
+  view: (workspaceId: string, view: "material" | "practice") => `/workspaces/${encodeURIComponent(workspaceId)}/${view}`,
+};
+
+/** An anchor that navigates in-app, keeping modified clicks (new tab, etc.) native. */
+export function Link({ to, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const handle = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(to);
+  };
+  return createElement("a", { ...props, href: to, onClick: handle });
+}

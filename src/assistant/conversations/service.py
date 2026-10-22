@@ -530,6 +530,7 @@ class TurnHandle:
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
         tool_choice: str = "auto",
         extra_volatile: tuple[str, ...] = (),
+        server_tool_uses: dict[str, int] | None = None,
     ) -> ModelRequest:
         service = self.service
         settings = service.settings.get(self.ctx)
@@ -552,6 +553,7 @@ class TurnHandle:
             messages=messages if messages is not None else self.history(),
             tools=tools or [],
             server_tools=server_tools or [],
+            server_tool_uses=server_tool_uses or {},
             tool_choice=tool_choice,
             max_output_tokens=max_output_tokens,
             tier=tier,
@@ -574,7 +576,7 @@ class TurnHandle:
         round_no: int,
         *,
         deadline: float | None = None,
-        web_searches: int = 0,
+        web_searches: int | None = None,
         on_tool_call: Callable[[dict], None] | None = None,
     ) -> CallResult:
         """One model call: admit, dispatch, stream into the turn, settle.
@@ -649,7 +651,9 @@ class TurnHandle:
             result.stopped = True
         return result
 
-    def _admit(self, model: ModelPort, request: ModelRequest, round_no: int, searches: int) -> str:
+    def _admit(
+        self, model: ModelPort, request: ModelRequest, round_no: int, searches: int | None
+    ) -> str:
         service = self.service
         reservation_id = None
         if model.capabilities.paid:

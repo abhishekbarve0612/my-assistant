@@ -8,6 +8,12 @@ model writes one instead of calling again.
 
 Every round is a separate paid call, admitted against the budget before dispatch. A
 model without native tools gets the direct-chat path: exactly one call, no tools.
+
+Tutor and coach turns may also use the provider's web search and web fetch, at most two
+searches and three fetched pages per turn in all. Each round's quote reserves the search
+fees and result tokens that round allows, and reported usage reconciles them. Research is
+offered only when it can be priced: an unpriced model gets no research rather than free
+research.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ from assistant.agent.contracts import ModelMessage
 from assistant.agent.tools import ToolRegistry
 from assistant.conversations.service import Runner, TurnHandle, care_chat, direct_chat
 from assistant.core.contracts import DomainError
+from assistant.usage.pricing import quote
 
 BUDGET_CODES = {"budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced"}
 
@@ -31,6 +38,7 @@ class Limits:
     tool_calls: int = 6
     seconds: float = 90.0
     web_searches: int = 2
+    web_fetches: int = 3
 
 
 LIMIT_NOTES = {
@@ -39,6 +47,21 @@ LIMIT_NOTES = {
     "time": "I stopped here because this reply reached its time limit.",
     "budget": "I stopped here because the spending limit was reached.",
 }
+
+
+RESEARCH_ROLES = {"tutor", "coach"}
+SERVER_ACTIVITY = {"web_search": "Searched the web", "web_fetch": "Read a web page"}
+
+
+def research_tools(model) -> list[str]:
+    """The server tools a model may use: none unless they are supported and priced."""
+    if not model.capabilities.server_tools:
+        return []
+    try:
+        quote(model.model, 0, 0, web_searches=1).bound()
+    except DomainError:
+        return []
+    return ["web_search", "web_fetch"]
 
 
 def agent_runner(registry: ToolRegistry, limits: Limits | None = None) -> Runner:
@@ -62,6 +85,9 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
     deadline = loop.time() + limits.seconds
     messages = handle.history()
     tools = registry.definitions()
+    research = research_tools(model) if handle.role in RESEARCH_ROLES else []
+    used = {"web_search": 0, "web_fetch": 0}
+    allowance = {"web_search": limits.web_searches, "web_fetch": limits.web_fetches}
     calls_used = 0
     results_by_id: dict[str, dict] = {}
     results_by_call: dict[str, dict] = {}
@@ -69,19 +95,27 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
 
     for round_no in range(limits.rounds):
         last_round = round_no == limits.rounds - 1 or calls_used >= limits.tool_calls
+        remaining = {name: allowance[name] - used[name] for name in allowance}
+        server = [] if last_round else [n for n in research if remaining[n] > 0]
         request = handle.build_request(
             messages=messages,
             tools=tools,
-            tool_choice="none" if (last_round and tools) else "auto",
+            server_tools=server,
+            server_tool_uses={n: remaining[n] for n in server},
+            tool_choice="none" if (last_round and (tools or research)) else "auto",
         )
         try:
-            result = await handle.call(model, request, round_no, deadline=deadline, web_searches=0)
+            result = await handle.call(model, request, round_no, deadline=deadline)
         except DomainError as exc:
             if exc.code in BUDGET_CODES and round_no > 0:
                 _limited(handle, "budget", produced_text)
                 return
             raise
         produced_text = produced_text or bool(result.text)
+        if result.usage:
+            used["web_search"] += int(result.usage.get("web_searches") or 0)
+            used["web_fetch"] += int(result.usage.get("web_fetches") or 0)
+        _server_activity(handle, result)
         if result.stopped:
             return
         if result.failure:
@@ -95,6 +129,13 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
         if result.timed_out:
             _limited(handle, "time", produced_text)
             return
+        if result.stop_reason == "pause_turn" and not result.tool_calls:
+            # The provider paused a long server-tool turn; send its content back to resume.
+            if last_round:
+                _limited(handle, "rounds", produced_text)
+                return
+            messages.append(ModelMessage("assistant", _assistant_content(result)))
+            continue
         if not result.tool_calls or last_round:
             if result.tool_calls:
                 _limited(
@@ -164,6 +205,16 @@ def _assistant_content(result) -> list[dict]:
             }
         )
     return blocks
+
+
+def _server_activity(handle: TurnHandle, result) -> None:
+    """Show provider-run searches and fetches like other tool activity."""
+    for block in result.content or []:
+        if block.get("type") == "server_tool_use" and block.get("name") in SERVER_ACTIVITY:
+            arguments = block.get("input") or {}
+            detail = arguments.get("query") or arguments.get("url") or ""
+            summary = SERVER_ACTIVITY[block["name"]] + (f": {detail}"[:120] if detail else "")
+            handle.tool_activity(block.get("id", ""), block["name"], summary, "done")
 
 
 def _limited(handle: TurnHandle, limit: str, produced_text: bool) -> None:

@@ -21,7 +21,8 @@ from collections.abc import AsyncIterator
 
 import anthropic
 
-from assistant.agent.contracts import Capabilities, ModelEvent, ModelRequest
+from assistant.agent.contracts import Capabilities, ModelEvent, ModelRequest, allowed_uses
+from assistant.agent.costs import FETCH_CONTENT_TOKENS
 from assistant.agent.providers.legacy import NOT_BILLED, usage_payload
 from chatty.providers.anthropic_provider import (
     _CACHE,
@@ -37,8 +38,12 @@ from chatty.providers.base import ProviderError
 
 # Provider-hosted tools and their per-turn use limits (spec §7).
 SERVER_TOOLS = {
-    "web_search": {"type": "web_search_20260209", "name": "web_search", "max_uses": 2},
-    "web_fetch": {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 3},
+    "web_search": {"type": "web_search_20260209", "name": "web_search"},
+    "web_fetch": {
+        "type": "web_fetch_20260209",
+        "name": "web_fetch",
+        "max_content_tokens": FETCH_CONTENT_TOKENS,
+    },
 }
 
 
@@ -116,7 +121,9 @@ class AnthropicModel:
                 raise ProviderError(
                     "tools_unsupported", f"Unknown server tool: {name}.", retryable=False
                 )
-            tools.append(dict(SERVER_TOOLS[name]))
+            uses = allowed_uses(request, name)
+            if uses:
+                tools.append({**SERVER_TOOLS[name], "max_uses": uses})
         if tools:
             params["tools"] = tools
             params["tool_choice"] = {"type": request.tool_choice}
@@ -168,6 +175,7 @@ class AnthropicModel:
         payload = usage_payload(_final_usage(final), final=True)
         server_use = getattr(final.usage, "server_tool_use", None)
         payload["web_searches"] = int(getattr(server_use, "web_search_requests", 0) or 0)
+        payload["web_fetches"] = int(getattr(server_use, "web_fetch_requests", 0) or 0)
         yield ModelEvent("usage", payload)
         if final.stop_reason == "refusal":
             yield ModelEvent(

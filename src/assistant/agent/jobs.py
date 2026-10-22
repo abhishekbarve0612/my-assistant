@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date, datetime
+from pathlib import Path
 
-from assistant.agent.contracts import ModelMessage, ModelPort
+from assistant.agent.contracts import SERVER_TOOL_MAX_USES, ModelMessage, ModelPort
+from assistant.agent.loop import research_tools
 from assistant.agent.policies import policy
 from assistant.agent.structured import StructuredResult, run_policy
 from assistant.coaching.daily import DailyPlanner
@@ -41,12 +43,19 @@ SKIPPED = {"skipped": "no_live_model"}
 CHUNK_CHARS = 2_000
 
 _models: dict[str, ModelPort] = {}
+_paths: dict[str, Path] = {}
 
 
-def configure(models: Mapping[str, ModelPort]) -> None:
-    """Give the jobs their models (the app and the worker both call this at start)."""
+def configure(models: Mapping[str, ModelPort], data_dir: Path | None = None) -> None:
+    """Give the jobs their models and data folder (the app and the worker both call this)."""
     _models.clear()
     _models.update(models)
+    if data_dir is not None:
+        _paths["data_dir"] = Path(data_dir)
+
+
+def data_dir() -> Path | None:
+    return _paths.get("data_dir")
 
 
 def configured() -> bool:
@@ -66,8 +75,12 @@ async def call_policy(
     *,
     inputs: dict | None = None,
     volatile: str = "",
+    research: bool = False,
 ) -> StructuredResult | None:
-    """One structured call for a job, or None when no live model is configured."""
+    """One structured call for a job, or None when no live model is configured.
+
+    With `research`, the call may use the provider's web search and fetch (two searches and
+    three pages), when the model supports and prices them."""
     db, clock = runtime.service.db, runtime.service.clock
     settings = SettingsService(db, clock).get(job.ctx)
     p = policy(name, settings)
@@ -75,10 +88,13 @@ async def call_policy(
     if model is None:
         return None
     session = job.study_session_id or StudySessions(db, clock).current(job.ctx)
+    server = research_tools(model) if research else []
     request = p.request(
         [ModelMessage.text("user", message)],
         volatile=volatile,
         attribution={"owner_id": job.owner_id, "job_id": job.id, "study_session_id": session},
+        server_tools=server,
+        server_tool_uses={name: SERVER_TOOL_MAX_USES[name] for name in server},
     )
     return await run_policy(
         job.ctx,

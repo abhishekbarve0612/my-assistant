@@ -25,6 +25,7 @@ from assistant.library.service import note_ref_available
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
+from assistant.research import service as _research  # noqa: F401 - the study guide job
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
@@ -116,7 +117,7 @@ register_periodic("reminders.tick", 60, _tick_reminders)
 def _configure_agent_jobs(ctx: WorkerContext) -> None:
     """A worker started on its own gives the policy jobs their models on its first loop."""
     if not agent_jobs.configured():
-        agent_jobs.configure(build_models(ctx.settings))
+        agent_jobs.configure(build_models(ctx.settings), ctx.settings.data_dir)
 
 
 register_periodic("agent.configure_models", 24 * 3600, _configure_agent_jobs)

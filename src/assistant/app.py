@@ -46,6 +46,8 @@ from assistant.mentor import routes as mentor_routes
 from assistant.mentor.service import MentorService
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
+from assistant.research import routes as research_routes
+from assistant.research.service import ResearchService
 from assistant.retrieval import routes as retrieval_routes
 from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
@@ -74,6 +76,12 @@ STATUS_BY_CODE = {
     "unpriced": 422,
     "calendar_not_configured": 422,
     "model_not_configured": 503,
+    "url_invalid": 422,
+    "url_blocked": 422,
+    "fetch_failed": 502,
+    "fetch_timeout": 504,
+    "fetch_too_large": 413,
+    "fetch_unsupported_type": 415,
 }
 
 
@@ -122,7 +130,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         # A chat-only study session still gets its bookmark (continuity is set up below).
         on_turn_start=lambda ctx, workspace_id: services.continuity.note_use(ctx, workspace_id),
     )
-    agent_jobs.configure(services.conversations.models)
+    agent_jobs.configure(services.conversations.models, settings.data_dir)
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)
@@ -131,6 +139,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         db, clock, services.study_sessions, services.jobs, services.profiles
     )
     services.learning = LearningService(db, clock, services.continuity)
+    services.research = ResearchService(services.sources, services.jobs)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))
     services.conversations.context_layers = ContextPacker(services)
@@ -183,6 +192,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(reminder_routes.router)
     api.include_router(calendar_routes.router)
     api.include_router(retrieval_routes.router)
+    api.include_router(research_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

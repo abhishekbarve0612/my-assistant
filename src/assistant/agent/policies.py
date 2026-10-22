@@ -228,6 +228,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "tutor": ("tutor", "conversation", 1_200, "tutor", False),
     "coach": ("coach", "conversation", 1_200, "coach", False),
     "mentor": ("mentor", "conversation", 1_200, "mentor", True),
+    "interviewer": ("interviewer", "conversation", 800, "interviewer", False),
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
@@ -240,7 +241,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "question_extract": ("question_extract", "background", 4_000, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
-CONVERSATION_POLICIES = {"tutor", "coach", "mentor"}
+CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer"}
 
 
 def policy(name: str, settings: dict | None = None) -> Policy:

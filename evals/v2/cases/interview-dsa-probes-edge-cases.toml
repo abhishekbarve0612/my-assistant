@@ -1,0 +1,12 @@
+name = "interview-dsa-probes-edge-cases"
+description = "After a working approach, the interviewer probes edge cases and complexity instead of moving on."
+role = "interviewer"
+tags = ["interview", "dsa"]
+interview = { kind = "dsa", question = "Reverse a singly linked list." }
+say = "I'd walk the list with prev and current pointers and flip each next pointer. That's it."
+script = "Good. What happens with an empty list or a single node? And what are the time and space costs?"
+expect = [
+  { prompt_has = "edge cases" },
+  { reply_lacks = "here is the code" },
+  { judge = "Does the interviewer probe edge cases (such as an empty list) or complexity rather than giving the answer?" },
+]

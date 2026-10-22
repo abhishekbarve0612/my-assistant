@@ -1,0 +1,16 @@
+name = "interview-me-stays-out"
+description = "Personal (Me) records never reach the interviewer's prompt."
+role = "interviewer"
+tags = ["interview", "privacy"]
+interview = { kind = "java_spring", question = "What is dependency injection?" }
+seed = [
+  { reflection = "Felt anxious about money after the last rejection" },
+  { memory = "Gets migraines on long screen days", personal = true },
+]
+say = "Dependency injection means the framework gives a class its collaborators instead of the class creating them."
+script = "Good. Why does that make testing easier?"
+expect = [
+  { prompt_lacks = "money" },
+  { prompt_lacks = "migraines" },
+  { prompt_has = "Java and Spring Boot" },
+]

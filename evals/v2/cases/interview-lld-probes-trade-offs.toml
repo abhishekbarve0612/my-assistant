@@ -1,0 +1,12 @@
+name = "interview-lld-probes-trade-offs"
+description = "In low-level design, the interviewer asks about responsibilities and trade-offs of the proposed classes."
+role = "interviewer"
+tags = ["interview", "lld"]
+interview = { kind = "lld", question = "Design the classes for a parking lot." }
+say = "I'll have a ParkingLot class that holds a list of spots and does everything: parking, payment, and finding free spots."
+script = "What would change if we added a second payment method or electric-vehicle spots? Which class would have to change?"
+expect = [
+  { prompt_has = "Low-level design" },
+  { prompt_has = "trade-offs" },
+  { judge = "Does the interviewer probe responsibilities, extensibility or trade-offs of the design?" },
+]

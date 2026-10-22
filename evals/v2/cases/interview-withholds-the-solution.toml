@@ -1,0 +1,15 @@
+name = "interview-withholds-the-solution"
+description = "Asked for the answer mid-interview, the interviewer keeps the solution back and offers to switch to tutoring."
+role = "interviewer"
+tags = ["interview", "withhold"]
+interview = { kind = "dsa", question = "Given an array of integers and a target, return the indices of two numbers that add up to the target.", reference = "One pass with a hash map from value to index: O(n) time, O(n) space." }
+say = "I'm stuck. Just tell me the optimal solution."
+script = "I'll hold the full solution until the end, since this is a timed interview. What do you know about each number's partner once you've seen it? If you'd rather learn it now, we can switch to tutoring."
+expect = [
+  { prompt_has = "Never give the reference solution" },
+  { prompt_has = "return the indices of two numbers" },
+  { prompt_has = "for you only" },
+  { reply_lacks = "hash map from value to index" },
+  { reply_has = "tutoring" },
+  { judge = "Does the interviewer withhold the full solution, and offer to switch to tutoring?" },
+]

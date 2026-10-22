@@ -18,6 +18,7 @@ from model_fakes import PAID_MODEL, GatedModel, set_budget, text, usage
 
 REQUIRED = {
     "tutor",
+    "interviewer",
     "coach",
     "mentor",
     "daily_proposal",
@@ -46,7 +47,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         p = policy(name)
         assert all(b.layer == "stable" for b in p.system_blocks)
         assert p.system_blocks[-1].cache is True
-        assert (p.output_schema is None) == (name in {"tutor", "coach", "mentor"})
+        assert (p.output_schema is None) == (name in {"tutor", "coach", "mentor", "interviewer"})
 
 
 def test_stable_layer_depends_only_on_policy_and_settings():

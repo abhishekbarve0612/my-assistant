@@ -213,3 +213,26 @@ def test_messages_to_an_ended_interview_are_refused_through_the_api(
             == 404
         )
     asyncio.run(services.conversations.aclose())
+
+
+def test_an_interviewer_turn_sees_the_question_its_private_notes_and_hints(
+    services, ctx, workspace, questions
+):
+    from assistant.agent.context import ContextPacker
+
+    services.question_bank.update(
+        ctx, questions[0], {"reference_notes": "Iterate with prev, cur, next."}, "u1"
+    )
+    session = start(services, ctx, workspace)
+    services.interviews.hint(ctx, session["id"], "h1")
+    packer = ContextPacker(services)
+    _, volatile = packer(ctx, workspace, session["thread_id"], "interviewer", "hi")
+    assert "Reverse a singly linked list" in volatile and "Question 1 of 2" in volatile
+    assert "for you only" in volatile and "prev, cur, next" in volatile
+    assert "Hints used for this question: 1" in volatile
+
+    services.interviews.next_question(ctx, session["id"], "n1")
+    _, volatile = packer(ctx, workspace, session["thread_id"], "interviewer", "hi")
+    assert "Hints used for this question: 0" in volatile
+    _, tutor = packer(ctx, workspace, session["thread_id"], "tutor", "hi")
+    assert "Question 2 of 2" not in tutor

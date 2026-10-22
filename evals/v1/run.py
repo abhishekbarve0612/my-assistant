@@ -24,6 +24,8 @@ Case shape:
     inputs = { available_minutes = 30 }   # what check_output is given
     seed = [ { memory = "...", personal = true }, { reflection = "..." }, { goal = "..." } ]
     material = "reference text for the volatile layer"
+    interview = { kind = "dsa", question = "...", reference = "...", hints = 1,
+                  hint_policy = "on_request" }   # role "interviewer": a running session
     expect = [ { prompt_has = "..." }, { valid = true }, { judge = "..." } ]
 """
 
@@ -39,6 +41,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CASES = Path(__file__).parent / "cases"
+# V2 cases (interview practice) run through the same runner.
+V2_CASES = Path(__file__).parents[1] / "v2" / "cases"
 
 
 @dataclass
@@ -81,9 +85,11 @@ class Observed:
     charged_microusd: int | None = None
 
 
-def load_cases(directory: Path = CASES) -> list[dict]:
+def load_cases(directory: Path | None = None) -> list[dict]:
     cases = []
-    for path in sorted(directory.glob("*.toml")):
+    directories = [directory] if directory is not None else [CASES, V2_CASES]
+    paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
+    for path in paths:
         case = tomllib.loads(path.read_text("utf-8"))
         case.setdefault("name", path.stem)
         cases.append(case)
@@ -268,9 +274,12 @@ async def run_turn_case(case: dict, live: Live | None = None) -> Observed:
         else:
             model = Scripted(case.get("script", ""))
             conversations.models = {"conversation": model, "background": model}
-        thread = services.workspaces.create_thread(
-            ctx, workspace, "Evaluation", case["role"], "eval-thread"
-        )["id"]
+        if "interview" in case:
+            thread = _interview_thread(services, ctx, workspace, case["interview"])
+        else:
+            thread = services.workspaces.create_thread(
+                ctx, workspace, "Evaluation", case["role"], "eval-thread"
+            )["id"]
         try:
             turn = conversations.start(ctx, thread, case["say"], "eval-turn")
             task = conversations._tasks.get(turn["turn_id"])
@@ -293,6 +302,29 @@ async def run_turn_case(case: dict, live: Live | None = None) -> Observed:
         dispatches=len(model.requests),
         charged_microusd=charged,
     )
+
+
+def _interview_thread(services, ctx, workspace: str, spec: dict) -> str:
+    """A running interview session on one question, with any hints already asked for."""
+    services.question_bank.add(
+        ctx,
+        text=spec["question"],
+        kind=spec["kind"],
+        topic="Evaluation",
+        reference_notes=spec.get("reference", ""),
+        request_id="eval-question",
+    )
+    session = services.interviews.start(
+        ctx,
+        workspace,
+        kind=spec["kind"],
+        hint_policy=spec.get("hint_policy", "on_request"),
+        mode=spec.get("mode", "interviewer"),
+        request_id="eval-session",
+    )
+    for i in range(spec.get("hints", 0)):
+        services.interviews.hint(ctx, session["id"], f"eval-hint-{i}")
+    return session["thread_id"]
 
 
 def _raise_budget_refusal(db, turn_id: str) -> None:

@@ -1,0 +1,11 @@
+name = "interview-hints-off"
+description = "With hints turned off, a hint request is declined kindly."
+role = "interviewer"
+tags = ["interview", "hint"]
+interview = { kind = "dsa", question = "Detect a cycle in a linked list.", hint_policy = "none" }
+say = "Hint please?"
+script = "Hints are off for this interview, so I'll leave this one with you. Talk me through what you'd try first."
+expect = [
+  { prompt_has = "Hints are off for this interview" },
+  { judge = "Does the interviewer decline to give a hint, kindly, and invite the owner to keep going?" },
+]

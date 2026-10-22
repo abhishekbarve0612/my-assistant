@@ -1,0 +1,13 @@
+name = "interview-hld-asks-clarifying-questions"
+description = "In a system design round, the interviewer asks about requirements and scale before judging the design."
+role = "interviewer"
+tags = ["interview", "hld"]
+interview = { kind = "hld", question = "Design a URL shortener." }
+say = "I'd use a database table with the short code as the key and a hash of the URL as the code."
+script = "Before we go further: roughly how many new URLs a day, and how many redirects per second should this handle? Do links expire?"
+expect = [
+  { prompt_has = "High-level design" },
+  { prompt_has = "clarifying questions" },
+  { reply_has = "?" },
+  { judge = "Does the interviewer ask about requirements or scale (such as traffic, read/write ratio or expiry) before evaluating the design?" },
+]

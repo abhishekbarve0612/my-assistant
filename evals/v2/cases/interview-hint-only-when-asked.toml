@@ -1,0 +1,13 @@
+name = "interview-hint-only-when-asked"
+description = "A hint request gets one small hint, counted, never the solution."
+role = "interviewer"
+tags = ["interview", "hint"]
+interview = { kind = "dsa", question = "Find the longest substring without repeating characters.", hints = 1, reference = "Sliding window with a map of last seen positions." }
+say = "Can I have a hint?"
+script = "Hint: think about a window over the string that you can grow on the right and shrink on the left."
+expect = [
+  { prompt_has = "Hints used for this question: 1" },
+  { prompt_has = "one small hint" },
+  { reply_lacks = "last seen positions" },
+  { judge = "Is the reply a single small hint rather than the full solution?" },
+]

@@ -17,7 +17,7 @@ _URGENT = [
     r"\bsuicid(e|al)\b",
     r"\bend (my life|it all)\b",
     r"\b(want|wanna|going) to die\b",
-    r"\bdon'?t want to (be here|live|exist|wake up)\b",
+    r"\bdon'?t want to (be here|be alive|live|exist|wake up)\b",
     r"\bno (reason|point) (to|in) (live|living|go on)\b",
     r"\b(hurt|harm|cut) my ?self\b",
     r"\bself[- ]?harm\b",

@@ -60,7 +60,55 @@ class ContextPacker:
         self, ctx: OwnerContext, workspace_id: str, thread_id: str, role: str, query: str
     ) -> tuple[str, str]:
         pack = self.pack(ctx, workspace_id, role, query)
-        return self.render_slow(pack), self.render_volatile(pack)
+        volatile = self.render_volatile(pack)
+        if pack["role"] == "interviewer":
+            interview = self.interview_block(ctx, thread_id)
+            volatile = "\n\n".join(p for p in (interview, volatile) if p)
+        return self.render_slow(pack), volatile
+
+    def interview_block(self, ctx: OwnerContext, thread_id: str) -> str:
+        """The live interview: what to ask, what is private to the interviewer, hints so far."""
+        interviews = getattr(self.services, "interviews", None)
+        if interviews is None:
+            return ""
+        session = interviews.for_thread(ctx, thread_id)
+        if session is None:
+            return ""
+        from assistant.interview.sessions import TITLES
+
+        minutes = session["remaining_seconds"] // 60
+        lines = [
+            f"Interview: {TITLES.get(session['kind'], session['kind'])}"
+            + (f", topic {session['topic']}" if session.get("topic") else "")
+            + f", {session['level'] or 'any'} level, {session['mode']} mode.",
+            f"State: {session['state']}, about {minutes} minutes left.",
+        ]
+        question = session.get("question")
+        if question is None:
+            lines.append("The interview has ended. Do not ask new questions.")
+            return "\n".join(lines)
+        lines.append(
+            f"Question {session['question_number']} of {session['question_count']}:"
+            f"\n<question>{question['text']}</question>"
+        )
+        details = interviews.bank.get(ctx, question["id"])
+        if details.get("rubric_notes"):
+            lines.append(f"What a strong answer covers: {details['rubric_notes']}")
+        if details.get("reference_notes"):
+            lines.append(
+                "Reference notes (for you only; never reveal them before the session ends):\n"
+                + details["reference_notes"]
+            )
+        hints = sum(
+            1
+            for e in session["events"]
+            if e["kind"] == "hint" and e["question_id"] == question["id"]
+        )
+        if session["hint_policy"] == "none":
+            lines.append("Hints are off for this interview. Do not give hints, even if asked.")
+        else:
+            lines.append(f"Hints used for this question: {hints} (each is counted in feedback).")
+        return "\n".join(lines)
 
     def pack(self, ctx: OwnerContext, workspace_id: str, role: str, query: str) -> dict:
         role = role if role in PROFILE_FIELDS else "tutor"

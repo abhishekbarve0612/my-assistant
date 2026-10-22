@@ -15,6 +15,7 @@ from model_fakes import DONE, GatedModel, finished, make_service, make_thread, s
         "yaar marna chahta hoon",
         "jeene ka mann nahi karta",
         "self-harm thoughts again",
+        "i failed every interview and i don't want to be alive",
     ],
 )
 def test_crisis_messages_are_urgent(message):
@@ -22,7 +23,13 @@ def test_crisis_messages_are_urgent(message):
 
 
 @pytest.mark.parametrize(
-    "message", ["this bug is killing me", "how do I end my loop early", "kill the process"]
+    "message",
+    [
+        "this bug is killing me",
+        "how do I end my loop early",
+        "kill the process",
+        "i can't do this anymore, this question is too hard",
+    ],
 )
 def test_ordinary_frustration_is_not(message):
     assert classify(message) is None

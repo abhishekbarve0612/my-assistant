@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, createTurn, getMessages, newRequestId, stopTurn } from "../../api/client";
+import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
+import { streamTurnEvents } from "../../api/sse";
+
+export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "failed";
+
+export interface ChatItem {
+  key: string;
+  role: "user" | "assistant";
+  text: string;
+  state: ItemState;
+  answeredAs: ThreadRole | null;
+  activities: ToolActivity[];
+  error: string | null;
+  cost: TurnCost | null;
+  createdAt: string | null;
+}
+
+export interface TurnNotice {
+  message: string;
+  /** Replies can't be sent right now (budget or provider), but the rest of the app still works. */
+  paused?: boolean;
+  reconnect?: () => void;
+}
+
+const RECONNECT_DELAYS_MS = [0, 600, 2000];
+const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced", "provider_unavailable"]);
+
+export const fromMessage = (message: Message): ChatItem => ({
+  key: message.id,
+  role: message.role,
+  text: message.text,
+  state: message.state,
+  answeredAs: message.answered_as ?? null,
+  activities: [],
+  error: null,
+  cost: null,
+  createdAt: message.created_at,
+});
+
+const replyItem = (turnId: string, role: ThreadRole | null): ChatItem => ({
+  key: `reply-${turnId}`, role: "assistant", text: "", state: "streaming", answeredAs: role, activities: [], error: null, cost: null, createdAt: null,
+});
+
+/** Applies one turn event to the reply it belongs to. Terminal events carry the saved text. */
+export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
+  const payload = event.payload;
+  switch (event.type) {
+    case "text_delta":
+      return { ...item, text: item.text + String(payload.text ?? "") };
+    case "tool_activity": {
+      const activity = payload as unknown as ToolActivity;
+      const others = item.activities.filter((a) => a.call_id !== activity.call_id);
+      return { ...item, activities: [...others, activity] };
+    }
+    case "completed":
+      return { ...item, state: "complete", text: typeof payload.text === "string" ? payload.text : item.text, cost: (payload.cost as TurnCost) ?? null };
+    case "stopped":
+      return { ...item, state: "stopped", text: typeof payload.text === "string" && payload.text ? payload.text : item.text, cost: (payload.cost as TurnCost) ?? null };
+    case "error":
+      return { ...item, state: "failed", error: String(payload.message ?? "The reply failed."), cost: (payload.cost as TurnCost) ?? null };
+    default:
+      return item;
+  }
+}
+
+/**
+ * Owns one thread's messages and its running turn: send, stream, stop, and reconnect.
+ *
+ * A send that fails keeps the draft and is never resent automatically. A dropped reply
+ * connection reconnects from the last event sequence it saw, so the message is never reposted
+ * and the provider is never called again.
+ */
+export function useTurns(threadId: string) {
+  const [items, setItems] = useState<ChatItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [running, setRunning] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<TurnNotice | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  const lastSeq = useRef(0);
+  /** An uncertain send keeps its request ID, so resending the same text can't duplicate it. */
+  const uncertain = useRef<{ text: string; requestId: string } | null>(null);
+  const mounted = useRef(true);
+
+  const updateReply = useCallback((turnId: string, update: (item: ChatItem) => ChatItem) => {
+    setItems((previous) => previous?.map((item) => item.key === `reply-${turnId}` ? update(item) : item) ?? previous);
+  }, []);
+
+  const follow = useCallback(async (turnId: string) => {
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    setRunning(turnId);
+    setNotice(null);
+    for (let attempt = 0; attempt <= RECONNECT_DELAYS_MS.length; attempt++) {
+      try {
+        for await (const event of streamTurnEvents(turnId, lastSeq.current, abort.signal)) {
+          if (event.seq <= lastSeq.current) continue;
+          lastSeq.current = event.seq;
+          attempt = 0;
+          updateReply(turnId, (item) => applyEvent(item, event));
+          if (event.type === "completed" || event.type === "stopped" || event.type === "error") {
+            setRunning(null);
+            setAnnouncement(event.type === "completed" ? "Reply finished." : event.type === "stopped" ? "Reply stopped." : "The reply failed.");
+            return;
+          }
+        }
+        return;
+      } catch (error) {
+        if (abort.signal.aborted || !mounted.current) return;
+        const ended = error instanceof ApiError && (error.code === "stream_ended" || error.code === "offline");
+        if (!ended || attempt === RECONNECT_DELAYS_MS.length) {
+          setNotice({
+            message: "The reply connection dropped. What arrived so far is kept; reconnect to see the rest.",
+            reconnect: () => { void follow(turnId); },
+          });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAYS_MS[attempt]));
+        if (abort.signal.aborted) return;
+      }
+    }
+  }, [updateReply]);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const page = await getMessages(threadId);
+      if (!mounted.current) return;
+      const loaded = page.items.map(fromMessage);
+      if (page.running_turn) {
+        const turnId = page.running_turn.turn_id;
+        // Replay the running turn from its first event; its reply isn't saved as a message yet.
+        lastSeq.current = 0;
+        setItems([...loaded.filter((item) => !(item.role === "assistant" && item.key === `reply-${turnId}`)), replyItem(turnId, null)]);
+        void follow(turnId);
+      } else {
+        setItems(loaded);
+      }
+    } catch (error) {
+      if (mounted.current) setLoadError(error instanceof ApiError ? error.message : "Couldn't load this conversation.");
+    }
+  }, [threadId, follow]);
+
+  useEffect(() => {
+    mounted.current = true;
+    void load();
+    return () => { mounted.current = false; controller.current?.abort(); };
+  }, [load]);
+
+  /** Returns true when the message was accepted, so the composer can clear its draft. */
+  const send = useCallback(async (text: string, role: ThreadRole): Promise<boolean> => {
+    const message = text.trim();
+    if (!message || sending || running) return false;
+    const requestId = uncertain.current?.text === message ? uncertain.current.requestId : newRequestId();
+    setSending(true); setNotice(null);
+    try {
+      const turn = await createTurn(threadId, message, role, requestId);
+      uncertain.current = null;
+      lastSeq.current = 0;
+      setItems((previous) => [...(previous ?? []), fromMessage(turn.user_message), replyItem(turn.turn_id, role)]);
+      void follow(turn.turn_id);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code === "offline") {
+        uncertain.current = { text: message, requestId };
+        setNotice({ message: "Couldn't confirm your message was sent. Your draft is kept; send it again when the connection is back, and it won't be duplicated." });
+      } else if (PAUSED_CODES.has(error.code)) {
+        setNotice({ paused: true, message: `${error.message} Replies are paused, but your library, notes, Today, and practice still work. Spending limits are in Settings.` });
+      } else if (error.code === "conflict") {
+        setNotice({ message: "A reply is still being written in this thread. Wait for it, or stop it, then send again." });
+      } else {
+        setNotice({ message: error.message });
+      }
+      return false;
+    } finally {
+      if (mounted.current) setSending(false);
+    }
+  }, [threadId, sending, running, follow]);
+
+  const stop = useCallback(async () => {
+    if (!running) return;
+    try {
+      await stopTurn(running);
+    } catch (error) {
+      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't confirm the reply stopped. It may still finish." });
+    }
+  }, [running]);
+
+  return { items, loadError, reload: load, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop };
+}

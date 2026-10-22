@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Health, Thread, ThreadRole } from "../../api/contracts";
+import { Link } from "../../router";
+import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
+import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { useSpeechInput } from "./useSpeechInput";
+import { useTurns, type ChatItem } from "./useTurns";
+
+export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
+  { id: "tutor", label: "Tutor", description: "Explains and checks understanding." },
+  { id: "coach", label: "Coach", description: "Plans realistic next actions." },
+  { id: "mentor", label: "Mentor", description: "Routine, habits, and how you're doing." },
+];
+
+const MAX_MESSAGE = 8000;
+
+/**
+ * One thread's conversation. The role can change at any time; it applies from the next message
+ * and never clears the history.
+ */
+export function ConversationView({ thread, providerMode }: { thread: Thread; providerMode: Health["provider_mode"] }) {
+  const turns = useTurns(thread.id);
+  const [role, setRole] = useState<ThreadRole>(thread.role);
+  const [draft, setDraft] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const speech = useSpeechInput((text) => setDraft((previous) => (previous ? `${previous.trimEnd()} ${text}` : text)));
+  const tooLong = Array.from(draft).length > MAX_MESSAGE;
+
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.items]);
+
+  const submit = async () => {
+    if (!draft.trim() || tooLong) return;
+    const sent = draft;
+    if (await turns.send(sent, role)) setDraft((current) => (current === sent ? "" : current));
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  const busy = turns.sending || turns.running !== null;
+
+  return <div className="conversation">
+    <div className="conversation-bar">
+      <h2 className="conversation-title">{thread.title}</h2>
+      <fieldset className="segmented" aria-describedby={`role-help-${thread.id}`}>
+        <legend className="sr-only">Reply as</legend>
+        {ROLES.map((option) => <label key={option.id} className={option.id === role ? "is-selected" : ""} title={option.description}>
+          <input type="radio" name={`role-${thread.id}`} value={option.id} checked={option.id === role} onChange={() => setRole(option.id)} />
+          <span>{option.label}</span>
+        </label>)}
+      </fieldset>
+      <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
+    </div>
+
+    <div className="messages" role="log" aria-label="Conversation" aria-live="off">
+      {turns.items === null && !turns.loadError && <Loading label="Loading the conversation…" />}
+      {turns.loadError && <Notice notice={{ message: turns.loadError, action: { label: "Retry", run: () => void turns.reload() } }} />}
+      {turns.items?.length === 0 && <EmptyState title="Ask anything about this subject">
+        Short answers by default; ask for more depth, an example, or a hint instead of the answer.
+      </EmptyState>}
+      {turns.items?.map((item) => <MessageItem key={item.key} item={item} />)}
+      <div ref={end} />
+    </div>
+    <p className="sr-only" aria-live="polite">{turns.announcement}</p>
+
+    <div className="composer-area">
+      {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : undefined }}>
+        {turns.notice.paused && <> <Link to="/settings">Open Settings</Link>.</>}
+      </Notice>}
+      <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <div className={`composer-input${tooLong ? " is-invalid" : ""}`}>
+          <label htmlFor={`message-${thread.id}`} className="sr-only">Message</label>
+          <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} placeholder={`Message your ${ROLES.find((r) => r.id === role)?.label.toLowerCase()}…`}
+            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-invalid={tooLong || undefined}
+            style={{ height: "auto" }} onInput={(event) => { const el = event.currentTarget; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }} />
+          {speech.supported && <Button type="button" className="icon-button" aria-pressed={speech.listening} aria-label={speech.listening ? "Stop dictation" : "Dictate"} onClick={speech.toggle}>
+            <Icon name="mic" />
+          </Button>}
+          {turns.running
+            ? <Button type="button" variant="outline" className="stop-button" onClick={() => void turns.stop()}><Icon name="stop" size={18} />Stop</Button>
+            : <Button type="submit" variant="primary" className="send-button" aria-label="Send" busy={turns.sending} disabled={!draft.trim() || tooLong || busy}><Icon name="send" /></Button>}
+        </div>
+        <p className="composer-help">
+          {tooLong ? <span className="field-error">Keep messages under {MAX_MESSAGE.toLocaleString()} characters.</span>
+            : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
+        </p>
+      </form>
+    </div>
+  </div>;
+}
+
+const STATE_LABEL: Partial<Record<ChatItem["state"], string>> = {
+  partial: "Incomplete reply",
+  stopped: "Stopped",
+  failed: "Reply failed",
+};
+
+function MessageItem({ item }: { item: ChatItem }) {
+  if (item.role === "user") {
+    return <article className="message message-user" aria-label="You">
+      <p className="message-text">{item.text}</p>
+    </article>;
+  }
+  const label = item.answeredAs ? ROLES.find((r) => r.id === item.answeredAs)?.label : "Assistant";
+  return <article className="message message-assistant" aria-label={label} aria-busy={item.state === "streaming" || undefined}>
+    <span className="message-role">{label}</span>
+    {item.activities.length > 0 && <ul className="activity" aria-label="Activity">
+      {item.activities.map((activity) => <li key={activity.call_id} className={`activity-${activity.state}`}>
+        {activity.state === "running" && <span className="button-spinner" aria-hidden="true" />}
+        {activity.state === "done" && <Icon name="check" size={16} />}
+        {activity.state === "failed" && <Icon name="close" size={16} />}
+        <span>{activity.summary}</span>
+      </li>)}
+    </ul>}
+    {item.text ? <p className="message-text">{item.text}</p>
+      : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
+    {item.error && <p className="message-error">{item.error}</p>}
+    {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
+  </article>;
+}

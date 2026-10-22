@@ -577,3 +577,26 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .recall-why { font-size: 13px; }
 .recall-controls summary, .misconception details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+
+/* V3 Phase D: session aim, parked tangents, explanation preferences, decisions, answer repair. */
+.focus-panel { display: grid; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.focus-panel .button, .repair-answer .button, .decision .button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.intention-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.intention-row p { flex: 1 1 240px; margin: 0; overflow-wrap: anywhere; }
+.intention-row input, .park-form input { flex: 1 1 200px; min-width: 0; }
+.focus-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--selected); }
+.focus-offer p { flex: 1 1 240px; margin: 0; overflow-wrap: anywhere; }
+.focus-details { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.focus-details details { flex: 1 1 260px; }
+.focus-details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.parked-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; overflow-wrap: anywhere; }
+.park-form { display: flex; gap: 8px; margin-top: 6px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; }
+.decision, .repair-answer { display: grid; gap: 8px; }
+.decision h4 { font-size: 16px; font-weight: 500; }
+.decision-form-card summary { cursor: pointer; font-weight: 500; }
+.assumption-checks { display: grid; gap: 6px; border: 0; padding: 0; }
+.assumption-checks label { display: flex; gap: 8px; align-items: flex-start; }
+.confirm-row p { margin: 0 0 6px; }
+.rewrite li { line-height: 1.5; overflow-wrap: anywhere; }

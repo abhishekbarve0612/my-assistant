@@ -126,3 +126,49 @@ describe("Adaptive recall", () => {
     expect(fake.learning.recall.find((r) => r.id === "r2")?.state).toBe("dismissed");
   });
 });
+
+describe("Repairing an earlier answer", () => {
+  function withAttempt(fake: FakeServer) {
+    const workspace = fake.addWorkspace("Java");
+    fake.learning.addAttempt(workspace.id, { prompt: "Which map keeps insertion order?", answer: "HashMap keeps it.", feedback: { text: "HashMap has no order.", rubric: "Names the right map" } });
+    return `/workspaces/${workspace.id}/practice`;
+  }
+
+  it("saves his improved answer as a new attempt and leaves the original", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/", {}, withAttempt);
+    const original = await screen.findByRole("article", { name: "Which map keeps insertion order?" });
+    await user.click(within(original).getByRole("button", { name: "Improve this answer" }));
+    const box = within(original).getByLabelText("Your improved answer");
+    await user.clear(box);
+    await user.type(box, "LinkedHashMap keeps insertion order.");
+    await user.click(within(original).getByRole("button", { name: "Save improved answer" }));
+    expect(await screen.findByText("Your improved answer. The earlier one is kept as it was.")).toBeTruthy();
+    const [revision, first] = fake.learning.attempts;
+    expect(revision.revises_id).toBe(first.id);
+    expect(first.answer).toBe("HashMap keeps it.");
+  });
+
+  it("asks him to try first, and says so when no model can write a version", async () => {
+    const user = userEvent.setup();
+    renderApp("/", {}, withAttempt);
+    const original = await screen.findByRole("article", { name: "Which map keeps insertion order?" });
+    await user.click(within(original).getByRole("button", { name: "Show me a better version" }));
+    expect(within(original).getByText(/try improving it yourself first/)).toBeTruthy();
+    await user.click(within(original).getByRole("button", { name: "Show it anyway" }));
+    expect(await within(original).findByText(/No model is connected/)).toBeTruthy();
+  });
+
+  it("shows the better version with notes that quote his answer", async () => {
+    const user = userEvent.setup();
+    renderApp("/", {}, (f) => {
+      f.focus.nextRewrite = { text: "LinkedHashMap keeps insertion order; HashMap promises none.", notes: [{ quote: "HashMap keeps it", change: "HashMap makes no order promise." }] };
+      return withAttempt(f);
+    });
+    const original = await screen.findByRole("article", { name: "Which map keeps insertion order?" });
+    await user.click(within(original).getByRole("button", { name: "Show me a better version" }));
+    await user.click(within(original).getByRole("button", { name: "Show it anyway" }));
+    const better = await within(original).findByLabelText("A better version");
+    expect(within(better).getByText("HashMap keeps it")).toBeTruthy();
+  });
+});

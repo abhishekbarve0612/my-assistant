@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import {
-  ApiError, decideRepair, disputeFeedback, listActions, listAttempts, listRecall, newRequestId, recordAttempt, sendUsefulness,
+  ApiError, askRewrite, decideRepair, disputeFeedback, getRewrite, listActions, listAttempts, listRecall, newRequestId, recordAttempt, reviseAttempt,
+  sendUsefulness,
 } from "../../api/client";
-import type { Action, Attempt, AttemptFeedback, EvidenceType, RecallItem, Repair } from "../../api/contracts";
+import type { Action, AnswerRewrite, Attempt, AttemptFeedback, EvidenceType, RecallItem, Repair } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
@@ -74,7 +75,8 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
         <h3>Attempts</h3>
         {attempts?.length === 0 && <EmptyState title="No attempts yet">Answer a question in your own words above. You'll see feedback and its rubric here.</EmptyState>}
         <ul className="card-list single">{attempts?.map((attempt) => <li key={attempt.id}>
-          <AttemptCard attempt={attempt} actions={actions} onChange={(next) => setAttempts((previous) => previous?.map((a) => (a.id === next.id ? next : a)) ?? null)} />
+          <AttemptCard attempt={attempt} actions={actions} onRevised={() => void reloadAttempts()}
+            onChange={(next) => setAttempts((previous) => previous?.map((a) => (a.id === next.id ? next : a)) ?? null)} />
         </li>)}</ul>
       </section>
     </>}
@@ -130,12 +132,13 @@ function AttemptForm({ workspaceId, actions, onSaved }: { workspaceId: string; a
   </section>;
 }
 
-function AttemptCard({ attempt, actions, onChange }: { attempt: Attempt; actions: Action[]; onChange: (attempt: Attempt) => void }) {
+function AttemptCard({ attempt, actions, onChange, onRevised }: { attempt: Attempt; actions: Action[]; onChange: (attempt: Attempt) => void; onRevised: () => void }) {
   const forAction = attempt.action_id ? actions.find((a) => a.id === attempt.action_id) : null;
   const when = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(attempt.created_at));
   return <article className="card attempt" aria-label={attempt.prompt}>
     <p className="eyebrow"><span className={`evidence evidence-${attempt.evidence_type}`}>{EVIDENCE_LABEL[attempt.evidence_type]}</span> · {when}{attempt.hints_used ? ` · ${attempt.hints_used} hint${attempt.hints_used === 1 ? "" : "s"}` : ""}</p>
     <h4>{attempt.prompt}</h4>
+    {attempt.revises_id && <p className="muted">Your improved answer. The earlier one is kept as it was.</p>}
     {forAction && <p className="muted">For: {forAction.title}</p>}
     <pre className="attempt-answer" tabIndex={0} aria-label="Answer as submitted">{attempt.answer}</pre>
     {attempt.source_refs.length > 0 && <p className="ref-row">{attempt.source_refs.map((ref) => <MaterialRefLink key={`${ref.kind}:${ref.id}`} value={ref} />)}</p>}
@@ -143,7 +146,86 @@ function AttemptCard({ attempt, actions, onChange }: { attempt: Attempt; actions
       ? <p className="muted">No feedback yet. Ask about this attempt in a conversation to get some.</p>
       : attempt.feedback.map((feedback) => <FeedbackItem key={feedback.id} feedback={feedback}
         onChange={(next) => onChange({ ...attempt, feedback: attempt.feedback.map((f) => (f.id === next.id ? next : f)) })} />)}
+    {!attempt.revises_id && <RepairAnswer attempt={attempt} onRevised={onRevised} />}
   </article>;
+}
+
+const REWRITE_POLLS = 20;
+
+/**
+ * Repairing an answer: his own improved version first, saved as a new attempt; the
+ * assistant's better version only after he has tried, or when he says he'd rather see it.
+ */
+function RepairAnswer({ attempt, onRevised }: { attempt: Attempt; onRevised: () => void }) {
+  const [mode, setMode] = useState<"idle" | "improve" | "confirm">("idle");
+  const [answer, setAnswer] = useState(attempt.answer);
+  const [requestId, setRequestId] = useState(newRequestId);
+  const [rewrite, setRewrite] = useState<AnswerRewrite | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const tried = Boolean(attempt.revised_by?.length);
+
+  const improve = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!answer.trim() || answer === attempt.answer) return;
+    setBusy(true); setError(null);
+    try { await reviseAttempt(attempt.id, answer, 0, requestId); setMode("idle"); setRequestId(newRequestId()); onRevised(); }
+    catch (failure) { setError(failure instanceof ApiError ? `${failure.message} Your answer is still here.` : "Couldn't save it. Your answer is still here."); }
+    finally { setBusy(false); }
+  };
+
+  const show = async (asked: boolean) => {
+    setBusy(true); setError(null); setMode("idle");
+    try {
+      let current = await askRewrite(attempt.id, asked, newRequestId());
+      for (let i = 0; current.state === "queued" && i < REWRITE_POLLS; i++) {
+        setRewrite(current);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        current = (await getRewrite(attempt.id)) ?? current;
+      }
+      setRewrite(current);
+    } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't get a better version."); }
+    finally { setBusy(false); }
+  };
+
+  return <div className="repair-answer">
+    {tried && <p className="muted">You've improved this answer; your new version is in the list.</p>}
+    {mode === "idle" && <div className="card-actions">
+      <Button type="button" variant="outline" onClick={() => setMode("improve")}>Improve this answer</Button>
+      <Button type="button" busy={busy} onClick={() => (tried ? void show(false) : setMode("confirm"))}>Show me a better version</Button>
+    </div>}
+    {mode === "confirm" && <div className="confirm-row" role="group" aria-label="Before you see it">
+      <p>You'll remember more if you try improving it yourself first.</p>
+      <div className="card-actions">
+        <Button type="button" variant="outline" onClick={() => setMode("improve")}>I'll try first</Button>
+        <Button type="button" onClick={() => void show(true)}>Show it anyway</Button>
+      </div>
+    </div>}
+    {mode === "improve" && <form className="correct-form" onSubmit={improve}>
+      <Field label="Your improved answer" hint="Saved as a new attempt and gets its own feedback. The original stays as it was.">
+        <textarea rows={6} value={answer} onChange={(e) => { setAnswer(e.target.value); setRequestId(newRequestId()); }} />
+      </Field>
+      <div className="card-actions">
+        <Button type="submit" variant="primary" busy={busy} disabled={!answer.trim() || answer === attempt.answer}>Save improved answer</Button>
+        <Button type="button" onClick={() => setMode("idle")}>Cancel</Button>
+      </div>
+    </form>}
+    {rewrite && <RewriteView rewrite={rewrite} />}
+    {error && <p className="field-error" role="alert">{error}</p>}
+  </div>;
+}
+
+function RewriteView({ rewrite }: { rewrite: AnswerRewrite }) {
+  if (rewrite.state === "queued") return <p className="muted" role="status">Writing a better version…</p>;
+  if (rewrite.state === "no_model") return <p className="muted" role="status">No model is connected, so there's no better version to show. Your own revision still counts.</p>;
+  if (rewrite.state === "rejected") return <p className="muted" role="status">The version written didn't pass its checks, so it isn't shown.</p>;
+  return <div className="feedback rewrite" aria-label="A better version">
+    <p className="mark-head"><strong>A better version</strong></p>
+    <pre className="attempt-answer" tabIndex={0}>{rewrite.text}</pre>
+    <ul className="plain-list" aria-label="What changed">{rewrite.notes.map((note) => <li key={note.quote}>
+      <q>{note.quote}</q> → {note.change}
+    </li>)}</ul>
+  </div>;
 }
 
 function FeedbackItem({ feedback, onChange }: { feedback: AttemptFeedback; onChange: (feedback: AttemptFeedback) => void }) {

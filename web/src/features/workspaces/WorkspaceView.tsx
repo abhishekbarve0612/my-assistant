@@ -8,6 +8,7 @@ import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { ConversationView, ROLE_LABELS, ROLES } from "../conversation/ConversationView";
 import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
+import { DecisionsView } from "../decisions/DecisionsView";
 import type { ShellData } from "./WorkspaceShell";
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
@@ -85,6 +86,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     { id: "conversation", label: "Conversation", to: thread ? paths.thread(route.workspaceId, thread.id) : paths.workspace(route.workspaceId) },
     { id: "material", label: "Material", to: paths.view(route.workspaceId, "material") },
     { id: "practice", label: "Practice", to: paths.view(route.workspaceId, "practice") },
+    { id: "decisions", label: "Decisions", to: paths.view(route.workspaceId, "decisions") },
   ];
 
   return <section className="workspace">
@@ -100,13 +102,13 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
     {/* Conversation and material stay mounted while you switch, so a running reply, the
         selected note, and the reader's scroll position all survive the switch. */}
-    <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={route.view === "practice"}>
+    <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={route.view === "practice" || route.view === "decisions"}>
     <div className="conversation-area" hidden={route.view !== "conversation"}>
       <ThreadList workspaceId={route.workspaceId} threads={threads} activeId={thread?.id ?? null}
         onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
       {threads === null && !error && <Loading />}
       {threads?.length === 0 && <EmptyState title="Start a thread">Ask a question about this subject, or name what you want to work on. Threads keep separate conversations in one workspace.</EmptyState>}
-      {thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} />}
+      {thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} onThreadsChanged={() => void load()} />}
       {threads && threads.length > 0 && route.threadId && !thread && <EmptyState title="Thread not found">Pick another thread from the list.</EmptyState>}
     </div>
     {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={route.view !== "material" && !(route.view === "conversation" && side)}>
@@ -114,6 +116,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     </div>}
     </div>
     {route.view === "practice" && <div className="practice-area"><PracticeView workspaceId={route.workspaceId} /></div>}
+    {route.view === "decisions" && <div className="practice-area"><DecisionsView workspaceId={route.workspaceId} /></div>}
   </section>;
 }
 

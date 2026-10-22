@@ -30,6 +30,7 @@ import type {
 } from "./contracts";
 import { FakeInterview } from "./fakeInterview";
 import { FakeAdaptive } from "./fakeAdaptive";
+import { FakeFocus } from "./fakeFocus";
 import { FakeLearning } from "./fakeLearning";
 import { TERMINAL_EVENTS } from "./contracts";
 
@@ -95,6 +96,8 @@ export class FakeServer {
   readonly interview: FakeInterview = new FakeInterview(this);
   /** Misconceptions and exercises (V3 Phase C). */
   readonly adaptive: FakeAdaptive = new FakeAdaptive(this);
+  /** Intentions, tangents, preferences, decisions and answer repair (V3 Phase D). */
+  readonly focus: FakeFocus = new FakeFocus(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
   pushEndpoints = new Set<string>();
@@ -400,6 +403,8 @@ export class FakeServer {
     if (interview) return interview;
     const adaptive = this.adaptive.route(method, path, query, body);
     if (adaptive) return adaptive;
+    const focus = this.focus.route(method, path, query, body);
+    if (focus) return focus;
     const learning = this.learning.route(method, path, query, body);
     if (learning) return learning;
     return error(404, "not_found", `The fake API has no ${method} ${path}.`);

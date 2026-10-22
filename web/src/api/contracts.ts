@@ -60,7 +60,7 @@ export interface Workspace {
   created_at: string;
 }
 
-export type ThreadRole = "tutor" | "coach" | "mentor" | "interviewer";
+export type ThreadRole = "tutor" | "coach" | "mentor" | "interviewer" | "thinking_partner";
 
 export interface Thread {
   id: string;
@@ -547,6 +547,9 @@ export interface Attempt {
   created_at: string;
   feedback: AttemptFeedback[];
   repair: Repair | null;
+  /** The earlier attempt this one improves on (V3), and the attempts that improve on this one. */
+  revises_id?: string | null;
+  revised_by?: string[];
 }
 
 export interface AttemptResult { id: string; evidence_type: EvidenceType; feedback: string | null; repair_action_id: string | null }
@@ -859,4 +862,74 @@ export interface Readiness {
   items: ReadinessItem[];
   suggestions: ReadinessSuggestion[];
   note: string;
+}
+
+// Session purpose, explanation preferences, decisions and answer repair (V3 Phase D).
+
+export type IntentionStatus = "open" | "met" | "partly" | "not_met";
+
+export interface Intention {
+  thread_id: string;
+  workspace_id: string;
+  text: string;
+  status: IntentionStatus;
+  status_text: string;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export interface Tangent {
+  id: string;
+  workspace_id: string;
+  thread_id: string;
+  message_id: string | null;
+  text: string;
+  state: "proposed" | "parked" | "converted" | "dismissed" | "done";
+  origin: "owner" | "assistant";
+  converted_kind: "todo" | "thread" | null;
+  converted_id: string | null;
+  created_at: string;
+}
+
+export type PreferencePreset = "shorter" | "longer" | "more_examples" | "code_first" | "diagrams" | "analogies" | "step_by_step";
+
+export interface Preference {
+  id: string;
+  workspace_id: string;
+  preset: PreferencePreset | null;
+  text: string;
+  state: "proposed" | "active" | "dismissed" | "removed";
+  origin: "owner" | "assistant";
+  message_id: string | null;
+  created_at: string;
+}
+
+export interface Decision {
+  id: string;
+  workspace_id: string;
+  thread_id: string | null;
+  question: string;
+  assumptions: { text: string; held: boolean | null }[];
+  options: string[];
+  chosen: string;
+  experiment: string;
+  expected: string;
+  review_on: string | null;
+  review_action_id: string | null;
+  outcome: string | null;
+  state: "decided" | "reviewed";
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface AnswerRewrite {
+  id: string;
+  attempt_id: string;
+  state: "queued" | "ready" | "no_model" | "rejected";
+  /** Whether it came after he tried himself, or because he asked outright. */
+  after: "tried" | "asked";
+  text: string | null;
+  notes: { quote: string; change: string }[];
+  problem: string | null;
+  created_at: string;
 }

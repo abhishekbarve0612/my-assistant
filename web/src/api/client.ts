@@ -24,6 +24,13 @@ import type {
   RecallItem,
   RecallResult,
   Misconception,
+  AnswerRewrite,
+  Decision,
+  Intention,
+  IntentionStatus,
+  Preference,
+  PreferencePreset,
+  Tangent,
   Exercise,
   ExerciseResult,
   Reflection,
@@ -436,3 +443,51 @@ export const disputeScore = (scoreId: string, reason: string, requestId?: string
 export const getReadiness = () => request<Readiness>("GET", "/interview/readiness");
 export const acceptInterviewSuggestion = (reviewId: string, goalId: string | null, requestId?: string) =>
   request<Action>("POST", "/interview/suggestions/accept", mutation({ review_id: reviewId, goal_id: goalId }, requestId));
+
+// Session purpose, explanation preferences, decisions and answer repair (V3 Phase D).
+
+export const getIntention = (threadId: string) =>
+  request<{ intention: Intention | null }>("GET", `/threads/${enc(threadId)}/intention`).then((r) => r.intention);
+export const setIntention = (threadId: string, text: string, requestId?: string) =>
+  request<Intention>("PUT", `/threads/${enc(threadId)}/intention`, mutation({ text }, requestId));
+export const closeIntention = (threadId: string, status: Exclude<IntentionStatus, "open">, requestId?: string) =>
+  request<Intention>("POST", `/threads/${enc(threadId)}/intention/close`, mutation({ status }, requestId));
+export const listTangents = (workspaceId: string, threadId?: string) =>
+  request<{ items: Tangent[] }>("GET", `/workspaces/${enc(workspaceId)}/tangents${threadId ? `?thread_id=${enc(threadId)}` : ""}`).then((r) => r.items);
+export const parkTangent = (threadId: string, text: string, messageId: string | null = null, requestId?: string) =>
+  request<Tangent>("POST", `/threads/${enc(threadId)}/tangents`, mutation({ text, message_id: messageId }, requestId));
+export const decideTangent = (id: string, action: "park" | "dismiss" | "done", requestId?: string) =>
+  request<Tangent>("POST", `/tangents/${enc(id)}/decide`, mutation({ action }, requestId));
+export const convertTangent = (id: string, to: "todo" | "thread", requestId?: string) =>
+  request<Tangent>("POST", `/tangents/${enc(id)}/convert`, mutation({ to }, requestId));
+
+export const listPreferences = (workspaceId: string) =>
+  request<{ items: Preference[] }>("GET", `/workspaces/${enc(workspaceId)}/preferences`).then((r) => r.items);
+export const addPreference = (workspaceId: string, wish: { preset: PreferencePreset } | { text: string }, requestId?: string) =>
+  request<Preference>("POST", `/workspaces/${enc(workspaceId)}/preferences`, mutation(wish, requestId));
+export const decidePreference = (id: string, action: "confirm" | "dismiss" | "remove", requestId?: string) =>
+  request<Preference>("POST", `/preferences/${enc(id)}/decide`, mutation({ action }, requestId));
+
+export interface NewDecision {
+  question: string;
+  assumptions: string[];
+  options: string[];
+  chosen: string;
+  experiment?: string;
+  expected?: string;
+  review_on?: string | null;
+  thread_id?: string | null;
+}
+export const listDecisions = (workspaceId: string) =>
+  request<{ items: Decision[] }>("GET", `/workspaces/${enc(workspaceId)}/decisions`).then((r) => r.items);
+export const saveDecision = (workspaceId: string, input: NewDecision, requestId?: string) =>
+  request<Decision>("POST", `/workspaces/${enc(workspaceId)}/decisions`, mutation(input, requestId));
+export const reviewDecision = (id: string, outcome: string, assumptionsHeld: boolean[], requestId?: string) =>
+  request<Decision>("POST", `/decisions/${enc(id)}/review`, mutation({ outcome, assumptions_held: assumptionsHeld }, requestId));
+
+export const reviseAttempt = (attemptId: string, answer: string, hintsUsed: number, requestId?: string) =>
+  request<Attempt>("POST", `/attempts/${enc(attemptId)}/revisions`, mutation({ answer, hints_used: hintsUsed }, requestId));
+export const askRewrite = (attemptId: string, asked: boolean, requestId?: string) =>
+  request<{ rewrite: AnswerRewrite }>("POST", `/attempts/${enc(attemptId)}/rewrite`, mutation({ asked }, requestId)).then((r) => r.rewrite);
+export const getRewrite = (attemptId: string) =>
+  request<{ rewrite: AnswerRewrite | null }>("GET", `/attempts/${enc(attemptId)}/rewrite`).then((r) => r.rewrite);

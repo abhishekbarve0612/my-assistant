@@ -185,8 +185,12 @@ class DailyPlanner:
             for item in current.items:
                 if item["action_id"] is None:
                     continue
-                if _state(conn, item["action_id"]) in KEEP_STATES:
-                    items.append(item)
+                row = conn.execute(
+                    "SELECT state, minutes FROM actions WHERE id = ?", (item["action_id"],)
+                ).fetchone()
+                if row is not None and row["state"] in KEEP_STATES:
+                    # A shrink since the last revision frees its minutes for other work.
+                    items.append({**item, "minutes": row["minutes"]})
         planned = {item["action_id"] for item in items}
         budget = available - sum(item["minutes"] for item in items)
 
@@ -312,11 +316,6 @@ class DailyPlanner:
 
 def _minutes_of(entry: dict | ActionDraft) -> int:
     return entry["minutes"] if isinstance(entry, dict) else entry.minutes
-
-
-def _state(conn: sqlite3.Connection, action_id: str) -> str | None:
-    row = conn.execute("SELECT state FROM actions WHERE id = ?", (action_id,)).fetchone()
-    return row["state"] if row else None
 
 
 def _waiting(

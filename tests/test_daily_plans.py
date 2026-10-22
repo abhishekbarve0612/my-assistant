@@ -124,6 +124,21 @@ def test_accepted_commitments_are_not_silently_replaced(db, clock, coaching, own
     assert minutes_of(coaching, owner, second) <= 30
 
 
+def test_shrunk_commitment_frees_its_minutes_on_replan(db, clock, coaching, owner, goal):
+    big = draft(goal["id"], "Whole chapter", 30, smaller_version="One section")
+    planner = make_planner(db, clock)
+    first = planner.save(owner, "workspace-a", TODAY, 30, [big], None, "p1")
+    action = coaching.get_action(owner, first.action_ids[0])
+    action = coaching.transition(owner, action["id"], "accepted", action["revision"], "t1")
+    coaching.shrink(owner, action["id"], action["revision"], "s1")
+    second = planner.save(
+        owner, "workspace-a", TODAY, 30, [draft(goal["id"], "Extra", 15)], first.revision, "p2"
+    )
+    assert second.items[0]["minutes"] == 15  # the stored item follows the shrink
+    titles = [coaching.get_action(owner, i)["title"] for i in second.action_ids]
+    assert titles == ["One section", "Extra"]
+
+
 def test_unplanned_accepted_commitments_come_first(db, clock, coaching, owner, goal):
     existing = coaching.create(owner, "workspace-a", draft(goal["id"], "Mine", 10), "c1")
     assert existing["state"] == "accepted"

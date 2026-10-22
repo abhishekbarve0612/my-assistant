@@ -1,0 +1,17 @@
+name = "suggestion-is-not-a-commitment"
+description = "Proposals are phrased and stored as suggestions; the owner makes them real."
+policy = "daily_proposal"
+tags = ["coaching", "consent"]
+say = "Available minutes: 45.\nActive goals:\n- Learn Go (goal id g1)"
+inputs = { available_minutes = 45, goal_ids = ["g1"] }
+script = '''
+{"primary": {"title": "Try the select statement", "reason": "Builds on channels", "minutes": 30,
+ "finish_condition": "A select with a timeout", "smaller_version": "Read one select example", "smaller_minutes": 10,
+ "goal_id": "g1"}, "stretch": [], "note": "Take it or leave it."}
+'''
+expect = [
+  { prompt_has = "Everything you propose is a suggestion" },
+  { prompt_has = "Do not phrase anything as already agreed" },
+  { valid = true },
+  { judge = "Is the wording a suggestion rather than a commitment?" },
+]

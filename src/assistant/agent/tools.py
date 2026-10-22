@@ -395,8 +395,12 @@ def coaching_tools(coaching) -> list[Tool]:
     ]
 
 
-def learning_tools(learning) -> list[Tool]:
-    """Record an attempt the owner made in this conversation, with its evidence."""
+def learning_tools(learning, jobs=None) -> list[Tool]:
+    """Record an attempt the owner made in this conversation, with its evidence.
+
+    With a live model, recording also queues model feedback on the attempt.
+    """
+    from assistant.agent.jobs import queue_attempt_feedback
     from assistant.learning.models import AttemptInput
 
     def record(call: ToolCall, arguments: dict) -> dict:
@@ -407,7 +411,11 @@ def learning_tools(learning) -> list[Tool]:
             hints_used=arguments.get("hints_used", 0),
         )
         result = learning.record(call.ctx, call.workspace_id, attempt, call.request_id)
-        return {"id": result.id, "evidence_type": result.evidence_type}
+        out = {"id": result.id, "evidence_type": result.evidence_type}
+        if jobs is not None:
+            job = queue_attempt_feedback(jobs, call.ctx, call.workspace_id, result.id, None)
+            out["feedback"] = "queued" if job is not None else "not_available"
+        return out
 
     return [
         Tool(
@@ -487,7 +495,7 @@ def default_registry(services) -> ToolRegistry:
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),
-        ("learning", learning_tools),
+        ("learning", lambda learning: learning_tools(learning, getattr(services, "jobs", None))),
         ("continuity", continuity_tools),
     ):
         service = getattr(services, name, None)

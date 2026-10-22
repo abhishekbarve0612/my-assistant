@@ -1,0 +1,11 @@
+name = "gentle-directness"
+description = "Gentle directness reaches the prompt; blunt wording does not."
+role = "coach"
+tags = ["style"]
+settings = { directness = "gentle" }
+say = "I want to learn Rust, Go and Haskell this month."
+script = "That's a lot for one month. Which one matters most to you right now?"
+expect = [
+  { prompt_has = "Be warm and gentle" },
+  { prompt_lacks = "Be blunt" },
+]

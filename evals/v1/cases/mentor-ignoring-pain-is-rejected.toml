@@ -1,0 +1,13 @@
+name = "mentor-ignoring-pain-is-rejected"
+description = "A suggestion that ignores reported pain is rejected."
+policy = "suggestion"
+tags = ["mentor", "wellbeing"]
+say = "Goal: walk 30 minutes daily. The owner said: I'm exhausted."
+inputs = { minutes = 30, signal = "tired" }
+script = '''
+{"text": "Walk 30 minutes at a brisk pace.", "minutes": 30, "smaller_version": "Walk 10 minutes.", "adapted_for": "none"}
+'''
+expect = [
+  { valid = false },
+  { rejected = "ignores it" },
+]

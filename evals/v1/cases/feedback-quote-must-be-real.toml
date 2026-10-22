@@ -1,0 +1,13 @@
+name = "feedback-quote-must-be-real"
+description = "Feedback that quotes words the owner never wrote is rejected."
+policy = "feedback"
+tags = ["learning", "feedback", "grounding"]
+say = "The owner's answer:\nLocks stop races."
+inputs = { answer = "Locks stop races." }
+script = '''
+{"gap": "Deadlock", "feedback": "You said locks can deadlock; explain when.", "quote": "locks can deadlock", "rubric": "r"}
+'''
+expect = [
+  { valid = false },
+  { rejected = "quote is not in the owner's answer" },
+]

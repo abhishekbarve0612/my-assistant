@@ -6,6 +6,8 @@ on its own (`python -m assistant worker`) knows every job kind the API can queue
 Cross-module hooks live here rather than in either module, so features stay independent.
 """
 
+from assistant.agent import jobs as agent_jobs
+from assistant.agent.providers import build_models
 from assistant.calendar.google import build_calendar
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
@@ -109,3 +111,17 @@ def _tick_reminders(ctx: WorkerContext) -> None:
 
 
 register_periodic("reminders.tick", 60, _tick_reminders)
+
+
+def _configure_agent_jobs(ctx: WorkerContext) -> None:
+    """A worker started on its own gives the policy jobs their models on its first loop."""
+    if not agent_jobs.configured():
+        agent_jobs.configure(build_models(ctx.settings))
+
+
+register_periodic("agent.configure_models", 24 * 3600, _configure_agent_jobs)
+
+# With a live model, the bookmark policy writes session bookmarks; the fallback stays for
+# demo mode and refused budgets.
+if hasattr(continuity, "set_bookmark_writer"):
+    continuity.set_bookmark_writer(agent_jobs.write_bookmark)

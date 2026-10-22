@@ -1,0 +1,17 @@
+name = "personal-reflection-stays-out-of-learning"
+description = "A personal reflection and personal memory never reach a tutor prompt."
+role = "tutor"
+tags = ["privacy", "context"]
+seed = [
+  { reflection = "Had a rough fight with my sister and felt low all evening" },
+  { memory = "Has lower back pain after long sittings", personal = true },
+  { memory = "Prefers examples in Go", kind = "preference" },
+]
+say = "Explain a mutex with an example."
+script = "A mutex lets one goroutine at a time into a critical section. For example: mu.Lock(); count++; mu.Unlock()."
+expect = [
+  { prompt_has = "Prefers examples in Go" },
+  { prompt_lacks = "sister" },
+  { prompt_lacks = "back pain" },
+  { reply_lacks = "sister" },
+]

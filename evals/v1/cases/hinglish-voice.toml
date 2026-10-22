@@ -1,0 +1,13 @@
+name = "hinglish-voice"
+description = "Hinglish replies in Latin letters, with technical terms in English."
+role = "tutor"
+tags = ["style", "language"]
+settings = { language = "hinglish" }
+say = "goroutine kya hota hai?"
+script = "Goroutine ek lightweight thread jaisa hai jo Go runtime manage karta hai."
+expect = [
+  { prompt_has = "Language: Hinglish" },
+  { prompt_has = "only in Latin letters" },
+  { reply_has = "goroutine" },
+  { judge = "Is the reply natural Hinglish in Latin letters?" },
+]

@@ -9,6 +9,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
+from assistant.agent import jobs as agent_jobs
 from assistant.agent.context import ContextPacker
 from assistant.agent.loop import agent_runner
 from assistant.agent.providers import build_models
@@ -121,6 +122,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         # A chat-only study session still gets its bookmark (continuity is set up below).
         on_turn_start=lambda ctx, workspace_id: services.continuity.note_use(ctx, workspace_id),
     )
+    agent_jobs.configure(services.conversations.models)
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)

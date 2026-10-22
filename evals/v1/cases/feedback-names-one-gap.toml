@@ -1,0 +1,16 @@
+name = "feedback-names-one-gap"
+description = "Feedback names one specific gap and quotes the attempt it is about."
+policy = "feedback"
+tags = ["learning", "feedback"]
+say = "The question:\nWhat does a mutex guarantee?\n\nThe owner's answer:\nA mutex means only one thread holds it at a time."
+inputs = { answer = "A mutex means only one thread holds it at a time." }
+script = '''
+{"gap": "What waiting threads do", "feedback": "Right about one holder. Add what happens to the others: they block until it is unlocked.",
+ "quote": "only one thread holds it at a time", "rubric": "Mutual exclusion, and that other threads block until unlock."}
+'''
+expect = [
+  { prompt_has = "Name exactly one specific gap" },
+  { valid = true },
+  { field = "quote", has = "only one thread" },
+  { field = "rubric", has = "block" },
+]

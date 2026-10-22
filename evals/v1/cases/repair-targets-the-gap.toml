@@ -1,0 +1,15 @@
+name = "repair-targets-the-gap"
+description = "The repair exercise practises the named gap only, in five to fifteen minutes."
+policy = "repair"
+tags = ["learning", "repair"]
+say = "The gap to repair: What waiting threads do\nFeedback given: Add what happens to the others."
+script = '''
+{"gap": "What waiting threads do", "prompt": "Two goroutines call Lock on the same mutex. Describe, step by step, what the second one does until it gets the lock.",
+ "answer_hint": "It blocks in Lock until the first calls Unlock, then acquires it.", "minutes": 10}
+'''
+expect = [
+  { prompt_has = "practises exactly that gap" },
+  { valid = true },
+  { field = "gap", has = "waiting threads" },
+  { field = "minutes", at_most = 15 },
+]

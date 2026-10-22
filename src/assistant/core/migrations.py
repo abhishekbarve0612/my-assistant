@@ -305,6 +305,69 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    # 100-199: conversations (workstream A).
+    (
+        100,
+        """
+        CREATE TABLE turns (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            request_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('running', 'completed', 'stopped', 'failed')),
+            study_session_id TEXT REFERENCES study_sessions(id),
+            user_message_id TEXT NOT NULL,
+            assistant_message_id TEXT,
+            last_seq INTEGER NOT NULL DEFAULT 0,
+            error_json TEXT,
+            created_at TEXT NOT NULL,
+            finished_at TEXT,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX turns_thread ON turns(owner_id, thread_id, created_at);
+        CREATE UNIQUE INDEX turns_one_running ON turns(thread_id) WHERE state = 'running';
+        CREATE TABLE messages (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+            turn_id TEXT NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+            ordinal INTEGER NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+            text TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('complete', 'partial')),
+            answered_as TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE (thread_id, ordinal)
+        );
+        CREATE TABLE turn_events (
+            turn_id TEXT NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+            seq INTEGER NOT NULL,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            type TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (turn_id, seq)
+        );
+        CREATE TABLE turn_calls (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            turn_id TEXT NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+            round INTEGER NOT NULL,
+            model TEXT NOT NULL,
+            reservation_id TEXT REFERENCES budget_reservations(id),
+            state TEXT NOT NULL CHECK (state IN ('reserved', 'dispatched', 'settled')),
+            dispatched INTEGER NOT NULL DEFAULT 0,
+            usage_json TEXT,
+            charged_microusd INTEGER,
+            created_at TEXT NOT NULL,
+            settled_at TEXT,
+            UNIQUE (turn_id, round)
+        );
+        CREATE INDEX turn_calls_open ON turn_calls(state);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

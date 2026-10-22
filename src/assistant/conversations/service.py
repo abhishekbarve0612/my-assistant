@@ -1,0 +1,726 @@
+"""Conversation turns: start, stream, stop, reconnect, and recovery after a restart.
+
+A turn is created with its user message and an `accepted` event in one transaction, keyed
+by the request ID, so a retried start returns the same turn and never a second one. Only
+one turn per thread can be running (a partial unique index backs the check). The reply is
+produced by a background task; every event it emits is stored before any reader sees it,
+and readers resume from a sequence number by reading stored rows. Reconnecting therefore
+never calls the model again.
+
+Paid model calls are quoted, reserved on the current study session before dispatch, and
+reconciled from reported usage afterwards. A call whose usage never arrives (a stop, a
+crash, a cut stream) keeps its whole reservation charged.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import sqlite3
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import get_args
+from zoneinfo import ZoneInfo
+
+from assistant.agent.contracts import ModelMessage, ModelPort, ModelRequest, ToolDefinition
+from assistant.agent.costs import charge_from_usage, upper_bound_microusd
+from assistant.agent.prompts import system_blocks
+from assistant.conversations import events
+from assistant.core.clock import Clock
+from assistant.core.contracts import DomainError, OwnerContext
+from assistant.core.db import Database
+from assistant.core.receipts import apply_once
+from assistant.usage.service import BudgetService, StudySessions, UsageOutcome
+from assistant.workspaces.service import SettingsService, ThreadRole
+
+log = logging.getLogger(__name__)
+
+MAX_MESSAGE_CHARS = 20_000
+# Messages of history sent with each turn. Context packing (agent/context.py) refines this.
+HISTORY_LIMIT = 40
+MAX_OUTPUT_TOKENS = 1_200
+# After a stop, how long the model stream may keep running so late usage can be recorded.
+STOP_GRACE_SECONDS = 2.0
+# How often a reader rechecks the database if no in-process wake-up arrives.
+POLL_SECONDS = 0.5
+
+# What the turn runner gets to build and stream a reply.
+Runner = Callable[["TurnHandle"], Awaitable[None]]
+# Extra slow/volatile system text for a turn (About me, bookmark, retrieved context).
+ContextLayers = Callable[[OwnerContext, str, str], tuple[str, str]]
+
+
+def _no_context(ctx: OwnerContext, workspace_id: str, thread_id: str) -> tuple[str, str]:
+    return "", ""
+
+
+@dataclass
+class CallResult:
+    text: str = ""
+    tool_calls: list[dict] = field(default_factory=list)
+    stop_reason: str | None = None
+    failure: dict | None = None
+    stopped: bool = False
+    timed_out: bool = False
+    usage: dict | None = None
+
+
+class ConversationService:
+    def __init__(
+        self,
+        db: Database,
+        clock: Clock,
+        *,
+        models: dict[str, ModelPort],
+        study_sessions: StudySessions,
+        budgets: BudgetService,
+        settings: SettingsService,
+        runner: Runner | None = None,
+        context_layers: ContextLayers = _no_context,
+    ) -> None:
+        self.db = db
+        self.clock = clock
+        self.models = models
+        self.study_sessions = study_sessions
+        self.budgets = budgets
+        self.settings = settings
+        self.runner: Runner = runner or direct_chat
+        self.context_layers = context_layers
+        self._tasks: dict[str, asyncio.Task] = {}
+        self._stops: dict[str, asyncio.Event] = {}
+        self._signals: dict[str, asyncio.Event] = {}
+
+    # Starting and stopping
+
+    def start(
+        self,
+        ctx: OwnerContext,
+        thread_id: str,
+        message: str,
+        request_id: str,
+        role: str | None = None,
+    ) -> dict:
+        """Create the turn and start its reply. Must be called on the running event loop."""
+        loop = asyncio.get_running_loop()
+        text = message.strip()
+        if not text or len(text) > MAX_MESSAGE_CHARS:
+            raise DomainError("invalid", f"A message needs 1 to {MAX_MESSAGE_CHARS} characters.")
+        if role is not None and role not in get_args(ThreadRole):
+            raise DomainError("invalid", f"Unknown role: {role}.")
+        payload = {"thread_id": thread_id, "text": text, "role": role}
+        created = False
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            nonlocal created
+            thread = _thread(conn, ctx, thread_id)
+            if conn.execute(
+                "SELECT 1 FROM turns WHERE thread_id = ? AND state = 'running'", (thread_id,)
+            ).fetchone():
+                raise DomainError(
+                    "conflict", "A reply is still running in this thread. Stop it or wait."
+                )
+            now = self.clock.now().isoformat()
+            turn_id, message_id = uuid.uuid4().hex, uuid.uuid4().hex
+            conn.execute(
+                "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
+                " state, study_session_id, user_message_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
+                (
+                    turn_id,
+                    ctx.owner_id,
+                    thread_id,
+                    thread["workspace_id"],
+                    request_id,
+                    role or thread["role"],
+                    session_id,
+                    message_id,
+                    now,
+                ),
+            )
+            user_message = _insert_message(
+                conn, ctx, thread_id, turn_id, message_id, "user", text, "complete", None, now
+            )
+            events.append(conn, ctx.owner_id, turn_id, "accepted", {}, now)
+            created = True
+            return {
+                "turn_id": turn_id,
+                "thread_id": thread_id,
+                "user_message": user_message,
+                "state": "running",
+            }
+
+        with self.db.read() as conn:
+            _thread(conn, ctx, thread_id)
+        # A new message is foreground activity: it keeps (or opens) the study session.
+        session_id = self.study_sessions.current(ctx)
+        with self.db.write() as conn:
+            result = apply_once(conn, ctx, request_id, "turn.start", payload, mutation, self.clock)
+            state = conn.execute(
+                "SELECT state FROM turns WHERE id = ?", (result["turn_id"],)
+            ).fetchone()
+        result = {**result, "state": state["state"]}
+        if created:
+            turn_id = result["turn_id"]
+            self._stops[turn_id] = asyncio.Event()
+            self._tasks[turn_id] = loop.create_task(self._run(ctx, turn_id))
+        return result
+
+    def stop(self, ctx: OwnerContext, turn_id: str, request_id: str) -> dict:
+        def mutation(conn: sqlite3.Connection) -> dict:
+            turn = _turn(conn, ctx, turn_id)
+            state = turn["state"]
+            if state == "running":
+                self._finish(conn, ctx, turn_id, "stopped", {})
+                state = "stopped"
+            return {"ok": True, "turn_id": turn_id, "state": state}
+
+        with self.db.write() as conn:
+            result = apply_once(
+                conn, ctx, request_id, "turn.stop", {"turn_id": turn_id}, mutation, self.clock
+            )
+        if stop := self._stops.get(turn_id):
+            stop.set()
+        self._notify(turn_id)
+        return result
+
+    # Reading
+
+    def events(self, ctx: OwnerContext, turn_id: str, after_seq: int = 0) -> AsyncIterator[dict]:
+        """Stored events after `after_seq`, then live ones, ending after the terminal event.
+
+        The turn is checked here, before streaming starts, so a missing turn is a 404.
+        """
+        with self.db.read() as conn:
+            _turn(conn, ctx, turn_id)
+        return self._follow(ctx, turn_id, max(after_seq, 0))
+
+    async def _follow(self, ctx: OwnerContext, turn_id: str, after_seq: int) -> AsyncIterator[dict]:
+        last = after_seq
+        while True:
+            # Take the wake-up before reading, so an event written in between is not missed.
+            signal = self._signals.setdefault(turn_id, asyncio.Event())
+            with self.db.read() as conn:
+                state = _turn(conn, ctx, turn_id)["state"]
+                rows = events.read_after(conn, ctx.owner_id, turn_id, last)
+            for row in rows:
+                yield row
+                last = row["seq"]
+                if row["type"] in events.TERMINAL:
+                    return
+            if not rows and state != "running":
+                return  # the terminal event is at or before after_seq
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(signal.wait(), POLL_SECONDS)
+
+    def messages(self, ctx: OwnerContext, thread_id: str) -> dict:
+        with self.db.read() as conn:
+            _thread(conn, ctx, thread_id)
+            rows = conn.execute(
+                "SELECT id, role, text, created_at, turn_id, state, answered_as FROM messages"
+                " WHERE owner_id = ? AND thread_id = ? ORDER BY ordinal",
+                (ctx.owner_id, thread_id),
+            ).fetchall()
+            running = conn.execute(
+                "SELECT id, last_seq FROM turns WHERE owner_id = ? AND thread_id = ?"
+                " AND state = 'running'",
+                (ctx.owner_id, thread_id),
+            ).fetchone()
+        return {
+            "items": [dict(row) for row in rows],
+            "running_turn": (
+                {"turn_id": running["id"], "last_seq": running["last_seq"]} if running else None
+            ),
+        }
+
+    def get_turn(self, ctx: OwnerContext, turn_id: str) -> dict:
+        with self.db.read() as conn:
+            turn = _turn(conn, ctx, turn_id)
+        return {
+            "turn_id": turn["id"],
+            "thread_id": turn["thread_id"],
+            "state": turn["state"],
+            "last_seq": turn["last_seq"],
+        }
+
+    # Recovery
+
+    def recover_interrupted(self) -> int:
+        """Close turns a previous process left running, and settle their open model calls.
+
+        Called once at startup, before any new turn can run. The partial text already
+        stored is kept; nothing is sent to a model again.
+        """
+        with self.db.write() as conn:
+            stale = conn.execute(
+                "SELECT id, owner_id FROM turns WHERE state = 'running'"
+            ).fetchall()
+            for row in stale:
+                ctx = OwnerContext(owner_id=row["owner_id"], auth_session_id="recovery")
+                self._finish(
+                    conn,
+                    ctx,
+                    row["id"],
+                    "error",
+                    {
+                        "code": "interrupted",
+                        "message": "The app stopped before this reply finished. "
+                        "The text received so far was kept.",
+                        "retryable": True,
+                    },
+                )
+            open_calls = conn.execute(
+                "SELECT id, owner_id FROM turn_calls WHERE state != 'settled'"
+            ).fetchall()
+            # A reservation made just before a crash, with no call recorded: never dispatched.
+            orphans = conn.execute(
+                "SELECT r.id, r.owner_id FROM budget_reservations r"
+                " WHERE r.state = 'held' AND r.request_id LIKE 'turn:%'"
+                " AND NOT EXISTS (SELECT 1 FROM turn_calls c WHERE c.reservation_id = r.id)"
+            ).fetchall()
+        for orphan in orphans:
+            ctx = OwnerContext(owner_id=orphan["owner_id"], auth_session_id="recovery")
+            self.budgets.reconcile(ctx, orphan["id"], UsageOutcome(None, dispatched=False))
+        for call in open_calls:
+            ctx = OwnerContext(owner_id=call["owner_id"], auth_session_id="recovery")
+            self._settle_call(ctx, call["id"], None)
+        return len(stale)
+
+    async def aclose(self) -> None:
+        """Cancel running reply tasks (shutdown). Their turns are recovered on next start."""
+        tasks = [t for t in self._tasks.values() if not t.done()]
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+
+    # The reply task
+
+    async def _run(self, ctx: OwnerContext, turn_id: str) -> None:
+        handle = TurnHandle(self, ctx, turn_id)
+        try:
+            await self.runner(handle)
+            if handle.running():
+                handle.complete()
+        except DomainError as exc:
+            handle.fail(exc.code, exc.message, exc.retryable)
+        except Exception:
+            log.exception("turn %s failed", turn_id)
+            handle.fail("internal", "Something went wrong while writing this reply.", True)
+        finally:
+            self._tasks.pop(turn_id, None)
+            self._stops.pop(turn_id, None)
+            self._notify(turn_id)
+
+    def _notify(self, turn_id: str) -> None:
+        signal = self._signals.pop(turn_id, None)
+        if signal is not None:
+            signal.set()
+
+    def _finish(
+        self, conn: sqlite3.Connection, ctx: OwnerContext, turn_id: str, type_: str, extra: dict
+    ) -> bool:
+        """Write the one terminal event, keeping any received text as the reply."""
+        turn = _turn(conn, ctx, turn_id)
+        if turn["state"] != "running":
+            return False
+        now = self.clock.now().isoformat()
+        text = events.received_text(conn, turn_id)
+        message_id = None
+        if text:
+            message_id = uuid.uuid4().hex
+            state = "complete" if type_ == "completed" else "partial"
+            _insert_message(
+                conn,
+                ctx,
+                turn["thread_id"],
+                turn_id,
+                message_id,
+                "assistant",
+                text,
+                state,
+                turn["role"],
+                now,
+            )
+        conn.execute(
+            "UPDATE turns SET state = ?, assistant_message_id = ?, error_json = ?,"
+            " finished_at = ? WHERE id = ?",
+            (
+                events.TERMINAL[type_],
+                message_id,
+                json.dumps(extra) if type_ == "error" else None,
+                now,
+                turn_id,
+            ),
+        )
+        payload = {
+            **extra,
+            "message_id": message_id,
+            "text": text,
+            "cost": _turn_cost(conn, turn_id),
+        }
+        events.append(conn, ctx.owner_id, turn_id, type_, payload, now)
+        return True
+
+    def _settle_call(self, ctx: OwnerContext, call_id: str, failure: dict | None) -> None:
+        with self.db.read() as conn:
+            call = conn.execute(
+                "SELECT reservation_id, state, dispatched, usage_json FROM turn_calls WHERE id = ?",
+                (call_id,),
+            ).fetchone()
+        if call is None or call["state"] == "settled":
+            return
+        usage = json.loads(call["usage_json"]) if call["usage_json"] else None
+        actual = charge_from_usage(usage)
+        dispatched = bool(call["dispatched"]) and not (failure or {}).get("not_dispatched")
+        if call["reservation_id"] is not None:
+            self.budgets.reconcile(
+                ctx,
+                call["reservation_id"],
+                UsageOutcome(actual_microusd=actual, dispatched=dispatched, usage=usage),
+            )
+        with self.db.write() as conn:
+            conn.execute(
+                "UPDATE turn_calls SET state = 'settled', charged_microusd = ?, settled_at = ?"
+                " WHERE id = ?",
+                (
+                    actual if dispatched else 0,
+                    self.clock.now().isoformat(),
+                    call_id,
+                ),
+            )
+
+
+class TurnHandle:
+    """What a runner uses to build requests, call models, and report progress."""
+
+    def __init__(self, service: ConversationService, ctx: OwnerContext, turn_id: str) -> None:
+        self.service = service
+        self.ctx = ctx
+        self.turn_id = turn_id
+        with service.db.read() as conn:
+            turn = _turn(conn, ctx, turn_id)
+        self.thread_id: str = turn["thread_id"]
+        self.workspace_id: str = turn["workspace_id"]
+        self.role: str = turn["role"]
+        self.study_session_id: str | None = turn["study_session_id"]
+        self.request_id: str = turn["request_id"]
+        self._stop = service._stops.get(turn_id) or asyncio.Event()
+
+    # State
+
+    def running(self) -> bool:
+        with self.service.db.read() as conn:
+            return _turn(conn, self.ctx, self.turn_id)["state"] == "running"
+
+    @property
+    def stop_requested(self) -> asyncio.Event:
+        return self._stop
+
+    def model(self, tier: str = "conversation") -> ModelPort:
+        model = self.service.models.get(tier)
+        if model is None:
+            raise DomainError("model_not_configured", f"No {tier} model is configured.")
+        return model
+
+    # Events
+
+    def _emit(self, type_: str, payload: dict) -> bool:
+        service = self.service
+        with service.db.write() as conn:
+            if _turn(conn, self.ctx, self.turn_id)["state"] != "running":
+                return False
+            events.append(
+                conn,
+                self.ctx.owner_id,
+                self.turn_id,
+                type_,
+                payload,
+                service.clock.now().isoformat(),
+            )
+        service._notify(self.turn_id)
+        return True
+
+    def text(self, delta: str) -> bool:
+        """Store a text delta. False when the turn already ended (the text is dropped)."""
+        return bool(delta) and self._emit("text_delta", {"text": delta})
+
+    def tool_activity(self, call_id: str, name: str, summary: str, state: str) -> bool:
+        return self._emit(
+            "tool_activity", {"call_id": call_id, "name": name, "summary": summary, "state": state}
+        )
+
+    def complete(self) -> bool:
+        return self._terminal("completed", {})
+
+    def fail(self, code: str, message: str, retryable: bool = False) -> bool:
+        return self._terminal("error", {"code": code, "message": message, "retryable": retryable})
+
+    def _terminal(self, type_: str, extra: dict) -> bool:
+        service = self.service
+        with service.db.write() as conn:
+            done = service._finish(conn, self.ctx, self.turn_id, type_, extra)
+        service._notify(self.turn_id)
+        return done
+
+    # Requests
+
+    def history(self) -> list[ModelMessage]:
+        with self.service.db.read() as conn:
+            rows = conn.execute(
+                "SELECT role, text FROM messages WHERE owner_id = ? AND thread_id = ?"
+                " ORDER BY ordinal DESC LIMIT ?",
+                (self.ctx.owner_id, self.thread_id, HISTORY_LIMIT),
+            ).fetchall()
+        messages: list[ModelMessage] = []
+        for row in reversed(rows):
+            # Providers want alternating roles; a failed turn can leave two user messages.
+            if messages and messages[-1].role == row["role"]:
+                merged = messages[-1].plain_text() + "\n\n" + row["text"]
+                messages[-1] = ModelMessage.text(row["role"], merged)
+            else:
+                messages.append(ModelMessage.text(row["role"], row["text"]))
+        # The history must start with the owner speaking.
+        while messages and messages[0].role != "user":
+            messages.pop(0)
+        return messages
+
+    def build_request(
+        self,
+        *,
+        tier: str = "conversation",
+        tools: list[ToolDefinition] | None = None,
+        server_tools: list[str] | None = None,
+        messages: list[ModelMessage] | None = None,
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> ModelRequest:
+        service = self.service
+        settings = service.settings.get(self.ctx)
+        local_now = service.clock.now().astimezone(ZoneInfo(settings["timezone"]))
+        slow, volatile = service.context_layers(self.ctx, self.workspace_id, self.thread_id)
+        return ModelRequest(
+            system=system_blocks(self.role, settings, local_now, slow=slow, volatile=volatile),
+            messages=messages if messages is not None else self.history(),
+            tools=tools or [],
+            server_tools=server_tools or [],
+            max_output_tokens=max_output_tokens,
+            tier=tier,
+            role=self.role,
+            attribution={
+                "owner_id": self.ctx.owner_id,
+                "workspace_id": self.workspace_id,
+                "thread_id": self.thread_id,
+                "turn_id": self.turn_id,
+                "study_session_id": self.study_session_id,
+            },
+        )
+
+    # Model calls
+
+    async def call(
+        self,
+        model: ModelPort,
+        request: ModelRequest,
+        round_no: int,
+        *,
+        deadline: float | None = None,
+        web_searches: int = 0,
+        on_tool_call: Callable[[dict], None] | None = None,
+    ) -> CallResult:
+        """One model call: admit, dispatch, stream into the turn, settle.
+
+        `deadline` is a loop time; when it passes the stream is closed and the result is
+        marked timed out. A stop closes the stream after a short grace for late usage.
+        Text from the model is stored as it arrives, unless the turn has ended.
+        """
+        call_id = self._admit(model, request, round_no, web_searches)
+        result = CallResult()
+        if self._stop.is_set() or not self.running():
+            result.stopped = True
+            self.service._settle_call(self.ctx, call_id, None)
+            return result
+
+        async def consume() -> None:
+            async with contextlib.aclosing(model.stream(request)) as stream:
+                async for event in stream:
+                    if event.type == "text_delta":
+                        if self.text(event.payload.get("text", "")):
+                            result.text += event.payload["text"]
+                    elif event.type == "tool_call":
+                        result.tool_calls.append(event.payload)
+                        if on_tool_call is not None:
+                            on_tool_call(event.payload)
+                    elif event.type == "usage":
+                        result.usage = event.payload
+                        self._record_usage(call_id, event.payload)
+                    elif event.type == "completed":
+                        result.stop_reason = event.payload.get("stop_reason") or "end_turn"
+                    elif event.type == "failed":
+                        result.failure = event.payload
+
+        with self.service.db.write() as conn:
+            conn.execute(
+                "UPDATE turn_calls SET state = 'dispatched', dispatched = 1 WHERE id = ?",
+                (call_id,),
+            )
+        loop = asyncio.get_running_loop()
+        consumer = asyncio.create_task(consume())
+        stopper = asyncio.create_task(self._stop.wait())
+        try:
+            timeout = None if deadline is None else max(deadline - loop.time(), 0)
+            done, _ = await asyncio.wait(
+                {consumer, stopper}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+            )
+            if consumer not in done:
+                if stopper in done:
+                    result.stopped = True
+                    # Text is no longer stored (the turn has ended), but usage still is.
+                    await asyncio.wait({consumer}, timeout=STOP_GRACE_SECONDS)
+                else:
+                    result.timed_out = True
+            if not consumer.done():
+                consumer.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await consumer
+        except Exception as exc:
+            log.exception("model call failed in turn %s", self.turn_id)
+            result.failure = {
+                "code": "provider_error",
+                "message": "The model stream failed.",
+                "retryable": True,
+                "detail": type(exc).__name__,
+            }
+        finally:
+            stopper.cancel()
+            consumer.cancel()
+            self.service._settle_call(self.ctx, call_id, result.failure)
+        if self._stop.is_set():
+            result.stopped = True
+        return result
+
+    def _admit(self, model: ModelPort, request: ModelRequest, round_no: int, searches: int) -> str:
+        service = self.service
+        reservation_id = None
+        if model.capabilities.paid:
+            if self.study_session_id is None:
+                raise DomainError("not_found", "This turn has no study session.")
+            bound = upper_bound_microusd(model.model, request, web_searches=searches)
+            reservation = service.budgets.reserve(
+                self.ctx,
+                self.study_session_id,
+                bound,
+                request_id=f"turn:{self.turn_id}:{round_no}",
+                purpose=f"turn:{request.tier}",
+            )
+            reservation_id = reservation.id
+        call_id = uuid.uuid4().hex
+        with service.db.write() as conn:
+            conn.execute(
+                "INSERT INTO turn_calls (id, owner_id, turn_id, round, model, reservation_id,"
+                " state, created_at) VALUES (?, ?, ?, ?, ?, ?, 'reserved', ?)",
+                (
+                    call_id,
+                    self.ctx.owner_id,
+                    self.turn_id,
+                    round_no,
+                    model.model,
+                    reservation_id,
+                    service.clock.now().isoformat(),
+                ),
+            )
+        return call_id
+
+    def _record_usage(self, call_id: str, usage: dict) -> None:
+        with self.service.db.write() as conn:
+            conn.execute(
+                "UPDATE turn_calls SET usage_json = ? WHERE id = ? AND state != 'settled'",
+                (json.dumps(usage), call_id),
+            )
+
+
+async def direct_chat(handle: TurnHandle) -> None:
+    """The Task 6 runner: one model call, no tools."""
+    model = handle.model("conversation")
+    result = await handle.call(model, handle.build_request(), 0)
+    if result.stopped:
+        return
+    if result.failure:
+        failure = result.failure
+        handle.fail(
+            failure.get("code", "provider_error"),
+            failure.get("message", "The model failed."),
+            bool(failure.get("retryable")),
+        )
+    elif result.timed_out:
+        handle.fail("timeout", "The reply took too long. The text so far was kept.", True)
+    else:
+        handle.complete()
+
+
+def _thread(conn: sqlite3.Connection, ctx: OwnerContext, thread_id: str) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT t.id, t.workspace_id, t.role FROM threads t"
+        " JOIN workspaces w ON w.id = t.workspace_id"
+        " WHERE t.id = ? AND t.owner_id = ? AND w.archived_at IS NULL",
+        (thread_id, ctx.owner_id),
+    ).fetchone()
+    if row is None:
+        raise DomainError("not_found", "That thread was not found.")
+    return row
+
+
+def _turn(conn: sqlite3.Connection, ctx: OwnerContext, turn_id: str) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT * FROM turns WHERE id = ? AND owner_id = ?", (turn_id, ctx.owner_id)
+    ).fetchone()
+    if row is None:
+        raise DomainError("not_found", "That turn was not found.")
+    return row
+
+
+def _insert_message(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    thread_id: str,
+    turn_id: str,
+    message_id: str,
+    role: str,
+    text: str,
+    state: str,
+    answered_as: str | None,
+    at: str,
+) -> dict:
+    ordinal = conn.execute(
+        "SELECT COALESCE(MAX(ordinal), 0) + 1 FROM messages WHERE thread_id = ?", (thread_id,)
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO messages (id, owner_id, thread_id, turn_id, ordinal, role, text, state,"
+        " answered_as, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (message_id, ctx.owner_id, thread_id, turn_id, ordinal, role, text, state, answered_as, at),
+    )
+    return {
+        "id": message_id,
+        "role": role,
+        "text": text,
+        "created_at": at,
+        "turn_id": turn_id,
+        "state": state,
+        "answered_as": answered_as,
+    }
+
+
+def _turn_cost(conn: sqlite3.Connection, turn_id: str) -> dict:
+    """What the turn's model calls cost so far, as the client shows it."""
+    calls = conn.execute(
+        "SELECT reservation_id, state, charged_microusd FROM turn_calls WHERE turn_id = ?",
+        (turn_id,),
+    ).fetchall()
+    paid = [c for c in calls if c["reservation_id"] is not None]
+    if not paid:
+        return {"status": "demo", "microusd": 0}
+    if any(c["state"] != "settled" or c["charged_microusd"] is None for c in paid):
+        return {"status": "unknown", "microusd": None}
+    return {"status": "exact", "microusd": sum(c["charged_microusd"] for c in paid)}

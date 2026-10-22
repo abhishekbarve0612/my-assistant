@@ -6,11 +6,14 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from assistant.agent.providers import build_models
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.config import Settings
+from assistant.conversations import routes as conversation_routes
+from assistant.conversations.service import ConversationService
 from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
@@ -43,6 +46,7 @@ STATUS_BY_CODE = {
     "budget_not_configured": 429,
     "budget_blocked": 429,
     "unpriced": 422,
+    "model_not_configured": 503,
 }
 
 
@@ -79,6 +83,17 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         daily_plans=DailyPlanner(db, clock),
         weekly_checkins=WeeklyCheckIns(db, clock),
     )
+    services = app.state.services
+    services.conversations = ConversationService(
+        db,
+        clock,
+        models=build_models(settings),
+        study_sessions=services.study_sessions,
+        budgets=services.budgets,
+        settings=services.settings,
+    )
+    # Turns a previous process left running are closed before any new one starts.
+    services.conversations.recover_interrupted()
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
     app.add_middleware(identity_routes.MutationGuard, allowed_hosts=settings.allowed_hosts)
@@ -100,5 +115,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(job_routes.router)
     api.include_router(library_routes.router)
     api.include_router(coaching_routes.router)
+    api.include_router(conversation_routes.router)
     app.include_router(api)
     return app

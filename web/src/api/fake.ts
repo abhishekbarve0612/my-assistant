@@ -27,6 +27,7 @@ import type {
   TurnEvent,
   Workspace,
 } from "./contracts";
+import { FakeLearning } from "./fakeLearning";
 import { TERMINAL_EVENTS } from "./contracts";
 
 interface FakeTurn {
@@ -83,6 +84,8 @@ export class FakeServer {
   profile: Profile;
   proposals: ProfileProposal[] = [];
   actions: Action[] = [];
+  /** Coaching, learning, reminder, and Me records (workstreams C and D). */
+  readonly learning: FakeLearning = new FakeLearning(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
   nodes: FakeNode[] = [];
@@ -221,7 +224,8 @@ export class FakeServer {
       const action = this.actions.find((a) => a.id === match![1]);
       if (!action) return error(404, "not_found", "That action was not found.");
       if (body?.expected_revision !== action.revision) return error(409, "stale_revision", "That item changed.", { current_revision: action.revision });
-      Object.assign(action, (body?.changes as object) ?? {}, { state: body?.state, revision: `${action.revision}+` });
+      Object.assign(action, (body?.changes as object) ?? {}, { state: body?.state, revision: `${action.revision}+` },
+        body?.state === "deferred" ? { deferred_until: body?.deferred_until ?? null } : {});
       return json(action);
     }
 
@@ -363,6 +367,8 @@ export class FakeServer {
       return json({ id: this.nextId("job"), workspace_id: "", kind: "sources.scan_folder", state: "queued", attempts: 0, result: null, error: null, created_at: this.now(), updated_at: this.now() }, 202);
     }
 
+    const learning = this.learning.route(method, path, query, body);
+    if (learning) return learning;
     return error(404, "not_found", `The fake API has no ${method} ${path}.`);
   }
 
@@ -567,7 +573,7 @@ export class FakeServer {
   }
 
   /** Applies a mutation once per request ID; a replay returns the stored result. */
-  private once(body: Record<string, unknown> | null, operation: string, payload: unknown, status: number, apply: () => unknown): Response {
+  once(body: Record<string, unknown> | null, operation: string, payload: unknown, status: number, apply: () => unknown): Response {
     const replay = this.replay(body, payload, operation);
     if (replay) return replay;
     const result = apply();
@@ -575,7 +581,7 @@ export class FakeServer {
     return json(result, status);
   }
 
-  private replay(body: Record<string, unknown> | null, payload: unknown, operation = "turn"): Response | null {
+  replay(body: Record<string, unknown> | null, payload: unknown, operation = "turn"): Response | null {
     const requestId = body?.request_id;
     if (typeof requestId !== "string" || !requestId) return error(422, "request_id_required", "This change needs a request ID.");
     const stored = this.receipts.get(`${operation}:${requestId}`);
@@ -584,11 +590,11 @@ export class FakeServer {
     return json(stored.body, stored.status);
   }
 
-  private remember(body: Record<string, unknown> | null, payload: unknown, status: number, result: unknown, operation = "turn") {
+  remember(body: Record<string, unknown> | null, payload: unknown, status: number, result: unknown, operation = "turn") {
     this.receipts.set(`${operation}:${body?.request_id}`, { payload: JSON.stringify(payload), status, body: result });
   }
 
-  private now() {
+  now() {
     return new Date(Date.UTC(2026, 9, 22, 4, 0, this.ids)).toISOString();
   }
 }

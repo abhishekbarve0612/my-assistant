@@ -7,6 +7,7 @@ import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { ConversationView, ROLES } from "../conversation/ConversationView";
 import { LibraryStudio } from "../library/LibraryStudio";
+import { PracticeView } from "../practice/PracticeView";
 import type { ShellData } from "./WorkspaceShell";
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
@@ -112,7 +113,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
       <LibraryStudio workspaceId={route.workspaceId} noteId={noteId} showSources onOpen={setNoteId} />
     </div>}
     </div>
-    {route.view === "practice" && <div className="page"><EmptyState title="Practice">Commissions, recall questions, and attempts for this workspace will show here.</EmptyState></div>}
+    {route.view === "practice" && <div className="practice-area"><PracticeView workspaceId={route.workspaceId} /></div>}
   </section>;
 }
 

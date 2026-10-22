@@ -8,6 +8,23 @@
 
 import type {
   Action,
+  Attempt,
+  AttemptResult,
+  Bookmark,
+  CatchUpCard,
+  CheckIn,
+  CheckInProposal,
+  DailyPlan,
+  Goal,
+  MentorSuggestion,
+  Practice,
+  RecallItem,
+  Reflection,
+  Reminder,
+  ReminderSettings,
+  Repair,
+  RoutineItem,
+  WellbeingSignal,
   IngestionResult,
   LibraryOperation,
   LibraryResult,
@@ -72,8 +89,8 @@ async function errorFrom(response: Response): Promise<ApiError> {
     return new ApiError(data as ConstructorParameters<typeof ApiError>[0], response.status);
   }
   if (response.status === 422) return new ApiError({ code: "invalid", message: "Some of that input isn't valid." }, 422);
-  // A bare 404 means the route itself doesn't exist: that part of the backend isn't installed yet.
-  if (response.status === 404) return new ApiError({ code: "route_missing", message: "This part of the assistant isn't installed yet." }, 404);
+  // A bare 404 means the route itself doesn't exist.
+  if (response.status === 404) return new ApiError({ code: "route_missing", message: "That isn't part of this version of the assistant." }, 404);
   return new ApiError({ code: "http_error", message: `The assistant server answered ${response.status}.`, retryable: response.status >= 500 }, response.status);
 }
 
@@ -168,12 +185,94 @@ export const transitionAction = (
   action: Pick<Action, "id" | "revision">,
   state: Action["state"],
   changes?: Partial<Pick<Action, "title" | "minutes" | "finish_condition">>,
+  deferredUntil?: string,
 ) =>
   request<Action>("POST", `/actions/${enc(action.id)}/transitions`, mutation({
     state,
     expected_revision: action.revision,
     ...(changes ? { changes } : {}),
+    ...(deferredUntil ? { deferred_until: deferredUntil } : {}),
   }));
+export const listActions = (workspaceId?: string, state?: Action["state"]) =>
+  request<{ items: Action[] }>("GET", `${workspaceId ? `/workspaces/${enc(workspaceId)}` : ""}/actions${state ? `?state=${state}` : ""}`).then((r) => r.items);
+export const shrinkAction = (action: Pick<Action, "id" | "revision">) =>
+  request<Action>("POST", `/actions/${enc(action.id)}/shrink`, mutation({ expected_revision: action.revision }));
+
+// Goals, daily plans, and weekly check-ins (workstream C).
+
+export const listGoals = (workspaceId: string) =>
+  request<{ items: Goal[] }>("GET", `/workspaces/${enc(workspaceId)}/goals`).then((r) => r.items);
+export const createGoal = (workspaceId: string, title: string, personal: boolean) =>
+  request<Goal>("POST", `/workspaces/${enc(workspaceId)}/goals`, mutation({ title, personal }));
+export const transitionGoal = (goal: Pick<Goal, "id" | "revision">, state: Goal["state"]) =>
+  request<Goal>("POST", `/goals/${enc(goal.id)}/transitions`, mutation({ state, expected_revision: goal.revision }));
+/** Opens today's plan: made once per local date, so opening it again returns the same plan. */
+export const openTodayPlan = (workspaceId: string) =>
+  request<DailyPlan>("POST", `/workspaces/${enc(workspaceId)}/daily-plans`, mutation({}));
+/** Saves a new revision of a day's plan for the minutes available. */
+export const savePlan = (workspaceId: string, availableMinutes: number, expectedRevision: string | null, localDate?: string) =>
+  request<DailyPlan>("POST", `/workspaces/${enc(workspaceId)}/daily-plans`, mutation({
+    available_minutes: availableMinutes,
+    expected_revision: expectedRevision,
+    ...(localDate ? { local_date: localDate } : {}),
+  }));
+export const openWeeklyCheckIn = () => request<CheckIn>("POST", "/weekly-checkins", mutation({}));
+export const decideCheckInProposal = (checkinId: string, proposalId: string, decision: "accept" | "decline") =>
+  request<CheckInProposal>("POST", `/weekly-checkins/${enc(checkinId)}/proposals/${enc(proposalId)}/${decision}`, mutation({}));
+
+// Reminders (workstream C, Task 16).
+
+export const listReminders = (state?: Reminder["state"]) =>
+  request<{ items: Reminder[] }>("GET", `/reminders${state ? `?state=${state}` : ""}`).then((r) => r.items);
+export const getCatchUp = () => request<{ card: CatchUpCard | null }>("GET", "/reminders/catch-up").then((r) => r.card);
+export const dismissCatchUp = (cardId: string) => request<unknown>("POST", `/reminders/catch-up/${enc(cardId)}/dismiss`, mutation({}));
+export const getReminderSettings = () => request<ReminderSettings>("GET", "/reminders/settings");
+export const patchReminderSettings = (changes: Partial<ReminderSettings>) =>
+  request<ReminderSettings>("PATCH", "/reminders/settings", mutation(changes));
+
+// Learning and continuity (workstream D, Tasks 11 and 15).
+
+export const listAttempts = (workspaceId: string) =>
+  request<{ items: Attempt[] }>("GET", `/workspaces/${enc(workspaceId)}/attempts`).then((r) => r.items);
+export const recordAttempt = (workspaceId: string, input: { prompt: string; answer: string; hints_used: number; action_id?: string | null }, requestId: string) =>
+  request<AttemptResult>("POST", `/workspaces/${enc(workspaceId)}/attempts`, mutation(input, requestId));
+export const disputeFeedback = (feedbackId: string, reason: string) =>
+  request<unknown>("POST", `/attempt-feedback/${enc(feedbackId)}/dispute`, mutation({ reason }));
+export const decideRepair = (repairId: string, decision: "accept" | "dismiss") =>
+  request<Repair>("POST", `/repairs/${enc(repairId)}/${decision}`, mutation({}));
+/** The one-tap useful / not useful signal; the latest tap for a target stands. */
+export const sendUsefulness = (targetKind: string, targetId: string, useful: boolean) =>
+  request<unknown>("POST", "/feedback", mutation({ target_kind: targetKind, target_id: targetId, useful }));
+export const listRecall = (workspaceId: string, state?: RecallItem["state"]) =>
+  request<{ items: RecallItem[] }>("GET", `/workspaces/${enc(workspaceId)}/recall-items${state ? `?state=${state}` : ""}`).then((r) => r.items);
+export const dueRecall = (workspaceId?: string) =>
+  request<{ items: RecallItem[] }>("GET", `/recall-items/due${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
+export const decideRecall = (itemId: string, decision: "accept" | "dismiss") =>
+  request<RecallItem>("POST", `/recall-items/${enc(itemId)}/${decision}`, mutation({}));
+export const recordRecall = (itemId: string, passed: boolean) =>
+  request<RecallItem>("POST", `/recall-items/${enc(itemId)}/results`, mutation({ passed }));
+export const getBookmark = (workspaceId: string) =>
+  request<{ bookmark: Bookmark | null }>("GET", `/workspaces/${enc(workspaceId)}/bookmark`).then((r) => r.bookmark);
+
+// Me (workstream D, Task 15).
+
+export const listRoutine = () => request<{ items: RoutineItem[] }>("GET", "/routine-items").then((r) => r.items);
+export const setRoutineEnabled = (itemId: string, enabled: boolean) =>
+  request<RoutineItem>("PATCH", `/routine-items/${enc(itemId)}`, mutation({ enabled }));
+export const listPractices = () => request<{ items: Practice[] }>("GET", "/me/practices").then((r) => r.items);
+export const addPractice = (input: Pick<Practice, "goal_id" | "title" | "minutes" | "smaller_version" | "smaller_minutes">) =>
+  request<Practice>("POST", "/me/practices", mutation(input));
+export const setPracticePaused = (practiceId: string, paused: boolean) =>
+  request<Practice>("POST", `/me/practices/${enc(practiceId)}/${paused ? "pause" : "resume"}`, mutation({}));
+export const mentorSuggestions = () =>
+  request<{ local_date: string; items: MentorSuggestion[] }>("POST", "/me/suggestions", mutation({})).then((r) => r.items);
+export const decideSuggestion = (id: string, decision: "accept" | "skip" | "done") =>
+  request<MentorSuggestion>("POST", `/me/suggestions/${enc(id)}/${decision}`, mutation({}));
+export const reportWellbeing = (kind: WellbeingSignal, goalId?: string | null) =>
+  request<unknown>("POST", "/me/signals", mutation({ kind, ...(goalId ? { goal_id: goalId } : {}) }));
+export const listReflections = () => request<{ items: Reflection[] }>("GET", "/reflections").then((r) => r.items);
+export const addReflection = (message: string, nextStep?: string) =>
+  request<Reflection>("POST", "/reflections", mutation({ message, ...(nextStep ? { next_step: nextStep } : {}) }));
 
 // Settings that belong to other modules: source folders (B) and calendar (C).
 

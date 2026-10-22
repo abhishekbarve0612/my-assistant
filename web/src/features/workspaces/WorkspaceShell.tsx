@@ -9,6 +9,7 @@ import { EmptyState } from "../../ui/Notice";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
 import { LibraryView } from "../library/LibraryView";
 import { AboutMeRoute, MeView } from "../me/MeView";
+import { useReminderNotifications } from "../today/useReminderNotifications";
 import { SettingsView } from "../settings/SettingsView";
 import { TodayView } from "../today/TodayView";
 import { WorkspaceView, WorkspacesIndex } from "./WorkspaceView";
@@ -24,6 +25,7 @@ export interface ShellData {
 /** The app frame: primary navigation (rail, or a menu sheet on narrow screens) and the routed view. */
 export function WorkspaceShell({ session, health, onSignedOut }: { session: AuthSession; health: Health; onSignedOut: () => void }) {
   const route = parseRoute(usePath());
+  useReminderNotifications();
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -80,7 +82,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "workspaces": return <WorkspacesIndex data={data} />;
     case "workspace": return <WorkspaceView key={route.workspaceId} route={route} data={data} />;
     case "library": return <LibraryView route={route} data={data} />;
-    case "me": return <MeView />;
+    case "me": return <MeView data={data} />;
     case "onboarding": return <AboutMeRoute />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
     case "settings": return <SettingsView providerMode={data.providerMode} />;

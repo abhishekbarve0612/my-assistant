@@ -66,6 +66,8 @@ Every async view has explicit **loading**, **empty** (names a first useful actio
 
 Keyboard reaches everything in DOM order; visible 2px focus ring. Landmarks: `nav` rail, `main` content, one `h1` per view. Streaming text lives in an `aria-live="polite"` region that announces completion, not every token. Reduced motion removes animation. Forced colours restores borders. Voice input uses the browser's speech recognition where available and is hidden otherwise. Review marks are focusable; each mark's message is its accessible description and shows on hover or focus.
 
+Evidence labels say only what was observed: Self-reported, Work submitted · not run, Reviewed against a rubric. Nothing is called tested or mastered, completions are not evidence, and there are no streaks. Missed work is offered as smaller / not today / drop in neutral words. Personal goals, practices, to-dos, and reflections show only in Today and Me, never in a workspace's Practice or Material.
+
 Stored HTML (study guides, imported notes, polished versions) is only ever shown in an `<iframe sandbox="">` loading the server's inert view route (or `srcDoc` for a polished preview). It is never mounted as app markup; text is extracted with `DOMParser`, which runs nothing.
 
 ## Canonical components
@@ -73,5 +75,5 @@ Stored HTML (study guides, imported notes, polished versions) is only ever shown
 - `web/src/api/`: `client.ts` typed routes, `contracts.ts` shared types, `errors.ts` ApiError, `stream.ts` turn-event reader (from workstream A), `fake.ts` in-memory API for tests and `VITE_FAKE_API=1`.
 - `web/src/router.ts`: small path router.
 - FastAPI's bare 404 (an address that isn't an API route) becomes `ApiError` code `route_missing`; readers treat it like `not_found`. Views no longer carry "not installed yet" states: every route the web app calls exists on main.
-- `web/src/features/`: `auth`, `workspaces` (shell and rail), `conversation` (`useTurns` owns send/stream/stop/reconnect), `settings`, `me` (onboarding), `inbox`, `today`, `library` (browser, reader, editor, studio), `review` (marks and review panel), `sources` (sources list and material references).
+- `web/src/features/`: `auth`, `workspaces` (shell and rail), `conversation` (`useTurns` owns send/stream/stop/reconnect), `settings`, `me` (onboarding), `inbox`, `today`, `library` (browser, reader, editor, studio), `review` (marks and review panel), `sources` (sources list and material references), `today` (plan per workspace, commission/recall/resume/catch-up cards, local-date and reminder-notification hooks), `practice` (attempts, feedback, repairs), `me` (About me, personal goals and practices, routine and reminder settings, reflections, weekly check-in).
 - `web/src/ui/`: Button, Icon, Dialog, Notice primitives.

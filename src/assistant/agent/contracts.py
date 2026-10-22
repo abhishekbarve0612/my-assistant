@@ -63,6 +63,8 @@ class ModelRequest:
     tools: list[ToolDefinition] = field(default_factory=list)
     # Provider-hosted tools, such as web_search and web_fetch.
     server_tools: list[str] = field(default_factory=list)
+    # "auto" lets the model choose; "none" keeps the tools visible but asks for an answer.
+    tool_choice: Literal["auto", "none"] = "auto"
     # Who the call is for: owner, workspace, turn, study session. Never sent to a provider.
     attribution: dict = field(default_factory=dict)
 
@@ -80,8 +82,10 @@ class ModelEvent:
 
     text_delta {text} · tool_call {id, name, arguments} · usage {parts, web_searches,
     final} where parts are `chatty.pricing.UsagePart` field dicts, one per model call, and
-    a later usage event replaces an earlier one · completed {stop_reason} · failed {code,
-    message, retryable}.
+    a later usage event replaces an earlier one · completed {stop_reason, content?} where
+    content, when given, is the assistant message's full content to send back in the next
+    round (it can hold provider blocks the loop must not rebuild) · failed {code, message,
+    retryable, not_dispatched?}.
     """
 
     type: EventType

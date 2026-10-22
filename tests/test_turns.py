@@ -454,3 +454,15 @@ def test_turn_routes_in_demo_mode(tmp_path):
             ).status_code
             == 422
         )
+
+
+async def test_turn_start_hook_names_the_workspace_once(db, clock, owner):
+    seen = []
+    service = make_service(
+        db, clock, GatedModel(), on_turn_start=lambda ctx, ws: seen.append((ctx.owner_id, ws))
+    )
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn = service.start(owner, thread, "hi", "r1")
+    service.start(owner, thread, "hi", "r1")  # a replay is not a new turn
+    await finished(service, turn["turn_id"])
+    assert seen == [("owner-a", "workspace-a")]

@@ -66,6 +66,8 @@ class CallResult:
     stopped: bool = False
     timed_out: bool = False
     usage: dict | None = None
+    # The provider's full assistant content, when it reports one (see ModelEvent).
+    content: list[dict] | None = None
 
 
 class ConversationService:
@@ -80,6 +82,7 @@ class ConversationService:
         settings: SettingsService,
         runner: Runner | None = None,
         context_layers: ContextLayers = _no_context,
+        on_turn_start: Callable[[OwnerContext, str], None] | None = None,
     ) -> None:
         self.db = db
         self.clock = clock
@@ -89,6 +92,9 @@ class ConversationService:
         self.settings = settings
         self.runner: Runner = runner or direct_chat
         self.context_layers = context_layers
+        # Called with (ctx, workspace_id) when a new turn starts, e.g. so continuity knows
+        # which workspaces a study session used.
+        self.on_turn_start = on_turn_start
         self._tasks: dict[str, asyncio.Task] = {}
         self._stops: dict[str, asyncio.Event] = {}
         self._signals: dict[str, asyncio.Event] = {}
@@ -153,7 +159,7 @@ class ConversationService:
             }
 
         with self.db.read() as conn:
-            _thread(conn, ctx, thread_id)
+            workspace_id = _thread(conn, ctx, thread_id)["workspace_id"]
         # A new message is foreground activity: it keeps (or opens) the study session.
         session_id = self.study_sessions.current(ctx)
         with self.db.write() as conn:
@@ -163,6 +169,11 @@ class ConversationService:
             ).fetchone()
         result = {**result, "state": state["state"]}
         if created:
+            if self.on_turn_start is not None:
+                try:
+                    self.on_turn_start(ctx, workspace_id)
+                except Exception:  # noqa: BLE001 - a hook must not block the reply
+                    log.exception("turn start hook failed")
             turn_id = result["turn_id"]
             self._stops[turn_id] = asyncio.Event()
             self._tasks[turn_id] = loop.create_task(self._run(ctx, turn_id))
@@ -453,8 +464,8 @@ class TurnHandle:
             "tool_activity", {"call_id": call_id, "name": name, "summary": summary, "state": state}
         )
 
-    def complete(self) -> bool:
-        return self._terminal("completed", {})
+    def complete(self, limited_by: str | None = None) -> bool:
+        return self._terminal("completed", {"limited_by": limited_by} if limited_by else {})
 
     def fail(self, code: str, message: str, retryable: bool = False) -> bool:
         return self._terminal("error", {"code": code, "message": message, "retryable": retryable})
@@ -496,6 +507,7 @@ class TurnHandle:
         server_tools: list[str] | None = None,
         messages: list[ModelMessage] | None = None,
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
+        tool_choice: str = "auto",
     ) -> ModelRequest:
         service = self.service
         settings = service.settings.get(self.ctx)
@@ -506,6 +518,7 @@ class TurnHandle:
             messages=messages if messages is not None else self.history(),
             tools=tools or [],
             server_tools=server_tools or [],
+            tool_choice=tool_choice,
             max_output_tokens=max_output_tokens,
             tier=tier,
             role=self.role,
@@ -558,6 +571,7 @@ class TurnHandle:
                         self._record_usage(call_id, event.payload)
                     elif event.type == "completed":
                         result.stop_reason = event.payload.get("stop_reason") or "end_turn"
+                        result.content = event.payload.get("content")
                     elif event.type == "failed":
                         result.failure = event.payload
 

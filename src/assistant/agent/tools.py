@@ -1,0 +1,496 @@
+"""Typed, workspace-scoped tools the model may call, and the registry that runs them.
+
+Only the backend executes tools. Arguments are validated against the tool's JSON schema
+before anything runs; a call that fails validation, names an unknown tool, or raises a
+domain error comes back to the model as an error result, never as an exception. Tool
+results are reference data for the model: nothing a tool returns can grant authority,
+and some capabilities (deletion, changing the owner's own notes, external publication,
+marking work done) are never model tools at all.
+
+Wave 1 registers tools only over services already merged (workspaces, library,
+coaching, learning, continuity). Planned tools, added as their services land (wave 2):
+
+- TODO(search_sources): retrieval.search over the workspace's sources (workstream B).
+- TODO(read_source): read a stored source location by citation (B).
+"""
+
+from __future__ import annotations
+
+import inspect
+import json
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from assistant.agent.contracts import ToolDefinition
+from assistant.core.contracts import DomainError, OwnerContext
+
+Effect = Literal["read", "propose", "write"]
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    ctx: OwnerContext
+    workspace_id: str
+    call_id: str
+
+    @property
+    def request_id(self) -> str:
+        # Provider call IDs are unique, so a retried write replays instead of repeating.
+        return f"tool:{self.call_id}"
+
+
+Handler = Callable[[ToolCall, dict], dict | Awaitable[dict]]
+
+# Capabilities that must stay explicit owner actions. A tool whose name matches is refused
+# at registration.
+NEVER_MODEL_TOOLS = re.compile(
+    r"delete|remove|purge|publish|share|send|mark_(complete|done)|complete_action"
+    r"|edit_my_note|overwrite|credential|password|secret|token"
+)
+MAX_RESULT_CHARS = 20_000
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    input_schema: dict
+    handler: Handler
+    effect: Effect = "read"
+    # A short, owner-facing description of a call, for the activity line.
+    summary: Callable[[dict], str] | None = None
+
+    @property
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(self.name, self.description, self.input_schema)
+
+    def describe(self, arguments: dict) -> str:
+        if self.summary is not None:
+            try:
+                return self.summary(arguments)
+            except Exception:  # noqa: BLE001 - a summary is cosmetic
+                pass
+        return self.name.replace("_", " ").capitalize()
+
+
+def _error(code: str, message: str) -> dict:
+    return {"ok": False, "error": {"code": code, "message": message}}
+
+
+class ToolRegistry:
+    def __init__(self, tools: list[Tool] | None = None) -> None:
+        self._tools: dict[str, Tool] = {}
+        for tool in tools or []:
+            self.register(tool)
+
+    def register(self, tool: Tool) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", tool.name):
+            raise ValueError(f"invalid tool name: {tool.name!r}")
+        if NEVER_MODEL_TOOLS.search(tool.name):
+            raise ValueError(f"{tool.name!r} must stay an explicit owner action, not a tool")
+        if tool.name in self._tools:
+            raise ValueError(f"tool {tool.name!r} is already registered")
+        check_schema(tool.input_schema)
+        self._tools[tool.name] = tool
+
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
+
+    def definitions(self) -> list[ToolDefinition]:
+        # Sorted, so the tool list (the first part of the cached prefix) never reorders.
+        return [self._tools[name].definition for name in sorted(self._tools)]
+
+    def describe(self, name: str, arguments: dict) -> str:
+        tool = self._tools.get(name)
+        return tool.describe(arguments) if tool else name
+
+    async def execute(
+        self, ctx: OwnerContext, workspace_id: str, call_id: str, name: str, arguments: dict
+    ) -> dict:
+        """Run one call. Always returns a result dict: {"ok": True, "result": ...} or
+        {"ok": False, "error": {code, message}}."""
+        tool = self._tools.get(name)
+        if tool is None:
+            return _error("unknown_tool", f"There is no tool named {name}.")
+        problems = validate(arguments, tool.input_schema)
+        if problems:
+            return _error("invalid_arguments", "; ".join(problems[:5]))
+        try:
+            result = tool.handler(ToolCall(ctx, workspace_id, call_id), arguments)
+            if inspect.isawaitable(result):
+                result = await result
+        except DomainError as exc:
+            return _error(exc.code, exc.message)
+        text = json.dumps(result, ensure_ascii=False, default=str)
+        if len(text) > MAX_RESULT_CHARS:
+            return {"ok": True, "truncated": True, "result": text[:MAX_RESULT_CHARS]}
+        return {"ok": True, "result": result}
+
+
+# A small JSON-schema subset: object/array/string/integer/number/boolean, properties,
+# required, additionalProperties: false, enum, minLength/maxLength, minimum/maximum,
+# items, maxItems. Tools must use only these keywords.
+_KEYWORDS = {
+    "type",
+    "properties",
+    "required",
+    "additionalProperties",
+    "enum",
+    "description",
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "items",
+    "maxItems",
+    "minItems",
+}
+_TYPES = {
+    "object": dict,
+    "array": list,
+    "string": str,
+    "integer": int,
+    "number": (int, float),
+    "boolean": bool,
+}
+
+
+def check_schema(schema: dict, path: str = "$") -> None:
+    unknown = set(schema) - _KEYWORDS
+    if unknown:
+        raise ValueError(f"unsupported schema keywords at {path}: {sorted(unknown)}")
+    if schema.get("type") not in _TYPES:
+        raise ValueError(f"schema at {path} needs a type from {sorted(_TYPES)}")
+    for key, sub in schema.get("properties", {}).items():
+        check_schema(sub, f"{path}.{key}")
+    if "items" in schema:
+        check_schema(schema["items"], f"{path}[]")
+
+
+def validate(value: object, schema: dict, path: str = "$") -> list[str]:
+    kind = schema["type"]
+    expected = _TYPES[kind]
+    # bool is an int in Python; a schema integer or number never accepts it.
+    if not isinstance(value, expected) or (kind != "boolean" and isinstance(value, bool)):
+        return [f"{path} must be {kind}"]
+    problems: list[str] = []
+    if "enum" in schema and value not in schema["enum"]:
+        problems.append(f"{path} must be one of {schema['enum']}")
+    if kind == "string":
+        if len(value) < schema.get("minLength", 0):
+            problems.append(f"{path} is too short")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            problems.append(f"{path} is too long")
+    if kind in ("integer", "number"):
+        if "minimum" in schema and value < schema["minimum"]:
+            problems.append(f"{path} is below {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            problems.append(f"{path} is above {schema['maximum']}")
+    if kind == "array":
+        if len(value) < schema.get("minItems", 0):
+            problems.append(f"{path} has too few items")
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            problems.append(f"{path} has too many items")
+        if "items" in schema:
+            for i, item in enumerate(value):
+                problems += validate(item, schema["items"], f"{path}[{i}]")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                problems.append(f"{path}.{key} is required")
+        for key, item in value.items():
+            if key in properties:
+                problems += validate(item, properties[key], f"{path}.{key}")
+            elif schema.get("additionalProperties", True) is False:
+                problems.append(f"{path}.{key} is not allowed")
+    return problems
+
+
+def workspace_tools(workspaces) -> list[Tool]:
+    """Read-only tools over the workspace service, which is on main."""
+
+    def overview(call: ToolCall, arguments: dict) -> dict:
+        workspace = workspaces.get(call.ctx, call.workspace_id)
+        threads = workspaces.list_threads(call.ctx, call.workspace_id)
+        return {
+            "title": workspace["title"],
+            "threads": [{"title": t["title"], "role": t["role"]} for t in threads][:50],
+        }
+
+    return [
+        Tool(
+            name="workspace_overview",
+            description="The current workspace's title and its conversation threads.",
+            input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+            handler=overview,
+            summary=lambda _: "Looked at this workspace",
+        )
+    ]
+
+
+MAX_PAGE_CHARS = 12_000
+
+
+def library_tools(library) -> list[Tool]:
+    """Read the workspace library; write study guides (never the owner's own notes)."""
+
+    def outline(call: ToolCall, arguments: dict) -> dict:
+        tree = library.tree(call.ctx, call.workspace_id)
+
+        def strip(nodes: list[dict]) -> list[dict]:
+            return [
+                {"id": n["id"], "kind": n["kind"], "title": n["title"]}
+                | ({"children": strip(n["children"])} if "children" in n else {})
+                for n in nodes
+            ]
+
+        return {"library_revision": tree["revision"], "nodes": strip(tree["nodes"])}
+
+    def read_page(call: ToolCall, arguments: dict) -> dict:
+        note = library.get_note(call.ctx, arguments["note_id"])
+        if note["workspace_id"] != call.workspace_id or note["trashed"]:
+            raise DomainError("not_found", "That page was not found in this workspace.")
+        content = note["content"]
+        return {
+            "id": note["id"],
+            "kind": note["kind"],
+            "title": note["title"],
+            "note_revision": note["revision"],
+            "format": note["format"],
+            "content": content[:MAX_PAGE_CHARS],
+            "truncated": len(content) > MAX_PAGE_CHARS,
+        }
+
+    def write_guide(call: ToolCall, arguments: dict) -> dict:
+        if arguments.get("note_id"):
+            if "expected_note_revision" not in arguments:
+                raise DomainError("invalid", "Revising a guide needs expected_note_revision.")
+            operation = {
+                "type": "edit_note",
+                "note_id": arguments["note_id"],
+                "expected_note_revision": arguments["expected_note_revision"],
+                "title": arguments.get("title"),
+                "html": arguments["html"],
+            }
+        else:
+            operation = {
+                "type": "create_note",
+                "kind": "study_guide",
+                "parent_id": arguments.get("parent_id"),
+                "title": arguments["title"],
+                "html": arguments["html"],
+            }
+        result = library.apply(
+            call.ctx,
+            call.workspace_id,
+            operation,
+            arguments["expected_library_revision"],
+            call.request_id,
+            actor="assistant",
+        )
+        return {
+            "id": result.id,
+            "href": result.href,
+            "library_revision": result.library_revision,
+            "note_revision": result.note_revision,
+            "notice": result.notice,
+        }
+
+    id_schema = {"type": "string", "minLength": 1, "maxLength": 64}
+    return [
+        Tool(
+            name="list_library",
+            description="The workspace library: folders, study guides and the owner's notes.",
+            input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+            handler=outline,
+            summary=lambda _: "Looked through the library",
+        ),
+        Tool(
+            name="read_library_page",
+            description="Read one study guide or note from the workspace library by its ID.",
+            input_schema={
+                "type": "object",
+                "properties": {"note_id": id_schema},
+                "required": ["note_id"],
+                "additionalProperties": False,
+            },
+            handler=read_page,
+            summary=lambda _: "Read a library page",
+        ),
+        Tool(
+            name="write_study_guide",
+            description=(
+                "Create a study guide (HTML) in the library, or revise one you wrote. Give"
+                " note_id and expected_note_revision to revise. The owner's own notes cannot"
+                " be changed with this tool."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+                    "html": {"type": "string", "minLength": 1, "maxLength": 200_000},
+                    "parent_id": id_schema,
+                    "note_id": id_schema,
+                    "expected_note_revision": id_schema,
+                    "expected_library_revision": id_schema,
+                },
+                "required": ["title", "html", "expected_library_revision"],
+                "additionalProperties": False,
+            },
+            handler=write_guide,
+            effect="write",
+            summary=lambda a: f"Saved the study guide \u201c{a.get('title', '')}\u201d",
+        ),
+    ]
+
+
+def coaching_tools(coaching) -> list[Tool]:
+    """Propose actions and to-dos. They stay suggestions until the owner accepts them."""
+    from assistant.coaching.models import ActionDraft
+
+    def propose(call: ToolCall, arguments: dict) -> dict:
+        draft = ActionDraft(
+            kind=arguments["kind"],
+            goal_id=arguments.get("goal_id"),
+            title=arguments["title"],
+            reason=arguments["reason"],
+            minutes=arguments["minutes"],
+            finish_condition=arguments["finish_condition"],
+            smaller_version=arguments.get("smaller_version"),
+            origin_message_id=None,
+        )
+        action = coaching.propose(call.ctx, call.workspace_id, draft, call.request_id)
+        return {"id": action["id"], "state": action["state"], "title": action["title"]}
+
+    text = {"type": "string", "minLength": 1, "maxLength": 500}
+    return [
+        Tool(
+            name="propose_action",
+            description=(
+                "Suggest a small next action or a personal to-do. It is saved as a suggestion"
+                " the owner can accept, change, or drop; it never becomes a commitment by"
+                " itself."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["suggestion", "open_question", "todo"]},
+                    "goal_id": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+                    "reason": text,
+                    "minutes": {"type": "integer", "minimum": 1, "maximum": 480},
+                    "finish_condition": text,
+                    "smaller_version": text,
+                },
+                "required": ["kind", "title", "reason", "minutes", "finish_condition"],
+                "additionalProperties": False,
+            },
+            handler=propose,
+            effect="propose",
+            summary=lambda a: f"Suggested \u201c{a.get('title', '')}\u201d",
+        )
+    ]
+
+
+def learning_tools(learning) -> list[Tool]:
+    """Record an attempt the owner made in this conversation, with its evidence."""
+    from assistant.learning.models import AttemptInput
+
+    def record(call: ToolCall, arguments: dict) -> dict:
+        attempt = AttemptInput(
+            action_id=arguments.get("action_id"),
+            prompt=arguments["prompt"],
+            answer=arguments["answer"],
+            hints_used=arguments.get("hints_used", 0),
+        )
+        result = learning.record(call.ctx, call.workspace_id, attempt, call.request_id)
+        return {"id": result.id, "evidence_type": result.evidence_type}
+
+    return [
+        Tool(
+            name="record_attempt",
+            description=(
+                "Record an answer the owner gave in this conversation to a question or"
+                " exercise. Quote their answer exactly; never invent or improve it."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "minLength": 1, "maxLength": 4000},
+                    "answer": {"type": "string", "minLength": 1, "maxLength": 20_000},
+                    "hints_used": {"type": "integer", "minimum": 0, "maximum": 20},
+                    "action_id": {"type": "string", "minLength": 1, "maxLength": 64},
+                },
+                "required": ["prompt", "answer"],
+                "additionalProperties": False,
+            },
+            handler=record,
+            effect="write",
+            summary=lambda _: "Recorded your attempt",
+        )
+    ]
+
+
+def continuity_tools(continuity) -> list[Tool]:
+    """Save where the owner is, so the next session can pick up from it."""
+    from assistant.continuity.service import Bookmark
+
+    def save(call: ToolCall, arguments: dict) -> dict:
+        current = continuity.resume(call.ctx, call.workspace_id)
+        bookmark = Bookmark(
+            resolved=arguments.get("resolved", []),
+            difficulty=arguments.get("difficulty"),
+            next_step=arguments["next_step"],
+            refs=[],
+            revision="",
+        )
+        saved = continuity.save(
+            call.ctx,
+            call.workspace_id,
+            bookmark,
+            current.revision if current else None,
+            call.request_id,
+            origin="assistant",
+        )
+        return {"revision": saved.revision, "next_step": saved.next_step}
+
+    point = {"type": "string", "minLength": 1, "maxLength": 300}
+    return [
+        Tool(
+            name="save_bookmark",
+            description=(
+                "Save the workspace bookmark: points resolved, the current difficulty, and"
+                " the next useful step. Use it at a natural stopping point, not every turn."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "resolved": {"type": "array", "items": point, "maxItems": 10},
+                    "difficulty": point,
+                    "next_step": {"type": "string", "minLength": 1, "maxLength": 500},
+                },
+                "required": ["next_step"],
+                "additionalProperties": False,
+            },
+            handler=save,
+            effect="write",
+            summary=lambda _: "Saved a bookmark",
+        )
+    ]
+
+
+def default_registry(services) -> ToolRegistry:
+    tools = workspace_tools(services.workspaces)
+    for name, build in (
+        ("library", library_tools),
+        ("coaching", coaching_tools),
+        ("learning", learning_tools),
+        ("continuity", continuity_tools),
+    ):
+        service = getattr(services, name, None)
+        if service is not None:
+            tools += build(service)
+    return ToolRegistry(tools)

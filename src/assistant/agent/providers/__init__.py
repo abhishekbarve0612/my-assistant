@@ -45,8 +45,6 @@ def _live(settings: Settings, tier: str, model: str | None) -> ModelPort:
         return UnconfiguredModel(tier, f"Set ASSISTANT_{tier.upper()}_MODEL to use live mode.")
     if settings.anthropic_api_key is None:
         return UnconfiguredModel(tier, "Set ANTHROPIC_API_KEY to use live mode.")
-    from assistant.agent.providers.legacy import LegacyModel
-    from chatty.providers.anthropic_provider import AnthropicProvider
+    from assistant.agent.providers.anthropic import AnthropicModel
 
-    provider = AnthropicProvider(model, api_key=settings.anthropic_api_key.get_secret_value())
-    return LegacyModel(provider)
+    return AnthropicModel(model, api_key=settings.anthropic_api_key.get_secret_value())

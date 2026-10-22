@@ -8,7 +8,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
+from assistant.agent.loop import agent_runner
 from assistant.agent.providers import build_models
+from assistant.agent.tools import default_registry
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
@@ -98,6 +100,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         study_sessions=services.study_sessions,
         budgets=services.budgets,
         settings=services.settings,
+        # A chat-only study session still gets its bookmark (continuity is set up below).
+        on_turn_start=lambda ctx, workspace_id: services.continuity.note_use(ctx, workspace_id),
     )
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
@@ -107,6 +111,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         db, clock, services.study_sessions, services.jobs, services.profiles
     )
     services.learning = LearningService(db, clock, services.continuity)
+    # The assistant's tools cover every service registered above.
+    services.conversations.runner = agent_runner(default_registry(services))
     services.recall = RecallService(db, clock)
     # Daily commissions fit About me's weekly availability and leave room for due recall.
     services.daily_plans = DailyPlanner(

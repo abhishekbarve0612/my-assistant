@@ -7,6 +7,8 @@ export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "fail
 
 export interface ChatItem {
   key: string;
+  /** The stored message, once there is one. */
+  messageId: string | null;
   role: "user" | "assistant";
   text: string;
   state: ItemState;
@@ -29,6 +31,7 @@ const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budge
 
 export const fromMessage = (message: Message): ChatItem => ({
   key: message.id,
+  messageId: message.id,
   role: message.role,
   text: message.text,
   state: message.state,
@@ -40,7 +43,7 @@ export const fromMessage = (message: Message): ChatItem => ({
 });
 
 const replyItem = (turnId: string, role: ThreadRole | null): ChatItem => ({
-  key: `reply-${turnId}`, role: "assistant", text: "", state: "streaming", answeredAs: role, activities: [], error: null, cost: null, createdAt: null,
+  key: `reply-${turnId}`, messageId: null, role: "assistant", text: "", state: "streaming", answeredAs: role, activities: [], error: null, cost: null, createdAt: null,
 });
 
 /** Applies one turn event to the reply it belongs to. Terminal events carry the saved text. */
@@ -53,9 +56,9 @@ export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
       return { ...item, activities: [...others, event.payload] };
     }
     case "completed":
-      return { ...item, state: "complete", text: event.payload.text ?? item.text, cost: event.payload.cost ?? null };
+      return { ...item, state: "complete", messageId: event.payload.message_id, text: event.payload.text ?? item.text, cost: event.payload.cost ?? null };
     case "stopped":
-      return { ...item, state: "stopped", text: event.payload.text || item.text, cost: event.payload.cost ?? null };
+      return { ...item, state: "stopped", messageId: event.payload.message_id, text: event.payload.text || item.text, cost: event.payload.cost ?? null };
     case "error":
       return { ...item, state: "failed", text: event.payload.text || item.text, error: event.payload.message, cost: event.payload.cost ?? null };
     default:

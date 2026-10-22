@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { Health, Thread, ThreadRole } from "../../api/contracts";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { listActions } from "../../api/client";
+import type { Action, Health, Thread, ThreadRole } from "../../api/contracts";
+import { ActionCard } from "./ActionCard";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -27,6 +29,7 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
   const end = useRef<HTMLDivElement>(null);
   const speech = useSpeechInput((text) => setDraft((previous) => (previous ? `${previous.trimEnd()} ${text}` : text)));
   const tooLong = Array.from(draft).length > MAX_MESSAGE;
+  const proposed = useProposedActions(thread.workspace_id, turns.items);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.items]);
 
@@ -73,7 +76,8 @@ export function ConversationView({ thread, providerMode }: { thread: Thread; pro
       {turns.items?.length === 0 && <EmptyState title="Ask anything about this subject">
         Short answers by default; ask for more depth, an example, or a hint instead of the answer.
       </EmptyState>}
-      {turns.items?.map((item) => <MessageItem key={item.key} item={item} />)}
+      {turns.items?.map((item) => <MessageItem key={item.key} item={item}
+        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} />)}
       <div ref={end} />
     </div>
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
@@ -110,7 +114,26 @@ const STATE_LABEL: Partial<Record<ChatItem["state"], string>> = {
   failed: "Reply failed",
 };
 
-function MessageItem({ item }: { item: ChatItem }) {
+/** Actions proposed in this thread's replies, by the message that proposed them. */
+function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
+  const [actions, setActions] = useState<Action[]>([]);
+  const finished = items?.filter((i) => i.messageId && i.role === "assistant").length ?? 0;
+  useEffect(() => {
+    if (!finished) return;
+    let live = true;
+    listActions(workspaceId).then((found) => { if (live) setActions(found.filter((a) => a.origin_message_id)); }, () => undefined);
+    return () => { live = false; };
+  }, [workspaceId, finished]);
+  const byMessage = useMemo(() => {
+    const map = new Map<string, Action[]>();
+    for (const action of actions) map.set(action.origin_message_id!, [...(map.get(action.origin_message_id!) ?? []), action]);
+    return map;
+  }, [actions]);
+  const update = (next: Action) => setActions((previous) => previous.map((a) => (a.id === next.id ? next : a)));
+  return { byMessage, update };
+}
+
+function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void }) {
   if (item.role === "user") {
     return <article className="message message-user" aria-label="You">
       <p className="message-text">{item.text}</p>
@@ -131,5 +154,6 @@ function MessageItem({ item }: { item: ChatItem }) {
       : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
     {item.error && <p className="message-error">{item.error}</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
+    {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;
 }

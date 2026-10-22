@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp, seedThread } from "../../../testing";
-import type { FakeServer } from "../../../api/fake";
+import { sampleAction, type FakeServer } from "../../../api/fake";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -149,5 +149,17 @@ describe("conversation", () => {
     expect(await within(await log()).findByText(/Stopped/)).toBeTruthy();
     expect(within(await log()).getByText(/First part/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  });
+  it("shows work proposed in a reply as a suggestion until it's accepted", async () => {
+    const user = userEvent.setup();
+    const { fake } = openThread((fake, ids) => {
+      fake.addMessage(ids.thread.id, "user", "How do I practise this?");
+      const reply = fake.addMessage(ids.thread.id, "assistant", "Try sketching a split vote.", "coach");
+      fake.actions.push(sampleAction({ id: "a9", workspace_id: ids.workspace.id, origin_message_id: reply.id }));
+    });
+    const card = await within(await log()).findByRole("article", { name: /split-vote timeline/ });
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    expect((await within(card).findByRole("status")).textContent).toMatch(/Accepted/);
+    expect(fake.actions[0].state).toBe("accepted");
   });
 });

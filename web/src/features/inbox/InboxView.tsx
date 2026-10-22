@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { ApiError, isRouteMissing, acceptProposal, dismissProposal, getProfile, listSuggestedActions, listWorkspaces, transitionAction } from "../../api/client";
+import { ApiError, acceptProposal, dismissProposal, getProfile, listSuggestedActions, listWorkspaces, transitionAction } from "../../api/client";
 import type { Action, Directness, InboxItem, Language, ProfileField, ProfileProposal } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { ChoiceCards } from "../../ui/Form";
@@ -25,28 +25,19 @@ const KIND_LABEL: Record<Action["kind"], string> = {
   todo: "To-do",
 };
 
-/** A route that isn't installed yet leaves its part of the inbox empty. */
-async function optional<T>(load: () => Promise<T>, fallback: T): Promise<T> {
-  try { return await load(); }
-  catch (error) {
-    if (isRouteMissing(error)) return fallback;
-    throw error;
-  }
-}
-
 interface Loaded { items: InboxItem[]; profileRevision: string }
 
 async function loadInbox(): Promise<Loaded> {
   const [about, actions, workspaces] = await Promise.all([
-    optional(getProfile, null),
-    optional(() => listSuggestedActions(), [] as Action[]),
-    optional(listWorkspaces, []),
+    getProfile(),
+    listSuggestedActions(),
+    listWorkspaces(),
   ]);
   const titles = new Map(workspaces.map((w) => [w.id, w.title]));
   return {
-    profileRevision: about?.profile.revision ?? "initial",
+    profileRevision: about.profile.revision,
     items: [
-      ...(about?.proposals ?? []).map((proposal): InboxItem => ({ kind: "profile_proposal", id: `p:${proposal.id}`, proposal })),
+      ...about.proposals.map((proposal): InboxItem => ({ kind: "profile_proposal", id: `p:${proposal.id}`, proposal })),
       ...actions.map((action): InboxItem => ({ kind: "action", id: `a:${action.id}`, action, workspaceTitle: titles.get(action.workspace_id) ?? null })),
     ],
   };
@@ -118,7 +109,7 @@ function useCardAction(onStale: () => void) {
   return { busy, notice, run };
 }
 
-function ProposalCard({ proposal, profileRevision, onResolved, onStale }: { proposal: ProfileProposal; profileRevision: string; onResolved: (revision?: string) => void; onStale: () => void }) {
+export function ProposalCard({ proposal, profileRevision, onResolved, onStale }: { proposal: ProfileProposal; profileRevision: string; onResolved: (revision?: string) => void; onStale: () => void }) {
   const titleId = useId();
   const [correcting, setCorrecting] = useState(false);
   const [value, setValue] = useState<unknown>(proposal.value);

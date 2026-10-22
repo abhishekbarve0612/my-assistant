@@ -418,3 +418,201 @@ export interface NoteReview {
 }
 
 export type ReviewJob = Job & { review_id: string };
+
+// Coaching (workstream C, Tasks 10 and 16). Plans are per workspace and local date; opening
+// today's plan again returns it unchanged.
+
+export interface Goal {
+  id: string;
+  workspace_id: string;
+  title: string;
+  personal: boolean;
+  state: "active" | "paused" | "achieved" | "dropped";
+  revision: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanItem {
+  slot: "primary" | "review" | "stretch";
+  action_id: string | null;
+  recall_ids: string[];
+  minutes: number;
+  optional: boolean;
+}
+
+export interface DailyPlan {
+  id: string;
+  local_date: string;
+  revision: string;
+  available_minutes: number;
+  action_ids: string[];
+  items: PlanItem[];
+  /** Accepted work from earlier days, offered for shrink/defer/drop; never carried over. */
+  missed: string[];
+}
+
+/** A proposed goal change from the weekly check-in; `change` is the goal state it would move to. */
+export interface CheckInProposal { id: string; goal_id: string; change: Goal["state"]; reason: string; state: "suggested" | "accepted" | "declined"; decided_at: string | null }
+
+export interface CheckIn {
+  id: string;
+  week_start: string;
+  summary: {
+    goals: { goal_id: string; title: string; personal: boolean; state: Goal["state"]; completed: string[]; dropped: string[] }[];
+    todos: { completed: string[]; dropped: string[] };
+    focus: string[];
+  };
+  proposals: CheckInProposal[];
+  created_at: string;
+}
+
+export interface Reminder {
+  id: string;
+  target_kind: "action" | "routine" | "weekly_checkin" | "morning_prompt";
+  target_id: string;
+  workspace_id: string | null;
+  title: string;
+  due_at: string;
+  original_due_at: string | null;
+  state: "scheduled" | "delivered" | "snoozed" | "skipped" | "missed" | "held" | "withdrawn";
+  is_action: boolean;
+  channel_refs: Record<string, unknown>;
+}
+
+export interface CatchUpItem {
+  reminder_id: string;
+  target_kind: Reminder["target_kind"];
+  target_id: string;
+  workspace_id: string | null;
+  title: string;
+  due_at: string;
+  /** shrink/defer/drop for actions (done with the action routes); open/dismiss for others. */
+  options: string[];
+}
+
+export interface CatchUpCard { id: string; created_at: string; items: CatchUpItem[] }
+
+export interface ReminderSettings {
+  quiet_start: string;
+  quiet_end: string;
+  max_action_reminders: number;
+  browser_notifications: boolean;
+  morning_prompt: string | null;
+  weekly_checkin_day: number | null;
+  weekly_checkin_time: string;
+  commission_time: string;
+}
+
+// Learning (workstream D, Tasks 11 and 15). Evidence is never stronger than what was observed;
+// nothing in V1 runs code, so nothing is labelled tested.
+
+export type EvidenceType = "self_report" | "artifact_submitted" | "rubric_reviewed" | "execution_checked";
+
+export interface AttemptFeedback {
+  id: string;
+  attempt_id: string;
+  text: string;
+  rubric: string | null;
+  origin: "model" | "owner" | "rule";
+  created_at: string;
+  disputed: boolean;
+  disputes: { id: string; reason: string; created_at: string }[];
+}
+
+export interface Repair {
+  id: string;
+  workspace_id: string;
+  attempt_id: string;
+  feedback_id: string;
+  title: string;
+  prompt: string;
+  state: "suggested" | "accepted" | "dismissed";
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface Attempt {
+  id: string;
+  workspace_id: string;
+  study_session_id: string | null;
+  action_id: string | null;
+  prompt: string;
+  answer: string;
+  hints_used: number;
+  evidence_type: EvidenceType;
+  source_refs: MaterialRef[];
+  created_at: string;
+  feedback: AttemptFeedback[];
+  repair: Repair | null;
+}
+
+export interface AttemptResult { id: string; evidence_type: EvidenceType; feedback: string | null; repair_action_id: string | null }
+
+export interface RecallItem {
+  id: string;
+  workspace_id: string;
+  question: string;
+  answer_hint: string;
+  origin: Record<string, unknown>;
+  interval_days: number;
+  due_on: string | null;
+  state: "proposed" | "active" | "dismissed";
+}
+
+export interface Bookmark {
+  resolved: string[];
+  difficulty: string | null;
+  next_step: string;
+  refs: MaterialRef[];
+  revision: string;
+  origin: string;
+  created_at: string;
+  workspace_id: string;
+}
+
+// Me (workstream D, Task 15).
+
+export interface RoutineItem {
+  id: string;
+  kind: "eye_break" | "stretch" | "lunch" | "wind_down" | "custom";
+  schedule: Record<string, unknown>;
+  enabled: boolean;
+  title: string;
+  revision: string;
+}
+
+export interface Practice {
+  id: string;
+  goal_id: string;
+  title: string;
+  minutes: number;
+  smaller_version: string;
+  smaller_minutes: number;
+  state: "active" | "paused";
+  created_at: string;
+}
+
+export interface MentorSuggestion {
+  id: string;
+  goal_id: string;
+  text: string;
+  minutes: number;
+  smaller_version: string;
+  kind: "practice" | "rest";
+  state: "suggested" | "accepted" | "skipped" | "done" | "withdrawn";
+  local_date: string;
+  practice_id: string | null;
+  action_id: string | null;
+}
+
+export interface Reflection {
+  id: string;
+  summary: string;
+  next_step: string | null;
+  personal: boolean;
+  care_response: string | null;
+  created_at: string;
+}
+
+export type WellbeingSignal = "tired" | "pain" | "illness" | "stop";

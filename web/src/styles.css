@@ -383,6 +383,74 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .source-location { display: grid; gap: 10px; max-width: 620px; }
 .source-location blockquote { margin: 0; padding: 10px 14px; border-left: 3px solid #a9ba88; background: var(--surface); font-family: var(--font-reading); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Today, practice, and Me */
+.link-button { border: 0; background: none; padding: 0; color: var(--primary-hover); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; min-height: 0; }
+.card-list.single { grid-template-columns: minmax(0, 1fr); }
+.day-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
+.plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.plan-item { display: grid; gap: 6px; }
+.slot-label { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.slot-stretch .commission { border-style: dashed; }
+.commission, .suggestion, .action-card, .attempt, .recall, .resume, .goal { display: grid; gap: 10px; }
+.commission-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.commission h3, .suggestion h3, .action-card h3, .recall h3, .goal h3, .proposal h3 { font-size: 16px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.state-label { flex: none; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 500; border: 1px solid var(--line); background: #eef2e6; color: #4f5f3a; white-space: nowrap; }
+.state-suggested { background: #f3ecdc; color: #6a5124; border-color: #e3d4b2; }
+.state-completed { background: #e3eedd; color: #2f6a2c; border-color: #b9d3ad; }
+.state-dropped, .state-deferred, .state-paused { background: transparent; color: var(--muted); }
+.commission.is-completed h3, .commission.is-dropped h3 { color: var(--muted); }
+.commission.is-dropped h3 { text-decoration: line-through; }
+.commission-facts { margin: 0; display: grid; gap: 4px; font-size: 14px; }
+.commission-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; }
+.commission-facts dt { color: var(--muted); }
+.commission-facts dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.commission .card-actions .button, .suggestion .card-actions .button, .catch-up .card-actions .button, .personal-list .button, .goal .button, .recall .button, .feedback .button, .action-card .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.missed { display: grid; gap: 8px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.missed h3 { font-size: 15px; font-weight: 500; }
+.minutes-form { display: grid; gap: 8px; }
+.minutes-form input { max-width: 120px; }
+.recall-stack { display: grid; gap: 10px; }
+.recall-answer { padding: 10px 12px; border-left: 3px solid #a9ba88; background: #f2f5ea; font-family: var(--font-reading); line-height: 1.6; }
+.resume-next { font-family: var(--font-reading); font-size: 18px; line-height: 1.45; }
+.resume .button { justify-self: start; }
+.ref-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.catch-up { display: grid; gap: 10px; margin-bottom: 28px; border-color: #e3d4b2; background: #fdfaf1; }
+.catch-up h2 { font-size: 18px; font-weight: 500; }
+.catch-up .card-head { margin-bottom: 0; }
+.catch-up-list, .personal-list, .toggle-list, .reflection-list, .checkin-goals, .practice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.catch-up-list li, .personal-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.catch-up-title { font-size: 15px; overflow-wrap: anywhere; }
+.personal-list li > div { display: grid; gap: 2px; min-width: 0; }
+.personal-list small, .practice-list small, .checkin-goals small, .toggle small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.practice-area { flex: 1; min-height: 0; overflow-y: auto; }
+.practice .page-header { margin: 0; }
+.practice h3 { font-size: 17px; font-weight: 500; }
+.attempt h4 { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.attempt-answer { margin: 0; max-height: 260px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: #f2f4ec; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.evidence { display: inline-block; padding: 1px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); letter-spacing: 0; text-transform: none; font-weight: 500; }
+.feedback { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; }
+.feedback .button[aria-pressed="true"], .side-toggle[aria-pressed="true"] { background: var(--selected); border-color: #96aa70; }
+.toggle { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.toggle input { accent-color: var(--primary); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.toggle > span { display: grid; gap: 2px; }
+.toggle strong { font-size: 14px; font-weight: 500; }
+.me .about-me { margin-bottom: 28px; }
+.proposals { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.proposals h3 { font-size: 15px; font-weight: 500; }
+.goal { margin-bottom: 12px; }
+.goal > .button, .goal > .card-actions { justify-self: start; }
+.practice-list li > article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.practice-list li > article > small { grid-column: 1; }
+.practice-list li > article > .button { grid-row: 1 / span 2; grid-column: 2; }
+.reflection-list li { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.reflection-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.care { padding: 10px 12px; border-left: 3px solid #b8a46a; background: #f6f1df; font-size: 14px; line-height: 1.6; }
+.checkin-goals li { display: grid; gap: 2px; }
+.checkin-goals .badge { margin-left: 8px; }
+.proposal { display: grid; gap: 8px; margin-top: 12px; }
+.action-cards { display: grid; gap: 8px; margin-top: 12px; }
+.action-card { padding: 14px; }
+
 /* Narrow laptop: thread list becomes a strip above the conversation. */
 @media (max-width: 1100px) {
   :root { --rail-width: 216px; }
@@ -422,6 +490,8 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
   .action-facts > div, .about-facts > div, .usage-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .folder-list li { flex-direction: column; align-items: stretch; }
   .message-user .message-text { max-width: 92%; }
+  .commission-facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .commission-head { flex-direction: column; gap: 6px; }
   .library-page, .material-area { height: auto; }
   .studio { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .studio-index { border-right: 0; border-bottom: 1px solid var(--line); max-height: none; }

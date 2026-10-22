@@ -34,8 +34,22 @@ and <a href="#top">top</a>.</p>
 def test_preview_is_inert():
     out = sanitize(HOSTILE)
     lowered = out.lower()
-    for banned in ("<script", "<style", "<form", "<input", "<button", "<iframe", "<object",
-                   "<embed", "<svg", "<link", "<meta", "<base", "@import", "url("):
+    for banned in (
+        "<script",
+        "<style",
+        "<form",
+        "<input",
+        "<button",
+        "<iframe",
+        "<object",
+        "<embed",
+        "<svg",
+        "<link",
+        "<meta",
+        "<base",
+        "@import",
+        "url(",
+    ):
         assert banned not in lowered, banned
     assert not re.search(r"\son\w+=", lowered)
     assert "evil.example" not in lowered
@@ -44,7 +58,7 @@ def test_preview_is_inert():
     assert 'href="#top"' in out
     assert 'src="data:image/png;base64,iVBORw0KGgo="' in out
     assert "int mid = lo + (hi - lo) / 2;" in out
-    assert "<th scope=\"col\">" in out
+    assert '<th scope="col">' in out
     assert "Binary search" in out and "steal()" not in out
 
 
@@ -63,8 +77,10 @@ def test_title_is_escaped():
 
 
 def test_markdown_notes_are_escaped_and_structured():
-    text = "# Heap\nA *min* heap keeps the **smallest** on top.\n\n- push `O(log n)`\n- pop\n\n" \
-           "```\n<script>alert(1)</script>\n```\n<img src=x onerror=alert(1)>"
+    text = (
+        "# Heap\nA *min* heap keeps the **smallest** on top.\n\n- push `O(log n)`\n- pop\n\n"
+        "```\n<script>alert(1)</script>\n```\n<img src=x onerror=alert(1)>"
+    )
     html = markdown_to_html(text)
     assert "<h1>Heap</h1>" in html
     assert "<em>min</em>" in html and "<strong>smallest</strong>" in html

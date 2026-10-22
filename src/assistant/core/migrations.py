@@ -169,6 +169,160 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX jobs_owner ON jobs(owner_id, workspace_id);
         """,
     ),
+    # 400-499: learning and continuity (workstream D).
+    (
+        400,
+        """
+        CREATE TABLE attempts (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            study_session_id TEXT REFERENCES study_sessions(id),
+            action_id TEXT,
+            prompt TEXT NOT NULL,
+            answer TEXT NOT NULL,
+            hints_used INTEGER NOT NULL CHECK (hints_used >= 0),
+            evidence_type TEXT NOT NULL CHECK (evidence_type IN (
+                'self_report', 'artifact_submitted', 'rubric_reviewed', 'execution_checked'
+            )),
+            source_refs_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX attempts_scope ON attempts(owner_id, workspace_id, created_at);
+        CREATE TABLE attempt_feedback (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            attempt_id TEXT NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
+            text TEXT NOT NULL,
+            rubric TEXT,
+            origin TEXT NOT NULL CHECK (origin IN ('model', 'owner', 'rule')),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX attempt_feedback_attempt ON attempt_feedback(attempt_id);
+        CREATE TABLE repair_proposals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            attempt_id TEXT NOT NULL UNIQUE REFERENCES attempts(id) ON DELETE CASCADE,
+            feedback_id TEXT NOT NULL REFERENCES attempt_feedback(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            prompt TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('suggested', 'accepted', 'dismissed')),
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE TABLE disputes (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX disputes_target ON disputes(owner_id, target_kind, target_id);
+        CREATE TABLE usefulness_signals (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            useful INTEGER NOT NULL CHECK (useful IN (0, 1)),
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (owner_id, target_kind, target_id)
+        );
+        CREATE TABLE recall_items (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            question TEXT NOT NULL,
+            answer_hint TEXT NOT NULL,
+            origin_json TEXT NOT NULL,
+            interval_days INTEGER NOT NULL,
+            due_on TEXT,
+            state TEXT NOT NULL CHECK (state IN ('proposed', 'active', 'dismissed')),
+            personal INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX recall_items_due ON recall_items(owner_id, state, due_on);
+        CREATE TABLE recall_reviews (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            item_id TEXT NOT NULL REFERENCES recall_items(id) ON DELETE CASCADE,
+            passed INTEGER NOT NULL,
+            interval_before INTEGER NOT NULL,
+            interval_after INTEGER NOT NULL,
+            reviewed_on TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE study_session_workspaces (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            study_session_id TEXT NOT NULL REFERENCES study_sessions(id),
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            first_used_at TEXT NOT NULL,
+            bookmark_job_id TEXT,
+            swept_at TEXT,
+            PRIMARY KEY (study_session_id, workspace_id)
+        );
+        CREATE INDEX study_session_workspaces_pending
+            ON study_session_workspaces(owner_id, swept_at);
+        CREATE TABLE bookmarks (
+            seq INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL UNIQUE,
+            parent_revision TEXT,
+            resolved_json TEXT NOT NULL,
+            difficulty TEXT,
+            next_step TEXT NOT NULL,
+            refs_json TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('owner', 'assistant', 'fallback')),
+            study_session_id TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX bookmarks_scope ON bookmarks(owner_id, workspace_id, seq);
+        CREATE TABLE profiles (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            data_json TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            onboarded_at TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE profile_proposals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            field TEXT NOT NULL,
+            value_json TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            origin_message_id TEXT,
+            refs_json TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('proposed', 'accepted', 'dismissed')),
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE INDEX profile_proposals_open ON profile_proposals(owner_id, state);
+        CREATE TABLE memory_records (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            refs_json TEXT NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 0,
+            origin TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active', 'forgotten')),
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            forgotten_at TEXT
+        );
+        CREATE INDEX memory_records_scope ON memory_records(owner_id, state);
+        CREATE TABLE continuity_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            memory_enabled INTEGER NOT NULL,
+            personal_in_learning INTEGER NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

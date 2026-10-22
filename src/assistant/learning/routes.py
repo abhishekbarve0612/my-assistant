@@ -1,0 +1,154 @@
+"""Attempts, disputes, repair proposals, usefulness signals, and recall items."""
+
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from assistant.identity.routes import Owner
+from assistant.learning.models import AttemptInput
+from assistant.learning.recall import RecallService
+from assistant.learning.service import LearningService
+
+RequestId = Field(min_length=1, max_length=128)
+
+
+class Body(BaseModel):
+    # Unknown fields are refused, so a client cannot claim, say, an evidence type.
+    model_config = ConfigDict(extra="forbid")
+
+
+class RecordAttempt(Body):
+    action_id: str | None = None
+    prompt: str
+    answer: str
+    hints_used: int = Field(default=0, ge=0)
+    source_refs: list[dict] = Field(default_factory=list)
+    request_id: str = RequestId
+
+
+class Dispute(Body):
+    reason: str
+    request_id: str = RequestId
+
+
+class Decide(Body):
+    request_id: str = RequestId
+
+
+class Signal(Body):
+    target_kind: str
+    target_id: str
+    useful: bool
+    request_id: str = RequestId
+
+
+class ProposeRecall(Body):
+    items: list[dict]
+    origin: dict
+    request_id: str = RequestId
+
+
+class RecallResult(Body):
+    passed: bool
+    request_id: str = RequestId
+
+
+def learning(request: Request) -> LearningService:
+    return request.app.state.services.learning
+
+
+def recall(request: Request) -> RecallService:
+    return request.app.state.services.recall
+
+
+router = APIRouter()
+
+
+@router.post("/workspaces/{workspace_id}/attempts", status_code=201)
+def record_attempt(workspace_id: str, body: RecordAttempt, ctx: Owner, request: Request) -> dict:
+    attempt = AttemptInput(
+        action_id=body.action_id,
+        prompt=body.prompt,
+        answer=body.answer,
+        hints_used=body.hints_used,
+        source_refs=body.source_refs,
+    )
+    return learning(request).record(ctx, workspace_id, attempt, body.request_id).to_json()
+
+
+@router.get("/workspaces/{workspace_id}/attempts")
+def list_attempts(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return {"items": learning(request).list_attempts(ctx, workspace_id)}
+
+
+@router.get("/attempts/{attempt_id}")
+def get_attempt(attempt_id: str, ctx: Owner, request: Request) -> dict:
+    return learning(request).get_attempt(ctx, attempt_id)
+
+
+@router.post("/attempt-feedback/{feedback_id}/dispute", status_code=201)
+def dispute_feedback(feedback_id: str, body: Dispute, ctx: Owner, request: Request) -> dict:
+    return learning(request).dispute(
+        ctx, "attempt_feedback", feedback_id, body.reason, body.request_id
+    )
+
+
+@router.get("/workspaces/{workspace_id}/repairs")
+def list_repairs(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return {"items": learning(request).list_repairs(ctx, workspace_id)}
+
+
+@router.post("/repairs/{repair_id}/{decision}")
+def decide_repair(
+    repair_id: str,
+    decision: Literal["accept", "dismiss"],
+    body: Decide,
+    ctx: Owner,
+    request: Request,
+) -> dict:
+    return learning(request).decide_repair(ctx, repair_id, decision, body.request_id)
+
+
+@router.post("/feedback")
+def usefulness(body: Signal, ctx: Owner, request: Request) -> dict:
+    return learning(request).signal(
+        ctx, body.target_kind, body.target_id, body.useful, body.request_id
+    )
+
+
+@router.post("/workspaces/{workspace_id}/recall-items", status_code=201)
+def propose_recall(workspace_id: str, body: ProposeRecall, ctx: Owner, request: Request) -> dict:
+    items = recall(request).propose(ctx, workspace_id, body.items, body.origin, body.request_id)
+    return {"items": [item.to_json() for item in items]}
+
+
+@router.get("/workspaces/{workspace_id}/recall-items")
+def list_recall(
+    workspace_id: str,
+    ctx: Owner,
+    request: Request,
+    state: Literal["proposed", "active", "dismissed"] | None = None,
+) -> dict:
+    items = recall(request).list(ctx, workspace_id, state)
+    return {"items": [item.to_json() for item in items]}
+
+
+@router.get("/recall-items/due")
+def due_recall(ctx: Owner, request: Request, workspace_id: str | None = None) -> dict:
+    return {"items": [item.to_json() for item in recall(request).due(ctx, workspace_id)]}
+
+
+@router.post("/recall-items/{item_id}/accept")
+def accept_recall(item_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return recall(request).accept(ctx, item_id, body.request_id).to_json()
+
+
+@router.post("/recall-items/{item_id}/dismiss")
+def dismiss_recall(item_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return recall(request).dismiss(ctx, item_id, body.request_id).to_json()
+
+
+@router.post("/recall-items/{item_id}/results")
+def recall_result(item_id: str, body: RecallResult, ctx: Owner, request: Request) -> dict:
+    return recall(request).record_result(ctx, item_id, body.passed, body.request_id).to_json()

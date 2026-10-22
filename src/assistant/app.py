@@ -7,6 +7,10 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from assistant.config import Settings
+from assistant.continuity import routes as continuity_routes
+from assistant.continuity.memory import MemoryService
+from assistant.continuity.profile import ProfileService
+from assistant.continuity.service import ContinuityService
 from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
@@ -15,6 +19,9 @@ from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
+from assistant.learning import routes as learning_routes
+from assistant.learning.recall import RecallService
+from assistant.learning.service import LearningService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -66,6 +73,16 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         budgets=BudgetService(db, clock),
         jobs=JobService(db, clock),
     )
+    services = app.state.services
+    services.profiles = ProfileService(db, clock, services.settings)
+    services.memory = MemoryService(db, clock)
+    services.continuity = ContinuityService(
+        db, clock, services.study_sessions, services.jobs, services.profiles
+    )
+    services.learning = LearningService(db, clock, services.continuity)
+    services.recall = RecallService(db, clock)
+    # Sessions that closed while the app was not running still get their bookmark jobs.
+    services.continuity.sweep_all()
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
     app.add_middleware(identity_routes.MutationGuard, allowed_hosts=settings.allowed_hosts)
@@ -85,5 +102,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
     api.include_router(job_routes.router)
+    api.include_router(learning_routes.router)
+    api.include_router(continuity_routes.router)
     app.include_router(api)
     return app

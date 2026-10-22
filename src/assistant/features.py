@@ -14,12 +14,18 @@ from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
+from assistant.library.service import note_ref_available
+from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
+from assistant.sources.service import source_ref_available
 from assistant.usage.service import StudySessions
 from assistant.workspaces.service import SettingsService
 
 # The bookmark fallback lists the workspace's open actions, which coaching owns.
 refs.register_open_actions(coaching.open_actions)
 refs.register("action", coaching.action_ref_available)
+refs.register("study_guide", note_ref_available)
+refs.register("my_note", note_ref_available)
+refs.register("source", source_ref_available)
 
 
 def _sweep_closed_sessions(ctx: WorkerContext) -> None:

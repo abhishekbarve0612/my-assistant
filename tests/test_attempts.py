@@ -7,6 +7,7 @@ from assistant.core.contracts import DomainError
 from assistant.core.provenance import links_from
 from assistant.learning.models import AttemptInput
 from assistant.learning.service import LearningService
+from assistant.library.service import LibraryService
 from assistant.usage.service import StudySessions
 
 HEADERS = {"X-Assistant-Request": "1"}
@@ -162,19 +163,28 @@ def test_a_disputed_grade_is_kept_as_evidence_and_shown_disputed(db, learning, o
         learning.dispute(owner, "attempt_feedback", "missing", "x", "d2")
 
 
-def test_a_usefulness_signal_is_stored_against_its_target(learning, owner, other_owner):
+def test_a_usefulness_signal_is_stored_against_its_target(
+    db, clock, blobs, learning, owner, other_owner
+):
+    guide = LibraryService(db, clock, blobs).apply(
+        owner,
+        "workspace-a",
+        {"type": "create_note", "kind": "study_guide", "title": "G", "html": "<p>Guide</p>"},
+        "initial",
+        "g1",
+    )
     made = learning.record(owner, "workspace-a", attempt(), "a1")
     feedback = learning.add_feedback(
         owner, made.id, "ok", rubric="r", origin="model", request_id="f1"
     )
     learning.signal(owner, "attempt_feedback", feedback["id"], useful=False, request_id="s1")
     learning.signal(owner, "attempt_feedback", feedback["id"], useful=True, request_id="s2")
-    # Kinds another module owns are stored as given until it can vouch for them.
-    learning.signal(owner, "study_guide", "guide-1", useful=True, request_id="s3")
+    # Kinds another module owns are checked by that module (the library, here).
+    learning.signal(owner, "study_guide", guide.id, useful=True, request_id="s3")
     signals = learning.signals(owner)
     assert {(s["target_kind"], s["target_id"], s["useful"]) for s in signals} == {
         ("attempt_feedback", feedback["id"], True),
-        ("study_guide", "guide-1", True),
+        ("study_guide", guide.id, True),
     }
     with pytest.raises(DomainError):
         learning.signal(other_owner, "attempt_feedback", feedback["id"], True, "s4")

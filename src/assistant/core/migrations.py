@@ -522,6 +522,74 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        201,
+        """
+        CREATE TABLE source_folders (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            path TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('web_notes', 'plain')),
+            scan_interval_s INTEGER NOT NULL CHECK (scan_interval_s >= 60),
+            last_scan_at TEXT,
+            last_scan_job_id TEXT,
+            last_report_json TEXT,
+            created_at TEXT NOT NULL,
+            removed_at TEXT
+        );
+        CREATE UNIQUE INDEX source_folders_path ON source_folders(owner_id, path)
+            WHERE removed_at IS NULL;
+        CREATE TABLE source_folder_workspaces (
+            folder_id TEXT NOT NULL REFERENCES source_folders(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            PRIMARY KEY (folder_id, workspace_id)
+        );
+        CREATE TABLE sources (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            folder_id TEXT REFERENCES source_folders(id),
+            folder_key TEXT,
+            kind TEXT NOT NULL CHECK (kind IN ('html', 'markdown', 'text', 'pdf')),
+            name TEXT NOT NULL,
+            origin_json TEXT NOT NULL,
+            current_revision_id TEXT,
+            state TEXT NOT NULL CHECK (state IN ('active', 'inactive', 'deleted')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK ((workspace_id IS NULL) != (folder_id IS NULL))
+        );
+        CREATE UNIQUE INDEX sources_folder_key ON sources(folder_id, folder_key)
+            WHERE folder_id IS NOT NULL;
+        CREATE UNIQUE INDEX sources_upload_name ON sources(owner_id, workspace_id, name)
+            WHERE workspace_id IS NOT NULL AND state != 'deleted';
+        CREATE TABLE source_revisions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            number INTEGER NOT NULL,
+            content_hash TEXT NOT NULL,
+            blob_digest TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            extraction_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (source_id, number)
+        );
+        CREATE TABLE source_chunks (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL REFERENCES source_revisions(id) ON DELETE CASCADE,
+            location_id TEXT NOT NULL,
+            heading TEXT NOT NULL,
+            text TEXT NOT NULL,
+            page INTEGER,
+            ordinal INTEGER NOT NULL,
+            UNIQUE (revision_id, location_id)
+        );
+        CREATE INDEX source_chunks_source ON source_chunks(source_id, revision_id);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

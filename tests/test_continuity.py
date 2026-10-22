@@ -85,8 +85,9 @@ def test_a_bookmark_survives_restart_and_keeps_its_source_revision(tmp_path):
         restored = client.get(url).json()["bookmark"]
     assert restored["next_step"] == "Try the bounded buffer"
     assert restored["refs"][0]["revision"] == "rev-3"
-    # Nothing has vouched for study guides yet: shown, but never as a live link.
-    assert restored["refs"][0]["status"] == "unverified"
+    # The library vouches for study guides: this one was never created, so it is shown
+    # but marked unavailable, never as a live link.
+    assert restored["refs"][0]["status"] == "unavailable"
 
 
 def test_unavailable_references_are_marked_not_replaced(db, clock, continuity, owner):
@@ -103,7 +104,7 @@ def test_unavailable_references_are_marked_not_replaced(db, clock, continuity, o
     )
     memory.forget(owner, record["id"], "f1")
     statuses = [r["status"] for r in continuity.resume(owner, "workspace-a").refs]
-    assert statuses == ["unverified", "unavailable"]
+    assert statuses == ["unavailable", "unavailable"]
     assert [r["id"] for r in continuity.resume(owner, "workspace-a").refs] == [
         r["id"] for r in saved.refs
     ]

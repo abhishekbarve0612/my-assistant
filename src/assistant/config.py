@@ -34,6 +34,12 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
     )
 
+    # Google Calendar delivery. The OAuth client file comes from the owner's Google Cloud
+    # project ("Desktop app" or "Web application" client); without it, calendar connect
+    # explains what is missing. The redirect must match one registered for that client.
+    google_client_secrets_file: Path | None = None
+    google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/calendar/callback"
+
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:

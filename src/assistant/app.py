@@ -9,6 +9,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
 from assistant.agent.providers import build_models
+from assistant.calendar import routes as calendar_routes
+from assistant.calendar.google import build_calendar
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
@@ -34,6 +36,8 @@ from assistant.learning.service import LearningService
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
+from assistant.reminders import routes as reminder_routes
+from assistant.reminders.scheduler import ReminderScheduler, morning_plans
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -55,6 +59,7 @@ STATUS_BY_CODE = {
     "budget_not_configured": 429,
     "budget_blocked": 429,
     "unpriced": 422,
+    "calendar_not_configured": 422,
     "model_not_configured": 503,
 }
 
@@ -112,6 +117,14 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.daily_plans = DailyPlanner(
         db, clock, availability=services.profiles, recall=services.recall
     )
+    # Reminders: the worker ticks them each minute; the app answers catch-up on demand.
+    services.calendar = build_calendar(db, clock, settings)
+    services.reminders = ReminderScheduler(
+        db,
+        clock,
+        calendar=services.calendar,
+        on_morning=morning_plans(services.workspaces, services.daily_plans),
+    )
     # Sessions that closed while the app was not running still get their bookmark jobs.
     services.continuity.sweep_all()
 
@@ -138,5 +151,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(conversation_routes.router)
     api.include_router(learning_routes.router)
     api.include_router(continuity_routes.router)
+    api.include_router(reminder_routes.router)
+    api.include_router(calendar_routes.router)
     app.include_router(api)
     return app

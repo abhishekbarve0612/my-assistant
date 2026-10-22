@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from assistant.coaching.models import (
     ACTION_KINDS,
@@ -450,6 +450,44 @@ class CoachingService:
         payload = {"action_id": action_id, "expected_revision": expected_revision}
         with self.db.write() as conn:
             return apply_once(conn, ctx, request_id, "action.shrink", payload, mutation, self.clock)
+
+    def reschedule(
+        self,
+        ctx: OwnerContext,
+        action_id: str,
+        due_at: datetime | None,
+        expected_revision: str,
+        request_id: str,
+    ) -> dict:
+        """Move (or clear) an action's due time. Its reminder and calendar event follow."""
+        if due_at is not None and due_at.tzinfo is None:
+            raise DomainError("invalid", "A due time needs a timezone.")
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = load_action(conn, ctx, action_id)
+            self._check_revision(row, expected_revision)
+            if row["state"] in {"completed", "dropped"}:
+                raise DomainError("conflict", f"A {row['state']} action cannot change.")
+            conn.execute(
+                "UPDATE actions SET due_at = ?, revision = ?, updated_at = ? WHERE id = ?",
+                (
+                    stamp(due_at) if due_at else None,
+                    new_revision(),
+                    stamp(self.clock.now()),
+                    action_id,
+                ),
+            )
+            return action_json(load_action(conn, ctx, action_id))
+
+        payload = {
+            "action_id": action_id,
+            "due_at": due_at.isoformat() if due_at else None,
+            "expected_revision": expected_revision,
+        }
+        with self.db.write() as conn:
+            return apply_once(
+                conn, ctx, request_id, "action.reschedule", payload, mutation, self.clock
+            )
 
     def mark_reference_unavailable(self, ctx: OwnerContext, kind: str, ref_id: str) -> int:
         """Keep a marker where a deleted source or note was linked. Returns actions changed."""

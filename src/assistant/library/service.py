@@ -26,6 +26,7 @@ import sqlite3
 import unicodedata
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
@@ -52,6 +53,8 @@ from assistant.library.models import (
     note_href,
     parse_operation,
 )
+from assistant.sources.html import chunk_sections, extract_html, extract_markdown
+from assistant.sources.models import Chunk
 
 INITIAL_REVISION = "initial"
 
@@ -82,6 +85,23 @@ def _body(op: CreateNote | EditNote) -> tuple[str, str]:
     if not text.strip():
         raise DomainError("invalid", "A note needs some content.")
     return fmt, text
+
+
+@dataclass(frozen=True)
+class _Content:
+    format: str
+    digest: str
+    size: int
+    chunks: list[Chunk]
+
+
+def _search_chunks(fmt: str, data: bytes) -> list[Chunk]:
+    """A note's text cut into search chunks. A note with no readable text has none."""
+    try:
+        sections = extract_html(data) if fmt == "html" else extract_markdown(data)
+    except DomainError:
+        return []
+    return chunk_sections(sections)
 
 
 def _href(kind: str, node_id: str) -> str:
@@ -241,11 +261,14 @@ class LibraryService:
                 operation = parse_operation(operation)
             except ValidationError as exc:
                 raise DomainError("invalid", "That library operation is not valid.") from exc
-        content: tuple[str, str, str] | None = None
+        content: _Content | None = None
         if isinstance(operation, CreateNote | EditNote):
             fmt, text = _body(operation)
-            # The blob goes in first; metadata referencing it is committed afterwards.
-            content = (fmt, self.blobs.put(text.encode()), str(len(text.encode())))
+            data = text.encode()
+            # Search chunks are cut before the transaction, and the blob goes in before the
+            # metadata that refers to it.
+            chunks = _search_chunks(fmt, data)
+            content = _Content(fmt, self.blobs.put(data), len(data), chunks)
         payload = {
             "workspace_id": workspace_id,
             "operation": operation.model_dump(),
@@ -291,7 +314,7 @@ class _Change:
         self.now = clock.now().isoformat()
         self.revision = revision
 
-    def run(self, op: Operation, content: tuple[str, str, str] | None) -> dict:
+    def run(self, op: Operation, content: _Content | None) -> dict:
         match op:
             case CreateFolder():
                 return self.create(op, "folder", None)
@@ -313,12 +336,10 @@ class _Change:
 
     # Operations
 
-    def create(
-        self, op: CreateFolder | CreateNote, kind: str, content: tuple[str, str, str] | None
-    ) -> dict:
+    def create(self, op: CreateFolder | CreateNote, kind: str, content: _Content | None) -> dict:
         if kind == "my_note" and self.actor != "owner":
             raise DomainError("forbidden", "Only you can write your own notes.")
-        if content is not None and kind == "study_guide" and content[0] != "html":
+        if content is not None and kind == "study_guide" and content.format != "html":
             raise DomainError("invalid", "A study guide is an HTML document.")
         title = _clean_title(op.title)
         parent_id = self.parent(op.parent_id)
@@ -346,7 +367,7 @@ class _Change:
         notice = "Folder created." if kind == "folder" else "Note created."
         return self.result(node_id, kind, notice, bump=True, note_revision=note_revision)
 
-    def edit(self, op: EditNote, content: tuple[str, str, str] | None) -> dict:
+    def edit(self, op: EditNote, content: _Content | None) -> dict:
         node = self.node(op.note_id)
         if node["kind"] == "folder":
             raise DomainError("invalid", "Choose a note to edit.")
@@ -354,7 +375,7 @@ class _Change:
             raise DomainError(
                 "forbidden", "The assistant can suggest changes to your notes, never make them."
             )
-        if node["kind"] == "study_guide" and content[0] != "html":
+        if node["kind"] == "study_guide" and content.format != "html":
             raise DomainError("invalid", "A study guide is an HTML document.")
         if not _is_active(self.conn, node["id"]):
             raise DomainError("invalid", "Restore this note from Trash before editing it.")
@@ -518,9 +539,8 @@ class _Change:
         return row is not None
 
     def add_revision(
-        self, note_id: str, title: str, content: tuple[str, str, str], review_id: str | None
+        self, note_id: str, title: str, content: _Content, review_id: str | None
     ) -> str:
-        fmt, digest, size = content
         number = self.conn.execute(
             "SELECT COALESCE(MAX(number), 0) + 1 FROM note_revisions WHERE note_id = ?",
             (note_id,),
@@ -536,14 +556,29 @@ class _Change:
                 note_id,
                 number,
                 title,
-                fmt,
-                digest,
-                int(size),
+                content.format,
+                content.digest,
+                content.size,
                 self.actor,
                 review_id,
                 self.now,
             ),
         )
+        self.conn.executemany(
+            "INSERT INTO note_chunks (owner_id, workspace_id, note_id, revision_id, location_id,"
+            " heading, text, ordinal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (self.ctx.owner_id, self.workspace_id, note_id, revision_id, c.location_id,
+                 c.heading, c.text, c.ordinal)
+                for c in content.chunks
+            ],
+        )  # fmt: skip
+        for index in ("note_chunks_fts", "note_chunks_tri"):
+            self.conn.execute(
+                f"INSERT INTO {index} (rowid, heading, text)"
+                " SELECT id, heading, text FROM note_chunks WHERE revision_id = ?",
+                (revision_id,),
+            )
         self.conn.execute(
             "UPDATE library_nodes SET current_revision_id = ?, updated_at = ? WHERE id = ?",
             (revision_id, self.now, note_id),
@@ -648,3 +683,8 @@ def note_ref_available(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -
         "SELECT 1 FROM note_revisions WHERE id = ? AND note_id = ?", (ref["revision"], ref["id"])
     ).fetchone()
     return revision is not None
+
+
+def note_is_live(conn: sqlite3.Connection, note_id: str) -> bool:
+    """For other modules: the note and its folders are out of Trash."""
+    return _is_active(conn, note_id)

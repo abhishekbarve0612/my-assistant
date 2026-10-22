@@ -1,0 +1,297 @@
+"""Scoped search over a workspace's sources and library notes.
+
+Search reads only what the workspace can see: its uploads, the source folders linked to
+it, and its own study guides and notes. Only current revisions of active, untrashed
+documents are searched; older revisions stay resolvable through citations.
+
+Two FTS5 indexes back every chunk: unicode61 (diacritics removed) for words, and
+trigram for identifiers and partial words, so `HashMap` finds `ConcurrentHashMap`. The
+owner's query is always treated as words, never as FTS syntax. Results come in tiers:
+an exact title or ID match first, then chunks with every word, then partial-word
+matches, then chunks with any word.
+
+Context packing (agent/context.py, owned by the conversation engine) builds on
+`context_chunks`: explicitly referenced locations first, then the best search hits, at
+most six in all, each with the provenance a citation needs.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import unicodedata
+from dataclasses import asdict, dataclass
+
+from assistant.core.clock import Clock
+from assistant.core.contracts import DomainError, OwnerContext
+from assistant.core.db import Database
+from assistant.library.service import note_is_live
+from assistant.retrieval.citations import lookup
+from assistant.sources.service import VISIBLE_IN_WORKSPACE
+
+MAX_CONTEXT_CHUNKS = 6
+MAX_SEARCH_LIMIT = 20
+MAX_TOKENS = 12
+TRIGRAM_MIN = 3
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    source_id: str
+    revision: str
+    location_id: str
+    heading: str
+    text: str
+    score: float
+    # Where the hit lives: "source", "study_guide", or "my_note"; and its display title.
+    kind: str = "source"
+    title: str = ""
+    page: int | None = None
+
+    def to_json(self) -> dict:
+        return asdict(self)
+
+
+def tokens(query: str) -> list[str]:
+    """Words of the query: letters, marks, and digits (so Devanagari words stay whole)."""
+    words, current = [], []
+    for char in unicodedata.normalize("NFKC", query):
+        if unicodedata.category(char)[0] in "LMN" or char == "_":
+            current.append(char)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return [w.lower() for w in words][:MAX_TOKENS]
+
+
+def _quoted(words: list[str], joiner: str) -> str:
+    # Each word is letters and digits only, so wrapping it in quotes is always literal.
+    return joiner.join(f'"{w}"' for w in words)
+
+
+_SOURCE_SELECT = (
+    "SELECT c.id, c.source_id, c.revision_id, c.location_id, c.heading, c.text, c.page,"
+    " s.name AS title, 'source' AS kind, bm25({index}) AS rank"
+    " FROM {index} JOIN source_chunks c ON c.id = {index}.rowid"
+    " JOIN sources s ON s.id = c.source_id"
+    " WHERE {index} MATCH ? AND s.owner_id = ? AND s.state = 'active'"
+    " AND c.revision_id = s.current_revision_id AND "
+    + VISIBLE_IN_WORKSPACE
+    + " ORDER BY rank LIMIT ?"
+)
+_NOTE_SELECT = (
+    "SELECT c.id, c.note_id AS source_id, c.revision_id, c.location_id, c.heading, c.text,"
+    " NULL AS page, n.title, n.kind, bm25({index}) AS rank"
+    " FROM {index} JOIN note_chunks c ON c.id = {index}.rowid"
+    " JOIN library_nodes n ON n.id = c.note_id"
+    " WHERE {index} MATCH ? AND n.owner_id = ? AND n.workspace_id = ?"
+    " AND c.revision_id = n.current_revision_id ORDER BY rank LIMIT ?"
+)
+
+
+class RetrievalService:
+    def __init__(self, db: Database, clock: Clock) -> None:
+        self.db = db
+        self.clock = clock
+
+    def search(
+        self, ctx: OwnerContext, workspace_id: str, query: str, limit: int = 6
+    ) -> list[SearchHit]:
+        limit = max(1, min(limit, MAX_SEARCH_LIMIT))
+        words = tokens(query)
+        with self.db.read() as conn:
+            _workspace(conn, ctx, workspace_id)
+            if not words:
+                return []
+            hits = self._search(conn, ctx, workspace_id, query, words, limit)
+        if not hits:
+            # Misses are kept so V2 can measure whether embeddings would help.
+            with self.db.write() as conn:
+                conn.execute(
+                    "INSERT INTO retrieval_misses (owner_id, workspace_id, query, created_at)"
+                    " VALUES (?, ?, ?, ?)",
+                    (ctx.owner_id, workspace_id, query[:500], self.clock.now().isoformat()),
+                )
+        return hits
+
+    def context_chunks(
+        self,
+        ctx: OwnerContext,
+        workspace_id: str,
+        query: str,
+        refs: list[dict] | None = None,
+        limit: int = MAX_CONTEXT_CHUNKS,
+    ) -> list[dict]:
+        """Chunks for a context pack, with provenance: explicit references, then search.
+
+        A reference is {kind: "source_location", id, revision?, location_id} for one
+        place, or {kind: "source"|"study_guide"|"my_note", id} for a whole document (its
+        best-matching chunk). References that do not resolve are left out.
+        """
+        limit = max(1, min(limit, MAX_CONTEXT_CHUNKS))
+        picked: list[dict] = []
+        seen: set[tuple[str, str, str]] = set()
+
+        def add(item: dict) -> None:
+            key = (item["source_id"], item["revision"], item["location_id"])
+            if key not in seen and len(picked) < limit:
+                seen.add(key)
+                picked.append(item)
+
+        words = tokens(query)
+        with self.db.read() as conn:
+            _workspace(conn, ctx, workspace_id)
+            for ref in refs or []:
+                if not isinstance(ref, dict) or not isinstance(ref.get("id"), str):
+                    continue
+                if ref.get("kind") == "source_location" and isinstance(ref.get("location_id"), str):
+                    found = lookup(conn, ctx, ref["id"], ref.get("revision"), ref["location_id"])
+                    if found and self._visible(conn, ctx, workspace_id, found):
+                        add({**found, "reason": "referenced"})
+                elif ref.get("kind") in {"source", "study_guide", "my_note"}:
+                    found = self._best_in(conn, ctx, workspace_id, ref["id"], words)
+                    if found:
+                        add({**found, "reason": "referenced"})
+            if words and len(picked) < limit:
+                for hit in self._search(conn, ctx, workspace_id, query, words, limit):
+                    found = lookup(conn, ctx, hit.source_id, hit.revision, hit.location_id)
+                    if found:
+                        add({**found, "reason": "search", "score": hit.score})
+        return picked
+
+    # Internals
+
+    def _search(
+        self,
+        conn: sqlite3.Connection,
+        ctx: OwnerContext,
+        workspace_id: str,
+        query: str,
+        words: list[str],
+        limit: int,
+    ) -> list[SearchHit]:
+        found: dict[tuple[str, int], SearchHit] = {}
+
+        def take(rows: list[sqlite3.Row], tier: int) -> None:
+            for row in rows:
+                key = (row["kind"] == "source" and "s" or "n", row["id"])
+                if key in found or len(found) >= limit:
+                    continue
+                if row["kind"] != "source" and not note_is_live(conn, row["source_id"]):
+                    continue
+                # Higher tiers always outrank lower ones; bm25 orders within a tier.
+                score = (4 - tier) + 1 / (1 + abs(row["rank"] or 0))
+                found[key] = SearchHit(
+                    source_id=row["source_id"],
+                    revision=row["revision_id"],
+                    location_id=row["location_id"],
+                    heading=row["heading"],
+                    text=row["text"],
+                    score=round(score, 6),
+                    kind=row["kind"],
+                    title=row["title"],
+                    page=row["page"],
+                )
+
+        take(self._exact(conn, ctx, workspace_id, query.strip()), 0)
+        take(self._match(conn, ctx, workspace_id, "fts", _quoted(words, " "), limit), 1)
+        long_words = [w for w in words if len(w) >= TRIGRAM_MIN]
+        if long_words and len(found) < limit:
+            take(self._match(conn, ctx, workspace_id, "tri", _quoted(long_words, " "), limit), 2)
+        if len(words) > 1 and len(found) < limit:
+            take(self._match(conn, ctx, workspace_id, "fts", _quoted(words, " OR "), limit), 3)
+        return sorted(found.values(), key=lambda h: -h.score)[:limit]
+
+    @staticmethod
+    def _match(
+        conn: sqlite3.Connection,
+        ctx: OwnerContext,
+        workspace_id: str,
+        index: str,
+        expression: str,
+        limit: int,
+    ) -> list[sqlite3.Row]:
+        source_rows = conn.execute(
+            _SOURCE_SELECT.format(index=f"source_chunks_{index}"),
+            (expression, ctx.owner_id, workspace_id, workspace_id, limit),
+        ).fetchall()
+        # Fetch a few extra notes: trashed ones are dropped after the query.
+        note_rows = conn.execute(
+            _NOTE_SELECT.format(index=f"note_chunks_{index}"),
+            (expression, ctx.owner_id, workspace_id, limit * 2),
+        ).fetchall()
+        return sorted([*source_rows, *note_rows], key=lambda r: r["rank"])
+
+    @staticmethod
+    def _exact(
+        conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str, query: str
+    ) -> list[sqlite3.Row]:
+        """The first chunk of any document whose title or ID is exactly the query."""
+        if not query:
+            return []
+        sources = conn.execute(
+            "SELECT c.id, c.source_id, c.revision_id, c.location_id, c.heading, c.text, c.page,"
+            " s.name AS title, 'source' AS kind, 0 AS rank FROM sources s"
+            " JOIN source_chunks c ON c.revision_id = s.current_revision_id AND c.ordinal = 0"
+            " WHERE s.owner_id = ? AND s.state = 'active'"
+            " AND (s.id = ? OR s.name = ? COLLATE NOCASE)"
+            " AND " + VISIBLE_IN_WORKSPACE,
+            (ctx.owner_id, query, query, workspace_id, workspace_id),
+        ).fetchall()
+        notes = conn.execute(
+            "SELECT c.id, c.note_id AS source_id, c.revision_id, c.location_id, c.heading, c.text,"
+            " NULL AS page, n.title, n.kind, 0 AS rank FROM library_nodes n"
+            " JOIN note_chunks c ON c.revision_id = n.current_revision_id AND c.ordinal = 0"
+            " WHERE n.owner_id = ? AND n.workspace_id = ?"
+            " AND (n.id = ? OR n.title = ? COLLATE NOCASE)",
+            (ctx.owner_id, workspace_id, query, query),
+        ).fetchall()
+        return [*sources, *notes]
+
+    def _best_in(
+        self,
+        conn: sqlite3.Connection,
+        ctx: OwnerContext,
+        workspace_id: str,
+        document_id: str,
+        words: list[str],
+    ) -> dict | None:
+        """The chunk of one visible document that best matches the query (else its first)."""
+        if words:
+            for hit in self._search(conn, ctx, workspace_id, "", words, MAX_SEARCH_LIMIT):
+                if hit.source_id == document_id:
+                    return lookup(conn, ctx, hit.source_id, hit.revision, hit.location_id)
+        for row in self._exact(conn, ctx, workspace_id, document_id):
+            if row["source_id"] != document_id:
+                continue
+            if row["kind"] != "source" and not note_is_live(conn, document_id):
+                continue
+            return lookup(conn, ctx, row["source_id"], row["revision_id"], row["location_id"])
+        return None
+
+    @staticmethod
+    def _visible(
+        conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str, found: dict
+    ) -> bool:
+        if found["kind"] == "source":
+            row = conn.execute(
+                "SELECT 1 FROM sources s WHERE s.id = ? AND s.owner_id = ? AND "
+                + VISIBLE_IN_WORKSPACE,
+                (found["source_id"], ctx.owner_id, workspace_id, workspace_id),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT 1 FROM library_nodes WHERE id = ? AND owner_id = ? AND workspace_id = ?",
+                (found["source_id"], ctx.owner_id, workspace_id),
+            ).fetchone()
+        return row is not None
+
+
+def _workspace(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> None:
+    row = conn.execute(
+        "SELECT 1 FROM workspaces WHERE id = ? AND owner_id = ? AND archived_at IS NULL",
+        (workspace_id, ctx.owner_id),
+    ).fetchone()
+    if row is None:
+        raise DomainError("not_found", "That workspace was not found.")

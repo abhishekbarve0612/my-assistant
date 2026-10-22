@@ -728,6 +728,47 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        202,
+        """
+        CREATE TABLE note_chunks (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            note_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL REFERENCES note_revisions(id) ON DELETE CASCADE,
+            location_id TEXT NOT NULL,
+            heading TEXT NOT NULL,
+            text TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            UNIQUE (revision_id, location_id)
+        );
+        CREATE INDEX note_chunks_note ON note_chunks(note_id, revision_id);
+        CREATE VIRTUAL TABLE source_chunks_fts USING fts5(
+            heading, text, content='source_chunks', content_rowid='id',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE VIRTUAL TABLE source_chunks_tri USING fts5(
+            heading, text, content='source_chunks', content_rowid='id', tokenize='trigram'
+        );
+        CREATE VIRTUAL TABLE note_chunks_fts USING fts5(
+            heading, text, content='note_chunks', content_rowid='id',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE VIRTUAL TABLE note_chunks_tri USING fts5(
+            heading, text, content='note_chunks', content_rowid='id', tokenize='trigram'
+        );
+        INSERT INTO source_chunks_fts(source_chunks_fts) VALUES ('rebuild');
+        INSERT INTO source_chunks_tri(source_chunks_tri) VALUES ('rebuild');
+        CREATE TABLE retrieval_misses (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            query TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

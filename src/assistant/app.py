@@ -43,6 +43,9 @@ from assistant.mentor import routes as mentor_routes
 from assistant.mentor.service import MentorService
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
+from assistant.retrieval import routes as retrieval_routes
+from assistant.retrieval.citations import Citations
+from assistant.retrieval.service import RetrievalService
 from assistant.sources import routes as source_routes
 from assistant.sources.service import SourceService
 from assistant.usage import routes as usage_routes
@@ -102,6 +105,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         coaching=CoachingService(db, clock),
         weekly_checkins=WeeklyCheckIns(db, clock),
         sources=SourceService(db, clock, blobs, data_dir=settings.data_dir),
+        retrieval=RetrievalService(db, clock),
+        citations=Citations(db),
     )
     services = app.state.services
     services.conversations = ConversationService(
@@ -169,6 +174,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(mentor_routes.router)
     api.include_router(reminder_routes.router)
     api.include_router(calendar_routes.router)
+    api.include_router(retrieval_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

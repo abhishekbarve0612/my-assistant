@@ -22,6 +22,7 @@ from assistant.library.service import note_ref_available
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
+from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
 from assistant.usage.service import StudySessions
@@ -33,6 +34,7 @@ refs.register("action", coaching.action_ref_available)
 refs.register("study_guide", note_ref_available)
 refs.register("my_note", note_ref_available)
 refs.register("source", source_ref_available)
+refs.register("source_location", location_ref_available)
 
 
 def _personal_goals(conn, ctx) -> list[dict]:

@@ -132,6 +132,13 @@ def record_revision(
             for c in prepared.chunks
         ],
     )  # fmt: skip
+    # The search index changes in the same transaction as the chunks it covers.
+    for index in ("source_chunks_fts", "source_chunks_tri"):
+        conn.execute(
+            f"INSERT INTO {index} (rowid, heading, text)"
+            " SELECT id, heading, text FROM source_chunks WHERE revision_id = ?",
+            (revision_id,),
+        )
     conn.execute(
         "UPDATE sources SET current_revision_id = ?, state = 'active', updated_at = ? WHERE id = ?",
         (revision_id, now, source_id),

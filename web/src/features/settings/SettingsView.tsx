@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  ApiError, isRouteMissing, addSourceFolder, connectCalendar, disconnectCalendar, getBudgets, getCalendar, getSettings, getUsage,
+  ApiError, addSourceFolder, connectCalendar, disconnectCalendar, getBudgets, getCalendar, getSettings, getUsage,
   listSourceFolders, newRequestId, patchBudgets, patchSettings, removeSourceFolder,
 } from "../../api/client";
 import type { Budgets, CalendarStatus, DeliverySettings, Health, SourceFolder, UsageDay } from "../../api/contracts";
@@ -21,7 +21,6 @@ const DETAIL = [
 const USD = /^\d{1,6}(\.\d{1,6})?$/;
 
 /** A section whose route isn't installed yet says so instead of failing. */
-const notYet = isRouteMissing;
 
 export function SettingsView({ providerMode }: { providerMode: Health["provider_mode"] }) {
   return <section className="page settings">
@@ -160,7 +159,6 @@ function SpendingSection({ providerMode }: { providerMode: Health["provider_mode
 
 function SourceFoldersSection() {
   const [folders, setFolders] = useState<SourceFolder[] | null>(null);
-  const [missing, setMissing] = useState(false);
   const [path, setPath] = useState("");
   const [kind, setKind] = useState<SourceFolder["kind"]>("web_notes");
   const [busy, setBusy] = useState<string | null>(null);
@@ -169,8 +167,7 @@ function SourceFoldersSection() {
   const load = useCallback(async () => {
     try { setFolders(await listSourceFolders()); }
     catch (error) {
-      if (notYet(error)) setMissing(true);
-      else setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load source folders.", action: { label: "Retry", run: () => void load() } });
+      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load source folders.", action: { label: "Retry", run: () => void load() } });
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -199,9 +196,8 @@ function SourceFoldersSection() {
   };
 
   return <Section title="Source folders" intro="Folders on this Mac the assistant reads, and never writes. Edits you make there show up within a few minutes.">
-    {missing && <p className="muted">Source folders become available with the library update.</p>}
     <Notice notice={notice} />
-    {!missing && folders === null && !notice && <Loading />}
+    {folders === null && !notice && <Loading />}
     {!!folders?.length && <ul className="folder-list">
       {folders.map((folder) => <li key={folder.id}>
         <div><code>{folder.path}</code>
@@ -234,15 +230,13 @@ function folderStatus(folder: SourceFolder): string {
 
 function CalendarSection() {
   const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
-  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
 
   const load = useCallback(async () => {
     try { setCalendar(await getCalendar()); }
     catch (error) {
-      if (notYet(error)) setMissing(true);
-      else setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load the calendar connection.", action: { label: "Retry", run: () => void load() } });
+      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load the calendar connection.", action: { label: "Retry", run: () => void load() } });
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -266,7 +260,6 @@ function CalendarSection() {
   };
 
   return <Section title="Google Calendar" intro="Reminders and to-do times go into a separate “Assistant” calendar, so they reach your phone. The assistant reads and writes only that calendar.">
-    {missing && <p className="muted">Calendar delivery becomes available with the reminders update.</p>}
     <Notice notice={notice} tone="info" />
     {calendar && (calendar.connected
       ? <div className="form-actions"><p>Connected to <strong>{calendar.calendar_name ?? "Assistant"}</strong>.</p>

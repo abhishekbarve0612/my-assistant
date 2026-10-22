@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { ConversationView, ROLES } from "../conversation/ConversationView";
+import { LibraryStudio } from "../library/LibraryStudio";
 import type { ShellData } from "./WorkspaceShell";
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
@@ -56,6 +57,10 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
   const workspace = data.workspaces?.find((w) => w.id === route.workspaceId);
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [noteId, setNoteId] = useState<string | null>(null);
+  const [side, setSide] = useState(false);
+  const [materialSeen, setMaterialSeen] = useState(route.view === "material");
+  useEffect(() => { if (route.view === "material") setMaterialSeen(true); }, [route.view]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -84,20 +89,29 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
   return <section className="workspace">
     <header className="workspace-header">
       <h1>{workspace?.title ?? "Workspace"}</h1>
+      <Button type="button" className="side-toggle" aria-pressed={side} onClick={() => setSide(!side)} hidden={route.view !== "conversation"}>
+        {side ? "Hide material" : "Material beside"}
+      </Button>
       <nav aria-label="Workspace views" className="tabs">
         {tabs.map((tab) => <Link key={tab.id} to={tab.to} className="tab" aria-current={route.view === tab.id ? "page" : undefined}>{tab.label}</Link>)}
       </nav>
     </header>
     {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
-    {route.view === "conversation" && <div className="workspace-body">
+    {/* Conversation and material stay mounted while you switch, so a running reply, the
+        selected note, and the reader's scroll position all survive the switch. */}
+    <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={route.view === "practice"}>
+    <div className="conversation-area" hidden={route.view !== "conversation"}>
       <ThreadList workspaceId={route.workspaceId} threads={threads} activeId={thread?.id ?? null}
         onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
       {threads === null && !error && <Loading />}
       {threads?.length === 0 && <EmptyState title="Start a thread">Ask a question about this subject, or name what you want to work on. Threads keep separate conversations in one workspace.</EmptyState>}
       {thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} />}
       {threads && threads.length > 0 && route.threadId && !thread && <EmptyState title="Thread not found">Pick another thread from the list.</EmptyState>}
+    </div>
+    {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={route.view !== "material" && !(route.view === "conversation" && side)}>
+      <LibraryStudio workspaceId={route.workspaceId} noteId={noteId} showSources onOpen={setNoteId} />
     </div>}
-    {route.view === "material" && <div className="page"><EmptyState title="Material for this workspace">Sources, study guides, and your own notes will sit here, beside the conversation.</EmptyState></div>}
+    </div>
     {route.view === "practice" && <div className="page"><EmptyState title="Practice">Commissions, recall questions, and attempts for this workspace will show here.</EmptyState></div>}
   </section>;
 }

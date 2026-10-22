@@ -19,11 +19,6 @@ describe("first run", () => {
     expect(screen.queryByRole("heading", { name: /get to know you/i })).toBeNull();
   });
 
-  it("opens the app when About me isn't installed yet", async () => {
-    renderApp("/today", { onboarded: false }, (fake) => fake.failNext("GET /profile", { missing: true }));
-    expect(await screen.findByRole("navigation", { name: "Primary" })).toBeTruthy();
-  });
-
   it("saves the answers to About me and finishes onboarding", async () => {
     const user = userEvent.setup();
     const { fake } = renderApp("/", { onboarded: false });

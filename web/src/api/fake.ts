@@ -5,7 +5,16 @@
  */
 
 import type {
+  Job,
   Action,
+  LibraryOperation,
+  LibraryTree,
+  MarkKind,
+  Note,
+  NoteReview,
+  ReviewMark,
+  Source,
+  SourceLocation,
   AuthSession,
   Budgets,
   CalendarStatus,
@@ -29,6 +38,19 @@ interface FakeTurn {
 }
 
 /** `network` throws like a lost connection; `missing` answers FastAPI's bare 404 for an absent route. */
+interface FakeRevision { id: string; number: number; title: string; author: "owner" | "assistant"; format: "html" | "markdown"; content: string; created_at: string }
+
+interface FakeNode {
+  id: string;
+  workspace_id: string;
+  parent_id: string | null;
+  kind: "folder" | "study_guide" | "my_note";
+  title: string;
+  position: number;
+  trashed_at: string | null;
+  revisions: FakeRevision[];
+}
+
 interface Failure { status?: number; code?: string; message?: string; network?: boolean; missing?: boolean }
 
 export interface FakeOptions {
@@ -63,6 +85,14 @@ export class FakeServer {
   actions: Action[] = [];
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
+  nodes: FakeNode[] = [];
+  libraryRevisions = new Map<string, number>();
+  sources: (Source & { workspace_id: string })[] = [];
+  locations: SourceLocation[] = [];
+  reviews: NoteReview[] = [];
+  /** The marks the next requested review returns; tests set it. */
+  nextReview: { marks: Omit<ReviewMark, "id" | "disputed" | "quote" | "stale">[]; polished: string | null; format?: "html" | "markdown" } | null = null;
+  jobs: Job[] = [];
   /** Every request, for assertions: "POST /threads/t1/turns". */
   log: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
   private receipts = new Map<string, { payload: string; status: number; body: unknown }>();
@@ -140,7 +170,8 @@ export class FakeServer {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://fake.local");
     const method = (init.method ?? "GET").toUpperCase();
     const path = url.pathname.replace(/^\/api\/v1/, "");
-    const body = typeof init.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) as Record<string, unknown>
+      : init.body instanceof FormData ? Object.fromEntries(init.body.entries()) as Record<string, unknown> : null;
     this.log.push({ method, path: path + url.search, body });
     const failure = this.failures.get(`${method} ${path}`)?.shift();
     if (failure?.network) throw new TypeError("Failed to fetch");
@@ -275,7 +306,213 @@ export class FakeServer {
     }
     if (path === "/calendar/connect") return json({ auth_url: "https://accounts.example.test/oauth" });
 
+    if ((match = m(/^\/workspaces\/([^/]+)\/library$/))) {
+      if (!this.workspaces.some((w) => w.id === match![1])) return error(404, "not_found", "That workspace was not found.");
+      return json(this.tree(match[1]));
+    }
+    if ((match = m(/^\/workspaces\/([^/]+)\/library\/operations$/))) return this.libraryOperation(match[1], body);
+    if ((match = m(/^\/notes\/([^/]+)$/))) {
+      const node = this.nodes.find((n) => n.id === match![1] && n.kind !== "folder");
+      return node ? json(this.noteJson(node)) : error(404, "not_found", "That note was not found.");
+    }
+    if ((match = m(/^\/notes\/([^/]+)\/revisions\/([^/]+)\/(view|download)$/))) {
+      const revision = this.nodes.find((n) => n.id === match![1])?.revisions.find((r) => r.id === match![2]);
+      if (!revision) return error(404, "not_found", "That revision was not found.");
+      return new Response(revision.content, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox" } });
+    }
+    if ((match = m(/^\/jobs\/([^/]+)$/))) {
+      const job = this.jobs.find((j) => j.id === match![1]);
+      return job ? json(job) : error(404, "not_found", "That job was not found.");
+    }
+    if ((match = m(/^\/notes\/([^/]+)\/reviews$/))) return this.createReview(match[1], body);
+    if ((match = m(/^\/notes\/([^/]+)\/reviews\/([^/]+)$/))) {
+      const review = this.reviews.find((r) => r.id === match![2] && r.note_id === match![1]);
+      return review ? json(review) : error(404, "not_found", "That review was not found.");
+    }
+    if ((match = m(/^\/reviews\/([^/]+)\/accept$/))) return this.acceptReview(match[1], body);
+    if ((match = m(/^\/reviews\/([^/]+)\/marks\/([^/]+)\/dispute$/))) {
+      const review = this.reviews.find((r) => r.id === match![1]);
+      const mark = review?.marks.find((x) => x.id === match![2]);
+      if (!review || !mark) return error(404, "not_found", "That mark was not found.");
+      mark.disputed = true;
+      return json(mark);
+    }
+    if ((match = m(/^\/workspaces\/([^/]+)\/sources$/))) {
+      const workspaceId = match[1];
+      if (method === "GET") return json({ items: this.sources.filter((x) => x.workspace_id === workspaceId).map(({ workspace_id: _w, ...x }) => x) });
+      const file = body?.file instanceof File ? body.file : null;
+      const name = file?.name ?? String(body?.name ?? "Pasted text");
+      if (file && file.size > 10 * 1024 * 1024) return error(413, "too_large", "Uploads are limited to 10 MiB.");
+      const source = { id: this.nextId("s"), workspace_id: workspaceId, kind: (file ? (name.endsWith(".pdf") ? "pdf" : name.endsWith(".md") ? "markdown" : "html") : "text") as Source["kind"], name, folder_id: null, origin: file ? { filename: name } : { pasted: true }, revision: this.nextId("sr"), updated_at: this.now() };
+      this.sources.push(source);
+      return json({ source_id: source.id, revision: source.revision, changed: true, chunks: 3 }, 201);
+    }
+    if ((match = m(/^\/sources\/([^/]+)$/)) && method === "DELETE") {
+      this.sources = this.sources.filter((x) => x.id !== match![1]);
+      return json({ ok: true });
+    }
+    if ((match = m(/^\/sources\/([^/]+)\/locations\/([^/]+)$/))) {
+      const wanted = query.get("revision");
+      const location = this.locations.find((l) => l.source_id === match![1] && l.location_id === match![2] && (!wanted || l.revision === wanted));
+      return location ? json(location) : error(404, "not_found", "That place in the source is no longer stored.");
+    }
+    if ((match = m(/^\/source-folders\/([^/]+)\/scan$/))) {
+      const folder = this.folders.find((f) => f.id === match![1]);
+      if (!folder) return error(404, "not_found", "That folder was not found.");
+      folder.status = "scanning";
+      return json({ id: this.nextId("job"), workspace_id: "", kind: "sources.scan_folder", state: "queued", attempts: 0, result: null, error: null, created_at: this.now(), updated_at: this.now() }, 202);
+    }
+
     return error(404, "not_found", `The fake API has no ${method} ${path}.`);
+  }
+
+  /** Adds a note with one revision; returns the node. */
+  addNote(workspaceId: string, kind: "study_guide" | "my_note", title: string, content: string, options: { parentId?: string | null; format?: "html" | "markdown" } = {}): FakeNode {
+    const node: FakeNode = {
+      id: this.nextId("n"), workspace_id: workspaceId, parent_id: options.parentId ?? null, kind, title,
+      position: this.siblings(workspaceId, options.parentId ?? null).length, trashed_at: null,
+      revisions: [{ id: this.nextId("nr"), number: 1, title, author: kind === "study_guide" ? "assistant" : "owner", format: options.format ?? (kind === "my_note" ? "markdown" : "html"), content, created_at: this.now() }],
+    };
+    this.nodes.push(node);
+    this.bump(workspaceId);
+    return node;
+  }
+
+  addFolder(workspaceId: string, title: string, parentId: string | null = null): FakeNode {
+    const node: FakeNode = { id: this.nextId("d"), workspace_id: workspaceId, parent_id: parentId, kind: "folder", title, position: this.siblings(workspaceId, parentId).length, trashed_at: null, revisions: [] };
+    this.nodes.push(node);
+    this.bump(workspaceId);
+    return node;
+  }
+
+  libraryRevision(workspaceId: string) {
+    return `lib-${this.libraryRevisions.get(workspaceId) ?? 0}`;
+  }
+
+  /** Writes a new revision as if another tab saved it. */
+  editElsewhere(noteId: string, content: string) {
+    const node = this.nodes.find((n) => n.id === noteId)!;
+    const last = node.revisions.at(-1)!;
+    node.revisions.push({ ...last, id: this.nextId("nr"), number: last.number + 1, content, created_at: this.now() });
+    this.bump(node.workspace_id);
+  }
+
+  private bump(workspaceId: string) {
+    this.libraryRevisions.set(workspaceId, (this.libraryRevisions.get(workspaceId) ?? 0) + 1);
+  }
+
+  private siblings(workspaceId: string, parentId: string | null) {
+    return this.nodes.filter((n) => n.workspace_id === workspaceId && n.parent_id === parentId && !n.trashed_at).sort((a, b) => a.position - b.position);
+  }
+
+  private href(node: FakeNode) {
+    return node.kind === "folder" ? `/library/folders/${node.id}` : `/library/notes/${node.id}`;
+  }
+
+  private tree(workspaceId: string): LibraryTree {
+    const build = (parentId: string | null): LibraryTree["nodes"] => this.siblings(workspaceId, parentId).map((n) => ({
+      id: n.id, kind: n.kind, title: n.title, href: this.href(n), position: n.position, updated_at: n.revisions.at(-1)?.created_at ?? this.now(),
+      ...(n.kind === "folder" ? { children: build(n.id) } : {}),
+    }));
+    const trash = this.nodes.filter((n) => n.workspace_id === workspaceId && n.trashed_at)
+      .map((n) => ({ id: n.id, kind: n.kind, title: n.title, trashed_at: n.trashed_at!, notes: n.kind === "folder" ? this.nodes.filter((c) => c.parent_id === n.id).length : 1 }));
+    return { revision: this.libraryRevision(workspaceId), nodes: build(null), trash };
+  }
+
+  private noteJson(node: FakeNode): Note {
+    const current = node.revisions.at(-1)!;
+    return {
+      id: node.id, workspace_id: node.workspace_id, parent_id: node.parent_id, kind: node.kind as Note["kind"], title: node.title,
+      href: this.href(node), trashed: !!node.trashed_at, revision: current.id, revision_number: current.number, current_revision: current.id,
+      format: current.format, author: current.author, content: current.content, created_at: node.revisions[0].created_at, updated_at: current.created_at,
+      revisions: node.revisions.map(({ id, number, title, author, created_at }) => ({ id, number, title, author, created_at })),
+    };
+  }
+
+  private libraryOperation(workspaceId: string, body: Record<string, unknown> | null): Response {
+    if (!this.workspaces.some((w) => w.id === workspaceId)) return error(404, "not_found", "That workspace was not found.");
+    const op = body?.operation as LibraryOperation;
+    const replay = this.replay(body, { workspaceId, op }, "library");
+    if (replay) return replay;
+    if (body?.expected_revision !== this.libraryRevision(workspaceId)) {
+      return error(409, "stale_revision", "The library changed since you opened it.", { current_revision: this.libraryRevision(workspaceId) });
+    }
+    const find = (id: string) => this.nodes.find((n) => n.id === id && n.workspace_id === workspaceId);
+    let node: FakeNode | undefined;
+    let noteRevision: string | null = null;
+    switch (op.type) {
+      case "create_folder": node = this.addFolder(workspaceId, op.title, op.parent_id ?? null); break;
+      case "create_note": node = this.addNote(workspaceId, op.kind, op.title, op.html ?? op.markdown ?? "", { parentId: op.parent_id ?? null, format: op.html !== undefined ? "html" : "markdown" }); noteRevision = node.revisions[0].id; break;
+      case "edit_note": {
+        node = find(op.note_id);
+        if (!node) return error(404, "not_found", "That note was not found.");
+        const last = node.revisions.at(-1)!;
+        if (op.expected_note_revision !== last.id) return error(409, "stale_revision", "This note changed since you opened it.", { current_note_revision: last.id });
+        node.revisions.push({ id: this.nextId("nr"), number: last.number + 1, title: op.title ?? node.title, author: "owner", format: op.html !== undefined ? "html" : "markdown", content: op.html ?? op.markdown ?? "", created_at: this.now() });
+        if (op.title) node.title = op.title;
+        noteRevision = node.revisions.at(-1)!.id;
+        this.bump(workspaceId);
+        break;
+      }
+      case "rename": node = find(op.node_id); if (node) { node.title = op.title; this.bump(workspaceId); } break;
+      case "move": node = find(op.node_id); if (node) { node.parent_id = op.parent_id ?? null; node.position = op.position ?? this.siblings(workspaceId, node.parent_id).length; this.bump(workspaceId); } break;
+      case "reorder": {
+        node = find(op.node_id);
+        if (node) {
+          const siblings = this.siblings(workspaceId, node.parent_id).filter((n) => n !== node);
+          siblings.splice(op.position, 0, node);
+          siblings.forEach((n, i) => { n.position = i; });
+          this.bump(workspaceId);
+        }
+        break;
+      }
+      case "trash": node = find(op.node_id); if (node) { node.trashed_at = this.now(); this.bump(workspaceId); } break;
+      case "restore": node = find(op.node_id); if (node) { node.trashed_at = null; this.bump(workspaceId); } break;
+    }
+    if (!node) return error(404, "not_found", "That item was not found.");
+    const result = { id: node.id, library_revision: this.libraryRevision(workspaceId), note_revision: noteRevision, href: this.href(node), notice: "Saved." };
+    this.remember(body, { workspaceId, op }, 201, result, "library");
+    return json(result, 201);
+  }
+
+  private createReview(noteId: string, body: Record<string, unknown> | null): Response {
+    const node = this.nodes.find((n) => n.id === noteId);
+    if (!node || node.kind !== "my_note") return error(404, "not_found", "That note was not found.");
+    const replay = this.replay(body, { noteId }, "review");
+    if (replay) return replay;
+    const last = node.revisions.at(-1)!;
+    const script = this.nextReview ?? { marks: [], polished: null };
+    const id = this.nextId("rv");
+    const now = this.now();
+    // The review takes the job's ID; the fake finishes the job at once.
+    const job: Job = { id, workspace_id: node.workspace_id, kind: "note_review", state: "succeeded", attempts: 1, result: { review_id: id }, error: null, created_at: now, updated_at: now };
+    this.jobs.push(job);
+    this.reviews.push({
+      id, note_id: noteId, note_revision: last.id, state: "ready", format: script.format ?? last.format,
+      marks: script.marks.map((mark, i) => ({ ...mark, id: `mk${i + 1}`, disputed: false, quote: last.content.slice(mark.start, mark.end), stale: false })),
+      polished: script.polished, summary: null, attempt_id: null, current_note_revision: last.id, against: [],
+      rubric: "Accuracy against the study guide; missing key points; clarity of wording.", accepted_revision: null, created_at: now,
+    });
+    const result = { ...job, review_id: id };
+    this.remember(body, { noteId }, 202, result, "review");
+    return json(result, 202);
+  }
+
+  private acceptReview(reviewId: string, body: Record<string, unknown> | null): Response {
+    const review = this.reviews.find((r) => r.id === reviewId);
+    if (!review) return error(404, "not_found", "That review was not found.");
+    if (review.state === "accepted") return error(409, "conflict", "You already accepted this review's polished version.");
+    if (!review.polished) return error(400, "invalid", "This review has no polished version to accept.");
+    const node = this.nodes.find((n) => n.id === review.note_id)!;
+    const last = node.revisions.at(-1)!;
+    if (body?.expected_note_revision !== review.note_revision || last.id !== review.note_revision) {
+      return error(409, "stale_revision", "The note changed since this review, so its polished version would undo your edits.", { current_note_revision: last.id });
+    }
+    node.revisions.push({ id: this.nextId("nr"), number: last.number + 1, title: node.title, author: "owner", format: review.format, content: review.polished, created_at: this.now() });
+    review.state = "accepted";
+    review.accepted_revision = node.revisions.at(-1)!.id;
+    this.bump(node.workspace_id);
+    return json({ id: node.id, library_revision: this.libraryRevision(node.workspace_id), note_revision: review.accepted_revision, href: this.href(node), notice: "Saved." });
   }
 
   private createTurn(threadId: string, body: Record<string, unknown> | null): Response {
@@ -375,6 +612,9 @@ export function installFakeApi(options: FakeOptions = {}): FakeServer {
   };
   return fake;
 }
+
+export const markOf = (kind: MarkKind, start: number, end: number, message: string, extra: Partial<ReviewMark> = {}) =>
+  ({ kind, start, end, message, suggestion: null, source_ref: null, ...extra });
 
 export function sampleAction(overrides: Partial<Action> = {}): Action {
   return {

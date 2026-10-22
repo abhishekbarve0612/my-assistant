@@ -8,6 +8,17 @@
 
 import type {
   Action,
+  IngestionResult,
+  LibraryOperation,
+  LibraryResult,
+  LibraryTree,
+  Note,
+  MaterialRef,
+  NoteReview,
+  ReviewJob,
+  ReviewMark,
+  Source,
+  SourceLocation,
   AuthSession,
   Budgets,
   CalendarStatus,
@@ -176,6 +187,53 @@ export const scanSourceFolder = (id: string) => request<Job>("POST", `/source-fo
 export const getCalendar = () => request<CalendarStatus>("GET", "/calendar");
 export const connectCalendar = () => request<{ auth_url: string }>("POST", "/calendar/connect", mutation({}));
 export const disconnectCalendar = () => request<CalendarStatus>("DELETE", "/calendar", mutation({}));
+
+// Library (workstream B).
+
+export const getLibrary = (workspaceId: string) => request<LibraryTree>("GET", `/workspaces/${enc(workspaceId)}/library`);
+export const applyLibraryOperation = (workspaceId: string, operation: LibraryOperation, expectedRevision: string, requestId?: string) =>
+  request<LibraryResult>("POST", `/workspaces/${enc(workspaceId)}/library/operations`, mutation({ operation, expected_revision: expectedRevision }, requestId));
+export const getNote = (id: string) => request<Note>("GET", `/notes/${enc(id)}`);
+/** Sanitised, inert HTML for a sandboxed frame. Never mounted as application markup. */
+export const noteViewUrl = (id: string, revision: string) => `${BASE}/notes/${enc(id)}/revisions/${enc(revision)}/view`;
+export const noteDownloadUrl = (id: string, revision: string) => `${BASE}/notes/${enc(id)}/revisions/${enc(revision)}/download`;
+
+// Sources (workstream B).
+
+export const listSources = (workspaceId: string) =>
+  request<{ items: Source[] }>("GET", `/workspaces/${enc(workspaceId)}/sources`).then((r) => r.items);
+export const deleteSource = (id: string) => request<{ ok: true }>("DELETE", `/sources/${enc(id)}`, mutation({}));
+export const getSourceLocation = (sourceId: string, locationId: string, revision?: string | null) =>
+  request<SourceLocation>("GET", `/sources/${enc(sourceId)}/locations/${enc(locationId)}${revision ? `?revision=${enc(revision)}` : ""}`);
+
+/** Uploads a file or pasted text. Multipart, so it bypasses the JSON helper but keeps its rules. */
+export async function addSource(workspaceId: string, input: { file: File } | { text: string; name?: string }, requestId = newRequestId()): Promise<IngestionResult> {
+  const form = new FormData();
+  form.set("request_id", requestId);
+  if ("file" in input) form.set("file", input.file);
+  else {
+    form.set("text", input.text);
+    if (input.name) form.set("name", input.name);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}/workspaces/${enc(workspaceId)}/sources`, {
+      method: "POST", body: form, credentials: "same-origin", headers: { "X-Assistant-Request": "1", Accept: "application/json" },
+    });
+  } catch { throw offline(); }
+  if (!response.ok) throw await errorFrom(response);
+  return (await response.json()) as IngestionResult;
+}
+
+// Note review (Task 14).
+
+export const requestReview = (noteId: string, against: MaterialRef[] = []) =>
+  request<ReviewJob>("POST", `/notes/${enc(noteId)}/reviews`, mutation({ against }));
+export const getReview = (noteId: string, reviewId: string) => request<NoteReview>("GET", `/notes/${enc(noteId)}/reviews/${enc(reviewId)}`);
+export const acceptReview = (reviewId: string, expectedNoteRevision: string) =>
+  request<LibraryResult>("POST", `/reviews/${enc(reviewId)}/accept`, mutation({ expected_note_revision: expectedNoteRevision }));
+export const disputeMark = (reviewId: string, markId: string, reason: string) =>
+  request<ReviewMark>("POST", `/reviews/${enc(reviewId)}/marks/${enc(markId)}/dispute`, mutation({ reason }));
 
 function enc(value: string): string {
   return encodeURIComponent(value);

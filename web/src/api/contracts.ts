@@ -111,7 +111,7 @@ export interface Job {
   state: JobState;
   attempts: number;
   result: Record<string, unknown> | null;
-  error: string | null;
+  error: { code?: string; message?: string } | null;
   created_at: string;
   updated_at: string;
 }
@@ -246,3 +246,175 @@ export interface CalendarStatus {
   connected: boolean;
   calendar_name: string | null;
 }
+
+// Library (workstream B, Task 7). Library operations check the tree revision; note edits also
+// check the note revision. Hrefs are stable: moving or renaming a note never changes its URL.
+
+export type NodeKind = "folder" | "study_guide" | "my_note";
+export type NoteKind = Exclude<NodeKind, "folder">;
+
+export interface LibraryNode {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  href: string;
+  position: number;
+  updated_at: string;
+  children?: LibraryNode[];
+}
+
+export interface TrashedNode {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  trashed_at: string;
+  /** How many notes trashing it took with it. */
+  notes: number;
+}
+
+export interface LibraryTree {
+  revision: string;
+  nodes: LibraryNode[];
+  trash: TrashedNode[];
+}
+
+type Body = { html: string; markdown?: never } | { markdown: string; html?: never };
+
+export type LibraryOperation =
+  | { type: "create_folder"; parent_id?: string | null; title: string }
+  | ({ type: "create_note"; parent_id?: string | null; kind: NoteKind; title: string } & Body)
+  | ({ type: "edit_note"; note_id: string; expected_note_revision: string; title?: string; review_id?: string } & Body)
+  | { type: "rename"; node_id: string; title: string }
+  | { type: "move"; node_id: string; parent_id?: string | null; position?: number }
+  | { type: "reorder"; node_id: string; position: number }
+  | { type: "trash"; node_id: string }
+  | { type: "restore"; node_id: string };
+
+export interface LibraryResult {
+  id: string;
+  library_revision: string;
+  note_revision: string | null;
+  href: string;
+  notice: string;
+}
+
+export interface NoteRevisionInfo {
+  id: string;
+  number: number;
+  title: string;
+  author: "owner" | "assistant";
+  created_at: string;
+}
+
+export interface Note {
+  id: string;
+  workspace_id: string;
+  parent_id: string | null;
+  kind: NoteKind;
+  title: string;
+  href: string;
+  trashed: boolean;
+  /** The revision `content` belongs to. */
+  revision: string;
+  revision_number: number;
+  current_revision: string;
+  format: "html" | "markdown";
+  author: "owner" | "assistant";
+  content: string;
+  created_at: string;
+  updated_at: string;
+  revisions: NoteRevisionInfo[];
+}
+
+// Sources (workstream B, Tasks 8-9).
+
+export interface Source {
+  id: string;
+  kind: "html" | "markdown" | "text" | "pdf";
+  name: string;
+  /** Set when the source is a file in a source folder; uploads have null. */
+  folder_id: string | null;
+  origin: Record<string, unknown>;
+  revision: string;
+  updated_at: string;
+}
+
+export interface IngestionResult {
+  source_id: string;
+  revision: string;
+  changed: boolean;
+  chunks: number;
+}
+
+/** One stored place in one source (or note) revision, as a citation resolves it. */
+export interface SourceLocation {
+  kind: "source" | "note";
+  source_id: string;
+  revision: string;
+  location_id: string;
+  heading: string;
+  text: string;
+  page: number | null;
+  /** The source's name or the note's title. */
+  title: string;
+  /** False when a newer revision exists. */
+  current: boolean;
+  href: string;
+}
+
+/**
+ * A stored reference: at least a kind and an id. Kinds include source_location (id is the
+ * source, plus revision and location_id), source, study_guide, my_note, and action. Anything
+ * not "available" is shown as unavailable or unverified, never as a live link.
+ */
+export interface MaterialRef {
+  kind: string;
+  id: string;
+  revision?: string | null;
+  location_id?: string | null;
+  label?: string;
+  title?: string;
+  status?: "available" | "unavailable" | "unverified";
+}
+
+// Note review (workstream D, Task 14). A review runs as a note_review job; the review takes the
+// job's ID once it succeeds. Marks anchor to character offsets in the reviewed revision's stored
+// text (the Markdown source, or the HTML source for an HTML note).
+
+export type MarkKind = "mistake" | "missed" | "clarity" | "good";
+
+export interface ReviewMark {
+  id: string;
+  kind: MarkKind;
+  start: number;
+  end: number;
+  message: string;
+  suggestion: string | null;
+  source_ref: MaterialRef | null;
+  disputed: boolean;
+  /** The text the mark was made on. */
+  quote: string;
+  /** True when the note changed and the quoted text is no longer at this span. */
+  stale: boolean;
+}
+
+export interface NoteReview {
+  id: string;
+  note_id: string;
+  note_revision: string;
+  marks: ReviewMark[];
+  /** A polished version in the note's format, or null. */
+  polished: string | null;
+  rubric: string;
+  format: "html" | "markdown";
+  summary: string | null;
+  state: "ready" | "accepted";
+  attempt_id: string | null;
+  /** The revision created when the owner accepted the polished version. */
+  accepted_revision: string | null;
+  current_note_revision: string | null;
+  against: MaterialRef[];
+  created_at: string;
+}
+
+export type ReviewJob = Job & { review_id: string };

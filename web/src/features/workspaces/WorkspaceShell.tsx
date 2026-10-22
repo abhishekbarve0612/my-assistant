@@ -7,6 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
 import { EmptyState } from "../../ui/Notice";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
+import { LibraryView } from "../library/LibraryView";
 import { AboutMeRoute, MeView } from "../me/MeView";
 import { SettingsView } from "../settings/SettingsView";
 import { TodayView } from "../today/TodayView";
@@ -78,7 +79,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "today": return <TodayView data={data} />;
     case "workspaces": return <WorkspacesIndex data={data} />;
     case "workspace": return <WorkspaceView key={route.workspaceId} route={route} data={data} />;
-    case "library": return <section className="page"><h1>Library</h1><EmptyState title="Your library opens here soon">Study guides the assistant writes and notes you write in your own words will live here, in folders you arrange.</EmptyState></section>;
+    case "library": return <LibraryView route={route} data={data} />;
     case "me": return <MeView />;
     case "onboarding": return <AboutMeRoute />;
     case "inbox": return <InboxView onChange={onInboxChange} />;

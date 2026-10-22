@@ -39,7 +39,7 @@ MAX_RESOLVED = 10
 FALLBACK_REFS = 8
 EVIDENCE_LIMIT = 5
 REFLECTION_LIMIT = 3
-ROLES = {"tutor", "coach", "mentor"}
+ROLES = {"tutor", "coach", "mentor", "interviewer"}
 
 
 @dataclass(frozen=True)

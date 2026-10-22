@@ -937,6 +937,50 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        601,
+        """
+        CREATE TABLE interview_sessions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            topic TEXT,
+            level TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK (mode IN ('interviewer', 'practice', 'retrospective')),
+            hint_policy TEXT NOT NULL CHECK (hint_policy IN ('none', 'on_request', 'guided')),
+            include_pending INTEGER NOT NULL DEFAULT 0,
+            timebox_minutes INTEGER NOT NULL CHECK (timebox_minutes BETWEEN 5 AND 180),
+            state TEXT NOT NULL CHECK (state IN (
+                'running', 'paused', 'ended', 'switched_to_tutoring'
+            )),
+            deadline_at TEXT,
+            remaining_seconds INTEGER,
+            last_seen_at TEXT NOT NULL,
+            question_ids_json TEXT NOT NULL,
+            current_index INTEGER NOT NULL DEFAULT 0,
+            reviewed_session_id TEXT REFERENCES interview_sessions(id) ON DELETE SET NULL,
+            end_reason TEXT,
+            created_at TEXT NOT NULL,
+            ended_at TEXT
+        );
+        CREATE INDEX interview_sessions_scope
+            ON interview_sessions(owner_id, workspace_id, created_at);
+        CREATE TABLE interview_events (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES interview_sessions(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN (
+                'question', 'hint', 'clarification', 'help', 'pause', 'resume', 'switch', 'end'
+            )),
+            question_id TEXT,
+            detail TEXT NOT NULL DEFAULT '',
+            at TEXT NOT NULL
+        );
+        CREATE INDEX interview_events_session ON interview_events(session_id, id);
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

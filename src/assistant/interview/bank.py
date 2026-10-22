@@ -62,7 +62,7 @@ class QuestionBank:
             sql += " AND kind = ?"
             args.append(kind)
         with self.db.read() as conn:
-            rows = conn.execute(sql + " ORDER BY kind, topic, created_at, id", args).fetchall()
+            rows = conn.execute(sql + " ORDER BY kind, topic, created_at, rowid", args).fetchall()
             return [_question_json(conn, row) for row in rows]
 
     def get(self, ctx: OwnerContext, question_id: str) -> dict:
@@ -92,7 +92,7 @@ class QuestionBank:
             sql += " AND level = ?"
             args.append(level)
         with self.db.read() as conn:
-            rows = conn.execute(sql + " ORDER BY created_at, id", args).fetchall()
+            rows = conn.execute(sql + " ORDER BY created_at, rowid", args).fetchall()
             return [_question_json(conn, row) for row in rows]
 
     # Owner changes

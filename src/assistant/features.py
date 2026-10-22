@@ -18,6 +18,8 @@ from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
+from assistant.interview import sessions as interviews
+from assistant.interview.bank import QuestionBank
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
@@ -133,6 +135,15 @@ def _evening_summaries(ctx: WorkerContext) -> None:
 
 
 register_periodic("companion.evening_summary", 60, _evening_summaries)
+
+
+def _expire_interviews(ctx: WorkerContext) -> None:
+    """End interviews whose timebox ran out, even if no message arrives after."""
+    bank = QuestionBank(ctx.db, ctx.clock)
+    interviews.tick_all(interviews.InterviewSessions(ctx.db, ctx.clock, bank))
+
+
+register_periodic("interview.expire_sessions", 30, _expire_interviews)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

@@ -106,6 +106,9 @@ class ConversationService:
         # Called with (ctx, workspace_id) when a new turn starts, e.g. so continuity knows
         # which workspaces a study session used.
         self.on_turn_start = on_turn_start
+        # Checks a new turn must pass, called with (ctx, thread) before it is created; each
+        # may raise a DomainError (an interview that has ended refuses new messages).
+        self.before_turn: list[Callable[[OwnerContext, dict], None]] = []
         self._tasks: dict[str, asyncio.Task] = {}
         self._stops: dict[str, asyncio.Event] = {}
         self._signals: dict[str, asyncio.Event] = {}
@@ -170,7 +173,15 @@ class ConversationService:
             }
 
         with self.db.read() as conn:
-            workspace_id = _thread(conn, ctx, thread_id)["workspace_id"]
+            thread = dict(_thread(conn, ctx, thread_id))
+            replay = conn.execute(
+                "SELECT 1 FROM operation_receipts WHERE owner_id = ? AND request_id = ?",
+                (ctx.owner_id, request_id),
+            ).fetchone()
+        workspace_id = thread["workspace_id"]
+        if replay is None:
+            for check in self.before_turn:
+                check(ctx, thread)
         # A new message is foreground activity: it keeps (or opens) the study session.
         session_id = self.study_sessions.current(ctx)
         with self.db.write() as conn:

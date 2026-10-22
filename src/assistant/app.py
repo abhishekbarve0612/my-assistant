@@ -38,6 +38,7 @@ from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.interview import routes as interview_routes
 from assistant.interview.bank import QuestionBank
+from assistant.interview.sessions import InterviewSessions
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.learning import routes as learning_routes
@@ -86,6 +87,7 @@ STATUS_BY_CODE = {
     "budget_exceeded": 429,
     "budget_not_configured": 429,
     "budget_blocked": 429,
+    "session_ended": 409,
     "unpriced": 422,
     "calendar_not_configured": 422,
     "model_not_configured": 503,
@@ -194,6 +196,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.identity.on_logout.append(services.push.forget_session)
     services.evening_summaries = EveningSummaries(db, clock, services.push)
     services.question_bank = QuestionBank(db, clock)
+    # Interviews left running while the app was stopped resume paused, their time kept.
+    services.interviews = InterviewSessions(db, clock, services.question_bank)
+    services.interviews.pause_interrupted()
+    services.conversations.before_turn.append(services.interviews.before_turn)
     services.reminders = ReminderScheduler(
         db,
         clock,

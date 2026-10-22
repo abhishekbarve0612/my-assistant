@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 PROFILE_FIELDS = {
     "tutor": ("goals", "motivators", "avoid_topics"),
     "coach": ("goals", "motivators", "avoid_topics", "weekly_availability"),
+    "interviewer": ("goals", "avoid_topics"),
     "mentor": (
         "goals",
         "motivators",

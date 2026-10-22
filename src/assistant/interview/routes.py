@@ -1,13 +1,16 @@
-"""Interview practice routes: the question bank and its imports. Bodies carry the request ID."""
+"""Interview practice routes: the question bank, its imports, and sessions. Bodies carry the
+request ID."""
 
 from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from assistant.core.contracts import DomainError
 from assistant.identity.routes import Owner
 from assistant.interview.bank import QuestionBank
 from assistant.interview.imports import enqueue_import
+from assistant.interview.sessions import InterviewSessions
 
 RequestId = Field(min_length=1, max_length=128)
 
@@ -100,3 +103,57 @@ def update_question(question_id: str, body: QuestionChanges, ctx: Owner, request
 def decide(body: Decisions, ctx: Owner, request: Request) -> dict:
     decisions = [d.model_dump() for d in body.decisions]
     return bank(request).decide(ctx, decisions, body.request_id)
+
+
+class StartSession(BaseModel):
+    workspace_id: str
+    kind: str
+    level: str = "basic"
+    topic: str | None = Field(default=None, max_length=200)
+    mode: str = "interviewer"
+    hint_policy: str = "on_request"
+    timebox_minutes: int | None = None
+    include_pending: bool = False
+    reviewed_session_id: str | None = None
+    request_id: str = RequestId
+
+
+class RequestOnly(BaseModel):
+    request_id: str = RequestId
+
+
+def interviews(request: Request) -> InterviewSessions:
+    return request.app.state.services.interviews
+
+
+@router.post("/sessions", status_code=201)
+def start_session(body: StartSession, ctx: Owner, request: Request) -> dict:
+    fields = body.model_dump(exclude={"request_id", "workspace_id"})
+    return interviews(request).start(ctx, body.workspace_id, **fields, request_id=body.request_id)
+
+
+@router.get("/sessions")
+def list_sessions(ctx: Owner, request: Request, workspace_id: str | None = None) -> dict:
+    return {"items": interviews(request).list(ctx, workspace_id)}
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str, ctx: Owner, request: Request) -> dict:
+    return interviews(request).get(ctx, session_id)
+
+
+ACTIONS = {
+    "pause": InterviewSessions.pause,
+    "resume": InterviewSessions.resume,
+    "next": InterviewSessions.next_question,
+    "hint": InterviewSessions.hint,
+    "switch": InterviewSessions.switch_to_tutoring,
+    "end": InterviewSessions.end,
+}
+
+
+@router.post("/sessions/{session_id}/{action}")
+def act(session_id: str, action: str, body: RequestOnly, ctx: Owner, request: Request) -> dict:
+    if action not in ACTIONS:
+        raise DomainError("not_found", "That interview action does not exist.")
+    return ACTIONS[action](interviews(request), ctx, session_id, body.request_id)

@@ -5,6 +5,7 @@ import { Button } from "../../ui/Button";
 import { ChoiceCards } from "../../ui/Form";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
+import { PreparedCards } from "./PreparedCards";
 
 export const FIELD_LABEL: Record<ProfileField, string> = {
   work_hours: "Work hours",
@@ -88,6 +89,7 @@ export function InboxView({ onChange }: { onChange: () => void }) {
           : <ActionCard action={item.action} workspaceTitle={item.workspaceTitle} onResolved={() => resolved(item.id)} onStale={() => void load()} />}
       </li>)}
     </ul>}
+    <PreparedCards />
   </section>;
 }
 

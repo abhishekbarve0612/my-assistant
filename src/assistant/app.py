@@ -68,6 +68,9 @@ from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
+from assistant.prep import routes as prep_routes
+from assistant.prep.returning import ReturnBrief
+from assistant.prep.service import Preparation
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
@@ -222,6 +225,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.exercises = Exercises(db, clock, services.jobs)
     services.revisions = Revisions(db, clock, services.learning, services.jobs)
     services.workshops = Workshops(db, clock, services.jobs)
+    services.preparation = Preparation(db, clock, services.jobs)
+    services.return_brief = ReturnBrief(
+        db, clock, services.continuity, services.focus, services.recall, services.preparation
+    )
     services.interview_readiness = InterviewReadiness(
         db, clock, services.coaching, services.retrieval
     )
@@ -274,6 +281,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(interview_routes.router)
     api.include_router(adaptive_routes.router)
     api.include_router(focus_routes.router)
+    api.include_router(prep_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

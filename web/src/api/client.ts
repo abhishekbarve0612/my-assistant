@@ -32,6 +32,8 @@ import type {
   PreferencePreset,
   Tangent,
   Workshop,
+  Prepared,
+  ReturnBriefData,
   WorkshopSubmission,
   Exercise,
   ExerciseResult,
@@ -519,3 +521,11 @@ export const retryWorkshopReview = (submissionId: string, requestId?: string) =>
   request<Workshop>("POST", `/workshop-submissions/${enc(submissionId)}/retry`, mutation({}, requestId));
 export const selfCheckWorkshop = (submissionId: string, met: boolean[], requestId?: string) =>
   request<Workshop>("POST", `/workshop-submissions/${enc(submissionId)}/self-check`, mutation({ met }, requestId));
+
+// Bounded background preparation (V3 Phase F).
+
+export const listPrepared = (workspaceId?: string) =>
+  request<{ items: Prepared[] }>("GET", `/preparations${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
+export const dismissPrepared = (id: string) => request<Prepared>("POST", `/preparations/${enc(id)}/dismiss`, mutation({}));
+export const getReturnBrief = (workspaceId: string) =>
+  request<{ brief: ReturnBriefData | null }>("GET", `/workspaces/${enc(workspaceId)}/return-brief`).then((r) => r.brief);

@@ -1287,6 +1287,32 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX workshop_submissions_step ON workshop_submissions(step_id, created_at)
         """,
     ),
+    (
+        730,
+        """
+        CREATE TABLE preparations (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+            action_id TEXT REFERENCES actions(id) ON DELETE SET NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('exercise', 'reference')),
+            target_id TEXT NOT NULL,
+            inputs_hash TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'queued', 'ready', 'empty', 'cancelled', 'skipped', 'dismissed'
+            )),
+            reason TEXT,
+            result_json TEXT NOT NULL DEFAULT '{}',
+            job_id TEXT,
+            local_date TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX preparations_day ON preparations(owner_id, local_date);
+        CREATE INDEX preparations_target ON preparations(owner_id, kind, target_id)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

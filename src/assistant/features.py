@@ -26,7 +26,9 @@ from assistant.jobs.worker import WorkerContext, register_periodic, register_wor
 from assistant.learning import exercises as _exercises  # noqa: F401 - exercise jobs
 from assistant.learning import misconceptions
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
+from assistant.learning import revisions as _revisions  # noqa: F401 - the rewrite job
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
+from assistant.learning import workshops as _workshops  # noqa: F401 - workshop jobs
 from assistant.learning.recall import RecallService
 from assistant.library import review
 from assistant.library.blobs import BlobStore
@@ -35,6 +37,7 @@ from assistant.lifecycle import export as _export  # noqa: F401 - registers the 
 from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
+from assistant.prep import service as prep
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
 from assistant.research import service as _research  # noqa: F401 - the study guide job
@@ -165,6 +168,14 @@ def _scan_misconceptions(ctx: WorkerContext) -> None:
 
 
 register_periodic("learning.scan_misconceptions", 10 * 60, _scan_misconceptions)
+
+
+def _prepare(ctx: WorkerContext) -> None:
+    """Prepare one useful thing for an active goal with work coming up (at most two a day)."""
+    prep.tick_all(prep.Preparation(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock)))
+
+
+register_periodic("prep.tick", 15 * 60, _prepare)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

@@ -10,6 +10,7 @@ import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
 import { DecisionsView } from "../decisions/DecisionsView";
 import { WorkshopsView } from "../workshops/WorkshopsView";
+import { ReturnBrief } from "./ReturnBrief";
 import type { ShellData } from "./WorkspaceShell";
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
@@ -102,6 +103,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
       </nav>
     </header>
     {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
+    <ReturnBrief workspaceId={route.workspaceId} />
     {/* Conversation and material stay mounted while you switch, so a running reply, the
         selected note, and the reader's scroll position all survive the switch. */}
     <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={["practice", "decisions", "workshops"].includes(route.view)}>

@@ -5,7 +5,7 @@
  * only after he has tried or asked.
  */
 
-import type { Action, AnswerRewrite, Decision, Intention, IntentionStatus, Preference, PreferencePreset, Tangent } from "./contracts";
+import type { Action, AnswerRewrite, Decision, Intention, IntentionStatus, Preference, PreferencePreset, Prepared, ReturnBriefData, Tangent } from "./contracts";
 import type { FakeServer } from "./fake";
 
 type Body = Record<string, unknown> | null;
@@ -32,6 +32,10 @@ export class FakeFocus {
   preferences: Preference[] = [];
   decisions: Decision[] = [];
   rewrites: AnswerRewrite[] = [];
+  /** Background preparations (V3 Phase F); tests add ready ones. */
+  prepared: Prepared[] = [];
+  /** The brief shown on return, per workspace; tests set it. */
+  returnBriefs = new Map<string, ReturnBriefData>();
   /** The assistant's next better version of an answer; without it, there's no model. */
   nextRewrite: { text: string; notes: { quote: string; change: string }[] } | null = null;
 
@@ -142,6 +146,17 @@ export class FakeFocus {
       return json(decision);
     }
 
+    if ((match = m(/^\/workspaces\/([^/]+)\/return-brief$/))) return json({ brief: this.returnBriefs.get(match[1]) ?? null });
+    if (path === "/preparations") {
+      const workspace = query.get("workspace_id");
+      return json({ items: this.prepared.filter((p) => p.state === "ready" && (!workspace || p.workspace_id === workspace)) });
+    }
+    if ((match = m(/^\/preparations\/([^/]+)\/dismiss$/))) {
+      const item = this.prepared.find((p) => p.id === match![1]);
+      if (!item) return error(404, "not_found", "That preparation was not found.");
+      item.state = "dismissed";
+      return json(item);
+    }
     if ((match = m(/^\/attempts\/([^/]+)\/(revisions|rewrite)$/))) {
       const attempts = this.fake.learning.attempts;
       const original = attempts.find((a) => a.id === match![1]);
@@ -165,6 +180,16 @@ export class FakeFocus {
       return json({ rewrite }, 202);
     }
     return null;
+  }
+
+  addPrepared(workspaceId: string, overrides: Partial<Prepared>): Prepared {
+    const item: Prepared = {
+      id: this.fake.nextId("prep"), workspace_id: workspaceId, goal_id: "g1", goal_title: "Pass the Java interview", action_id: null,
+      action_title: null, kind: "reference", target_id: "t1", target_label: null, state: "ready", reason: null, result: {},
+      local_date: "2026-10-22", created_at: this.fake.now(), ...overrides,
+    };
+    this.prepared.push(item);
+    return item;
   }
 
   private addTangent(threadId: string, text: string, messageId: string | null, origin: Tangent["origin"]): Tangent {

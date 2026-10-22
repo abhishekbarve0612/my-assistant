@@ -619,3 +619,12 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .workshop-submission { display: grid; gap: 6px; }
 .workshop-submit textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .own-step { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 12px; }
+
+/* V3 Phase F: quiet prepared cards. */
+.prepared-card { display: grid; gap: 6px; }
+.prepared-card .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.prepared-excerpt { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.return-brief { display: grid; gap: 6px; margin: 0 16px 8px; padding: 10px 14px; border-radius: var(--radius-card); background: var(--selected); font-size: 14px; }
+.return-brief p { margin: 0; }
+.return-brief li { line-height: 1.5; overflow-wrap: anywhere; }
+.return-brief .button { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: 13px; }

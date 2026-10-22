@@ -983,3 +983,35 @@ export interface Workshop {
   finished_at: string | null;
   steps: WorkshopStep[];
 }
+
+// Bounded background preparation (V3 Phase F).
+
+export interface Prepared {
+  id: string;
+  workspace_id: string;
+  goal_id: string;
+  goal_title: string | null;
+  action_id: string | null;
+  action_title: string | null;
+  kind: "exercise" | "reference";
+  target_id: string;
+  target_label: string | null;
+  state: "queued" | "ready" | "empty" | "cancelled" | "skipped" | "dismissed";
+  reason: string | null;
+  result: { exercise_id?: string; source_id?: string; location_id?: string; kind?: string; title?: string; heading?: string; excerpt?: string };
+  local_date: string;
+  created_at: string;
+}
+
+export interface ReturnBriefData {
+  workspace_id: string;
+  away_days: number;
+  last_active_at: string;
+  next_step: string | null;
+  intentions: { text: string; status_text: string; thread_title: string }[];
+  parked: { id: string; text: string }[];
+  parked_count: number;
+  recall_due: number;
+  upcoming: { id: string; title: string; due_at: string | null }[];
+  prepared: Prepared[];
+}

@@ -23,6 +23,7 @@ from assistant.interview import sessions as interviews
 from assistant.interview.bank import QuestionBank
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
+from assistant.learning import misconceptions
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.learning.recall import RecallService
@@ -153,6 +154,16 @@ def _queue_interview_feedback(ctx: WorkerContext) -> None:
 
 
 register_periodic("interview.queue_feedback", 30, _queue_interview_feedback)
+
+
+def _scan_misconceptions(ctx: WorkerContext) -> None:
+    """Look for repeated mistakes in workspaces with new weak points since their last scan."""
+    misconceptions.tick_all(
+        misconceptions.Misconceptions(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock))
+    )
+
+
+register_periodic("learning.scan_misconceptions", 10 * 60, _scan_misconceptions)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

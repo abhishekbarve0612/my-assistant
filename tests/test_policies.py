@@ -32,6 +32,7 @@ REQUIRED = {
     "suggestion",
     "question_extract",
     "interview_feedback",
+    "misconceptions",
 }
 
 
@@ -43,6 +44,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "bookmark",
         "suggestion",
         "question_extract",
+        "misconceptions",
     }
     for name in POLICY_NAMES:
         p = policy(name)

@@ -244,6 +244,26 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    "misconceptions": _object(
+        {
+            "patterns": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object(
+                    {
+                        "statement": _text(300),
+                        "topic": _text(100, 0),
+                        "evidence": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 8,
+                            "items": _object({"id": _text(16), "quote": _text(300)}),
+                        },
+                    }
+                ),
+            }
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -273,6 +293,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "suggestion": ("suggestion", "background", 300, "mentor", True),
     "question_extract": ("question_extract", "background", 4_000, "tutor", False),
     "interview_feedback": ("interview_feedback", "conversation", 3_000, "interviewer", False),
+    "misconceptions": ("misconceptions", "background", 1_200, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer"}
@@ -339,6 +360,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
 
     inputs keys by policy: question_extract {sections: {location_id: squashed text}};
     interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
+    misconceptions {evidence: {label: squashed text}};
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
@@ -372,6 +394,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 problems.append(f"questions[{i}] is not in the file's words")
     elif name == "interview_feedback":
         problems += _interview_problems(data, inputs)
+    elif name == "misconceptions":
+        problems += _misconception_problems(data, inputs)
     elif name == "study_guide":
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):
@@ -416,6 +440,29 @@ def _interview_problems(data: dict, inputs: dict) -> list[str]:
             if not quote or quote not in texts[point["quote_from"]]:
                 where = "the transcript" if point["quote_from"] == "answer" else "the question"
                 problems.append(f"questions[{i}].scores[{j}] quote is not in {where}")
+    return problems
+
+
+def _misconception_problems(data: dict, inputs: dict) -> list[str]:
+    """Each pattern rests on at least two different pieces of evidence we gave, each quoted
+    from its own text, and no piece of evidence supports two patterns."""
+    problems: list[str] = []
+    texts, used = inputs["evidence"], set()
+    for i, pattern in enumerate(data["patterns"]):
+        ids = [e["id"] for e in pattern["evidence"]]
+        if len(set(ids)) < 2:
+            problems.append(f"patterns[{i}] does not rest on two different pieces of evidence")
+        for j, item in enumerate(pattern["evidence"]):
+            text = texts.get(item["id"])
+            if text is None:
+                problems.append(f"patterns[{i}].evidence[{j}] names evidence that was not given")
+                continue
+            quote = squash(item["quote"])
+            if not quote or quote not in text:
+                problems.append(f"patterns[{i}].evidence[{j}] quote is not in that evidence")
+        if used & set(ids):
+            problems.append(f"patterns[{i}] reuses evidence from another pattern")
+        used |= set(ids)
     return problems
 
 

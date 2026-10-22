@@ -1026,6 +1026,54 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX interview_scores_readiness ON interview_scores(owner_id, kind, topic);
         """,
     ),
+    (
+        700,
+        """
+        CREATE TABLE misconceptions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            statement TEXT NOT NULL,
+            topic TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL CHECK (state IN (
+                'proposed', 'open', 'repairing', 'resolved', 'dismissed'
+            )),
+            origin TEXT NOT NULL CHECK (origin IN ('model', 'owner')),
+            job_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            opened_at TEXT,
+            resolved_at TEXT
+        );
+        CREATE INDEX misconceptions_scope ON misconceptions(owner_id, workspace_id, state);
+        CREATE TABLE misconception_evidence (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            misconception_id TEXT NOT NULL REFERENCES misconceptions(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('feedback', 'review_mark', 'interview_score')),
+            feedback_id TEXT REFERENCES attempt_feedback(id) ON DELETE CASCADE,
+            mark_id TEXT REFERENCES review_marks(id) ON DELETE CASCADE,
+            score_id TEXT REFERENCES interview_scores(id) ON DELETE CASCADE,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE CASCADE,
+            quote TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX misconception_evidence_feedback
+            ON misconception_evidence(feedback_id) WHERE feedback_id IS NOT NULL;
+        CREATE UNIQUE INDEX misconception_evidence_mark
+            ON misconception_evidence(mark_id) WHERE mark_id IS NOT NULL;
+        CREATE UNIQUE INDEX misconception_evidence_score
+            ON misconception_evidence(score_id) WHERE score_id IS NOT NULL;
+        CREATE INDEX misconception_evidence_parent
+            ON misconception_evidence(misconception_id);
+        CREATE TABLE misconception_scans (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            scanned_through TEXT NOT NULL,
+            PRIMARY KEY (owner_id, workspace_id)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

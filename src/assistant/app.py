@@ -43,7 +43,9 @@ from assistant.interview.readiness import InterviewReadiness
 from assistant.interview.sessions import InterviewSessions
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
+from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
+from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.recall import RecallService
 from assistant.learning.service import LearningService
 from assistant.library import review
@@ -203,6 +205,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.interviews.pause_interrupted()
     services.conversations.before_turn.append(services.interviews.before_turn)
     services.interview_feedback = InterviewFeedback(db, clock, services.jobs)
+    # V3: repeated mistakes, proposed from evidence and confirmed by the owner.
+    services.misconceptions = Misconceptions(db, clock, services.jobs)
     services.interview_readiness = InterviewReadiness(
         db, clock, services.coaching, services.retrieval
     )
@@ -253,6 +257,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(research_routes.router)
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
+    api.include_router(adaptive_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

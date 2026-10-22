@@ -600,3 +600,22 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .assumption-checks label { display: flex; gap: 8px; align-items: flex-start; }
 .confirm-row p { margin: 0 0 6px; }
 .rewrite li { line-height: 1.5; overflow-wrap: anywhere; }
+
+/* V3 Phase E: workshops. */
+.workshop-layout { display: grid; gap: 16px; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .workshop-layout { grid-template-columns: minmax(0, 1fr); } }
+.workshop-list { display: grid; gap: 10px; }
+.workshop-link { display: grid; width: 100%; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.workshop-link[aria-current="true"] { background: var(--selected); border-color: var(--primary); }
+.workshop-link small { color: var(--muted); }
+.workshop { display: grid; gap: 10px; min-width: 0; }
+.workshop .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.workshop-steps { display: grid; gap: 10px; padding-left: 20px; margin: 0; }
+.workshop-step.step-locked summary { color: var(--muted); }
+.workshop-step summary { cursor: pointer; }
+.current-step { display: grid; gap: 8px; }
+.current-step h4 { font-size: 16px; font-weight: 500; }
+.workshop-checks li { line-height: 1.5; overflow-wrap: anywhere; }
+.workshop-submission { display: grid; gap: 6px; }
+.workshop-submit textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.own-step { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 12px; }

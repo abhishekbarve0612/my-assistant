@@ -933,3 +933,53 @@ export interface AnswerRewrite {
   problem: string | null;
   created_at: string;
 }
+
+// Workshop Partner (V3 Phase E).
+
+export type CheckResult = "met" | "partly" | "not_met";
+
+export interface WorkshopSubmission {
+  id: string;
+  kind: "paste" | "file" | "diff";
+  filename: string | null;
+  content: string;
+  hints_used: number;
+  attempt_id: string | null;
+  state: "queued" | "reviewed" | "no_model" | "rejected" | "self_checked";
+  results: { index: number; result: CheckResult; quote: string; message: string }[];
+  summary: string | null;
+  problem: string | null;
+  created_at: string;
+}
+
+export interface WorkshopStep {
+  id: string;
+  ordinal: number;
+  title: string;
+  task: string;
+  checks: string[];
+  state: "locked" | "current" | "done";
+  hints_total: number;
+  hints_used: number;
+  /** Only the hints he has asked for. */
+  hints: { level: string; text: string }[];
+  has_reference: boolean;
+  /** Hidden (null) until the step is done or he asks. */
+  reference: string | null;
+  reference_asked: boolean;
+  done_at: string | null;
+  submissions: WorkshopSubmission[];
+}
+
+export interface Workshop {
+  id: string;
+  workspace_id: string;
+  title: string;
+  brief: string;
+  state: "preparing" | "no_model" | "rejected" | "active" | "finished" | "archived";
+  origin: "model" | "owner";
+  problem: string | null;
+  created_at: string;
+  finished_at: string | null;
+  steps: WorkshopStep[];
+}

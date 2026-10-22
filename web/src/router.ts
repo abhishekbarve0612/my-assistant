@@ -30,7 +30,7 @@ export function navigate(path: string, { replace = false } = {}) {
 export type Route =
   | { area: "today" }
   | { area: "workspaces" }
-  | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice" | "decisions"; threadId: string | null }
+  | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice" | "decisions" | "workshops"; threadId: string | null }
   | { area: "library"; noteId: string | null; folderId: string | null }
   | { area: "me" }
   | { area: "onboarding" }
@@ -50,7 +50,7 @@ export function parseRoute(path: string): Route {
     case "workspaces":
       if (!second) return { area: "workspaces" };
       if (third === "threads" && fourth) return { area: "workspace", workspaceId: second, view: "conversation", threadId: fourth };
-      if (third === "material" || third === "practice" || third === "decisions") return { area: "workspace", workspaceId: second, view: third, threadId: null };
+      if (third === "material" || third === "practice" || third === "decisions" || third === "workshops") return { area: "workspace", workspaceId: second, view: third, threadId: null };
       return { area: "workspace", workspaceId: second, view: "conversation", threadId: null };
     case "library":
       return { area: "library", noteId: second === "notes" && third ? third : null, folderId: second === "folders" && third ? third : null };
@@ -71,7 +71,7 @@ export function parseRoute(path: string): Route {
 export const paths = {
   workspace: (id: string) => `/workspaces/${encodeURIComponent(id)}`,
   thread: (workspaceId: string, threadId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
-  view: (workspaceId: string, view: "material" | "practice" | "decisions") => `/workspaces/${encodeURIComponent(workspaceId)}/${view}`,
+  view: (workspaceId: string, view: "material" | "practice" | "decisions" | "workshops") => `/workspaces/${encodeURIComponent(workspaceId)}/${view}`,
   note: (id: string) => `/library/notes/${encodeURIComponent(id)}`,
   interview: "/interview",
   questions: "/interview/questions",

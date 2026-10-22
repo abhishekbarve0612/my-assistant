@@ -31,6 +31,8 @@ import type {
   Preference,
   PreferencePreset,
   Tangent,
+  Workshop,
+  WorkshopSubmission,
   Exercise,
   ExerciseResult,
   Reflection,
@@ -491,3 +493,29 @@ export const askRewrite = (attemptId: string, asked: boolean, requestId?: string
   request<{ rewrite: AnswerRewrite }>("POST", `/attempts/${enc(attemptId)}/rewrite`, mutation({ asked }, requestId)).then((r) => r.rewrite);
 export const getRewrite = (attemptId: string) =>
   request<{ rewrite: AnswerRewrite | null }>("GET", `/attempts/${enc(attemptId)}/rewrite`).then((r) => r.rewrite);
+
+// Workshop Partner (V3 Phase E).
+
+export interface NewWorkshop {
+  title: string;
+  brief?: string;
+  /** His own steps; without them the assistant plans it. */
+  steps?: { title: string; task: string; checks: string[] }[];
+}
+export const listWorkshops = (workspaceId: string) =>
+  request<{ items: Workshop[] }>("GET", `/workspaces/${enc(workspaceId)}/workshops`).then((r) => r.items);
+export const createWorkshop = (workspaceId: string, input: NewWorkshop, requestId?: string) =>
+  request<Workshop>("POST", `/workspaces/${enc(workspaceId)}/workshops`, mutation(input, requestId));
+export const getWorkshop = (id: string) => request<Workshop>("GET", `/workshops/${enc(id)}`);
+export const workshopAction = (id: string, action: "retry" | "archive", requestId?: string) =>
+  request<Workshop>("POST", `/workshops/${enc(id)}/${action}`, mutation({}, requestId));
+export const workshopHint = (stepId: string, requestId?: string) =>
+  request<Workshop>("POST", `/workshop-steps/${enc(stepId)}/hint`, mutation({}, requestId));
+export const workshopReference = (stepId: string, requestId?: string) =>
+  request<Workshop>("POST", `/workshop-steps/${enc(stepId)}/reference`, mutation({}, requestId));
+export const submitWorkshopStep = (stepId: string, input: { content: string; kind: WorkshopSubmission["kind"]; filename?: string | null }, requestId?: string) =>
+  request<Workshop>("POST", `/workshop-steps/${enc(stepId)}/submissions`, mutation(input, requestId));
+export const retryWorkshopReview = (submissionId: string, requestId?: string) =>
+  request<Workshop>("POST", `/workshop-submissions/${enc(submissionId)}/retry`, mutation({}, requestId));
+export const selfCheckWorkshop = (submissionId: string, met: boolean[], requestId?: string) =>
+  request<Workshop>("POST", `/workshop-submissions/${enc(submissionId)}/self-check`, mutation({ met }, requestId));

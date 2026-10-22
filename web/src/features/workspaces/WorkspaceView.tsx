@@ -9,6 +9,7 @@ import { ConversationView, ROLE_LABELS, ROLES } from "../conversation/Conversati
 import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
 import { DecisionsView } from "../decisions/DecisionsView";
+import { WorkshopsView } from "../workshops/WorkshopsView";
 import type { ShellData } from "./WorkspaceShell";
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
@@ -86,6 +87,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     { id: "conversation", label: "Conversation", to: thread ? paths.thread(route.workspaceId, thread.id) : paths.workspace(route.workspaceId) },
     { id: "material", label: "Material", to: paths.view(route.workspaceId, "material") },
     { id: "practice", label: "Practice", to: paths.view(route.workspaceId, "practice") },
+    { id: "workshops", label: "Workshops", to: paths.view(route.workspaceId, "workshops") },
     { id: "decisions", label: "Decisions", to: paths.view(route.workspaceId, "decisions") },
   ];
 
@@ -102,7 +104,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
     {/* Conversation and material stay mounted while you switch, so a running reply, the
         selected note, and the reader's scroll position all survive the switch. */}
-    <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={route.view === "practice" || route.view === "decisions"}>
+    <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={["practice", "decisions", "workshops"].includes(route.view)}>
     <div className="conversation-area" hidden={route.view !== "conversation"}>
       <ThreadList workspaceId={route.workspaceId} threads={threads} activeId={thread?.id ?? null}
         onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
@@ -116,6 +118,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     </div>}
     </div>
     {route.view === "practice" && <div className="practice-area"><PracticeView workspaceId={route.workspaceId} /></div>}
+    {route.view === "workshops" && <div className="practice-area"><WorkshopsView workspaceId={route.workspaceId} /></div>}
     {route.view === "decisions" && <div className="practice-area"><DecisionsView workspaceId={route.workspaceId} /></div>}
   </section>;
 }

@@ -3,19 +3,68 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 import socket
 import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from assistant.config import Settings
-from assistant.core.clock import SystemClock
+from assistant.core.clock import Clock, SystemClock
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.jobs.handlers import HANDLERS, Handler, JobRuntime, RetryableError
 from assistant.jobs.service import HEARTBEAT_SECONDS, RUNTIME_LIMIT_SECONDS, JobService
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class WorkerContext:
+    settings: Settings
+    db: Database
+    clock: Clock
+
+
+Periodic = Callable[[WorkerContext], None]
+_PERIODIC: dict[str, tuple[float, Periodic]] = {}
+
+
+def register_periodic(name: str, interval_seconds: float, fn: Periodic) -> None:
+    """Run `fn` in the worker about every `interval_seconds`, between jobs.
+
+    For work that is due by the clock rather than queued (reminder ticks, idle-session
+    sweeps). Keep it short and idempotent: it shares the worker with the job queue.
+    """
+    if name in _PERIODIC:
+        raise ValueError(f"a periodic task named {name!r} is already registered")
+    _PERIODIC[name] = (interval_seconds, fn)
+
+
+@dataclass
+class PeriodicRunner:
+    ctx: WorkerContext
+    tasks: dict[str, tuple[float, Periodic]] = field(default_factory=lambda: _PERIODIC)
+    last_run: dict[str, float] = field(default_factory=dict)
+
+    def run_due(self, now: float | None = None) -> list[str]:
+        """Run every task whose interval has passed. A failing task is logged, not raised."""
+        now = time.monotonic() if now is None else now
+        ran = []
+        for name, (interval, fn) in list(self.tasks.items()):
+            last = self.last_run.get(name)
+            if last is not None and now - last < interval:
+                continue
+            self.last_run[name] = now
+            ran.append(name)
+            try:
+                fn(self.ctx)
+            except Exception:  # noqa: BLE001 - one bad task must not stop the queue
+                log.exception("periodic task %s failed", name)
+        return ran
 
 
 async def run_once(
@@ -68,15 +117,22 @@ async def run_once(
     return True
 
 
-async def _loop(service: JobService, worker_id: str, stop: threading.Event | None) -> None:
+async def _loop(
+    service: JobService, periodic: PeriodicRunner, worker_id: str, stop: threading.Event | None
+) -> None:
     while stop is None or not stop.is_set():
+        periodic.run_due()
         if not await run_once(service, HANDLERS, worker_id):
             await asyncio.sleep(1)
 
 
 def run_worker(settings: Settings, stop: threading.Event | None = None) -> None:
+    # Feature modules register their job handlers and periodic tasks on import.
+    importlib.import_module("assistant.features")
     db = Database(settings.data_dir / "assistant.sqlite3")
     migrate(db)
+    clock = SystemClock()
     worker_id = f"{socket.gethostname()}:{os.getpid()}:{threading.get_ident()}"
     log.info("worker %s started", worker_id)
-    asyncio.run(_loop(JobService(db, SystemClock()), worker_id, stop))
+    periodic = PeriodicRunner(WorkerContext(settings, db, clock))
+    asyncio.run(_loop(JobService(db, clock), periodic, worker_id, stop))

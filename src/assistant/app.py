@@ -6,6 +6,8 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+# Feature modules register job handlers and cross-module hooks when imported.
+from assistant import features  # noqa: F401
 from assistant.agent.providers import build_models
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
@@ -86,8 +88,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         jobs=JobService(db, clock),
         library=LibraryService(db, clock, blobs),
         coaching=CoachingService(db, clock),
-        # Weekly availability (About me) and due recall items arrive with workstream D.
-        daily_plans=DailyPlanner(db, clock),
         weekly_checkins=WeeklyCheckIns(db, clock),
     )
     services = app.state.services
@@ -108,6 +108,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.recall = RecallService(db, clock)
+    # Daily commissions fit About me's weekly availability and leave room for due recall.
+    services.daily_plans = DailyPlanner(
+        db, clock, availability=services.profiles, recall=services.recall
+    )
     # Sessions that closed while the app was not running still get their bookmark jobs.
     services.continuity.sweep_all()
 

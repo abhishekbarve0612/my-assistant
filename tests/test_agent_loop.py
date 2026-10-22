@@ -433,6 +433,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "list_library",
         "park_tangent",
         "propose_action",
+        "propose_preference",
         "read_library_page",
         "read_source",
         "record_attempt",

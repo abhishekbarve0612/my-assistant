@@ -1161,6 +1161,71 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX parked_tangents_scope ON parked_tangents(owner_id, workspace_id, state)
         """,
     ),
+    (
+        711,
+        """
+        CREATE TABLE explanation_preferences (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            preset TEXT,
+            text TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('proposed', 'active', 'dismissed', 'removed')),
+            origin TEXT NOT NULL CHECK (origin IN ('owner', 'assistant')),
+            message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX explanation_preferences_scope
+            ON explanation_preferences(owner_id, workspace_id, state)
+        """,
+    ),
+    (
+        712,
+        """
+        CREATE TABLE decisions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+            question TEXT NOT NULL,
+            assumptions_json TEXT NOT NULL,
+            options_json TEXT NOT NULL,
+            chosen TEXT NOT NULL,
+            experiment TEXT NOT NULL DEFAULT '',
+            expected TEXT NOT NULL DEFAULT '',
+            review_on TEXT,
+            review_action_id TEXT REFERENCES actions(id) ON DELETE SET NULL,
+            outcome TEXT,
+            assumptions_held_json TEXT,
+            state TEXT NOT NULL CHECK (state IN ('decided', 'reviewed')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            reviewed_at TEXT
+        );
+        CREATE INDEX decisions_scope ON decisions(owner_id, workspace_id, created_at)
+        """,
+    ),
+    (
+        713,
+        """
+        ALTER TABLE attempts ADD COLUMN revises_id TEXT REFERENCES attempts(id) ON DELETE SET NULL;
+        CREATE TABLE attempt_rewrites (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            attempt_id TEXT NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK (state IN ('queued', 'ready', 'no_model', 'rejected')),
+            after TEXT NOT NULL CHECK (after IN ('tried', 'asked')),
+            text TEXT,
+            notes_json TEXT NOT NULL DEFAULT '[]',
+            problem TEXT,
+            job_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX attempt_rewrites_attempt ON attempt_rewrites(attempt_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

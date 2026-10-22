@@ -627,6 +627,41 @@ def focus_tools(focus) -> list[Tool]:
     ]
 
 
+def preference_tools(preferences) -> list[Tool]:
+    """Propose how the owner wants things explained. It sticks only when he confirms it."""
+
+    def propose(call: ToolCall, arguments: dict) -> dict:
+        made = preferences.propose(
+            call.ctx,
+            call.workspace_id,
+            call.request_id,
+            text=arguments["text"],
+            message_id=call.message_id,
+            origin="assistant",
+        )
+        return {"id": made["id"], "state": made["state"]}
+
+    return [
+        Tool(
+            name="propose_preference",
+            description=(
+                "When the owner says how they want explanations in general (shorter, more"
+                " examples, code first, diagrams), propose it as a preference for this"
+                " workspace. It applies only after they confirm it. Do not infer one silently."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}},
+                "required": ["text"],
+                "additionalProperties": False,
+            },
+            handler=propose,
+            effect="propose",
+            summary=lambda a: f"Suggested a preference: {a.get('text', '')}"[:120],
+        )
+    ]
+
+
 def default_registry(services) -> ToolRegistry:
     tools = workspace_tools(services.workspaces)
     for name, build in (
@@ -637,6 +672,7 @@ def default_registry(services) -> ToolRegistry:
         ("retrieval", retrieval_tools),
         ("research", research_tools),
         ("focus", focus_tools),
+        ("preferences", preference_tools),
     ):
         service = getattr(services, name, None)
         if service is not None:

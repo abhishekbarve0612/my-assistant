@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from assistant.focus.preferences import Preferences
 from assistant.focus.service import FocusService
 from assistant.identity.routes import Owner
 
@@ -39,6 +40,22 @@ class TangentDecision(Body):
 class Convert(Body):
     to: Literal["todo", "thread"]
     request_id: str = RequestId
+
+
+class NewPreference(Body):
+    preset: str | None = None
+    text: str | None = None
+    message_id: str | None = None
+    request_id: str = RequestId
+
+
+class PreferenceDecision(Body):
+    action: Literal["confirm", "dismiss", "remove"]
+    request_id: str = RequestId
+
+
+def preferences(request: Request) -> Preferences:
+    return request.app.state.services.preferences
 
 
 def focus(request: Request) -> FocusService:
@@ -83,3 +100,29 @@ def decide_tangent(tangent_id: str, body: TangentDecision, ctx: Owner, request: 
 @router.post("/tangents/{tangent_id}/convert")
 def convert_tangent(tangent_id: str, body: Convert, ctx: Owner, request: Request) -> dict:
     return focus(request).convert(ctx, tangent_id, body.to, body.request_id)
+
+
+@router.get("/workspaces/{workspace_id}/preferences")
+def list_preferences(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return {"items": preferences(request).list(ctx, workspace_id)}
+
+
+@router.post("/workspaces/{workspace_id}/preferences", status_code=201)
+def propose_preference(
+    workspace_id: str, body: NewPreference, ctx: Owner, request: Request
+) -> dict:
+    return preferences(request).propose(
+        ctx,
+        workspace_id,
+        body.request_id,
+        preset=body.preset,
+        text=body.text,
+        message_id=body.message_id,
+    )
+
+
+@router.post("/preferences/{preference_id}/decide")
+def decide_preference(
+    preference_id: str, body: PreferenceDecision, ctx: Owner, request: Request
+) -> dict:
+    return preferences(request).decide(ctx, preference_id, body.action, body.request_id)

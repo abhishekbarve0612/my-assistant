@@ -35,6 +35,7 @@ from assistant.core.contracts import DomainError
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.focus import routes as focus_routes
+from assistant.focus.preferences import Preferences
 from assistant.focus.service import FocusService
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
@@ -170,6 +171,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Session purpose: an intention per thread, tangents parked for later (V3 task D1).
     services.focus = FocusService(db, clock)
     services.continuity.intentions = services.focus.session_intentions
+    services.preferences = Preferences(db, clock)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))
     services.conversations.context_layers = ContextPacker(services)

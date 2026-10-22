@@ -140,3 +140,49 @@ def test_he_parks_one_himself_and_it_becomes_a_thread(app, services, ctx, worksp
     other = services.workspaces.create_thread(ctx, workspace, "Other", "tutor", "t2")["id"]
     with pytest.raises(DomainError):
         services.focus.park(ctx, other, mid, "Not this thread's message", "p2")
+
+
+def test_a_preference_applies_only_once_confirmed_and_removing_it_changes_the_next_turn(
+    app, services, ctx, workspace, thread
+):
+    mid = message(app, ctx, thread, workspace, "Too long, keep it short please")
+    proposed = services.preferences.propose(ctx, workspace, "p1", preset="shorter", message_id=mid)
+    assert proposed["state"] == "proposed" and proposed["text"] == "Keep answers shorter."
+    slow, _ = services.conversations.context_layers(ctx, workspace, thread, "tutor", "q")
+    assert "Keep answers shorter." not in slow  # never inferred silently
+
+    services.preferences.decide(ctx, proposed["id"], "confirm", "c1")
+    slow, _ = services.conversations.context_layers(ctx, workspace, thread, "tutor", "q")
+    assert "How the owner asked to have things explained" in slow
+    assert "Keep answers shorter." in slow
+
+    services.preferences.decide(ctx, proposed["id"], "remove", "r1")
+    slow, _ = services.conversations.context_layers(ctx, workspace, thread, "tutor", "q")
+    assert "Keep answers shorter." not in slow
+    assert services.preferences.list(ctx, workspace) == []
+
+
+def test_the_assistant_can_only_propose_a_preference(app, services, ctx, workspace, thread):
+    client = TestClient(app)
+    registry = services.conversations.runner.registry
+    outcome = asyncio.run(
+        registry.execute(
+            ctx, workspace, "call-1", "propose_preference", {"text": "Show code first."},
+            thread_id=thread,
+        )
+    )  # fmt: skip
+    assert outcome["ok"] and outcome["result"]["state"] == "proposed"
+    (item,) = client.get(f"/api/v1/workspaces/{workspace}/preferences").json()["items"]
+    assert item["origin"] == "assistant"
+    again = client.post(
+        f"/api/v1/workspaces/{workspace}/preferences",
+        json={"text": "Show code first.", "request_id": "dup"},
+        headers=HEADERS,
+    ).json()
+    assert again["id"] == item["id"]  # the same wish is not stored twice
+    confirmed = client.post(
+        f"/api/v1/preferences/{item['id']}/decide",
+        json={"action": "confirm", "request_id": "c1"},
+        headers=HEADERS,
+    ).json()
+    assert confirmed["state"] == "active"

@@ -68,7 +68,13 @@ class ContextPacker:
         if focus is not None:
             purpose = focus.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (purpose, volatile) if p)
-        return self.render_slow(pack), volatile
+        slow = self.render_slow(pack)
+        preferences = getattr(self.services, "preferences", None)
+        if preferences is not None:
+            # They change only when he confirms or removes one, so they sit in the slow layer.
+            wanted = preferences.context_block(ctx, workspace_id)
+            slow = "\n\n".join(p for p in (slow, wanted) if p)
+        return slow, volatile
 
     def interview_block(self, ctx: OwnerContext, thread_id: str) -> str:
         """The live interview: what to ask, what is private to the interviewer, hints so far."""

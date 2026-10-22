@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from assistant.focus.decisions import Decisions
 from assistant.focus.preferences import Preferences
 from assistant.focus.service import FocusService
 from assistant.identity.routes import Owner
@@ -52,6 +53,28 @@ class NewPreference(Body):
 class PreferenceDecision(Body):
     action: Literal["confirm", "dismiss", "remove"]
     request_id: str = RequestId
+
+
+class NewDecision(Body):
+    question: str
+    assumptions: list[str]
+    options: list[str]
+    chosen: str
+    experiment: str = ""
+    expected: str = ""
+    review_on: str | None = None
+    thread_id: str | None = None
+    request_id: str = RequestId
+
+
+class Review(Body):
+    outcome: str
+    assumptions_held: list[bool]
+    request_id: str = RequestId
+
+
+def decisions(request: Request) -> Decisions:
+    return request.app.state.services.decisions
 
 
 def preferences(request: Request) -> Preferences:
@@ -126,3 +149,26 @@ def decide_preference(
     preference_id: str, body: PreferenceDecision, ctx: Owner, request: Request
 ) -> dict:
     return preferences(request).decide(ctx, preference_id, body.action, body.request_id)
+
+
+@router.get("/workspaces/{workspace_id}/decisions")
+def list_decisions(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return {"items": decisions(request).list(ctx, workspace_id)}
+
+
+@router.post("/workspaces/{workspace_id}/decisions", status_code=201)
+def save_decision(workspace_id: str, body: NewDecision, ctx: Owner, request: Request) -> dict:
+    fields = body.model_dump(exclude={"request_id"})
+    return decisions(request).create(ctx, workspace_id, body.request_id, **fields)
+
+
+@router.get("/decisions/{decision_id}")
+def get_decision(decision_id: str, ctx: Owner, request: Request) -> dict:
+    return decisions(request).get(ctx, decision_id)
+
+
+@router.post("/decisions/{decision_id}/review")
+def review_decision(decision_id: str, body: Review, ctx: Owner, request: Request) -> dict:
+    return decisions(request).review(
+        ctx, decision_id, body.outcome, body.assumptions_held, body.request_id
+    )

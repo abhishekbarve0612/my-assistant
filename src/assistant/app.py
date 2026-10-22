@@ -35,6 +35,7 @@ from assistant.core.contracts import DomainError
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.focus import routes as focus_routes
+from assistant.focus.decisions import Decisions
 from assistant.focus.preferences import Preferences
 from assistant.focus.service import FocusService
 from assistant.identity import routes as identity_routes
@@ -51,6 +52,7 @@ from assistant.learning import routes as learning_routes
 from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.recall import RecallService
+from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
 from assistant.library import review
 from assistant.library import routes as library_routes
@@ -172,6 +174,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.focus = FocusService(db, clock)
     services.continuity.intentions = services.focus.session_intentions
     services.preferences = Preferences(db, clock)
+    services.decisions = Decisions(db, clock)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))
     services.conversations.context_layers = ContextPacker(services)
@@ -216,6 +219,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # V3: repeated mistakes, proposed from evidence and confirmed by the owner.
     services.misconceptions = Misconceptions(db, clock, services.jobs)
     services.exercises = Exercises(db, clock, services.jobs)
+    services.revisions = Revisions(db, clock, services.learning, services.jobs)
     services.interview_readiness = InterviewReadiness(
         db, clock, services.coaching, services.retrieval
     )

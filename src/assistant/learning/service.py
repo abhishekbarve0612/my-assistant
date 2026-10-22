@@ -355,6 +355,16 @@ class LearningService:
             "evidence_type": row["evidence_type"],
             "source_refs": refs.annotate(conn, ctx, json.loads(row["source_refs_json"])),
             "created_at": row["created_at"],
+            # V3 task D4: an improved answer points at the one it improves.
+            "revises_id": row["revises_id"],
+            "revised_by": [
+                r["id"]
+                for r in conn.execute(
+                    "SELECT id FROM attempts WHERE revises_id = ? AND owner_id = ?"
+                    " ORDER BY created_at, rowid",
+                    (row["id"], ctx.owner_id),
+                )
+            ],
             "feedback": self._feedback(conn, ctx, "attempt_id = ?", row["id"]),
             "repair": _repair(repair) if repair else None,
         }

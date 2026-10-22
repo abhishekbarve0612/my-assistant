@@ -299,6 +299,17 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    "answer_rewrite": _object(
+        {
+            "improved_answer": _text(20_000),
+            "notes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": _object({"quote": _text(300), "change": _text(300)}),
+            },
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -317,6 +328,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "coach": ("coach", "conversation", 1_200, "coach", False),
     "mentor": ("mentor", "conversation", 1_200, "mentor", True),
     "interviewer": ("interviewer", "conversation", 800, "interviewer", False),
+    "thinking_partner": ("thinking_partner", "conversation", 1_200, "thinking_partner", False),
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
@@ -331,9 +343,10 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "misconceptions": ("misconceptions", "background", 1_200, "tutor", False),
     "exercise": ("exercise", "background", 1_500, "tutor", False),
     "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
+    "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
-CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer"}
+CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
 
 
 def policy(name: str, settings: dict | None = None) -> Policy:
@@ -398,7 +411,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     inputs keys by policy: question_extract {sections: {location_id: squashed text}};
     interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
     misconceptions {evidence: {label: squashed text}}; exercise {format, citable};
-    exercise_grade {answer} (squashed);
+    exercise_grade {answer} (squashed); answer_rewrite {answer} (squashed);
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
@@ -445,6 +458,13 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             tuple(c) for c in inputs.get("citable", [])
         }:
             problems.append("the exercise cites a location that was not given")
+    elif name == "answer_rewrite":
+        if squash(data["improved_answer"]) == inputs["answer"]:
+            problems.append("the improved answer is the same as the original")
+        for i, note in enumerate(data["notes"]):
+            quote = squash(note["quote"])
+            if not quote or quote not in inputs["answer"]:
+                problems.append(f"notes[{i}] quote is not in the original answer")
     elif name == "exercise_grade":
         for i, mark in enumerate(data["marks"]):
             quote = squash(mark["quote"])

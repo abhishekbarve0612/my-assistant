@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from assistant.identity.routes import Owner
 from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
+from assistant.learning.revisions import Revisions
 
 RequestId = Field(min_length=1, max_length=128)
 
@@ -56,6 +57,21 @@ class Answer(Body):
 class SelfGrade(Body):
     result: Literal["correct", "partly", "wrong"]
     request_id: str = RequestId
+
+
+class Revise(Body):
+    answer: str
+    hints_used: int = Field(default=0, ge=0, le=50)
+    request_id: str = RequestId
+
+
+class AskRewrite(Body):
+    asked: bool = False
+    request_id: str = RequestId
+
+
+def revisions(request: Request) -> Revisions:
+    return request.app.state.services.revisions
 
 
 def misconceptions(request: Request) -> Misconceptions:
@@ -170,3 +186,20 @@ def retry_exercise(exercise_id: str, body: Scan, ctx: Owner, request: Request) -
 @router.post("/exercises/{exercise_id}/retire")
 def retire_exercise(exercise_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
     return exercises(request).retire(ctx, exercise_id, body.request_id)
+
+
+@router.post("/attempts/{attempt_id}/revisions", status_code=201)
+def revise_attempt(attempt_id: str, body: Revise, ctx: Owner, request: Request) -> dict:
+    return revisions(request).revise(ctx, attempt_id, body.answer, body.hints_used, body.request_id)
+
+
+@router.post("/attempts/{attempt_id}/rewrite", status_code=202)
+def ask_rewrite(attempt_id: str, body: AskRewrite, ctx: Owner, request: Request) -> dict:
+    return {
+        "rewrite": revisions(request).request_rewrite(ctx, attempt_id, body.asked, body.request_id)
+    }
+
+
+@router.get("/attempts/{attempt_id}/rewrite")
+def get_rewrite(attempt_id: str, ctx: Owner, request: Request) -> dict:
+    return {"rewrite": revisions(request).rewrite(ctx, attempt_id)}

@@ -40,6 +40,10 @@ from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.review import ReviewService
 from assistant.library.service import LibraryService
+from assistant.lifecycle import routes as lifecycle_routes
+from assistant.lifecycle.deletion import DeletionService
+from assistant.lifecycle.export import ExportService
+from assistant.lifecycle.maintenance import startup_checks
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.service import MentorService
 from assistant.reminders import routes as reminder_routes
@@ -141,6 +145,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     # Reminders: the worker ticks them each minute; the app answers catch-up on demand.
     services.calendar = build_calendar(db, clock, settings)
+    services.exports = ExportService(db, clock, services.jobs)
+    services.deletions = DeletionService(db, clock, blobs)
+    # Reports (and logs) damage or missing files; it never repairs or resets data.
+    app.state.health = startup_checks(db, blobs, settings)
     services.reminders = ReminderScheduler(
         db,
         clock,
@@ -178,6 +186,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(mentor_routes.router)
     api.include_router(reminder_routes.router)
     api.include_router(calendar_routes.router)
+    api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)

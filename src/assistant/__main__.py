@@ -1,12 +1,15 @@
 """Command line: `python -m assistant run` starts the API and the worker together.
 
 `python -m assistant init` sets the owner passphrase, which any non-loopback bind needs.
+`python -m assistant backup` writes a backup; `restore <archive>` puts one back (stop the
+app first). See docs/operations/backup-restore.md.
 """
 
 import argparse
 import getpass
 import logging
 import threading
+from pathlib import Path
 
 import uvicorn
 
@@ -14,6 +17,7 @@ from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
 from assistant.jobs.worker import run_worker
+from assistant.lifecycle.backup import RestoreError, create_backup, restore_backup
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -23,6 +27,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("api", help="start only the API")
     sub.add_parser("worker", help="start only the background worker")
     sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
+    sub.add_parser("backup", help="write a backup of the database and files")
+    restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
+    restore.add_argument("archive", type=Path)
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -30,6 +37,22 @@ def main(argv: list[str] | None = None) -> None:
     command = args.command or "run"
     if command == "init":
         init_owner(settings, parser)
+        return
+    if command == "backup":
+        try:
+            print(create_backup(settings))
+        except FileNotFoundError as exc:
+            parser.error(f"{exc}; check ASSISTANT_DATA_DIR")
+        return
+    if command == "restore":
+        try:
+            report = restore_backup(settings, args.archive)
+        except RestoreError as exc:
+            parser.error(f"restore refused, nothing was changed: {exc}")
+        print(f"Restored {report['restored']}.")
+        if report["previous_backup"]:
+            print(f"The data it replaced was backed up to {report['previous_backup']}.")
+        print("Calendar access is not part of a backup: reconnect it in settings if needed.")
         return
     if command == "worker":
         run_worker(settings)

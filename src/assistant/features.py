@@ -19,7 +19,10 @@ from assistant.learning import recall as _recall  # noqa: F401 - registers its r
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.learning.recall import RecallService
 from assistant.library import review as _review  # noqa: F401 - the note_review job
+from assistant.library.blobs import BlobStore
 from assistant.library.service import note_ref_available
+from assistant.lifecycle import export as _export  # noqa: F401 - registers the export job
+from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
@@ -109,3 +112,11 @@ def _tick_reminders(ctx: WorkerContext) -> None:
 
 
 register_periodic("reminders.tick", 60, _tick_reminders)
+
+
+def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
+    """Remove blob files no record has referenced for seven days."""
+    sweep_orphan_blobs(ctx.db, BlobStore(ctx.settings.data_dir / "blobs"), ctx.clock.now())
+
+
+register_periodic("lifecycle.sweep_orphan_blobs", 24 * 60 * 60, _sweep_orphan_blobs)

@@ -491,26 +491,8 @@ class CoachingService:
 
     def mark_reference_unavailable(self, ctx: OwnerContext, kind: str, ref_id: str) -> int:
         """Keep a marker where a deleted source or note was linked. Returns actions changed."""
-        changed = 0
         with self.db.write() as conn:
-            rows = conn.execute(
-                "SELECT id, refs_json FROM actions WHERE owner_id = ? AND refs_json LIKE ?",
-                (ctx.owner_id, f"%{ref_id}%"),
-            ).fetchall()
-            for row in rows:
-                refs = json.loads(row["refs_json"])
-                hit = False
-                for ref in refs:
-                    if ref["kind"] == kind and ref["id"] == ref_id and not ref.get("unavailable"):
-                        ref["unavailable"] = True
-                        hit = True
-                if hit:
-                    changed += 1
-                    conn.execute(
-                        "UPDATE actions SET refs_json = ?, updated_at = ? WHERE id = ?",
-                        (json.dumps(refs), stamp(self.clock.now()), row["id"]),
-                    )
-        return changed
+            return mark_refs_unavailable(conn, ctx, kind, ref_id, self.clock)
 
     @staticmethod
     def _check_revision(row: sqlite3.Row, expected_revision: str) -> None:
@@ -593,3 +575,28 @@ def action_ref_available(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict)
         "SELECT 1 FROM actions WHERE id = ? AND owner_id = ?", (ref.get("id"), ctx.owner_id)
     ).fetchone()
     return row is not None
+
+
+def mark_refs_unavailable(
+    conn: sqlite3.Connection, ctx: OwnerContext, kind: str, ref_id: str, clock: Clock
+) -> int:
+    """Inside the caller's transaction: mark links to a deleted record as unavailable."""
+    changed = 0
+    rows = conn.execute(
+        "SELECT id, refs_json FROM actions WHERE owner_id = ? AND refs_json LIKE ?",
+        (ctx.owner_id, f"%{ref_id}%"),
+    ).fetchall()
+    for row in rows:
+        refs = json.loads(row["refs_json"])
+        hit = False
+        for ref in refs:
+            if ref["kind"] == kind and ref["id"] == ref_id and not ref.get("unavailable"):
+                ref["unavailable"] = True
+                hit = True
+        if hit:
+            changed += 1
+            conn.execute(
+                "UPDATE actions SET refs_json = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(refs), stamp(clock.now()), row["id"]),
+            )
+    return changed

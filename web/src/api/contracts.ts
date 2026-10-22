@@ -143,22 +143,9 @@ export interface TurnCreated {
   state: "running";
 }
 
-export type TurnEventType = "accepted" | "text_delta" | "tool_activity" | "completed" | "stopped" | "error";
-
-export interface TurnEvent {
-  turn_id: string;
-  seq: number;
-  type: TurnEventType;
-  payload: Record<string, unknown>;
-}
-
-export const TERMINAL_EVENTS: ReadonlySet<string> = new Set(["completed", "stopped", "error"]);
-
-/** A turn's charge, from its terminal event. microusd is null when unknown. */
-export interface TurnCost {
-  status: CostStatus;
-  microusd: number | null;
-}
+// Turn events and their cost come from the stream reader, which workstream A owns.
+export type { TurnCost, TurnEvent } from "./stream";
+export { TERMINAL_EVENTS } from "./stream";
 
 export interface ToolActivity {
   call_id: string;

@@ -77,6 +77,15 @@ describe("conversation", () => {
     expect(within(await log()).getByText("Earlier answer")).toBeTruthy();
   });
 
+  it("keeps answering in the role the conversation last used after a refresh", async () => {
+    openThread((fake, { thread }) => {
+      fake.addMessage(thread.id, "user", "Plan my week");
+      fake.addMessage(thread.id, "assistant", "Three blocks of study.", "coach");
+    });
+    await within(await log()).findByText("Three blocks of study.");
+    await waitFor(() => expect((screen.getByRole("radio", { name: "Coach" }) as HTMLInputElement).checked).toBe(true));
+  });
+
   it("reconnects after the last sequence without reposting the message", async () => {
     const user = userEvent.setup();
     const { fake } = openThread();

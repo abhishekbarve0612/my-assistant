@@ -16,7 +16,6 @@ import type {
   SourceFolder,
   Thread,
   TurnEvent,
-  TurnEventType,
   Workspace,
 } from "./contracts";
 import { TERMINAL_EVENTS } from "./contracts";
@@ -113,10 +112,10 @@ export class FakeServer {
   }
 
   /** Appends a turn event and delivers it to every open event stream for that turn. */
-  emit(turnId: string, type: TurnEventType, payload: Record<string, unknown> = {}) {
+  emit(turnId: string, type: TurnEvent["type"], payload: Record<string, unknown> = {}) {
     const turn = this.turns.get(turnId);
     if (!turn) throw new Error(`no turn ${turnId}`);
-    const event: TurnEvent = { turn_id: turnId, seq: turn.events.length + 1, type, payload };
+    const event = { turn_id: turnId, seq: turn.events.length + 1, type, payload } as TurnEvent;
     turn.events.push(event);
     if (type === "completed" || type === "stopped" || type === "error") this.saveReply(turn, type, payload);
     for (const listener of turn.listeners) {
@@ -225,7 +224,7 @@ export class FakeServer {
       const turn = this.turns.get(match[1]);
       if (!turn) return error(404, "not_found", "That turn was not found.");
       if (!turn.events.some((e) => TERMINAL_EVENTS.has(e.type))) {
-        const text = turn.events.filter((e) => e.type === "text_delta").map((e) => e.payload.text).join("");
+        const text = turn.events.map((e) => (e.type === "text_delta" ? e.payload.text : "")).join("");
         this.emit(turn.id, "stopped", { message_id: text ? this.nextId("m") : null, text, cost: { status: "demo", microusd: 0 } });
       }
       return json({ ok: true, turn_id: turn.id, state: "stopped" });
@@ -306,7 +305,7 @@ export class FakeServer {
       if (turn.events.some((e) => TERMINAL_EVENTS.has(e.type))) return;
       this.emit(turn.id, "text_delta", { text: `${word} ` });
     }
-    const full = turn.events.filter((e) => e.type === "text_delta").map((e) => e.payload.text).join("").trim();
+    const full = turn.events.map((e) => (e.type === "text_delta" ? e.payload.text : "")).join("").trim();
     this.emit(turn.id, "completed", { message_id: this.nextId("m"), text: full, cost: { status: "demo", microusd: 0 } });
   }
 

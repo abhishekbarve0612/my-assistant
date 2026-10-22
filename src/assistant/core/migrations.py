@@ -666,6 +666,45 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
     (
+        402,
+        """
+        CREATE TABLE note_reviews (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            note_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE,
+            note_revision TEXT NOT NULL REFERENCES note_revisions(id) ON DELETE CASCADE,
+            format TEXT NOT NULL CHECK (format IN ('html', 'markdown')),
+            rubric TEXT NOT NULL,
+            summary TEXT,
+            polished TEXT,
+            against_json TEXT NOT NULL,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL,
+            state TEXT NOT NULL CHECK (state IN ('ready', 'accepted')),
+            accepted_revision TEXT,
+            accept_request_id TEXT,
+            accept_result_json TEXT,
+            created_at TEXT NOT NULL,
+            accepted_at TEXT
+        );
+        CREATE INDEX note_reviews_note ON note_reviews(owner_id, note_id, created_at);
+        CREATE TABLE review_marks (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            review_id TEXT NOT NULL REFERENCES note_reviews(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('mistake', 'missed', 'clarity', 'good')),
+            start_at INTEGER NOT NULL,
+            end_at INTEGER NOT NULL,
+            quote TEXT NOT NULL,
+            message TEXT NOT NULL,
+            suggestion TEXT,
+            source_ref_json TEXT
+        );
+        CREATE INDEX review_marks_review ON review_marks(review_id, position)
+        """,
+    ),
+    (
         301,
         """
         CREATE TABLE reminder_settings (

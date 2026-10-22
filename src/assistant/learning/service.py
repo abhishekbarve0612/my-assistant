@@ -116,34 +116,15 @@ class LearningService:
 
         def mutation(conn: sqlite3.Connection) -> dict:
             require_workspace(conn, ctx, workspace_id)
-            attempt_id = uuid.uuid4().hex
-            conn.execute(
-                "INSERT INTO attempts (id, owner_id, workspace_id, study_session_id, action_id,"
-                " prompt, answer, hints_used, evidence_type, source_refs_json, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    attempt_id,
-                    ctx.owner_id,
-                    workspace_id,
-                    session_id,
-                    attempt.action_id,
-                    prompt,
-                    answer,
-                    attempt.hints_used,
-                    evidence_type,
-                    json.dumps(source_refs),
-                    stamp(self.clock.now()),
-                ),
+            attempt_id = insert_attempt(
+                conn,
+                ctx,
+                self.clock,
+                workspace_id,
+                session_id,
+                AttemptInput(attempt.action_id, prompt, answer, attempt.hints_used, source_refs),
+                evidence_type,
             )
-            for ref in source_refs:
-                link(
-                    conn,
-                    ctx,
-                    ("attempt", attempt_id),
-                    (ref["kind"], ref["id"]),
-                    "cites",
-                    self.clock,
-                )
             return {"id": attempt_id}
 
         with self.db.write() as conn:
@@ -214,43 +195,9 @@ class LearningService:
         }
 
         def mutation(conn: sqlite3.Connection) -> dict:
-            attempt = conn.execute(
-                "SELECT workspace_id FROM attempts WHERE id = ? AND owner_id = ?",
-                (attempt_id, ctx.owner_id),
-            ).fetchone()
-            if attempt is None:
-                raise not_found("attempt")
-            now = stamp(self.clock.now())
-            feedback_id = uuid.uuid4().hex
-            conn.execute(
-                "INSERT INTO attempt_feedback (id, owner_id, attempt_id, text, rubric, origin,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (feedback_id, ctx.owner_id, attempt_id, text, rubric, origin, now),
+            feedback_id = insert_feedback(
+                conn, ctx, self.clock, attempt_id, text, rubric, origin, repair
             )
-            link(
-                conn,
-                ctx,
-                ("attempt_feedback", feedback_id),
-                ("attempt", attempt_id),
-                "about",
-                self.clock,
-            )
-            if repair is not None:
-                conn.execute(
-                    "INSERT OR IGNORE INTO repair_proposals (id, owner_id, workspace_id,"
-                    " attempt_id, feedback_id, title, prompt, state, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'suggested', ?)",
-                    (
-                        uuid.uuid4().hex,
-                        ctx.owner_id,
-                        attempt["workspace_id"],
-                        attempt_id,
-                        feedback_id,
-                        repair["title"],
-                        repair["prompt"],
-                        now,
-                    ),
-                )
             return {"id": feedback_id}
 
         with self.db.write() as conn:
@@ -442,6 +389,84 @@ class LearningService:
                 }
             )
         return out
+
+
+def insert_attempt(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    clock: Clock,
+    workspace_id: str,
+    study_session_id: str | None,
+    attempt: AttemptInput,
+    evidence_type: str,
+) -> str:
+    """Store a validated attempt inside the caller's write transaction."""
+    attempt_id = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO attempts (id, owner_id, workspace_id, study_session_id, action_id,"
+        " prompt, answer, hints_used, evidence_type, source_refs_json, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            attempt_id,
+            ctx.owner_id,
+            workspace_id,
+            study_session_id,
+            attempt.action_id,
+            attempt.prompt,
+            attempt.answer,
+            attempt.hints_used,
+            evidence_type,
+            json.dumps(attempt.source_refs),
+            stamp(clock.now()),
+        ),
+    )
+    for ref in attempt.source_refs:
+        link(conn, ctx, ("attempt", attempt_id), (ref["kind"], ref["id"]), "cites", clock)
+    return attempt_id
+
+
+def insert_feedback(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    clock: Clock,
+    attempt_id: str,
+    text: str,
+    rubric: str | None,
+    origin: str,
+    repair: dict | None = None,
+) -> str:
+    """Store feedback (and at most one repair proposal) inside the caller's transaction."""
+    attempt = conn.execute(
+        "SELECT workspace_id FROM attempts WHERE id = ? AND owner_id = ?",
+        (attempt_id, ctx.owner_id),
+    ).fetchone()
+    if attempt is None:
+        raise not_found("attempt")
+    now = stamp(clock.now())
+    feedback_id = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO attempt_feedback (id, owner_id, attempt_id, text, rubric, origin,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (feedback_id, ctx.owner_id, attempt_id, text, rubric, origin, now),
+    )
+    link(conn, ctx, ("attempt_feedback", feedback_id), ("attempt", attempt_id), "about", clock)
+    if repair is not None:
+        conn.execute(
+            "INSERT OR IGNORE INTO repair_proposals (id, owner_id, workspace_id,"
+            " attempt_id, feedback_id, title, prompt, state, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'suggested', ?)",
+            (
+                uuid.uuid4().hex,
+                ctx.owner_id,
+                attempt["workspace_id"],
+                attempt_id,
+                feedback_id,
+                repair["title"],
+                repair["prompt"],
+                now,
+            ),
+        )
+    return feedback_id
 
 
 def _repair(row: sqlite3.Row) -> dict:

@@ -18,6 +18,7 @@ from assistant.jobs.worker import WorkerContext, register_periodic
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.learning.recall import RecallService
+from assistant.library import review as _review  # noqa: F401 - the note_review job
 from assistant.library.service import note_ref_available
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService

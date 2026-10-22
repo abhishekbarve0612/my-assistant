@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.continuity import refs
+from assistant.continuity import service as continuity_service
 from assistant.continuity.memory import MemoryService
 from assistant.continuity.service import Bookmark, ContinuityService
 from assistant.core.contracts import DomainError
@@ -213,6 +214,58 @@ async def test_open_actions_come_first_in_the_fallback(db, clock, owner):
     assert {"kind": "action", "id": "act-1"} in [
         {"kind": r["kind"], "id": r["id"]} for r in written.refs
     ]
+
+
+async def run_with_writer(db, clock, owner, writer):
+    continuity = ContinuityService(db, clock)
+    LearningService(db, clock).record(
+        owner,
+        "workspace-a",
+        AttemptInput(None, "Explain wait()", "It releases the lock", 0, [GUIDE_REF]),
+        "a1",
+    )
+    StudySessions(db, clock).close(owner)
+    continuity.sweep(owner)
+    saved = continuity_service.get_bookmark_writer()
+    continuity_service.set_bookmark_writer(writer)
+    try:
+        assert await run_once(JobService(db, clock), HANDLERS, "w1")
+    finally:
+        continuity_service.set_bookmark_writer(saved)
+    return continuity.resume(owner, "workspace-a")
+
+
+async def test_a_bookmark_writer_words_the_bookmark_and_keeps_the_refs(db, clock, owner):
+    seen = []
+
+    async def writer(runtime, job, inputs):
+        seen.append(inputs)
+        return {"resolved": ["wait() releases the lock"], "difficulty": None, "next_step": "Go"}
+
+    written = await run_with_writer(db, clock, owner, writer)
+    assert (written.origin, written.next_step) == ("model", "Go")
+    assert written.resolved == ["wait() releases the lock"]
+    assert written.refs[0]["id"] == "guide-1"
+    inputs = seen[0]
+    assert inputs["previous"] is None and inputs["open_actions"] == []
+    assert [a["prompt"] for a in inputs["attempts"]] == ["Explain wait()"]
+    assert inputs["refs"][0]["id"] == "guide-1"
+
+
+async def test_a_declining_writer_keeps_the_fallback(db, clock, owner):
+    async def declines(runtime, job, inputs):
+        return None
+
+    written = await run_with_writer(db, clock, owner, declines)
+    assert written.origin == "fallback"
+
+
+async def test_a_writer_answer_with_the_wrong_shape_keeps_the_fallback(db, clock, owner):
+    async def broken(runtime, job, inputs):
+        return {"resolved": "not a list of text", "next_step": ""}
+
+    written = await run_with_writer(db, clock, owner, broken)
+    assert written.origin == "fallback"
 
 
 async def test_an_owner_bookmark_saved_meanwhile_is_not_overwritten(db, clock, owner):

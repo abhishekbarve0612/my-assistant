@@ -46,7 +46,9 @@ from assistant.lifecycle.deletion import DeletionService
 from assistant.lifecycle.export import ExportService
 from assistant.lifecycle.maintenance import startup_checks
 from assistant.mentor import routes as mentor_routes
+from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
+from assistant.mentor.wording import SuggestionWording
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
 from assistant.retrieval import routes as retrieval_routes
@@ -137,6 +139,17 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.conversations.runner = agent_runner(default_registry(services))
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)
+    services.onboarding = Onboarding(
+        db,
+        clock,
+        services.profiles,
+        services.conversations.models,
+        services.study_sessions,
+        services.budgets,
+    )
+    services.suggestion_wording = SuggestionWording(
+        db, clock, services.conversations.models, services.study_sessions, services.budgets
+    )
     services.reviews = ReviewService(
         db, clock, services.library, services.jobs, services.continuity
     )

@@ -3,6 +3,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from assistant.identity.routes import Owner
@@ -50,6 +51,11 @@ class Report(Body):
     kind: Literal["tired", "pain", "illness", "stop"]
     goal_id: str | None = None
     note: str | None = None
+    request_id: str = RequestId
+
+
+class OnboardingTurn(Body):
+    message: str
     request_id: str = RequestId
 
 
@@ -132,10 +138,11 @@ def set_practice(
 
 
 @router.post("/me/suggestions")
-def suggest(body: Suggest, ctx: Owner, request: Request) -> dict:
-    # Deterministic and free; the request ID is accepted for symmetry with other mutations.
+async def suggest(body: Suggest, ctx: Owner, request: Request) -> dict:
+    # The choice is deterministic; a paid model only words new practice suggestions, once.
     local_date = body.local_date or _today(ctx, request)
-    items = mentor(request).suggest(ctx, local_date)
+    items = await run_in_threadpool(mentor(request).suggest, ctx, local_date)
+    items = await request.app.state.services.suggestion_wording.reword(ctx, items)
     return {"local_date": local_date, "items": [item.to_json() for item in items]}
 
 
@@ -163,3 +170,13 @@ def list_reflections(ctx: Owner, request: Request) -> dict:
 @router.post("/reflections", status_code=201)
 def reflect(body: Reflect, ctx: Owner, request: Request) -> dict:
     return mentor(request).reflect(ctx, body.message, body.request_id, body.next_step).to_json()
+
+
+@router.get("/onboarding/turns")
+def onboarding_history(ctx: Owner, request: Request) -> dict:
+    return {"items": request.app.state.services.onboarding.history(ctx)}
+
+
+@router.post("/onboarding/turns", status_code=201)
+async def onboarding_turn(body: OnboardingTurn, ctx: Owner, request: Request) -> dict:
+    return await request.app.state.services.onboarding.turn(ctx, body.message, body.request_id)

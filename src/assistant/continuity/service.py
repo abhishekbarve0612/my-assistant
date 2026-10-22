@@ -7,9 +7,10 @@ with the expected revision; every save is a new revision.
 Bookmarks are written explicitly or at a session boundary, never per message. Foreground
 work notes which workspaces it touched (`note_use`). When the study session closes,
 explicitly or after 30 idle minutes, `sweep` queues exactly one `write_bookmark` job per
-workspace used. In V1's demo mode that job writes a deterministic fallback from the open
-actions, open repair work, due recall items, and the last references; a model-written
-bookmark replaces it in Task 13. A bookmark the owner saved during that session is kept.
+workspace used. That job asks the registered bookmark writer (`set_bookmark_writer`, the
+bookmark policy) when there is one; without one, or when it declines (demo mode, budget),
+it writes a deterministic fallback from the open actions, open repair work, due recall
+items, and the last references. A bookmark the owner saved during that session is kept.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 
 from assistant.continuity import refs
@@ -280,13 +282,22 @@ class ContinuityService:
             ).fetchone()
             if (
                 previous is not None
-                and previous["origin"] != "fallback"
+                and previous["origin"] not in AUTOMATIC
                 and session is not None
                 and previous["created_at"] >= session["started_at"]
             ):
                 return {"skipped": "bookmark_saved_this_session"}
             plan = self._fallback_plan(conn, ctx, workspace_id, study_session_id)
             prior = json.loads(previous["refs_json"]) if previous else []
+            attempts = [
+                {"id": row["id"], "prompt": row["prompt"], "answer": row["answer"]}
+                for row in conn.execute(
+                    "SELECT id, prompt, answer FROM attempts WHERE owner_id = ?"
+                    " AND workspace_id = ? AND study_session_id = ? ORDER BY created_at, rowid",
+                    (ctx.owner_id, workspace_id, study_session_id),
+                )
+            ]
+            actions = refs.open_actions(conn, ctx, workspace_id)
         merged: list[dict] = []
         for ref in plan.refs + prior:
             key = (ref["kind"], ref["id"], ref.get("revision"))
@@ -299,6 +310,13 @@ class ContinuityService:
                 "resolved": json.loads(previous["resolved_json"]) if previous else [],
                 "difficulty": previous["difficulty"] if previous else None,
                 "next_step": plan.next_step,
+                "refs": merged[:FALLBACK_REFS],
+            },
+            # What a bookmark writer sees; the job drops it before storing a result.
+            "inputs": {
+                "previous": _bookmark(previous).to_json() if previous else None,
+                "attempts": attempts,
+                "open_actions": actions,
                 "refs": merged[:FALLBACK_REFS],
             },
         }
@@ -423,12 +441,52 @@ class ContinuityService:
         return inputs
 
 
-# The write_bookmark job (demo / deterministic fallback).
+# The write_bookmark job: the registered writer, else the deterministic fallback.
+
+# Origins of bookmarks written at a session boundary rather than by the owner.
+AUTOMATIC = {"fallback", "model"}
+BookmarkWriter = Callable[[JobRuntime, Job, dict], Awaitable[dict | None]]
+_writer: BookmarkWriter | None = None
+
+
+def set_bookmark_writer(writer: BookmarkWriter | None) -> None:
+    """`await writer(runtime, job, inputs)` returns {resolved, difficulty, next_step}, or
+    None to keep the fallback (no live model, budget refused)."""
+    global _writer
+    _writer = writer
+
+
+def get_bookmark_writer() -> BookmarkWriter | None:
+    return _writer
+
+
+def _written(value: dict) -> dict:
+    try:
+        resolved = [clean_text(item, "A resolved item", 300) for item in value["resolved"]][:5]
+        difficulty = value.get("difficulty") or None
+        if difficulty is not None:
+            difficulty = clean_text(difficulty, "The difficulty", 300)
+        next_step = clean_text(value["next_step"], "The next step", 500)
+    except (KeyError, TypeError) as exc:
+        raise DomainError("invalid", "The bookmark writer returned an unexpected shape.") from exc
+    return {"resolved": resolved, "difficulty": difficulty, "next_step": next_step}
 
 
 async def _run_write_bookmark(job: Job, runtime: JobRuntime) -> dict:
     service = ContinuityService(runtime.service.db, runtime.service.clock, jobs=runtime.service)
-    return service.fallback(job.ctx, job.workspace_id, job.payload["study_session_id"])
+    result = service.fallback(job.ctx, job.workspace_id, job.payload["study_session_id"])
+    inputs = result.pop("inputs", None)
+    if "bookmark" not in result or _writer is None:
+        return result
+    written = await _writer(runtime, job, inputs)
+    if written is None:
+        return result
+    try:
+        result["bookmark"] = {**result["bookmark"], **_written(written)}
+    except DomainError:
+        return result  # an unusable answer keeps the fallback
+    result["origin"] = "model"
+    return result
 
 
 def _publish_write_bookmark(job: Job, result: dict):
@@ -443,7 +501,7 @@ def _publish_write_bookmark(job: Job, result: dict):
             result["bookmark"],
             revision=result["revision"],
             parent=parent,
-            origin="fallback",
+            origin=result.get("origin", "fallback"),
             created_at=result["created_at"],
             study_session_id=job.payload["study_session_id"],
         )

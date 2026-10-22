@@ -21,18 +21,22 @@ Directness = Literal["gentle", "direct", "blunt"]
 Initiative = Literal["on_request", "within_goals"]
 Detail = Literal["brief", "balanced", "deep"]
 Language = Literal["english", "hinglish"]
+# A tone layered on directness (V3 task F4); evidence rules and care guardrails never change.
+Voice = Literal["plain", "senior_engineer", "coach", "socratic", "dry_humour"]
 
 DEFAULT_SETTINGS = {
     "directness": "direct",
     "initiative": "within_goals",
     "detail": "brief",
     "language": "english",
+    "voice": "plain",
 }
 SETTING_CHOICES = {
     "directness": get_args(Directness),
     "initiative": get_args(Initiative),
     "detail": get_args(Detail),
     "language": get_args(Language),
+    "voice": get_args(Voice),
 }
 MAX_TITLE = 200
 
@@ -160,11 +164,11 @@ class SettingsService:
             merged = {**self._get(conn, ctx), **changes}
             conn.execute(
                 "INSERT INTO owner_settings"
-                " (owner_id, directness, initiative, detail, language, timezone, updated_at)"
-                " VALUES (:owner_id, :directness, :initiative, :detail, :language, :timezone,"
-                " :updated_at) ON CONFLICT(owner_id) DO UPDATE SET"
+                " (owner_id, directness, initiative, detail, language, voice, timezone,"
+                " updated_at) VALUES (:owner_id, :directness, :initiative, :detail, :language,"
+                " :voice, :timezone, :updated_at) ON CONFLICT(owner_id) DO UPDATE SET"
                 " directness = excluded.directness, initiative = excluded.initiative,"
-                " detail = excluded.detail, language = excluded.language,"
+                " detail = excluded.detail, language = excluded.language, voice = excluded.voice,"
                 " timezone = excluded.timezone, updated_at = excluded.updated_at",
                 {**merged, "owner_id": ctx.owner_id, "updated_at": self.clock.now().isoformat()},
             )
@@ -181,7 +185,7 @@ class SettingsService:
     @staticmethod
     def _get(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:
         row = conn.execute(
-            "SELECT directness, initiative, detail, language, timezone FROM owner_settings"
+            "SELECT directness, initiative, detail, language, voice, timezone FROM owner_settings"
             " WHERE owner_id = ?",
             (ctx.owner_id,),
         ).fetchone()

@@ -396,6 +396,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+# The interviewer keeps a neutral tone, like a real interview.
+VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
 
 
 def policy(name: str, settings: dict | None = None) -> Policy:
@@ -408,7 +410,8 @@ def policy(name: str, settings: dict | None = None) -> Policy:
         text += "\n\nOnly the JSON object, no other text."
     blocks = [SystemBlock(text, "stable", cache=False)]
     # One cache point closes the stable layer, after the owner's style line.
-    blocks.append(SystemBlock(style(settings or {}), "stable", cache=True))
+    voiced = name in VOICED_POLICIES
+    blocks.append(SystemBlock(style(settings or {}, voiced=voiced), "stable", cache=True))
     return Policy(
         name=name,
         tier=tier,

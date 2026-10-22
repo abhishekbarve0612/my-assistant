@@ -186,3 +186,15 @@ def test_the_assistant_can_only_propose_a_preference(app, services, ctx, workspa
         headers=HEADERS,
     ).json()
     assert confirmed["state"] == "active"
+
+
+def test_he_picks_a_voice_from_the_short_list(app, services, ctx):
+    client = TestClient(app)
+    changed = client.patch(
+        "/api/v1/settings", json={"voice": "socratic", "request_id": "v1"}, headers=HEADERS
+    )
+    assert changed.status_code == 200 and changed.json()["voice"] == "socratic"
+    bad = client.patch(
+        "/api/v1/settings", json={"voice": "pirate", "request_id": "v2"}, headers=HEADERS
+    )
+    assert bad.status_code == 422

@@ -27,20 +27,41 @@ LANGUAGE = {
     " in Latin letters (never Devanagari). Keep technical terms in English.",
 }
 
+# Voices layer a tone on top of directness (V3 task F4). They never change what counts as
+# evidence, the quoting rules, or the care guardrails.
+VOICE = {
+    "plain": "",
+    "senior_engineer": "Voice: a calm senior engineer pairing with a colleague; practical,"
+    " a little understated, sharing how things go in real teams.",
+    "coach": "Voice: an encouraging coach; short, energetic sentences that point at the next"
+    " rep, never hype.",
+    "socratic": "Voice: Socratic; lead with one good question before explaining, and let the"
+    " owner get there when they can.",
+    "dry_humour": "Voice: dry, light humour now and then; never at the owner's expense, and"
+    " never when they are struggling or upset.",
+}
+VOICE_GUARD = (
+    "The voice changes tone only: evidence rules, quoting, and care guardrails stay exactly"
+    " the same."
+)
+
 
 @cache
 def prompt(name: str) -> str:
     return resources.files(__package__).joinpath(f"{name}.md").read_text("utf-8").strip()
 
 
-def style(settings: dict) -> str:
-    return " ".join(
-        [
-            DIRECTNESS[settings.get("directness", "direct")],
-            DETAIL[settings.get("detail", "brief")],
-            LANGUAGE[settings.get("language", "english")],
-        ]
-    )
+def style(settings: dict, *, voiced: bool = False) -> str:
+    """The owner's style lines. Only conversational policies take the voice."""
+    lines = [
+        DIRECTNESS[settings.get("directness", "direct")],
+        DETAIL[settings.get("detail", "brief")],
+        LANGUAGE[settings.get("language", "english")],
+    ]
+    voice = VOICE.get(settings.get("voice", "plain"), "")
+    if voiced and voice:
+        lines += [voice, VOICE_GUARD]
+    return " ".join(lines)
 
 
 def volatile_text(local_now: datetime) -> str:

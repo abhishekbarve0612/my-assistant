@@ -1333,6 +1333,12 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX lookbacks_owner ON lookbacks(owner_id, created_at)
         """,
     ),
+    (
+        732,
+        """
+        ALTER TABLE owner_settings ADD COLUMN voice TEXT NOT NULL DEFAULT 'plain'
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

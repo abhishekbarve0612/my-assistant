@@ -13,6 +13,7 @@ from assistant.workspaces.service import (
     Language,
     SettingsService,
     ThreadRole,
+    Voice,
     WorkspaceService,
 )
 
@@ -35,6 +36,7 @@ class PatchSettings(BaseModel):
     initiative: Initiative | None = None
     detail: Detail | None = None
     language: Language | None = None
+    voice: Voice | None = None
     timezone: str | None = None
     request_id: str = RequestId
 

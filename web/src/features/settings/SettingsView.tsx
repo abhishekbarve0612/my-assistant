@@ -3,7 +3,7 @@ import {
   ApiError, addSourceFolder, connectCalendar, disconnectCalendar, getBudgets, getCalendar, getSettings, getUsage,
   getPushStatus, listSourceFolders, newRequestId, patchBudgets, patchSettings, removeSourceFolder, sendTestPush,
 } from "../../api/client";
-import type { Budgets, CalendarStatus, DeliverySettings, Health, PushStatus, SourceFolder, UsageDay } from "../../api/contracts";
+import type { Budgets, CalendarStatus, DeliverySettings, Health, PushStatus, SourceFolder, UsageDay, Voice } from "../../api/contracts";
 import { PushSetupError, currentSubscription, pushSupport, turnOff, turnOn } from "../../pwa/push";
 import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
@@ -22,6 +22,15 @@ const DETAIL = [
 const USD = /^\d{1,6}(\.\d{1,6})?$/;
 
 /** A section whose route isn't installed yet says so instead of failing. */
+
+/** Optional tones on top of directness. They never change how evidence is checked. */
+const VOICES: { id: Voice; label: string; description: string }[] = [
+  { id: "plain", label: "Plain", description: "No particular character. The default." },
+  { id: "senior_engineer", label: "Senior engineer", description: "Calm and practical, like pairing with a colleague." },
+  { id: "coach", label: "Coach", description: "Encouraging and short, pointing at the next rep." },
+  { id: "socratic", label: "Socratic", description: "Asks a good question before explaining." },
+  { id: "dry_humour", label: "Dry humour", description: "A little wit now and then, never at your expense." },
+];
 
 export function SettingsView({ providerMode }: { providerMode: Health["provider_mode"] }) {
   return <section className="page settings">
@@ -69,7 +78,7 @@ function DeliverySection() {
     } finally { setSaving(false); }
   };
 
-  return <Section title="How the assistant talks to you" intro="Delivery preferences, shared by Tutor, Coach, and Mentor.">
+  return <Section title="How the assistant talks to you" intro="Delivery preferences, shared by Tutor, Coach, Mentor, and Thinking partner. The interviewer keeps a neutral voice.">
     <Notice notice={notice} />
     {!settings && !notice && <Loading />}
     {settings && <>
@@ -77,6 +86,7 @@ function DeliverySection() {
       <ChoiceCards legend="Initiative" name="initiative" options={INITIATIVE} value={settings.initiative} disabled={saving} onChange={(initiative) => void change({ initiative })} />
       <ChoiceCards legend="Detail" name="detail" options={DETAIL} value={settings.detail} disabled={saving} onChange={(detail) => void change({ detail })} />
       <ChoiceCards legend="Language" name="language" options={LANGUAGES} value={settings.language} disabled={saving} onChange={(language) => void change({ language })} />
+      <ChoiceCards legend="Voice" name="voice" options={VOICES} value={settings.voice ?? "plain"} disabled={saving} onChange={(voice) => void change({ voice })} />
       <Field label="Time zone" hint="Used for Today, daily limits, and reminders.">
         {zones.length
           ? <select value={settings.timezone} disabled={saving} onChange={(event) => void change({ timezone: event.target.value })}>

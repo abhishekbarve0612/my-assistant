@@ -80,8 +80,12 @@ export interface DeliverySettings {
   initiative: Initiative;
   detail: Detail;
   language: Language;
+  /** A tone layered on directness (V3); the interviewer stays neutral. */
+  voice?: Voice;
   timezone: string;
 }
+
+export type Voice = "plain" | "senior_engineer" | "coach" | "socratic" | "dry_humour";
 
 /** Limits cross the API as decimal USD strings; null means no paid budget is configured. */
 export interface Budgets {

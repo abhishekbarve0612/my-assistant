@@ -190,3 +190,13 @@ async def test_run_policy_reserves_and_reconciles(db, clock, owner):
             "SELECT state FROM budget_reservations WHERE request_id = 'bm-2'"
         ).fetchone()["state"]
     assert state == "observed"
+
+
+def test_a_voice_changes_tone_only_and_never_the_interviewer():
+    plain = policy("tutor", {"voice": "plain"}).system_blocks[1].text
+    coach = policy("tutor", {"voice": "coach"}).system_blocks[1].text
+    assert "Voice:" not in plain and "Voice: an encouraging coach" in coach
+    assert "evidence rules, quoting, and care guardrails stay exactly the same" in coach
+    assert policy("tutor", {"voice": "coach"}).system_blocks[0] == policy("tutor").system_blocks[0]
+    assert "Voice:" not in policy("interviewer", {"voice": "coach"}).system_blocks[1].text
+    assert "Voice:" not in policy("feedback", {"voice": "coach"}).system_blocks[1].text

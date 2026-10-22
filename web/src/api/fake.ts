@@ -86,7 +86,7 @@ export class FakeServer {
   threads: Thread[] = [];
   messages: (Message & { thread_id: string })[] = [];
   turns = new Map<string, FakeTurn>();
-  settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", timezone: "Asia/Kolkata" };
+  settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
   profile: Profile;
   proposals: ProfileProposal[] = [];

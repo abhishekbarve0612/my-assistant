@@ -1,0 +1,111 @@
+"""The model port: what the assistant asks of any model, and what comes back.
+
+Every adapter (demo, legacy Chatty wrappers, the native Anthropic adapter) takes a
+`ModelRequest` and streams `ModelEvent`s. Content blocks use one canonical shape:
+`{"type": "text", "text": ...}`, `{"type": "tool_use", "id", "name", "input"}` and
+`{"type": "tool_result", "tool_use_id", "content", "is_error"}`.
+
+System content is a list of blocks in three layers. Adapters lay them out stable, then
+slow, then volatile, so the cached prefix stays byte-identical between turns.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+Layer = Literal["stable", "slow", "volatile"]
+Tier = Literal["conversation", "background"]
+EventType = Literal["text_delta", "tool_call", "usage", "completed", "failed"]
+
+LAYER_ORDER: dict[str, int] = {"stable": 0, "slow": 1, "volatile": 2}
+EVENT_TYPES = frozenset({"text_delta", "tool_call", "usage", "completed", "failed"})
+
+
+@dataclass(frozen=True)
+class SystemBlock:
+    text: str
+    # stable: role and style policy. slow: About me, goals. volatile: time, bookmark,
+    # retrieved context.
+    layer: Layer
+    # Ask the provider to cache the prefix up to and including this block.
+    cache: bool = False
+
+
+@dataclass(frozen=True)
+class ModelMessage:
+    role: Literal["user", "assistant"]
+    content: list[dict]
+
+    @classmethod
+    def text(cls, role: Literal["user", "assistant"], text: str) -> ModelMessage:
+        return cls(role, [{"type": "text", "text": text}])
+
+    def plain_text(self) -> str:
+        return "".join(b.get("text", "") for b in self.content if b.get("type") == "text")
+
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    name: str
+    description: str
+    input_schema: dict
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    system: list[SystemBlock]
+    messages: list[ModelMessage]
+    max_output_tokens: int
+    tier: Tier = "conversation"
+    role: str = "tutor"
+    tools: list[ToolDefinition] = field(default_factory=list)
+    # Provider-hosted tools, such as web_search and web_fetch.
+    server_tools: list[str] = field(default_factory=list)
+    # Who the call is for: owner, workspace, turn, study session. Never sent to a provider.
+    attribution: dict = field(default_factory=dict)
+
+    def ordered_system(self) -> list[SystemBlock]:
+        """System blocks in layer order; within a layer the given order is kept."""
+        return sorted(self.system, key=lambda block: LAYER_ORDER[block.layer])
+
+    def system_text(self, layer: Layer) -> str:
+        return "\n\n".join(b.text for b in self.ordered_system() if b.layer == layer)
+
+
+@dataclass(frozen=True)
+class ModelEvent:
+    """One streamed event.
+
+    text_delta {text} · tool_call {id, name, arguments} · usage {parts, web_searches,
+    final} where parts are `chatty.pricing.UsagePart` field dicts, one per model call, and
+    a later usage event replaces an earlier one · completed {stop_reason} · failed {code,
+    message, retryable}.
+    """
+
+    type: EventType
+    payload: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.type not in EVENT_TYPES:
+            raise ValueError(f"unknown model event type: {self.type}")
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    native_tools: bool = False
+    server_tools: bool = False
+    prompt_cache: bool = False
+    usage: bool = False
+    conservative_quote: bool = False
+    # A paid model needs a budget reservation before every call.
+    paid: bool = False
+
+
+class ModelPort(Protocol):
+    # The model identifier used for pricing ("demo" for the demo provider).
+    model: str
+    capabilities: Capabilities
+
+    def stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]: ...

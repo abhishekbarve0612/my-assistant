@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><title>Binary Search</title>
+<style>body { color: red }</style><script>window.track = true;</script></head>
+<body>
+<nav><a href="/">Home</a> <a href="/library">Library</a></nav>
+<p>An introduction before any heading.</p>
+<h1 id="binary-search">Binary search</h1>
+<p>Binary search halves the search range on every step, so it needs a <em>sorted</em> array.</p>
+<h2 id="the-loop">The loop</h2>
+<p>Keep <code>lo</code> and <code>hi</code> and compare against the middle.</p>
+<pre><code>int lo = 0, hi = n - 1;
+while (lo &lt;= hi) {
+    int mid = lo + (hi - lo) / 2;
+
+    if (a[mid] == target) return mid;
+}</code></pre>
+<h2>Complexity</h2>
+<table><tr><th>Case</th><th>Time</th></tr><tr><td>Worst</td><td>O(log n)</td></tr></table>
+<ul><li>Iterative uses O(1) space.</li><li>Recursive uses O(log n) stack.</li></ul>
+<h2>Complexity</h2>
+<p>Café note: a repeated heading gets its own location.</p>
+<form><input name="q"><button>Search</button></form>
+</body></html>

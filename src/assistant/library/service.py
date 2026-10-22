@@ -631,3 +631,20 @@ def _ancestry(conn: sqlite3.Connection, node_id: str) -> list[sqlite3.Row]:
 def _is_active(conn: sqlite3.Connection, node_id: str) -> bool:
     """Neither the node nor any folder above it is in Trash."""
     return all(row["trashed_at"] is None for row in _ancestry(conn, node_id))
+
+
+def note_ref_available(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -> bool:
+    """A stored {kind: study_guide|my_note, id, revision?} still points at a live note."""
+    row = conn.execute(
+        "SELECT n.kind FROM library_nodes n JOIN workspaces w ON w.id = n.workspace_id"
+        " WHERE n.id = ? AND n.owner_id = ? AND w.archived_at IS NULL",
+        (ref.get("id"), ctx.owner_id),
+    ).fetchone()
+    if row is None or row["kind"] != ref.get("kind") or not _is_active(conn, ref["id"]):
+        return False
+    if ref.get("revision") is None:
+        return True
+    revision = conn.execute(
+        "SELECT 1 FROM note_revisions WHERE id = ? AND note_id = ?", (ref["revision"], ref["id"])
+    ).fetchone()
+    return revision is not None

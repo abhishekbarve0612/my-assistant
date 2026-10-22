@@ -423,3 +423,18 @@ def test_library_routes(tmp_path):
         )
         assert stale.status_code == 409
         assert client.get(f"/api/v1/notes/{result['id']}/revisions/nope/view").status_code == 404
+
+
+def test_note_references_resolve(db, lib, owner, other_owner):
+    from assistant.library.service import note_ref_available
+
+    mine = lib.act(type="create_note", kind="my_note", title="Mine", markdown="x")
+    ref = {"kind": "my_note", "id": mine.id, "revision": mine.note_revision}
+    with db.read() as conn:
+        assert note_ref_available(conn, owner, ref)
+        assert not note_ref_available(conn, other_owner, ref)
+        assert not note_ref_available(conn, owner, {**ref, "kind": "study_guide"})
+        assert not note_ref_available(conn, owner, {**ref, "revision": "invented"})
+    lib.act(type="trash", node_id=mine.id)
+    with db.read() as conn:
+        assert not note_ref_available(conn, owner, ref)

@@ -34,6 +34,8 @@ from assistant.learning.service import LearningService
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
+from assistant.sources import routes as source_routes
+from assistant.sources.service import SourceService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces import routes as workspace_routes
@@ -89,6 +91,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         library=LibraryService(db, clock, blobs),
         coaching=CoachingService(db, clock),
         weekly_checkins=WeeklyCheckIns(db, clock),
+        sources=SourceService(db, clock, blobs, data_dir=settings.data_dir),
     )
     services = app.state.services
     services.conversations = ConversationService(
@@ -138,5 +141,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(conversation_routes.router)
     api.include_router(learning_routes.router)
     api.include_router(continuity_routes.router)
+    api.include_router(source_routes.router)
     app.include_router(api)
     return app

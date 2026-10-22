@@ -12,6 +12,10 @@ from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.config import Settings
+from assistant.continuity import routes as continuity_routes
+from assistant.continuity.memory import MemoryService
+from assistant.continuity.profile import ProfileService
+from assistant.continuity.service import ContinuityService
 from assistant.conversations import routes as conversation_routes
 from assistant.conversations.service import ConversationService
 from assistant.core.clock import Clock, SystemClock
@@ -22,6 +26,9 @@ from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
+from assistant.learning import routes as learning_routes
+from assistant.learning.recall import RecallService
+from assistant.learning.service import LearningService
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
@@ -94,6 +101,15 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
+    services.profiles = ProfileService(db, clock, services.settings)
+    services.memory = MemoryService(db, clock)
+    services.continuity = ContinuityService(
+        db, clock, services.study_sessions, services.jobs, services.profiles
+    )
+    services.learning = LearningService(db, clock, services.continuity)
+    services.recall = RecallService(db, clock)
+    # Sessions that closed while the app was not running still get their bookmark jobs.
+    services.continuity.sweep_all()
 
     # The last middleware added runs first: unknown hosts are refused before anything else.
     app.add_middleware(identity_routes.MutationGuard, allowed_hosts=settings.allowed_hosts)
@@ -116,5 +132,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(library_routes.router)
     api.include_router(coaching_routes.router)
     api.include_router(conversation_routes.router)
+    api.include_router(learning_routes.router)
+    api.include_router(continuity_routes.router)
     app.include_router(api)
     return app

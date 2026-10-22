@@ -1,0 +1,244 @@
+"""Recall items: a few questions that come back at growing intervals.
+
+The assistant proposes 1 to 5 items after a study guide, note review, or attempt; nothing is
+scheduled until the owner accepts an item. An accepted item is due the next local day, and
+each review moves it along 1, 3, 7, 21, then 60 days (staying at 60). A failed recall
+resets it to 1 day. Due dates are the owner's local dates.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import timedelta
+
+from assistant.continuity import refs
+from assistant.continuity.scope import clean_text, not_found, owner_today, require_workspace
+from assistant.core.clock import Clock, stamp
+from assistant.core.contracts import DomainError, OwnerContext
+from assistant.core.db import Database
+from assistant.core.receipts import apply_once
+from assistant.learning.models import RecallItem
+
+INTERVALS = (1, 3, 7, 21, 60)
+MAX_PROPOSED = 5
+ORIGIN_KINDS = {"study_guide", "note_review", "attempt", "source", "my_note"}
+
+
+def next_interval(current: int, passed: bool) -> int:
+    if not passed:
+        return INTERVALS[0]
+    for step in INTERVALS:
+        if step > current:
+            return step
+    return INTERVALS[-1]
+
+
+def _item(row: sqlite3.Row) -> RecallItem:
+    return RecallItem(
+        id=row["id"],
+        question=row["question"],
+        answer_hint=row["answer_hint"],
+        origin=json.loads(row["origin_json"]),
+        interval_days=row["interval_days"],
+        due_on=row["due_on"],
+        state=row["state"],
+        workspace_id=row["workspace_id"],
+    )
+
+
+class RecallService:
+    def __init__(self, db: Database, clock: Clock) -> None:
+        self.db = db
+        self.clock = clock
+
+    def propose(
+        self,
+        ctx: OwnerContext,
+        workspace_id: str,
+        items: list[dict],
+        origin: dict,
+        request_id: str,
+    ) -> list[RecallItem]:
+        if not 1 <= len(items) <= MAX_PROPOSED:
+            raise DomainError("invalid", f"Propose 1 to {MAX_PROPOSED} recall questions.")
+        cleaned = [
+            {
+                "question": clean_text(item.get("question", ""), "A question", 500),
+                "answer_hint": clean_text(
+                    item.get("answer_hint", ""), "An answer hint", 500, required=False
+                ),
+            }
+            for item in items
+        ]
+        (origin,) = refs.clean([origin])
+        if origin["kind"] not in ORIGIN_KINDS:
+            raise DomainError("invalid", f"Recall items cannot come from {origin['kind']}.")
+        payload = {"workspace_id": workspace_id, "items": cleaned, "origin": origin}
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            require_workspace(conn, ctx, workspace_id)
+            now = stamp(self.clock.now())
+            ids = []
+            for item in cleaned:
+                item_id = uuid.uuid4().hex
+                conn.execute(
+                    "INSERT INTO recall_items (id, owner_id, workspace_id, question, answer_hint,"
+                    " origin_json, interval_days, due_on, state, created_at, updated_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'proposed', ?, ?)",
+                    (
+                        item_id,
+                        ctx.owner_id,
+                        workspace_id,
+                        item["question"],
+                        item["answer_hint"],
+                        json.dumps(origin),
+                        INTERVALS[0],
+                        now,
+                        now,
+                    ),
+                )
+                ids.append(item_id)
+            return {"ids": ids}
+
+        with self.db.write() as conn:
+            made = apply_once(
+                conn, ctx, request_id, "recall.propose", payload, mutation, self.clock
+            )
+        return [self.get(ctx, item_id) for item_id in made["ids"]]
+
+    def get(self, ctx: OwnerContext, item_id: str) -> RecallItem:
+        with self.db.read() as conn:
+            return _item(self._row(conn, ctx, item_id))
+
+    def list(
+        self, ctx: OwnerContext, workspace_id: str, state: str | None = None
+    ) -> list[RecallItem]:
+        with self.db.read() as conn:
+            require_workspace(conn, ctx, workspace_id)
+            rows = conn.execute(
+                "SELECT * FROM recall_items WHERE owner_id = ? AND workspace_id = ?"
+                " AND (? IS NULL OR state = ?) ORDER BY created_at, rowid",
+                (ctx.owner_id, workspace_id, state, state),
+            ).fetchall()
+        return [_item(row) for row in rows]
+
+    def accept(self, ctx: OwnerContext, item_id: str, request_id: str) -> RecallItem:
+        return self._decide(ctx, item_id, "active", request_id)
+
+    def dismiss(self, ctx: OwnerContext, item_id: str, request_id: str) -> RecallItem:
+        return self._decide(ctx, item_id, "dismissed", request_id)
+
+    def _decide(self, ctx: OwnerContext, item_id: str, target: str, request_id: str) -> RecallItem:
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = self._row(conn, ctx, item_id)
+            if row["state"] == target:
+                return _item(row).to_json()
+            if row["state"] != "proposed":
+                raise DomainError("conflict", f"This recall item is already {row['state']}.")
+            due = None
+            if target == "active":
+                due = owner_today(conn, ctx, self.clock) + timedelta(days=INTERVALS[0])
+                due = due.isoformat()
+            conn.execute(
+                "UPDATE recall_items SET state = ?, interval_days = ?, due_on = ?, updated_at = ?"
+                " WHERE id = ?",
+                (target, INTERVALS[0], due, stamp(self.clock.now()), item_id),
+            )
+            return _item(self._row(conn, ctx, item_id)).to_json()
+
+        with self.db.write() as conn:
+            done = apply_once(
+                conn, ctx, request_id, f"recall.{target}", {"id": item_id}, mutation, self.clock
+            )
+        return RecallItem(**done)
+
+    def due(
+        self, ctx: OwnerContext, workspace_id: str | None = None, limit: int = 20
+    ) -> list[RecallItem]:
+        """Accepted items due on or before the owner's local today, oldest first."""
+        with self.db.read() as conn:
+            if workspace_id is not None:
+                require_workspace(conn, ctx, workspace_id)
+            today = owner_today(conn, ctx, self.clock).isoformat()
+            rows = conn.execute(
+                "SELECT r.* FROM recall_items r JOIN workspaces w ON w.id = r.workspace_id"
+                " WHERE r.owner_id = ? AND r.state = 'active' AND r.due_on <= ?"
+                " AND w.archived_at IS NULL AND (? IS NULL OR r.workspace_id = ?)"
+                " ORDER BY r.due_on, r.created_at, r.rowid LIMIT ?",
+                (ctx.owner_id, today, workspace_id, workspace_id, max(1, min(limit, 100))),
+            ).fetchall()
+        return [_item(row) for row in rows]
+
+    def due_on(self, ctx: OwnerContext, workspace_id: str, local_date: str) -> list[dict]:
+        """Items due on or before a given local date (the daily plan's review slot)."""
+        with self.db.read() as conn:
+            require_workspace(conn, ctx, workspace_id)
+            rows = conn.execute(
+                "SELECT * FROM recall_items WHERE owner_id = ? AND workspace_id = ?"
+                " AND state = 'active' AND due_on <= ? ORDER BY due_on, created_at, rowid",
+                (ctx.owner_id, workspace_id, local_date),
+            ).fetchall()
+        return [_item(row).to_json() for row in rows]
+
+    def record_result(
+        self, ctx: OwnerContext, item_id: str, passed: bool, request_id: str
+    ) -> RecallItem:
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = self._row(conn, ctx, item_id)
+            if row["state"] != "active":
+                raise DomainError("conflict", "Only an accepted recall item can be reviewed.")
+            today = owner_today(conn, ctx, self.clock)
+            after = next_interval(row["interval_days"], passed)
+            conn.execute(
+                "UPDATE recall_items SET interval_days = ?, due_on = ?, updated_at = ?"
+                " WHERE id = ?",
+                (
+                    after,
+                    (today + timedelta(days=after)).isoformat(),
+                    stamp(self.clock.now()),
+                    item_id,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO recall_reviews (owner_id, item_id, passed, interval_before,"
+                " interval_after, reviewed_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    ctx.owner_id,
+                    item_id,
+                    int(bool(passed)),
+                    row["interval_days"],
+                    after,
+                    today.isoformat(),
+                    stamp(self.clock.now()),
+                ),
+            )
+            return _item(self._row(conn, ctx, item_id)).to_json()
+
+        payload = {"id": item_id, "passed": bool(passed)}
+        with self.db.write() as conn:
+            done = apply_once(conn, ctx, request_id, "recall.result", payload, mutation, self.clock)
+        return RecallItem(**done)
+
+    @staticmethod
+    def _row(conn: sqlite3.Connection, ctx: OwnerContext, item_id: str) -> sqlite3.Row:
+        row = conn.execute(
+            "SELECT * FROM recall_items WHERE id = ? AND owner_id = ?", (item_id, ctx.owner_id)
+        ).fetchone()
+        if row is None:
+            raise not_found("recall item")
+        return row
+
+
+def _resolve(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM recall_items WHERE id = ? AND owner_id = ? AND state != 'dismissed'",
+            (ref["id"], ctx.owner_id),
+        ).fetchone()
+        is not None
+    )
+
+
+refs.register("recall_item", _resolve)

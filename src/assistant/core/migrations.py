@@ -859,6 +859,25 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX deletions_target ON deletions(owner_id, target_kind, target_id);
         """,
     ),
+    # V2 phone companion owns versions 500-599.
+    (
+        500,
+        """
+        CREATE TABLE push_subscriptions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            endpoint TEXT NOT NULL,
+            p256dh TEXT NOT NULL,
+            auth TEXT NOT NULL,
+            vapid_public_key TEXT NOT NULL,
+            auth_session_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_success_at TEXT,
+            failure_count INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (owner_id, endpoint)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

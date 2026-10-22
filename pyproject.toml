@@ -20,6 +20,7 @@ dependencies = [
     "pydantic-settings>=2.4",
     "pypdf>=6.21.2",
     "python-multipart>=0.0.32",
+    "pywebpush>=2.5.0",
     "uvicorn>=0.30",
 ]
 

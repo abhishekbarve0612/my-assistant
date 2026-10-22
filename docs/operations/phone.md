@@ -55,3 +55,24 @@ A request needs a signed-in session in either of these cases:
 Only a direct request from the Mac to its loopback address skips the passphrase. Sessions
 made on the phone last 7 days of inactivity and 30 days at most, as on any other device. Sign
 out from Settings to end one.
+
+## Notifications
+
+Reminders (and, from task A5, the evening summary) can arrive as phone notifications. Turn
+them on once on each device, from inside the installed app:
+
+- **Android:** open the address in Chrome, choose *Install app* (or *Add to Home screen*),
+  open the installed app, go to Settings, then *Phone notifications*, and tap *Turn on for
+  this device*. Allow notifications when asked.
+- **iPhone (iOS 16.4 or later):** open the address in Safari, tap Share, then *Add to Home
+  Screen*. Open the app from the Home Screen (notifications do not work in a Safari tab),
+  then turn them on in Settings the same way.
+
+*Send a test* checks that a device receives them. Quiet hours and the daily limit on action
+reminders apply to notifications too. Reminders for personal (Me) goals, routine nudges and
+the weekly check-in show only "You have a reminder" on the lock screen; the text appears once
+you open the app.
+
+Notifications are signed with a key made on first start in `data/push/vapid.json`. Backups
+do not include it. If that file is lost, a new one is made and each phone turns
+notifications on again. Signing out on a device turns its notifications off.

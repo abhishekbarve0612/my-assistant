@@ -65,6 +65,8 @@ export interface FakeOptions {
 }
 
 export const FAKE_PASSPHRASE = "correct horse battery staple";
+/** An uncompressed P-256 point, shaped like the server's VAPID public key. */
+export const FAKE_PUSH_KEY = "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A";
 
 const encoder = new TextEncoder();
 const json = (data: unknown, status = 200) =>
@@ -88,6 +90,8 @@ export class FakeServer {
   readonly learning: FakeLearning = new FakeLearning(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
+  pushEndpoints = new Set<string>();
+  pushSent = 0;
   nodes: FakeNode[] = [];
   libraryRevisions = new Map<string, number>();
   sources: (Source & { workspace_id: string })[] = [];
@@ -309,6 +313,18 @@ export class FakeServer {
       return json(this.calendar);
     }
     if (path === "/calendar/connect") return json({ auth_url: "https://accounts.example.test/oauth" });
+    if (path === "/companion/push") return json({ public_key: FAKE_PUSH_KEY, devices: this.pushEndpoints.size });
+    if (path === "/companion/push-subscriptions") {
+      const endpoint = String(body?.endpoint ?? "");
+      if (method === "DELETE") return json({ removed: Number(this.pushEndpoints.delete(endpoint)) });
+      if (!endpoint.startsWith("https://")) return error(422, "invalid", "A push endpoint is an https address.");
+      this.pushEndpoints.add(endpoint);
+      return json({ subscribed: true });
+    }
+    if (path === "/companion/push-test") {
+      this.pushSent += this.pushEndpoints.size;
+      return json({ sent: this.pushEndpoints.size, removed: 0, failed: 0 });
+    }
 
     if ((match = m(/^\/workspaces\/([^/]+)\/library$/))) {
       if (!this.workspaces.some((w) => w.id === match![1])) return error(404, "not_found", "That workspace was not found.");

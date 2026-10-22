@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError, addSourceFolder, connectCalendar, disconnectCalendar, getBudgets, getCalendar, getSettings, getUsage,
-  listSourceFolders, newRequestId, patchBudgets, patchSettings, removeSourceFolder,
+  getPushStatus, listSourceFolders, newRequestId, patchBudgets, patchSettings, removeSourceFolder, sendTestPush,
 } from "../../api/client";
-import type { Budgets, CalendarStatus, DeliverySettings, Health, SourceFolder, UsageDay } from "../../api/contracts";
+import type { Budgets, CalendarStatus, DeliverySettings, Health, PushStatus, SourceFolder, UsageDay } from "../../api/contracts";
+import { PushSetupError, currentSubscription, pushSupport, turnOff, turnOn } from "../../pwa/push";
 import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
@@ -28,6 +29,7 @@ export function SettingsView({ providerMode }: { providerMode: Health["provider_
     <DeliverySection />
     <SpendingSection providerMode={providerMode} />
     <SourceFoldersSection />
+    <PhoneNotificationsSection />
     <CalendarSection />
   </section>;
 }
@@ -266,5 +268,54 @@ function CalendarSection() {
         <Button type="button" variant="outline" busy={busy} onClick={() => void disconnect()}>Disconnect</Button></div>
       : <div className="form-actions"><p className="muted">Not connected.</p>
         <Button type="button" variant="outline" busy={busy} onClick={() => void connect()}>Connect Google Calendar</Button></div>)}
+  </Section>;
+}
+
+function PhoneNotificationsSection() {
+  const support = pushSupport();
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const loaded = await getPushStatus();
+      setStatus(loaded);
+      if (support === "supported") setSubscription(await currentSubscription(loaded.public_key));
+    } catch (error) {
+      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load notification settings.", action: { label: "Retry", run: () => void load() } });
+    }
+  }, [support]);
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async (step: () => Promise<string | void>) => {
+    setBusy(true); setNotice(null);
+    try {
+      const message = await step();
+      if (message) setNotice({ message });
+      await load();
+    } catch (error) {
+      setNotice({ message: error instanceof ApiError || error instanceof PushSetupError ? error.message : "Couldn't change notifications on this device." });
+    } finally { setBusy(false); }
+  };
+
+  const test = async () => {
+    const result = await sendTestPush();
+    return result.sent ? `Sent to ${result.sent} ${result.sent === 1 ? "device" : "devices"}.` : "No device has notifications on.";
+  };
+
+  const others = status ? status.devices - (subscription ? 1 : 0) : 0;
+  return <Section title="Phone notifications" intro="Reminders and the evening summary arrive on devices that turn notifications on. They work while the Mac is awake; Google Calendar covers the times it sleeps.">
+    <Notice notice={notice} tone="info" />
+    {support === "needs-install" && <p className="muted">On iPhone, first add this app to the Home Screen (Share, then Add to Home Screen), open it from there, and come back to this page.</p>}
+    {support === "unsupported" && <p className="muted">This browser can't receive notifications.</p>}
+    {support === "supported" && status && (subscription
+      ? <div className="form-actions"><p>On for this device.</p>
+        <Button type="button" variant="outline" busy={busy} onClick={() => void run(test)}>Send a test</Button>
+        <Button type="button" variant="outline" busy={busy} onClick={() => void run(() => turnOff(subscription))}>Turn off on this device</Button></div>
+      : <div className="form-actions"><p className="muted">Off for this device.</p>
+        <Button type="button" variant="outline" busy={busy} onClick={() => void run(() => turnOn(status.public_key))}>Turn on for this device</Button></div>)}
+    {status && others > 0 && <p className="muted">{others === 1 ? "1 other device has" : `${others} other devices have`} notifications on.</p>}
   </Section>;
 }

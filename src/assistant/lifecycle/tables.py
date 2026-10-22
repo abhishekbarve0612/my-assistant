@@ -42,6 +42,7 @@ EXCLUDED = {
     "operation_receipts": "retry bookkeeping",
     "jobs": "queue bookkeeping; results live in their own records",
     "schema_version": "recorded in the manifest",
+    "push_subscriptions": "a device's push address; the phone subscribes again after a restore",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

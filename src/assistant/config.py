@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # example "my-mac.tail1234.ts.net". Requests for it always need the owner's passphrase,
     # even though the app itself stays on loopback.
     phone_host: str | None = None
+    # Who push services can contact about this sender (the VAPID "sub" claim): a mailto: or
+    # https: address. Defaults to the phone host's https address.
+    push_contact: str | None = None
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
     # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and

@@ -2,8 +2,10 @@
  *
  * It keeps only the app shell (the page, scripts, styles, fonts and icons) so the installed app
  * opens offline with a plain "You're offline" notice. It never stores API responses: notes,
- * plans and Me records stay on the Mac, not on a lost phone. Push messages are handled here
- * from task A4 on.
+ * plans and Me records stay on the Mac, not on a lost phone.
+ *
+ * It also shows push notifications (reminders and the evening summary). Tapping one opens the
+ * app at the page the message names, reusing an open window when there is one.
  */
 const SHELL_CACHE = "assistant-shell-v1";
 const OFFLINE_HTML =
@@ -56,4 +58,55 @@ async function shellResponse(request) {
     }
     throw error;
   }
+}
+
+const FALLBACK_MESSAGE = { title: "Assistant", body: "Open the app to see what's new.", url: "/today" };
+
+/** Only a same-origin path can be opened from a notification. */
+function safePath(url) {
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") ? url : "/today";
+}
+
+function readMessage(event) {
+  try {
+    const data = event.data ? event.data.json() : {};
+    return {
+      title: typeof data.title === "string" && data.title ? data.title : FALLBACK_MESSAGE.title,
+      body: typeof data.body === "string" ? data.body : FALLBACK_MESSAGE.body,
+      tag: typeof data.tag === "string" ? data.tag : undefined,
+      url: safePath(data.url),
+    };
+  } catch {
+    return FALLBACK_MESSAGE;
+  }
+}
+
+self.addEventListener("push", (event) => {
+  const message = readMessage(event);
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      tag: message.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: message.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(openApp(target));
+});
+
+async function openApp(target) {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+  if (open) {
+    const focused = await open.focus();
+    if (focused && "navigate" in focused) await focused.navigate(target);
+    return;
+  }
+  await self.clients.openWindow(target);
 }

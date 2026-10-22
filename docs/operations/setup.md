@@ -24,6 +24,7 @@ the directory you start the app from.
 | `ASSISTANT_ANTHROPIC_API_KEY` | unset | Also read from `ANTHROPIC_API_KEY`. |
 | `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar (below). |
 | `ASSISTANT_PHONE_HOST` | unset | The Mac's Tailscale name for phone access. See [phone.md](phone.md). |
+| `ASSISTANT_PUSH_CONTACT` | unset | Contact address push services see for this sender (`mailto:` or `https:`). Defaults to `https://` plus the phone host. |
 
 ## Going live: set a spending limit first
 

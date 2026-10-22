@@ -16,11 +16,19 @@ function loadWorker(network: (request: Request) => Promise<Response>) {
     put: async (key: Request | string, response: Response) => void store.set(keyOf(key), response),
     match: async (key: Request | string) => store.get(keyOf(key))?.clone(),
   };
+  const shown: { title: string; options: NotificationOptions }[] = [];
+  const windows: { url: string; navigated?: string; focus: () => Promise<unknown>; navigate: (url: string) => Promise<unknown> }[] = [];
+  const opened: string[] = [];
   const self = {
     location: new URL(ORIGIN),
     addEventListener: (type: string, handler: Handler) => (handlers[type] = handler),
     skipWaiting: () => undefined,
-    clients: { claim: async () => undefined },
+    registration: { showNotification: async (title: string, options: NotificationOptions) => void shown.push({ title, options }) },
+    clients: {
+      claim: async () => undefined,
+      matchAll: async () => windows,
+      openWindow: async (url: string) => void opened.push(url),
+    },
   };
   const caches = { open: async () => cache, keys: async () => [], delete: async () => true };
   new Function("self", "caches", "fetch", source)(self, caches, network);
@@ -33,7 +41,19 @@ function loadWorker(network: (request: Request) => Promise<Response>) {
     handlers.fetch({ request: req, respondWith: (r: Promise<Response>) => (answered = r) });
     return answered;
   }
-  return { request, store };
+  /** Dispatches an event that uses waitUntil, and waits for its work. */
+  async function dispatch(type: string, event: object) {
+    let work: Promise<unknown> = Promise.resolve();
+    handlers[type]({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
+    await work;
+  }
+  const push = (data: unknown) =>
+    dispatch("push", { data: { json: () => (typeof data === "string" ? JSON.parse(data) : data) } });
+  const click = (url: unknown) => {
+    const notification = { data: { url }, closed: false, close() { this.closed = true; } };
+    return dispatch("notificationclick", { notification }).then(() => notification);
+  };
+  return { request, store, push, click, shown, windows, opened };
 }
 
 // A same-origin response, as the browser would type it.
@@ -72,6 +92,44 @@ describe("service worker", () => {
     online = false;
     const page = await worker.request("/today", { mode: "navigate" });
     expect(await page!.text()).toContain("You're offline");
+  });
+});
+
+describe("service worker notifications", () => {
+  let worker: ReturnType<typeof loadWorker>;
+  beforeEach(() => {
+    worker = loadWorker(offline);
+  });
+
+  it("shows a pushed message with its tag and page", async () => {
+    await worker.push({ title: "Read chapter 3", body: "Due now.", url: "/today", tag: "reminder-r1" });
+    expect(worker.shown).toHaveLength(1);
+    expect(worker.shown[0].title).toBe("Read chapter 3");
+    expect(worker.shown[0].options).toMatchObject({ body: "Due now.", tag: "reminder-r1", data: { url: "/today" } });
+  });
+
+  it("falls back to a plain message for an unreadable push", async () => {
+    await worker.push("not json");
+    expect(worker.shown[0].title).toBe("Assistant");
+    expect(worker.shown[0].options.data).toEqual({ url: "/today" });
+  });
+
+  it("opens only same-origin pages", async () => {
+    await worker.push({ title: "x", url: "https://evil.example/" });
+    await worker.push({ title: "y", url: "//evil.example/" });
+    expect(worker.shown.map((n) => n.options.data)).toEqual([{ url: "/today" }, { url: "/today" }]);
+  });
+
+  it("opens the app at the message's page, reusing an open window", async () => {
+    const closed = await worker.click("/me");
+    expect(closed.closed).toBe(true);
+    expect(worker.opened).toEqual([`${ORIGIN}/me`]);
+
+    const open = { url: `${ORIGIN}/library`, focus: async () => open, navigate: async (url: string) => { open.navigated = url; } } as (typeof worker.windows)[number];
+    worker.windows.push(open);
+    await worker.click("/today");
+    expect(open.navigated).toBe(`${ORIGIN}/today`);
+    expect(worker.opened).toHaveLength(1);
   });
 });
 

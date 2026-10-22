@@ -20,6 +20,8 @@ from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.service import CoachingService
 from assistant.coaching.weekly import WeeklyCheckIns
+from assistant.companion import routes as companion_routes
+from assistant.companion.push import PushChannel, build_push
 from assistant.config import Settings
 from assistant.continuity import routes as continuity_routes
 from assistant.continuity.memory import MemoryService
@@ -52,6 +54,7 @@ from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
 from assistant.reminders import routes as reminder_routes
+from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
 from assistant.research import routes as research_routes
 from assistant.research.service import ResearchService
@@ -183,9 +186,17 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.deletions = DeletionService(db, clock, blobs)
     # Reports (and logs) damage or missing files; it never repairs or resets data.
     app.state.health = startup_checks(db, blobs, settings)
+    # Phones that turned notifications on; signing out stops them on that device.
+    services.push = build_push(db, clock, settings)
+    services.identity.on_logout.append(services.push.forget_session)
     services.reminders = ReminderScheduler(
         db,
         clock,
+        channels=[
+            InAppChannel(clock),
+            BrowserNotificationChannel(clock),
+            PushChannel(db, services.push),
+        ],
         calendar=services.calendar,
         on_morning=morning_plans(services.workspaces, services.daily_plans),
         routine=MentorRoutine(db, services.mentor),
@@ -223,6 +234,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
+    api.include_router(companion_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

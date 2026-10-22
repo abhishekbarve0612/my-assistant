@@ -8,6 +8,7 @@ the only thing stored. Sessions end after 7 idle days or 30 days in total.
 import hashlib
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -42,6 +43,8 @@ class IdentityService:
         self.db = db
         self.clock = clock
         self.settings = settings
+        # Called after a sign-out, for features that keep per-device records.
+        self.on_logout: list[Callable[[OwnerContext], None]] = []
 
     def ensure_local_owner(self) -> str:
         with self.db.write() as conn:
@@ -146,6 +149,8 @@ class IdentityService:
                 "UPDATE auth_sessions SET revoked_at = ? WHERE id = ? AND owner_id = ?",
                 (self.clock.now().isoformat(), ctx.auth_session_id, ctx.owner_id),
             )
+        for hook in self.on_logout:
+            hook(ctx)
 
     @staticmethod
     def _verify(stored: str, passphrase: str) -> bool:

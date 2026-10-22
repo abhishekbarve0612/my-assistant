@@ -12,6 +12,7 @@ from assistant.calendar.google import build_calendar
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
+from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
@@ -27,6 +28,7 @@ from assistant.lifecycle import export as _export  # noqa: F401 - registers the 
 from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
+from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
 from assistant.research import service as _research  # noqa: F401 - the study guide job
 from assistant.retrieval.citations import location_ref_available
@@ -108,6 +110,11 @@ def _tick_reminders(ctx: WorkerContext) -> None:
         ctx.db,
         ctx.clock,
         ctx.clock.now(),
+        channels=[
+            InAppChannel(ctx.clock),
+            BrowserNotificationChannel(ctx.clock),
+            PushChannel(ctx.db, build_push(ctx.db, ctx.clock, ctx.settings)),
+        ],
         calendar=build_calendar(ctx.db, ctx.clock, ctx.settings),
         on_morning=morning_plans(WorkspaceService(ctx.db, ctx.clock), planner),
         routine=MentorRoutine(ctx.db, MentorService(ctx.db, ctx.clock, profiles)),

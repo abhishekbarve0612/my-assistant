@@ -616,3 +616,15 @@ export interface Reflection {
 }
 
 export type WellbeingSignal = "tired" | "pain" | "illness" | "stop";
+
+/** Push notifications (V2 companion). `devices` counts every device with them on. */
+export interface PushStatus {
+  public_key: string;
+  devices: number;
+}
+
+export interface PushResult {
+  sent: number;
+  removed: number;
+  failed: number;
+}

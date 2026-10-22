@@ -18,6 +18,8 @@ import type {
   Goal,
   MentorSuggestion,
   Practice,
+  PushResult,
+  PushStatus,
   RecallItem,
   Reflection,
   Reminder,
@@ -286,6 +288,14 @@ export const scanSourceFolder = (id: string) => request<Job>("POST", `/source-fo
 export const getCalendar = () => request<CalendarStatus>("GET", "/calendar");
 export const connectCalendar = () => request<{ auth_url: string }>("POST", "/calendar/connect", mutation({}));
 export const disconnectCalendar = () => request<CalendarStatus>("DELETE", "/calendar", mutation({}));
+
+// Phone companion (V2): push notifications for this device.
+export const getPushStatus = () => request<PushStatus>("GET", "/companion/push");
+export const savePushSubscription = (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+  request<{ subscribed: true }>("POST", "/companion/push-subscriptions", mutation(subscription));
+export const removePushSubscription = (endpoint: string) =>
+  request<{ removed: number }>("DELETE", "/companion/push-subscriptions", mutation({ endpoint }));
+export const sendTestPush = () => request<PushResult>("POST", "/companion/push-test", mutation({}));
 
 // Library (workstream B).
 

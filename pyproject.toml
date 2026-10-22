@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=1.0",
+    "argon2-cffi>=25.1.0",
     "fastapi>=0.115",
     # HTTP for OpenAI-compatible providers (the Anthropic SDK uses it too).
     "httpx2>=2.13",

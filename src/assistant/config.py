@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # on passphrase login (see identity).
     bind_host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
+    # Host names the API answers to. Requests with another Host header are refused, and a
+    # mutation's Origin must name one of these hosts.
+    allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
     # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and
     # background (bookmarks, recall items, classification). Unset in demo mode.
     conversation_model: str | None = None

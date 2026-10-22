@@ -17,7 +17,7 @@ PROVIDER_ENV = ("ANTHROPIC_API_KEY", "ASSISTANT_ANTHROPIC_API_KEY", "ASSISTANT_P
 def test_demo_boot_needs_no_credentials(tmp_path, monkeypatch):
     for name in PROVIDER_ENV:
         monkeypatch.delenv(name, raising=False)
-    app = create_app(Settings(data_dir=tmp_path))
+    app = create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]))
     with TestClient(app) as client:
         response = client.get("/api/v1/health")
     assert response.status_code == 200

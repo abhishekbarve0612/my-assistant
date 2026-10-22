@@ -2,16 +2,68 @@
 
 from types import SimpleNamespace
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from assistant.config import Settings
+from assistant.core.clock import Clock, SystemClock
+from assistant.core.contracts import DomainError
+from assistant.core.db import Database
+from assistant.core.migrations import migrate
+from assistant.identity import routes as identity_routes
+from assistant.identity.service import IdentityService
+from assistant.workspaces import routes as workspace_routes
+from assistant.workspaces.service import SettingsService, WorkspaceService
+
+# Status codes for DomainError codes (spec §6). Anything unlisted is a 400.
+STATUS_BY_CODE = {
+    "unauthenticated": 401,
+    "forbidden": 403,
+    "not_found": 404,
+    "conflict": 409,
+    "stale_revision": 409,
+    "request_id_conflict": 409,
+    "too_large": 413,
+    "invalid": 422,
+    "request_id_required": 422,
+    "too_many_attempts": 429,
+    "budget_exceeded": 429,
+}
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
+    clock = clock or SystemClock()
+    db = Database(settings.data_dir / "assistant.sqlite3")
+    migrate(db)
+
+    identity = IdentityService(db, clock, settings)
+    if settings.is_loopback:
+        identity.ensure_local_owner()
+    elif not identity.is_initialised():
+        raise RuntimeError(
+            f"Binding to {settings.bind_host} needs an owner passphrase. "
+            "Run `python -m assistant init` to initialise it first."
+        )
+
     app = FastAPI(title="Assistant", docs_url=None, redoc_url=None)
     app.state.settings = settings
+    app.state.clock = clock
+    app.state.db = db
     # Tests replace entries here to inject fakes; later tasks register their services.
-    app.state.services = SimpleNamespace()
+    app.state.services = SimpleNamespace(
+        identity=identity,
+        workspaces=WorkspaceService(db, clock),
+        settings=SettingsService(db, clock),
+    )
+
+    # The last middleware added runs first: unknown hosts are refused before anything else.
+    app.add_middleware(identity_routes.MutationGuard, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+
+    @app.exception_handler(DomainError)
+    async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
+        return JSONResponse(exc.to_json(), status_code=STATUS_BY_CODE.get(exc.code, 400))
 
     api = APIRouter(prefix="/api/v1")
 
@@ -19,5 +71,7 @@ def create_app(settings: Settings) -> FastAPI:
     def health() -> dict:
         return {"ok": True, "provider_mode": settings.provider_mode}
 
+    api.include_router(identity_routes.router)
+    api.include_router(workspace_routes.router)
     app.include_router(api)
     return app

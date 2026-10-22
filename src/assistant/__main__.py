@@ -1,12 +1,17 @@
-"""Command line: `python -m assistant run` starts the API and the worker together."""
+"""Command line: `python -m assistant run` starts the API and the worker together.
+
+`python -m assistant init` sets the owner passphrase, which any non-loopback bind needs.
+"""
 
 import argparse
+import getpass
 import logging
 
 import uvicorn
 
 from assistant.app import create_app
 from assistant.config import Settings
+from assistant.core.contracts import DomainError
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -15,16 +20,33 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("run", help="start the API and the background worker (default)")
     sub.add_parser("api", help="start only the API")
     sub.add_parser("worker", help="start only the background worker")
+    sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings()
     command = args.command or "run"
+    if command == "init":
+        init_owner(settings, parser)
+        return
     if command == "worker":
         # The durable worker arrives with the job queue (plan Task 5).
         parser.error("the worker is not available yet")
     # Until the job queue exists, "run" and "api" both start only the API.
     uvicorn.run(create_app(settings), host=settings.bind_host, port=settings.port, workers=1)
+
+
+def init_owner(settings: Settings, parser: argparse.ArgumentParser) -> None:
+    passphrase = getpass.getpass("Owner passphrase: ")
+    if getpass.getpass("Repeat passphrase: ") != passphrase:
+        parser.error("the passphrases do not match")
+    # A loopback app is enough to reach the identity service; it never starts serving.
+    app = create_app(settings.model_copy(update={"bind_host": "127.0.0.1"}))
+    try:
+        app.state.services.identity.initialize(passphrase)
+    except DomainError as exc:
+        parser.error(exc.message)
+    print("Owner passphrase saved. Existing sign-ins were ended.")
 
 
 if __name__ == "__main__":

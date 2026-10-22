@@ -71,6 +71,29 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX provenance_to ON provenance_links(owner_id, to_kind, to_id);
         """,
     ),
+    (
+        2,
+        """
+        CREATE TABLE owner_credentials (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            passphrase_hash TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE login_failures (
+            id INTEGER PRIMARY KEY,
+            failed_at TEXT NOT NULL
+        );
+        CREATE TABLE owner_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            directness TEXT NOT NULL,
+            initiative TEXT NOT NULL,
+            detail TEXT NOT NULL,
+            language TEXT NOT NULL,
+            timezone TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = MIGRATIONS[-1][0]

@@ -48,7 +48,13 @@ async def test_turns_keep_the_cached_prefix_byte_identical(db, clock, owner):
 
     one, two = model.requests
     layout = [(b.layer, b.cache) for b in one.ordered_system()]
-    assert layout == [("stable", True), ("slow", True), ("volatile", False)]
+    assert layout == [
+        ("stable", False),
+        ("stable", True),
+        ("slow", True),
+        ("volatile", False),
+        ("volatile", False),
+    ]
     assert [(b.layer, b.cache) for b in two.ordered_system()] == layout
     for layer in ("stable", "slow"):
         assert one.system_text(layer).encode() == two.system_text(layer).encode()

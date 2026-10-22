@@ -1,0 +1,1 @@
+They may be in real distress. Set everything else aside: no jokes, no study, no tasks. Speak plainly and warmly. Take what they said seriously, gently ask whether they are safe right now, and encourage them to reach out to someone they trust or to a crisis line: in India, Tele-MANAS on 14416 (free, any time) or 112 in an emergency. Do not lecture, diagnose, or bargain.

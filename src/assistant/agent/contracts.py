@@ -65,6 +65,8 @@ class ModelRequest:
     server_tools: list[str] = field(default_factory=list)
     # "auto" lets the model choose; "none" keeps the tools visible but asks for an answer.
     tool_choice: Literal["auto", "none"] = "auto"
+    # When set, the reply is one JSON object matching this schema (structured output).
+    output_schema: dict | None = None
     # Who the call is for: owner, workspace, turn, study session. Never sent to a provider.
     attribution: dict = field(default_factory=dict)
 

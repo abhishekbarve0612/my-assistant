@@ -29,6 +29,7 @@ import type {
   Workspace,
 } from "./contracts";
 import { FakeInterview } from "./fakeInterview";
+import { FakeAdaptive } from "./fakeAdaptive";
 import { FakeLearning } from "./fakeLearning";
 import { TERMINAL_EVENTS } from "./contracts";
 
@@ -92,6 +93,8 @@ export class FakeServer {
   readonly learning: FakeLearning = new FakeLearning(this);
   /** The question bank, interview sessions, feedback, and readiness (V2 Phase B). */
   readonly interview: FakeInterview = new FakeInterview(this);
+  /** Misconceptions and exercises (V3 Phase C). */
+  readonly adaptive: FakeAdaptive = new FakeAdaptive(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
   pushEndpoints = new Set<string>();
@@ -395,6 +398,8 @@ export class FakeServer {
 
     const interview = this.interview.route(method, path, query, body);
     if (interview) return interview;
+    const adaptive = this.adaptive.route(method, path, query, body);
+    if (adaptive) return adaptive;
     const learning = this.learning.route(method, path, query, body);
     if (learning) return learning;
     return error(404, "not_found", `The fake API has no ${method} ${path}.`);

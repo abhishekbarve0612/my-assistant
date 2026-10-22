@@ -560,6 +560,75 @@ export interface RecallItem {
   interval_days: number;
   due_on: string | null;
   state: "proposed" | "active" | "dismissed";
+  /** V3 adaptive recall: a pinned item keeps its gap; `why` says why it is due. */
+  pinned?: boolean;
+  retired?: boolean;
+  why?: string;
+}
+
+export type RecallResult = "right" | "partly" | "wrong";
+
+export type MisconceptionState = "proposed" | "open" | "repairing" | "resolved" | "dismissed";
+
+export interface MisconceptionEvidence {
+  kind: "feedback" | "review_mark" | "interview_score";
+  id: string;
+  attempt_id: string | null;
+  quote: string;
+  label: string;
+  at: string;
+}
+
+export interface Misconception {
+  id: string;
+  workspace_id: string;
+  statement: string;
+  topic: string;
+  state: MisconceptionState;
+  origin: "model" | "owner";
+  evidence: MisconceptionEvidence[];
+  progress: { fixed_days: number; needed_days: number; last_result: ExerciseResult | null };
+  created_at: string;
+  updated_at: string;
+  opened_at: string | null;
+  resolved_at: string | null;
+}
+
+export type ExerciseFormat = "explain" | "apply" | "spot_mistake" | "compare" | "teach_back";
+export type ExerciseResult = "correct" | "partly" | "wrong";
+
+export interface ExerciseMark {
+  kind: "mistake" | "missed" | "clarity" | "good";
+  quote: string;
+  message: string;
+}
+
+export interface Exercise {
+  id: string;
+  workspace_id: string;
+  target: { kind: "misconception" | "recall_item"; id: string; label: string };
+  format: ExerciseFormat;
+  format_label: string;
+  state: "preparing" | "ready" | "rejected" | "no_model" | "answered" | "graded" | "retired";
+  prompt: string;
+  hint: string;
+  /** What a correct answer says: only once he has answered. */
+  expected: string | null;
+  rubric: string[];
+  source_ref: MaterialRef | null;
+  problem: string | null;
+  answer: string | null;
+  hints_used: number;
+  answered_on: string | null;
+  attempt_id: string | null;
+  grade_state: "queued" | "ready" | "no_model" | "rejected" | null;
+  grade_problem: string | null;
+  result: ExerciseResult | null;
+  result_origin: "model" | "owner" | null;
+  summary: string | null;
+  marks: ExerciseMark[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Bookmark {

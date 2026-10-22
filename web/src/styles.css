@@ -561,3 +561,19 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
   .mark { border-bottom: 2px solid CanvasText; }
   .mark-tip { border: 1px solid CanvasText; }
 }
+
+/* V3 Phase C: mistakes that keep coming back, exercises, adaptive recall. */
+.misconception, .exercise { display: grid; gap: 8px; }
+.misconception h4, .exercise h4 { font-size: 16px; font-weight: 500; }
+.misconception .button, .exercise .button, .recall-controls .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.misconception-evidence li, .exercise-marks li { line-height: 1.5; overflow-wrap: anywhere; }
+.misconception .exercise { margin-top: 4px; border-style: dashed; }
+.exercise-prompt { font-family: var(--font-reading); font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.exercise-hint { padding: 8px 12px; border-left: 3px solid #e3d4b2; background: #fdfaf1; }
+.exercise-expected { padding: 10px 12px; border-left: 3px solid #a9ba88; background: #f2f5ea; line-height: 1.5; }
+.mark-kind { display: inline-block; min-width: 64px; font-size: 12px; font-weight: 600; }
+.mark-mistake, .result-wrong { color: var(--danger); }
+.mark-good, .result-correct { color: #3f6b2f; }
+.recall-why { font-size: 13px; }
+.recall-controls summary, .misconception details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }

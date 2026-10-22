@@ -22,6 +22,10 @@ import type {
   PushResult,
   PushStatus,
   RecallItem,
+  RecallResult,
+  Misconception,
+  Exercise,
+  ExerciseResult,
   Reflection,
   Reminder,
   ReminderSettings,
@@ -261,8 +265,37 @@ export const dueRecall = (workspaceId?: string) =>
   request<{ items: RecallItem[] }>("GET", `/recall-items/due${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
 export const decideRecall = (itemId: string, decision: "accept" | "dismiss") =>
   request<RecallItem>("POST", `/recall-items/${enc(itemId)}/${decision}`, mutation({}));
-export const recordRecall = (itemId: string, passed: boolean) =>
-  request<RecallItem>("POST", `/recall-items/${enc(itemId)}/results`, mutation({ passed }));
+export const recordRecall = (itemId: string, passed: boolean, more: { result?: RecallResult; hints?: number; confidence?: "low" | "ok" | "high" } = {}) =>
+  request<RecallItem>("POST", `/recall-items/${enc(itemId)}/results`, mutation({ passed, ...more }));
+export const recallControl = (itemId: string, control: "pin" | "unpin" | "slow-down" | "retire") =>
+  request<RecallItem>("POST", `/recall-items/${enc(itemId)}/${control === "unpin" ? "pin" : control}`,
+    mutation(control === "pin" || control === "unpin" ? { pinned: control === "pin" } : {}));
+
+// Misconceptions and exercises (V3 Phase C).
+export const listMisconceptions = (workspaceId: string) =>
+  request<{ items: Misconception[] }>("GET", `/workspaces/${enc(workspaceId)}/misconceptions`).then((r) => r.items);
+export const addMisconception = (workspaceId: string, statement: string, topic: string, requestId?: string) =>
+  request<Misconception>("POST", `/workspaces/${enc(workspaceId)}/misconceptions`, mutation({ statement, topic }, requestId));
+export const rewordMisconception = (id: string, statement: string, requestId?: string) =>
+  request<Misconception>("PATCH", `/misconceptions/${enc(id)}`, mutation({ statement }, requestId));
+export const decideMisconception = (id: string, action: "accept" | "dismiss" | "resolve" | "reopen", requestId?: string) =>
+  request<Misconception>("POST", `/misconceptions/${enc(id)}/decide`, mutation({ action }, requestId));
+export const mergeMisconceptions = (keepId: string, otherId: string, requestId?: string) =>
+  request<Misconception>("POST", `/misconceptions/${enc(keepId)}/merge`, mutation({ other_id: otherId }, requestId));
+export const requestExercise = (target: Exercise["target"]["kind"], targetId: string, teachBack = false, requestId?: string) =>
+  request<Exercise>("POST", target === "misconception" ? `/misconceptions/${enc(targetId)}/exercises` : `/recall-items/${enc(targetId)}/exercises`,
+    mutation(target === "misconception" ? { teach_back: teachBack } : {}, requestId));
+export const listExercises = (workspaceId: string, filter: { misconception_id?: string; recall_item_id?: string } = {}) => {
+  const query = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]).toString();
+  return request<{ items: Exercise[] }>("GET", `/workspaces/${enc(workspaceId)}/exercises${query ? `?${query}` : ""}`).then((r) => r.items);
+};
+export const getExercise = (id: string) => request<Exercise>("GET", `/exercises/${enc(id)}`);
+export const answerExercise = (id: string, answer: string, hintsUsed: number, requestId?: string) =>
+  request<Exercise>("POST", `/exercises/${enc(id)}/answer`, mutation({ answer, hints_used: hintsUsed }, requestId));
+export const markExercise = (id: string, result: ExerciseResult, requestId?: string) =>
+  request<Exercise>("POST", `/exercises/${enc(id)}/self-grade`, mutation({ result }, requestId));
+export const retryExercise = (id: string, requestId?: string) =>
+  request<Exercise>("POST", `/exercises/${enc(id)}/retry`, mutation({}, requestId));
 export const getBookmark = (workspaceId: string) =>
   request<{ bookmark: Bookmark | null }>("GET", `/workspaces/${enc(workspaceId)}/bookmark`).then((r) => r.bookmark);
 

@@ -212,12 +212,23 @@ export class FakeLearning {
       const workspaceId = query.get("workspace_id");
       return json({ items: this.recall.filter((r) => r.state === "active" && r.due_on !== null && r.due_on <= this.today && (!workspaceId || r.workspace_id === workspaceId)) });
     }
-    if ((match = m(/^\/recall-items\/([^/]+)\/(accept|dismiss|results)$/))) {
+    if ((match = m(/^\/recall-items\/([^/]+)\/(accept|dismiss|results|pin|slow-down|retire)$/))) {
       const item = this.recall.find((r) => r.id === match![1]);
       if (!item) return error(404, "not_found", "That recall item was not found.");
       if (match[2] === "accept") Object.assign(item, { state: "active", due_on: this.today });
       else if (match[2] === "dismiss") item.state = "dismissed";
-      else Object.assign(item, body?.passed ? { interval_days: item.interval_days * 2, due_on: "2026-10-24" } : { interval_days: 1, due_on: "2026-10-23" });
+      else if (match[2] === "pin") item.pinned = Boolean(body?.pinned);
+      else if (match[2] === "slow-down") Object.assign(item, { interval_days: Math.max(2, Math.round(item.interval_days * 1.5)), due_on: "2026-10-25" });
+      else if (match[2] === "retire") Object.assign(item, { state: "dismissed", retired: true, due_on: null });
+      else {
+        // V3: right moves up the ladder, partly keeps the gap, wrong goes back to a day.
+        const result = (body?.result as string | undefined) ?? (body?.passed ? "right" : "wrong");
+        const ladder = [1, 3, 7, 21, 60, 120];
+        const gap = item.pinned ? item.interval_days : result === "wrong" ? 1 : result === "partly" ? item.interval_days
+          : ladder.find((step) => step > item.interval_days) ?? 120;
+        const words = result === "partly" ? "partly right" : result;
+        Object.assign(item, { interval_days: gap, due_on: gap === 1 ? "2026-10-23" : "2026-10-24", why: `Last answered ${words} today.` });
+      }
       return json(item);
     }
 

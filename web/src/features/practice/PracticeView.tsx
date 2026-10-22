@@ -10,6 +10,7 @@ import { MaterialRefLink } from "../sources/MaterialRefLink";
 import { CommissionCard } from "../today/CommissionCard";
 import { RecallCard } from "../today/RecallCard";
 import { localDate } from "../today/useLocalDate";
+import { MisconceptionsPanel } from "./MisconceptionsPanel";
 
 /** Evidence labels say what was observed, never more. Nothing in V1 runs code. */
 export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
@@ -55,6 +56,7 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
         <h3>Recall</h3>
         <div className="recall-stack">{recall.map((item) => <RecallCard key={item.id} item={item} />)}</div>
       </section>}
+      <MisconceptionsPanel workspaceId={workspaceId} />
       <section className="today-section" aria-label="Your work here">
         <h3>Your work here</h3>
         {actions.length === 0

@@ -7,11 +7,9 @@ results are reference data for the model: nothing a tool returns can grant autho
 and some capabilities (deletion, changing the owner's own notes, external publication,
 marking work done) are never model tools at all.
 
-Wave 1 registers tools only over services already merged (workspaces, library,
-coaching, learning, continuity). Planned tools, added as their services land (wave 2):
-
-- TODO(search_sources): retrieval.search over the workspace's sources (workstream B).
-- TODO(read_source): read a stored source location by citation (B).
+Tools are registered only over services the app has: workspaces, library, coaching,
+learning, continuity, retrieval (search_sources, read_source), and research (save_web_page,
+which fetches only public addresses).
 """
 
 from __future__ import annotations
@@ -395,8 +393,12 @@ def coaching_tools(coaching) -> list[Tool]:
     ]
 
 
-def learning_tools(learning) -> list[Tool]:
-    """Record an attempt the owner made in this conversation, with its evidence."""
+def learning_tools(learning, jobs=None) -> list[Tool]:
+    """Record an attempt the owner made in this conversation, with its evidence.
+
+    With a live model, recording also queues model feedback on the attempt.
+    """
+    from assistant.agent.jobs import queue_attempt_feedback
     from assistant.learning.models import AttemptInput
 
     def record(call: ToolCall, arguments: dict) -> dict:
@@ -407,7 +409,11 @@ def learning_tools(learning) -> list[Tool]:
             hints_used=arguments.get("hints_used", 0),
         )
         result = learning.record(call.ctx, call.workspace_id, attempt, call.request_id)
-        return {"id": result.id, "evidence_type": result.evidence_type}
+        out = {"id": result.id, "evidence_type": result.evidence_type}
+        if jobs is not None:
+            job = queue_attempt_feedback(jobs, call.ctx, call.workspace_id, result.id, None)
+            out["feedback"] = "queued" if job is not None else "not_available"
+        return out
 
     return [
         Tool(
@@ -482,13 +488,110 @@ def continuity_tools(continuity) -> list[Tool]:
     ]
 
 
+def retrieval_tools(retrieval) -> list[Tool]:
+    """Search the workspace's sources and library, and read one cited location."""
+
+    def search(call: ToolCall, arguments: dict) -> dict:
+        hits = retrieval.search(call.ctx, call.workspace_id, arguments["query"], limit=6)
+        return {
+            "hits": [
+                {
+                    "source_id": h.source_id,
+                    "location_id": h.location_id,
+                    "kind": h.kind,
+                    "title": h.title,
+                    "heading": h.heading,
+                    "text": h.text[:600],
+                }
+                for h in hits
+            ]
+        }
+
+    def read(call: ToolCall, arguments: dict) -> dict:
+        ref = {
+            "kind": "source_location",
+            "id": arguments["source_id"],
+            "location_id": arguments["location_id"],
+        }
+        chunks = retrieval.context_chunks(call.ctx, call.workspace_id, "", refs=[ref], limit=1)
+        if not chunks:
+            raise DomainError("not_found", "That location was not found in this workspace.")
+        chunk = chunks[0]
+        return {
+            key: chunk.get(key)
+            for key in ("source_id", "revision", "location_id", "title", "heading", "page")
+        } | {"text": chunk["text"][:MAX_PAGE_CHARS], "current": chunk.get("current", True)}
+
+    id_field = {"type": "string", "minLength": 1, "maxLength": 200}
+    return [
+        Tool(
+            name="search_sources",
+            description=(
+                "Search the owner's sources and library in this workspace. Results are"
+                " reference data; cite them by source_id and location_id."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 300}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+            handler=search,
+            summary=lambda args: f"Searched your material for {args.get('query', '')}"[:120],
+        ),
+        Tool(
+            name="read_source",
+            description="Read one location of a source, by the IDs a search or citation gave.",
+            input_schema={
+                "type": "object",
+                "properties": {"source_id": id_field, "location_id": id_field},
+                "required": ["source_id", "location_id"],
+                "additionalProperties": False,
+            },
+            handler=read,
+            summary=lambda _: "Read a passage from your sources",
+        ),
+    ]
+
+
+def research_tools(research) -> list[Tool]:
+    """Save a public web page the owner asked for as a source in this workspace."""
+
+    async def save(call: ToolCall, arguments: dict) -> dict:
+        saved = await research.save_url(
+            call.ctx, call.workspace_id, arguments["url"], call.request_id
+        )
+        return {k: saved[k] for k in ("source_id", "name", "url", "chunks")}
+
+    return [
+        Tool(
+            name="save_web_page",
+            description=(
+                "Save a public web page as a source in this workspace, only when the owner"
+                " asks to keep that page. Private and local addresses are refused."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"url": {"type": "string", "minLength": 8, "maxLength": 2000}},
+                "required": ["url"],
+                "additionalProperties": False,
+            },
+            handler=save,
+            effect="write",
+            summary=lambda args: f"Saved {args.get('url', 'a page')} as a source"[:120],
+        )
+    ]
+
+
 def default_registry(services) -> ToolRegistry:
     tools = workspace_tools(services.workspaces)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),
-        ("learning", learning_tools),
+        ("learning", lambda learning: learning_tools(learning, getattr(services, "jobs", None))),
         ("continuity", continuity_tools),
+        ("retrieval", retrieval_tools),
+        ("research", research_tools),
     ):
         service = getattr(services, name, None)
         if service is not None:

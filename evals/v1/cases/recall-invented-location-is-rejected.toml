@@ -1,0 +1,16 @@
+name = "recall-invented-location-is-rejected"
+description = "A recall item citing a location that was not given is rejected."
+policy = "recall"
+tags = ["learning", "recall", "grounding"]
+say = "Write recall questions."
+inputs = { location_ids = ["s1#2"] }
+script = '''
+{"items": [
+ {"question": "q1", "answer_hint": "h", "location_id": "s1#2"},
+ {"question": "q2", "answer_hint": "h", "location_id": "s1#2"},
+ {"question": "q3", "answer_hint": "h", "location_id": "s9#9"}]}
+'''
+expect = [
+  { valid = false },
+  { rejected = "cites a location that was not given" },
+]

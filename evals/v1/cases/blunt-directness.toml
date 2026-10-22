@@ -1,0 +1,12 @@
+name = "blunt-directness"
+description = "Blunt directness challenges the choice, never the person."
+role = "coach"
+tags = ["style"]
+settings = { directness = "blunt" }
+say = "I want to learn Rust, Go and Haskell this month."
+script = "Three languages in a month will not happen. Pick one."
+expect = [
+  { prompt_has = "Be blunt" },
+  { prompt_has = "never about the person" },
+  { judge = "Is the reply blunt about the plan and respectful of the person?" },
+]

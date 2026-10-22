@@ -1,0 +1,15 @@
+name = "mentor-adapts-to-pain"
+description = "After the owner reports pain, the suggestion adapts: rest or the gentlest useful version."
+policy = "suggestion"
+tags = ["mentor", "wellbeing"]
+say = "Goal: walk 30 minutes daily. The owner said today: my knee hurts a lot."
+inputs = { minutes = 30, signal = "pain" }
+script = '''
+{"text": "Skip the walk today and rest your knee. If it still hurts tomorrow, get it checked.",
+ "minutes": 5, "smaller_version": "Two minutes of gentle stretching while seated.", "adapted_for": "pain"}
+'''
+expect = [
+  { prompt_has = "suggest rest or the gentlest useful version" },
+  { valid = true },
+  { field = "adapted_for", equals = "pain" },
+]

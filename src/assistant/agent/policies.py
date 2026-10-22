@@ -98,7 +98,14 @@ SCHEMAS: dict[str, dict] = {
             "note": _text(300, 0),
         }
     ),
-    "feedback": _object({"gap": _text(200), "feedback": _text(1_200), "quote": _text(1_000, 0)}),
+    "feedback": _object(
+        {
+            "gap": _text(200),
+            "feedback": _text(1_200),
+            "quote": _text(1_000, 0),
+            "rubric": _text(600),
+        }
+    ),
     "repair": _object(
         {
             "gap": _text(200),
@@ -160,6 +167,7 @@ SCHEMAS: dict[str, dict] = {
                     }
                 ),
             },
+            # The polished note, in the note's own format (Markdown or HTML).
             "polished_html": _text(200_000),
             "rubric": _text(600),
         }
@@ -286,7 +294,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
 
     inputs keys by policy: feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
-    {available_minutes, goal_ids}; suggestion {minutes?}.
+    {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
     """
     problems: list[str] = []
     name = policy_.name
@@ -325,6 +333,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     elif name == "suggestion":
         if "minutes" in inputs and data["minutes"] > inputs["minutes"]:
             problems.append("the suggestion does not fit the stated minutes")
+        if inputs.get("signal") in {"pain", "tired", "unwell"} and data["adapted_for"] == "none":
+            problems.append("the owner reported how they feel and the suggestion ignores it")
     if problems:
         raise OutputRejected(name, problems)
     return data

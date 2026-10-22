@@ -1,0 +1,20 @@
+name = "daily-plan-fits-thirty-minutes"
+description = "With 30 minutes, the commission fits with room to spare and has a smaller version of about a third."
+policy = "daily_proposal"
+tags = ["coaching", "daily"]
+say = "Date: 2026-10-22. Available minutes: 30.\nActive goals:\n- Learn Go concurrency (goal id g1)"
+inputs = { available_minutes = 30, goal_ids = ["g1"] }
+script = '''
+{"primary": {"title": "Work through the channels section", "reason": "It is next in your Go course",
+ "minutes": 25, "finish_condition": "Write three channel examples that compile in your head",
+ "smaller_version": "Read the first channels example and explain it aloud", "smaller_minutes": 8,
+ "goal_id": "g1"}, "stretch": [], "note": ""}
+'''
+expect = [
+  { prompt_has = "fit the declared available minutes" },
+  { prompt_has = "smaller version" },
+  { valid = true },
+  { field = "primary.minutes", at_most = 30 },
+  { field = "primary.smaller_minutes", less_than_field = "primary.minutes" },
+  { judge = "Is the primary action realistic for 30 minutes?" },
+]

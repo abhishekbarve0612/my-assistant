@@ -68,6 +68,7 @@ def test_feedback_quote_must_come_from_the_answer():
         "gap": "No mention of fairness",
         "feedback": "Say who gets the lock next.",
         "quote": "only one thread",
+        "rubric": "Mutual exclusion and who waits.",
     }
     data = parse_output(p, json.dumps(good))
     assert check_output(p, data, {"answer": "A mutex means only one thread holds it."}) == good

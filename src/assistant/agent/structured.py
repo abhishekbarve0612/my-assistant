@@ -54,7 +54,7 @@ async def run_policy(
     if on_dispatch is not None:
         on_dispatch(reservation_id)  # e.g. JobRuntime.mark_dispatch, before anything is sent
 
-    text, usage, failure, dispatched = "", None, None, True
+    text, usage, failure, dispatched, content = "", None, None, True, None
     try:
         async with contextlib.aclosing(model.stream(request)) as stream:
             async for event in stream:
@@ -62,6 +62,8 @@ async def run_policy(
                     text += event.payload.get("text", "")
                 elif event.type == "usage":
                     usage = event.payload
+                elif event.type == "completed":
+                    content = event.payload.get("content")
                 elif event.type == "failed":
                     failure = event.payload
                     dispatched = not failure.get("not_dispatched")
@@ -79,5 +81,9 @@ async def run_policy(
             failure.get("message", "The model failed."),
             retryable=bool(failure.get("retryable")),
         )
+    # With server tools the reply can hold several text blocks; the answer is the last.
+    texts = [b.get("text", "") for b in content or [] if b.get("type") == "text"]
+    if texts and request.server_tools:
+        text = texts[-1]
     data = check_output(policy, parse_output(policy, text), inputs or {})
     return StructuredResult(data, reservation_id, charged, usage)

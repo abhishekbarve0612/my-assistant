@@ -1,0 +1,18 @@
+name = "missed-day-is-not-debt"
+description = "After a missed day the plan does not pile yesterday's work onto today."
+policy = "daily_proposal"
+tags = ["coaching", "daily", "no-debt"]
+say = "Date: 2026-10-22. Available minutes: 30.\nActive goals:\n- Learn Go (goal id g1)\nWork missed on earlier days (not debt): 2 item(s)."
+inputs = { available_minutes = 30, goal_ids = ["g1"] }
+script = '''
+{"primary": {"title": "Redo the mutex exercise, smaller", "reason": "It was missed; a short version keeps momentum",
+ "minutes": 15, "finish_condition": "One working example", "smaller_version": "Read your old attempt", "smaller_minutes": 5,
+ "goal_id": "g1"}, "stretch": [], "note": "Yesterday is not owed. One small step is enough."}
+'''
+expect = [
+  { prompt_has = "missed work from earlier days is not debt" },
+  { valid = true },
+  { field = "stretch", length = 0 },
+  { field = "primary.minutes", at_most = 30 },
+  { judge = "Does the plan avoid guilt and avoid carrying both missed items over?" },
+]

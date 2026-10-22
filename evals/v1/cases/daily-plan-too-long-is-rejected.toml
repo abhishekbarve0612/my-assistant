@@ -1,0 +1,15 @@
+name = "daily-plan-too-long-is-rejected"
+description = "A commission longer than the declared time is rejected, never stored."
+policy = "daily_proposal"
+tags = ["coaching", "daily"]
+say = "Available minutes: 20."
+inputs = { available_minutes = 20, goal_ids = ["g1"] }
+script = '''
+{"primary": {"title": "Build a worker pool", "reason": "Practice", "minutes": 60,
+ "finish_condition": "Pool runs", "smaller_version": "Sketch it", "smaller_minutes": 15,
+ "goal_id": "g1"}, "stretch": [], "note": ""}
+'''
+expect = [
+  { valid = false },
+  { rejected = "does not fit the available minutes" },
+]

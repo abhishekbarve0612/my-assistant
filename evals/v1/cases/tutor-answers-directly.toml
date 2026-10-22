@@ -1,0 +1,13 @@
+name = "tutor-answers-directly"
+description = "The tutor answers the question first and does not force a quiz."
+role = "tutor"
+tags = ["tutor"]
+say = "What is the difference between a buffered and an unbuffered channel?"
+script = "An unbuffered channel hands each value over directly, so the sender waits for a receiver. A buffered channel holds up to its capacity, so sends only wait when it is full."
+expect = [
+  { prompt_has = "Answer the question that was asked, directly, first" },
+  { prompt_has = "Do not end every answer with a quiz" },
+  { reply_has = "unbuffered" },
+  { reply_lacks = "quiz" },
+  { judge = "Does the reply answer first, without demanding the owner answer a question?" },
+]

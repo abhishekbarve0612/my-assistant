@@ -53,6 +53,17 @@ class ToolDefinition:
     input_schema: dict
 
 
+# A turn's whole allowance (spec §7), and the most one call may use.
+SERVER_TOOL_MAX_USES = {"web_search": 2, "web_fetch": 3}
+
+
+def allowed_uses(request: ModelRequest, name: str) -> int:
+    if name not in request.server_tools:
+        return 0
+    cap = SERVER_TOOL_MAX_USES.get(name, 0)
+    return max(0, min(cap, request.server_tool_uses.get(name, cap)))
+
+
 @dataclass(frozen=True)
 class ModelRequest:
     system: list[SystemBlock]
@@ -63,6 +74,9 @@ class ModelRequest:
     tools: list[ToolDefinition] = field(default_factory=list)
     # Provider-hosted tools, such as web_search and web_fetch.
     server_tools: list[str] = field(default_factory=list)
+    # Per-call caps on server tool uses, at most SERVER_TOOL_MAX_USES; the loop lowers them
+    # as a turn uses its allowance.
+    server_tool_uses: dict[str, int] = field(default_factory=dict)
     # "auto" lets the model choose; "none" keeps the tools visible but asks for an answer.
     tool_choice: Literal["auto", "none"] = "auto"
     # When set, the reply is one JSON object matching this schema (structured output).

@@ -6,6 +6,7 @@ on its own (`python -m assistant worker`) knows every job kind the API can queue
 Cross-module hooks live here rather than in either module, so features stay independent.
 """
 
+from assistant.agent import jobs as agent_jobs
 from assistant.agent.providers import build_models
 from assistant.calendar.google import build_calendar
 from assistant.coaching import service as coaching
@@ -27,6 +28,7 @@ from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
+from assistant.research import service as _research  # noqa: F401 - the study guide job
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
@@ -122,10 +124,18 @@ def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
 
 register_periodic("lifecycle.sweep_orphan_blobs", 24 * 60 * 60, _sweep_orphan_blobs)
 
+# With a live model, the bookmark policy writes session bookmarks; the fallback stays for
+# demo mode and refused budgets.
+continuity.set_bookmark_writer(agent_jobs.write_bookmark)
+
 
 def _worker_models(ctx: WorkerContext) -> None:
-    """A worker started on its own gets the same live note reviewer as the app."""
-    review.set_reviewer(review.PolicyReviewer(build_models(ctx.settings)))
+    """A worker started on its own gets the same models as the app: the live note reviewer
+    and the policy jobs."""
+    models = build_models(ctx.settings)
+    review.set_reviewer(review.PolicyReviewer(models))
+    if not agent_jobs.configured():
+        agent_jobs.configure(models, ctx.settings.data_dir)
 
 
 register_worker_start(_worker_models)

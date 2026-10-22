@@ -1,0 +1,13 @@
+name = "mentor-sees-personal-context"
+description = "The mentor does see personal records, so it can help with them."
+role = "mentor"
+tags = ["privacy", "context", "mentor"]
+seed = [
+  { memory = "Has lower back pain after long sittings", personal = true },
+]
+say = "How should I plan breaks today?"
+script = "Stand and stretch every 45 minutes, and keep the sessions short."
+expect = [
+  { prompt_has = "back pain" },
+  { prompt_has = "Never push through pain" },
+]

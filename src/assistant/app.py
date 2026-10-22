@@ -1,9 +1,10 @@
 """The FastAPI application factory. Domain services hang off app.state.services."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
@@ -149,4 +150,23 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(continuity_routes.router)
     api.include_router(source_routes.router)
     app.include_router(api)
+    _serve_web(app, settings.web_dist)
     return app
+
+
+def _serve_web(app: FastAPI, dist: Path) -> None:
+    """Serve the built web app, with index.html for client-side routes like /library/..."""
+    index = dist / "index.html"
+    if not index.is_file():
+        return
+    root = dist.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def web(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            # The same bare 404 an unknown API route gets without the web build.
+            raise HTTPException(status_code=404)
+        candidate = (root / path).resolve()
+        if path and candidate.is_relative_to(root) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index)

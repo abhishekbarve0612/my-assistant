@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     # Host names the API answers to. Requests with another Host header are refused, and a
     # mutation's Origin must name one of these hosts.
     allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
+    # The built web app (`npm run build` in web/). Served at / when the folder exists.
+    web_dist: Path = Path("web/dist")
     # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and
     # background (bookmarks, recall items, classification). Unset in demo mode.
     conversation_model: str | None = None

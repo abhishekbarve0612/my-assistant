@@ -896,6 +896,47 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX evening_summaries_day ON evening_summaries(owner_id, local_date);
         """,
     ),
+    # V2 interview practice owns versions 600-699.
+    (
+        600,
+        """
+        CREATE TABLE interview_questions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN (
+                'dsa', 'java_spring', 'lld', 'hld', 'hr', 'screening', 'unsorted'
+            )),
+            topic TEXT NOT NULL,
+            level TEXT NOT NULL CHECK (level IN ('basic', 'intermediate', 'advanced')),
+            state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'retired')),
+            current_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX interview_questions_pick ON interview_questions(owner_id, state, kind);
+        CREATE TABLE interview_question_versions (
+            question_id TEXT NOT NULL REFERENCES interview_questions(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            normalized TEXT NOT NULL,
+            rubric_notes TEXT NOT NULL DEFAULT '',
+            reference_notes TEXT NOT NULL DEFAULT '',
+            origin TEXT NOT NULL CHECK (origin IN ('import', 'manual', 'model')),
+            state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'rejected')),
+            source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,
+            location_id TEXT,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (question_id, version)
+        );
+        CREATE TABLE interview_question_sources (
+            question_id TEXT NOT NULL REFERENCES interview_questions(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            location_id TEXT NOT NULL,
+            first_seen_at TEXT NOT NULL,
+            PRIMARY KEY (question_id, source_id, location_id)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -1,0 +1,99 @@
+"""Interview practice routes: the question bank and its imports. Bodies carry the request ID."""
+
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from assistant.identity.routes import Owner
+from assistant.interview.bank import QuestionBank
+from assistant.interview.imports import enqueue_import
+
+RequestId = Field(min_length=1, max_length=128)
+
+
+class StartImport(BaseModel):
+    source_ids: list[str] | None = None
+    folder_id: str | None = None
+    request_id: str = RequestId
+
+
+class NewQuestion(BaseModel):
+    text: str = Field(max_length=2_000)
+    kind: str
+    topic: str = Field(max_length=200)
+    level: str = "basic"
+    rubric_notes: str = Field(default="", max_length=8_000)
+    reference_notes: str = Field(default="", max_length=8_000)
+    request_id: str = RequestId
+
+
+class QuestionChanges(BaseModel):
+    kind: str | None = None
+    topic: str | None = Field(default=None, max_length=200)
+    level: str | None = None
+    text: str | None = Field(default=None, max_length=2_000)
+    rubric_notes: str | None = Field(default=None, max_length=8_000)
+    reference_notes: str | None = Field(default=None, max_length=8_000)
+    request_id: str = RequestId
+
+
+class Decision(BaseModel):
+    question_id: str
+    action: Literal["approve", "retire", "reject_version", "separate"]
+
+
+class Decisions(BaseModel):
+    decisions: list[Decision] = Field(min_length=1, max_length=500)
+    request_id: str = RequestId
+
+
+def bank(request: Request) -> QuestionBank:
+    return request.app.state.services.question_bank
+
+
+router = APIRouter(prefix="/interview")
+
+
+@router.post("/imports", status_code=202)
+def start_import(body: StartImport, ctx: Owner, request: Request) -> dict:
+    services = request.app.state.services
+    job = enqueue_import(
+        request.app.state.db,
+        services.jobs,
+        ctx,
+        source_ids=body.source_ids,
+        folder_id=body.folder_id,
+        request_id=body.request_id,
+    )
+    return job.to_json()
+
+
+@router.get("/questions")
+def list_questions(
+    ctx: Owner, request: Request, state: str | None = None, kind: str | None = None
+) -> dict:
+    return {"items": bank(request).list(ctx, state=state, kind=kind)}
+
+
+@router.post("/questions", status_code=201)
+def add_question(body: NewQuestion, ctx: Owner, request: Request) -> dict:
+    fields = body.model_dump(exclude={"request_id"})
+    return bank(request).add(ctx, **fields, request_id=body.request_id)
+
+
+@router.get("/questions/{question_id}")
+def get_question(question_id: str, ctx: Owner, request: Request) -> dict:
+    return bank(request).get(ctx, question_id)
+
+
+@router.patch("/questions/{question_id}")
+def update_question(question_id: str, body: QuestionChanges, ctx: Owner, request: Request) -> dict:
+    changes = body.model_dump(exclude_unset=True, exclude={"request_id"})
+    return bank(request).update(ctx, question_id, changes, body.request_id)
+
+
+@router.post("/questions/decide")
+def decide(body: Decisions, ctx: Owner, request: Request) -> dict:
+    decisions = [d.model_dump() for d in body.decisions]
+    return bank(request).decide(ctx, decisions, body.request_id)

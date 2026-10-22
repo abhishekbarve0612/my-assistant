@@ -23,12 +23,15 @@ OWNER_TABLES = {
     "study_session_workspaces", "study_sessions", "threads", "turn_calls", "turn_events",
     "turns", "usefulness_signals", "weekly_checkins", "wellbeing_signals", "workspaces",
     "deletions", "note_reviews", "review_marks", "onboarding_turns", "evening_summaries",
+    "interview_questions",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
 CHILD_TABLES = {
     "daily_plan_revisions": ("plan_id", "daily_plans"),
     "source_folder_workspaces": ("folder_id", "source_folders"),
+    "interview_question_versions": ("question_id", "interview_questions"),
+    "interview_question_sources": ("question_id", "interview_questions"),
 }
 
 # Never exported. Backups (whole-database copies) still contain them.

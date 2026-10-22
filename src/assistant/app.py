@@ -36,6 +36,8 @@ from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
+from assistant.interview import routes as interview_routes
+from assistant.interview.bank import QuestionBank
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.learning import routes as learning_routes
@@ -191,6 +193,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.push = build_push(db, clock, settings)
     services.identity.on_logout.append(services.push.forget_session)
     services.evening_summaries = EveningSummaries(db, clock, services.push)
+    services.question_bank = QuestionBank(db, clock)
     services.reminders = ReminderScheduler(
         db,
         clock,
@@ -237,6 +240,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
     api.include_router(companion_routes.router)
+    api.include_router(interview_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     return app

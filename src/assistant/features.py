@@ -17,6 +17,7 @@ from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
+from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver

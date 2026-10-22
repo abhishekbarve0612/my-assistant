@@ -54,6 +54,7 @@ from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.recall import RecallService
 from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
+from assistant.learning.workshops import Workshops
 from assistant.library import review
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
@@ -220,6 +221,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.misconceptions = Misconceptions(db, clock, services.jobs)
     services.exercises = Exercises(db, clock, services.jobs)
     services.revisions = Revisions(db, clock, services.learning, services.jobs)
+    services.workshops = Workshops(db, clock, services.jobs)
     services.interview_readiness = InterviewReadiness(
         db, clock, services.coaching, services.retrieval
     )

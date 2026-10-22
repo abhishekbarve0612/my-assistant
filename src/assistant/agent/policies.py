@@ -17,6 +17,7 @@ records reach only policies with `personal=True`.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
 from assistant.agent.contracts import ModelMessage, ModelRequest, SystemBlock, Tier
@@ -310,6 +311,52 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    "workshop_plan": _object(
+        {
+            "steps": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 8,
+                "items": _object(
+                    {
+                        "title": _text(120),
+                        "task": _text(2_000),
+                        "checks": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 6,
+                            "items": _text(300),
+                        },
+                        "hints": {
+                            "type": "array",
+                            "minItems": 3,
+                            "maxItems": 3,
+                            "items": _text(800),
+                        },
+                        "reference": _text(4_000),
+                    }
+                ),
+            }
+        }
+    ),
+    "workshop_review": _object(
+        {
+            "summary": _text(800),
+            "checks": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 6,
+                "items": _object(
+                    {
+                        "index": {"type": "integer", "minimum": 0, "maximum": 5},
+                        "result": {"type": "string", "enum": ["met", "partly", "not_met"]},
+                        "quote": _text(500, 0),
+                        "message": _text(400),
+                    }
+                ),
+            },
+        }
+    ),
     "suggestion": _object(
         {
             "text": _text(300),
@@ -344,6 +391,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "exercise": ("exercise", "background", 1_500, "tutor", False),
     "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
+    "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
+    "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
@@ -412,6 +461,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
     misconceptions {evidence: {label: squashed text}}; exercise {format, citable};
     exercise_grade {answer} (squashed); answer_rewrite {answer} (squashed);
+    workshop_plan {}; workshop_review {submission (squashed), checks (count)};
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
     {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
@@ -458,6 +508,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             tuple(c) for c in inputs.get("citable", [])
         }:
             problems.append("the exercise cites a location that was not given")
+    elif name == "workshop_plan":
+        problems += _workshop_plan_problems(data)
+    elif name == "workshop_review":
+        problems += _workshop_review_problems(data, inputs)
     elif name == "answer_rewrite":
         if squash(data["improved_answer"]) == inputs["answer"]:
             problems.append("the improved answer is the same as the original")
@@ -537,6 +591,50 @@ def _misconception_problems(data: dict, inputs: dict) -> list[str]:
         if used & set(ids):
             problems.append(f"patterns[{i}] reuses evidence from another pattern")
         used |= set(ids)
+    return problems
+
+
+# A check that needs his code run, compiled or measured can't be confirmed by reading it.
+_RUN_WORDS = re.compile(
+    r"\b(run(ning)? (it|the|your|this)|execut\w*|compil\w*|benchmark\w*|tests? pass\w*"
+    r"|pass\w* (the|all|its) tests|measur\w*|profil\w*|at runtime)\b",
+    re.IGNORECASE,
+)
+
+
+def _workshop_plan_problems(data: dict) -> list[str]:
+    problems: list[str] = []
+    for i, step in enumerate(data["steps"]):
+        for j, check in enumerate(step["checks"]):
+            if not check.strip():
+                problems.append(f"steps[{i}].checks[{j}] is empty")
+            elif _RUN_WORDS.search(check):
+                problems.append(f"steps[{i}].checks[{j}] needs the code run, not read")
+        hints = [squash(h) for h in step["hints"]]
+        if len(set(hints)) != len(hints) or not all(hints):
+            problems.append(f"steps[{i}] hints are not three different hints")
+        reference = squash(step["reference"])
+        if len(reference) >= 40 and (reference in squash(step["task"]) or reference in hints[0]):
+            problems.append(f"steps[{i}] gives the reference away before he asks")
+    return problems
+
+
+def _workshop_review_problems(data: dict, inputs: dict) -> list[str]:
+    problems: list[str] = []
+    indexes = sorted(c["index"] for c in data["checks"])
+    if indexes != list(range(inputs["checks"])):
+        problems.append("the review does not cover each check exactly once")
+    quoted = 0
+    for i, check in enumerate(data["checks"]):
+        quote = squash(check["quote"])
+        if quote and quote not in inputs["submission"]:
+            problems.append(f"checks[{i}] quote is not in the submission")
+        elif quote:
+            quoted += 1
+        elif check["result"] != "not_met":
+            problems.append(f"checks[{i}] is {check['result']} without a quote")
+    if not quoted:
+        problems.append("the review quotes nothing from the submission")
     return problems
 
 

@@ -1226,6 +1226,67 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX attempt_rewrites_attempt ON attempt_rewrites(attempt_id, created_at)
         """,
     ),
+    (
+        720,
+        """
+        CREATE TABLE workshops (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            brief TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL CHECK (state IN (
+                'preparing', 'no_model', 'rejected', 'active', 'finished', 'archived'
+            )),
+            origin TEXT NOT NULL CHECK (origin IN ('model', 'owner')),
+            problem TEXT,
+            job_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            finished_at TEXT
+        );
+        CREATE INDEX workshops_scope ON workshops(owner_id, workspace_id, created_at);
+        CREATE TABLE workshop_steps (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workshop_id TEXT NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
+            ordinal INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            task TEXT NOT NULL,
+            checks_json TEXT NOT NULL,
+            hints_json TEXT NOT NULL DEFAULT '[]',
+            reference TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL CHECK (state IN ('locked', 'current', 'done')),
+            hints_used INTEGER NOT NULL DEFAULT 0,
+            reference_shown INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            done_at TEXT,
+            UNIQUE (workshop_id, ordinal)
+        );
+        CREATE TABLE workshop_submissions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workshop_id TEXT NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
+            step_id TEXT NOT NULL REFERENCES workshop_steps(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('paste', 'file', 'diff')),
+            filename TEXT,
+            content TEXT NOT NULL,
+            hints_used INTEGER NOT NULL,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'queued', 'reviewed', 'no_model', 'rejected', 'self_checked'
+            )),
+            results_json TEXT NOT NULL DEFAULT '[]',
+            summary TEXT,
+            problem TEXT,
+            job_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX workshop_submissions_step ON workshop_submissions(step_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

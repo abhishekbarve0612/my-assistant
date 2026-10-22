@@ -37,6 +37,8 @@ REQUIRED = {
     "exercise",
     "exercise_grade",
     "answer_rewrite",
+    "workshop_plan",
+    "workshop_review",
 }
 
 
@@ -50,6 +52,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "question_extract",
         "misconceptions",
         "exercise",
+        "workshop_plan",
     }
     for name in POLICY_NAMES:
         p = policy(name)

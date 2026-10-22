@@ -9,6 +9,7 @@ from assistant.identity.routes import Owner
 from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.revisions import Revisions
+from assistant.learning.workshops import Workshops
 
 RequestId = Field(min_length=1, max_length=128)
 
@@ -68,6 +69,35 @@ class Revise(Body):
 class AskRewrite(Body):
     asked: bool = False
     request_id: str = RequestId
+
+
+class NewStep(Body):
+    title: str
+    task: str
+    checks: list[str]
+
+
+class NewWorkshop(Body):
+    title: str
+    brief: str = ""
+    steps: list[NewStep] | None = None
+    request_id: str = RequestId
+
+
+class Submit(Body):
+    content: str
+    kind: Literal["paste", "file", "diff"] = "paste"
+    filename: str | None = None
+    request_id: str = RequestId
+
+
+class SelfCheck(Body):
+    met: list[bool]
+    request_id: str = RequestId
+
+
+def workshops(request: Request) -> Workshops:
+    return request.app.state.services.workshops
 
 
 def revisions(request: Request) -> Revisions:
@@ -203,3 +233,58 @@ def ask_rewrite(attempt_id: str, body: AskRewrite, ctx: Owner, request: Request)
 @router.get("/attempts/{attempt_id}/rewrite")
 def get_rewrite(attempt_id: str, ctx: Owner, request: Request) -> dict:
     return {"rewrite": revisions(request).rewrite(ctx, attempt_id)}
+
+
+@router.get("/workspaces/{workspace_id}/workshops")
+def list_workshops(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return {"items": workshops(request).list(ctx, workspace_id)}
+
+
+@router.post("/workspaces/{workspace_id}/workshops", status_code=201)
+def create_workshop(workspace_id: str, body: NewWorkshop, ctx: Owner, request: Request) -> dict:
+    steps = [step.model_dump() for step in body.steps] if body.steps is not None else None
+    return workshops(request).create(
+        ctx, workspace_id, body.request_id, title=body.title, brief=body.brief, steps=steps
+    )
+
+
+@router.get("/workshops/{workshop_id}")
+def get_workshop(workshop_id: str, ctx: Owner, request: Request) -> dict:
+    return workshops(request).get(ctx, workshop_id)
+
+
+@router.post("/workshops/{workshop_id}/retry")
+def retry_workshop(workshop_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return workshops(request).retry(ctx, workshop_id, body.request_id)
+
+
+@router.post("/workshops/{workshop_id}/archive")
+def archive_workshop(workshop_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return workshops(request).archive(ctx, workshop_id, body.request_id)
+
+
+@router.post("/workshop-steps/{step_id}/hint")
+def workshop_hint(step_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return workshops(request).hint(ctx, step_id, body.request_id)
+
+
+@router.post("/workshop-steps/{step_id}/reference")
+def workshop_reference(step_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return workshops(request).show_reference(ctx, step_id, body.request_id)
+
+
+@router.post("/workshop-steps/{step_id}/submissions", status_code=201)
+def submit_workshop_step(step_id: str, body: Submit, ctx: Owner, request: Request) -> dict:
+    return workshops(request).submit(
+        ctx, step_id, body.content, body.kind, body.request_id, body.filename
+    )
+
+
+@router.post("/workshop-submissions/{submission_id}/retry")
+def retry_workshop_review(submission_id: str, body: Scan, ctx: Owner, request: Request) -> dict:
+    return workshops(request).retry_review(ctx, submission_id, body.request_id)
+
+
+@router.post("/workshop-submissions/{submission_id}/self-check")
+def self_check_workshop(submission_id: str, body: SelfCheck, ctx: Owner, request: Request) -> dict:
+    return workshops(request).self_check(ctx, submission_id, body.met, body.request_id)

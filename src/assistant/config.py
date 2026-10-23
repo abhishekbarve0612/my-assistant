@@ -1,15 +1,18 @@
 """Runtime settings, read from environment variables prefixed with ASSISTANT_."""
 
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ASSISTANT_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="ASSISTANT_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     # Where the database, blobs, and backups live. Never inside a source folder.
     data_dir: Path = Path("data")
@@ -41,10 +44,9 @@ class Settings(BaseSettings):
     # checks). Unset in demo mode.
     # The primary (conversation) model until the owner picks one in the app; with neither,
     # the first available free model. ASSISTANT_CONVERSATION_MODEL is the older name.
-    primary_model: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices("ASSISTANT_PRIMARY_MODEL", "ASSISTANT_CONVERSATION_MODEL"),
-    )
+    primary_model: str | None = None
+    # The older name for the primary model, still read when ASSISTANT_PRIMARY_MODEL is unset.
+    conversation_model: str | None = None
     # With no background model, background work uses the primary model; with no light
     # model, the light tier uses the background model.
     background_model: str | None = None
@@ -54,7 +56,7 @@ class Settings(BaseSettings):
     fallback_model: str | None = None
     # Per-policy models, as one-line JSON: {"recall": "ollama-qwen3-8b"}. Policies are the
     # names in agent/policies.py; chat roles always use the primary model.
-    policy_models: dict[str, str] = Field(default_factory=dict)
+    policy_models: Annotated[dict[str, str], NoDecode] = Field(default_factory=dict)
     # Adjusts the built-in model list (one-line JSON array; see agent/catalog.py).
     models: str | None = None
     # The local Ollama server.
@@ -80,11 +82,6 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ASSISTANT_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
     )
 
-    @property
-    def conversation_model(self) -> str | None:
-        """The older name for the primary model."""
-        return self.primary_model
-
     # Brave Search, for research on models without provider search (V4 task I). Its price
     # per search is set in Settings; with no key or no price, Brave research stays off.
     brave_api_key: SecretStr | None = Field(
@@ -101,7 +98,8 @@ class Settings(BaseSettings):
     google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
 
     @field_validator(
-        "primary_model", "background_model", "light_model", "fallback_model", "models",
+        "primary_model", "conversation_model", "background_model", "light_model",
+        "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
         "openrouter_api_key", "brave_api_key",
         mode="before",
@@ -113,8 +111,10 @@ class Settings(BaseSettings):
 
     @field_validator("policy_models", mode="before")
     @classmethod
-    def _blank_map(cls, value):
-        return {} if value is None or (isinstance(value, str) and not value.strip()) else value
+    def _json_map(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return {}
+        return json.loads(value) if isinstance(value, str) else value
 
     @field_validator("timezone")
     @classmethod
@@ -134,6 +134,12 @@ class Settings(BaseSettings):
         if "/" in host or ":" in host:
             raise ValueError("phone_host is a host name only, without scheme or port")
         return host
+
+    @model_validator(mode="after")
+    def _older_model_name(self) -> "Settings":
+        if not self.primary_model and self.conversation_model:
+            self.primary_model = self.conversation_model
+        return self
 
     @model_validator(mode="after")
     def _phone_host_is_allowed(self) -> "Settings":

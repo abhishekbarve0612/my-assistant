@@ -24,7 +24,12 @@ from dataclasses import asdict, dataclass, field, replace
 from assistant.continuity import refs
 from assistant.continuity.memory import read_settings
 from assistant.continuity.profile import ProfileService, profile_json
-from assistant.continuity.scope import clean_text, owner_today, require_workspace
+from assistant.continuity.scope import (
+    clean_text,
+    is_personal_workspace,
+    owner_today,
+    require_workspace,
+)
 from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
@@ -393,7 +398,12 @@ class ContinuityService:
             if workspace_id is not None:
                 require_workspace(conn, ctx, workspace_id)
             settings = read_settings(conn, ctx)
-            personal = role == "mentor" or settings["personal_in_learning"]
+            # The mentor sees personal records in the personal space (or with no workspace),
+            # never inside a learning workspace unless the owner allowed it.
+            mentor_space = role == "mentor" and (
+                workspace_id is None or is_personal_workspace(conn, ctx, workspace_id)
+            )
+            personal = mentor_space or settings["personal_in_learning"]
             memory = []
             if settings["memory_enabled"]:
                 memory = [

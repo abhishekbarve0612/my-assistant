@@ -1494,6 +1494,16 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        902,
+        # V1 completion: one hidden personal (Me) workspace per owner, with its mentor thread;
+        # and the guides/sources (with revisions) a note was written beside, for its reviews.
+        """
+        ALTER TABLE workspaces ADD COLUMN personal INTEGER NOT NULL DEFAULT 0;
+        CREATE UNIQUE INDEX workspaces_one_personal ON workspaces(owner_id) WHERE personal = 1;
+        ALTER TABLE library_nodes ADD COLUMN against_json TEXT NOT NULL DEFAULT '[]'
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

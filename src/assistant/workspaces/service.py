@@ -39,6 +39,7 @@ SETTING_CHOICES = {
     "voice": get_args(Voice),
 }
 MAX_TITLE = 200
+PERSONAL_TITLE = "Me"
 
 
 def _not_found(kind: str) -> DomainError:
@@ -81,7 +82,8 @@ class WorkspaceService:
         with self.db.read() as conn:
             rows = conn.execute(
                 "SELECT id, title, created_at FROM workspaces"
-                " WHERE owner_id = ? AND archived_at IS NULL ORDER BY created_at, id",
+                " WHERE owner_id = ? AND archived_at IS NULL AND personal = 0"
+                " ORDER BY created_at, id",
                 (ctx.owner_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -99,6 +101,8 @@ class WorkspaceService:
 
         def mutation(conn: sqlite3.Connection) -> dict:
             self._get(conn, ctx, workspace_id)
+            if role != "mentor" and self._is_personal(conn, ctx, workspace_id):
+                raise DomainError("invalid", "The personal space only holds mentor threads.")
             thread = {
                 "id": uuid.uuid4().hex,
                 "workspace_id": workspace_id,
@@ -117,6 +121,46 @@ class WorkspaceService:
         with self.db.write() as conn:
             return apply_once(conn, ctx, request_id, "thread.create", payload, mutation, self.clock)
 
+    def find_personal_space(self, ctx: OwnerContext) -> dict | None:
+        """The owner's personal (Me) space and its mentor thread, or None before it exists."""
+        with self.db.read() as conn:
+            return self._personal(conn, ctx)
+
+    def personal_space(self, ctx: OwnerContext, request_id: str) -> dict:
+        """Create the personal space on first use; later calls return the same one.
+
+        It is hidden from the workspace list, so personal records never sit beside learning
+        material, and only the mentor works in it.
+        """
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            existing = self._personal(conn, ctx)
+            if existing is not None:
+                return existing
+            now = self.clock.now().isoformat()
+            workspace_id, thread_id = uuid.uuid4().hex, uuid.uuid4().hex
+            conn.execute(
+                "INSERT INTO workspaces (id, owner_id, title, created_at, personal)"
+                " VALUES (?, ?, ?, ?, 1)",
+                (workspace_id, ctx.owner_id, PERSONAL_TITLE, now),
+            )
+            conn.execute(
+                "INSERT INTO threads (id, owner_id, workspace_id, title, role, created_at)"
+                " VALUES (?, ?, ?, ?, 'mentor', ?)",
+                (thread_id, ctx.owner_id, workspace_id, PERSONAL_TITLE, now),
+            )
+            return self._personal(conn, ctx)
+
+        with self.db.write() as conn:
+            existing = self._personal(conn, ctx)
+            if existing is not None:
+                return existing
+            return apply_once(conn, ctx, request_id, "workspace.personal", {}, mutation, self.clock)
+
+    def is_personal(self, ctx: OwnerContext, workspace_id: str) -> bool:
+        with self.db.read() as conn:
+            return self._is_personal(conn, ctx, workspace_id)
+
     def list_threads(self, ctx: OwnerContext, workspace_id: str) -> list[dict]:
         with self.db.read() as conn:
             self._get(conn, ctx, workspace_id)
@@ -126,6 +170,40 @@ class WorkspaceService:
                 (ctx.owner_id, workspace_id),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    @staticmethod
+    def _is_personal(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> bool:
+        row = conn.execute(
+            "SELECT personal FROM workspaces WHERE id = ? AND owner_id = ?",
+            (workspace_id, ctx.owner_id),
+        ).fetchone()
+        return bool(row and row["personal"])
+
+    @staticmethod
+    def _personal(conn: sqlite3.Connection, ctx: OwnerContext) -> dict | None:
+        row = conn.execute(
+            "SELECT w.id AS workspace_id, w.title, w.created_at, t.id AS thread_id,"
+            " t.title AS thread_title, t.created_at AS thread_created_at"
+            " FROM workspaces w JOIN threads t"
+            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id AND t.role = 'mentor'"
+            " WHERE w.owner_id = ? AND w.personal = 1 AND w.archived_at IS NULL"
+            " ORDER BY t.created_at, t.id LIMIT 1",
+            (ctx.owner_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "workspace_id": row["workspace_id"],
+            "title": row["title"],
+            "created_at": row["created_at"],
+            "thread": {
+                "id": row["thread_id"],
+                "workspace_id": row["workspace_id"],
+                "title": row["thread_title"],
+                "role": "mentor",
+                "created_at": row["thread_created_at"],
+            },
+        }
 
     @staticmethod
     def _get(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> dict:
@@ -181,6 +259,40 @@ class SettingsService:
             return apply_once(
                 conn, ctx, request_id, "settings.update", changes, mutation, self.clock
             )
+
+    @staticmethod
+    def _is_personal(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> bool:
+        row = conn.execute(
+            "SELECT personal FROM workspaces WHERE id = ? AND owner_id = ?",
+            (workspace_id, ctx.owner_id),
+        ).fetchone()
+        return bool(row and row["personal"])
+
+    @staticmethod
+    def _personal(conn: sqlite3.Connection, ctx: OwnerContext) -> dict | None:
+        row = conn.execute(
+            "SELECT w.id AS workspace_id, w.title, w.created_at, t.id AS thread_id,"
+            " t.title AS thread_title, t.created_at AS thread_created_at"
+            " FROM workspaces w JOIN threads t"
+            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id AND t.role = 'mentor'"
+            " WHERE w.owner_id = ? AND w.personal = 1 AND w.archived_at IS NULL"
+            " ORDER BY t.created_at, t.id LIMIT 1",
+            (ctx.owner_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "workspace_id": row["workspace_id"],
+            "title": row["title"],
+            "created_at": row["created_at"],
+            "thread": {
+                "id": row["thread_id"],
+                "workspace_id": row["workspace_id"],
+                "title": row["thread_title"],
+                "role": "mentor",
+                "created_at": row["thread_created_at"],
+            },
+        }
 
     @staticmethod
     def _get(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:

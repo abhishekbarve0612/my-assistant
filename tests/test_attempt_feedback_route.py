@@ -19,7 +19,8 @@ def test_feedback_request_in_demo_is_explicit_and_never_fabricates_a_review(tmp_
         ).json()
         response = client.post(
             f"/api/v1/attempts/{attempt['id']}/feedback",
-            json={"request_id": "review"}, headers=HEADERS,
+            json={"request_id": "review"},
+            headers=HEADERS,
         )
         assert response.status_code == 200
         assert response.json()["job"] is None
@@ -28,7 +29,8 @@ def test_feedback_request_in_demo_is_explicit_and_never_fabricates_a_review(tmp_
         assert client.get(f"/api/v1/attempts/{attempt['id']}").json()["feedback"] == []
         missing = client.post(
             "/api/v1/attempts/other-owner-attempt/feedback",
-            json={"request_id": "missing"}, headers=HEADERS,
+            json={"request_id": "missing"},
+            headers=HEADERS,
         )
         assert missing.status_code == 404
 
@@ -42,8 +44,10 @@ def test_an_attempt_cannot_attach_itself_to_a_missing_or_foreign_action(tmp_path
         response = client.post(
             f"/api/v1/workspaces/{workspace['id']}/attempts",
             json={
-                "prompt": "Explain", "answer": "A response",
-                "action_id": "missing", "request_id": "bad",
+                "prompt": "Explain",
+                "answer": "A response",
+                "action_id": "missing",
+                "request_id": "bad",
             },
             headers=HEADERS,
         )

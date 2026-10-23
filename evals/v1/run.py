@@ -266,7 +266,13 @@ async def run_turn_case(
 
     with tempfile.TemporaryDirectory() as data_dir:
         app, services, ctx = _app(Path(data_dir), live)
-        workspace = services.workspaces.create(ctx, "Evaluation", "eval-ws")["id"]
+        personal = None
+        if case["role"] == "mentor":
+            # The mentor works in the owner's personal space, where personal records belong.
+            personal = services.workspaces.personal_space(ctx, "eval-personal")
+            workspace = personal["workspace_id"]
+        else:
+            workspace = services.workspaces.create(ctx, "Evaluation", "eval-ws")["id"]
         if case.get("settings"):
             services.settings.update(ctx, case["settings"], "eval-settings")
         for i, seed in enumerate(case.get("seed", [])):
@@ -299,6 +305,8 @@ async def run_turn_case(
             conversations.models = {"conversation": model, "background": model}
         if "interview" in case:
             thread = _interview_thread(services, ctx, workspace, case["interview"])
+        elif personal is not None:
+            thread = personal["thread"]["id"]
         else:
             thread = services.workspaces.create_thread(
                 ctx, workspace, "Evaluation", case["role"], "eval-thread"

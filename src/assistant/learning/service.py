@@ -411,6 +411,14 @@ def insert_attempt(
     evidence_type: str,
 ) -> str:
     """Store a validated attempt inside the caller's write transaction."""
+    if attempt.action_id is not None:
+        # An attempt may only count toward the owner's own action in the same workspace.
+        found = conn.execute(
+            "SELECT 1 FROM actions WHERE id = ? AND owner_id = ? AND workspace_id = ?",
+            (attempt.action_id, ctx.owner_id, workspace_id),
+        ).fetchone()
+        if found is None:
+            raise not_found("action")
     attempt_id = uuid.uuid4().hex
     conn.execute(
         "INSERT INTO attempts (id, owner_id, workspace_id, study_session_id, action_id,"

@@ -96,6 +96,24 @@ def get_attempt(attempt_id: str, ctx: Owner, request: Request) -> dict:
     return learning(request).get_attempt(ctx, attempt_id)
 
 
+@router.post("/attempts/{attempt_id}/feedback")
+def request_feedback(attempt_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    """Ask for model feedback on an attempt. Demo mode says so and never invents a review."""
+    from assistant.agent.jobs import queue_attempt_feedback
+
+    attempt = learning(request).get_attempt(ctx, attempt_id)
+    job = queue_attempt_feedback(
+        request.app.state.services.jobs, ctx, attempt["workspace_id"], attempt_id, None
+    )
+    if job is None:
+        return {
+            "job": None,
+            "mode": "demo",
+            "message": "No model is set up, so feedback was not requested.",
+        }
+    return {"job": job.to_json(), "mode": "live", "message": "Feedback is on its way."}
+
+
 @router.post("/attempt-feedback/{feedback_id}/dispute", status_code=201)
 def dispute_feedback(feedback_id: str, body: Dispute, ctx: Owner, request: Request) -> dict:
     return learning(request).dispute(

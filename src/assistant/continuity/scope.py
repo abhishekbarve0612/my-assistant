@@ -23,6 +23,14 @@ def require_workspace(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id:
         raise not_found("workspace")
 
 
+def is_personal_workspace(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> bool:
+    row = conn.execute(
+        "SELECT personal FROM workspaces WHERE id = ? AND owner_id = ?",
+        (workspace_id, ctx.owner_id),
+    ).fetchone()
+    return bool(row and row["personal"])
+
+
 def owner_today(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock) -> date:
     row = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()
     if row is None:

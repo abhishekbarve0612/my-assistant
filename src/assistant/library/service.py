@@ -21,6 +21,7 @@ a review's polished version (Task 14).
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import unicodedata
@@ -30,6 +31,7 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError
 
+from assistant.continuity import refs
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
@@ -197,6 +199,7 @@ class LibraryService:
             "created_at": node["created_at"],
             "updated_at": node["updated_at"],
             "revisions": [dict(r) for r in revisions],
+            "against": json.loads(node["against_json"]),
         }
 
     def note_document(self, ctx: OwnerContext, note_id: str, revision: str) -> dict:
@@ -377,9 +380,12 @@ class _Change:
         parent_id = self.parent(op.parent_id)
         self.no_collision(parent_id, title)
         node_id = uuid.uuid4().hex
+        # The material a note was written beside, kept at the revisions he saw then.
+        against = refs.clean(op.against) if isinstance(op, CreateNote) else []
         self.conn.execute(
             "INSERT INTO library_nodes (id, owner_id, workspace_id, parent_id, kind, title,"
-            " name_key, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " name_key, position, created_at, updated_at, against_json)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 node_id,
                 self.ctx.owner_id,
@@ -391,6 +397,7 @@ class _Change:
                 len(self.siblings(parent_id)),
                 self.now,
                 self.now,
+                json.dumps(against),
             ),
         )
         note_revision = None

@@ -141,6 +141,11 @@ class ContextPacker:
     def pack(self, ctx: OwnerContext, workspace_id: str, role: str, query: str) -> dict:
         role = role if role in PROFILE_FIELDS else "tutor"
         personal_ok = role == "mentor"
+        workspaces = getattr(self.services, "workspaces", None)
+        if personal_ok and hasattr(workspaces, "is_personal"):
+            # A mentor thread inside a learning workspace stays non-personal; personal
+            # records reach the mentor only in the owner's personal space.
+            personal_ok = workspaces.is_personal(ctx, workspace_id)
         pack: dict = {
             "role": role,
             "profile": {},
@@ -160,7 +165,9 @@ class ContextPacker:
             profile = inputs.get("profile") or {}
             pack["profile"] = {
                 key: profile[key]
-                for key in PROFILE_FIELDS["mentor" if personal_ok else role]
+                for key in PROFILE_FIELDS[
+                    "mentor" if personal_ok else ("coach" if role == "mentor" else role)
+                ]
                 if not _empty(profile.get(key))
             }
             pack["memory"] = [

@@ -286,7 +286,7 @@ type Body = { html: string; markdown?: never } | { markdown: string; html?: neve
 
 export type LibraryOperation =
   | { type: "create_folder"; parent_id?: string | null; title: string }
-  | ({ type: "create_note"; parent_id?: string | null; kind: NoteKind; title: string } & Body)
+  | ({ type: "create_note"; parent_id?: string | null; kind: NoteKind; title: string; against?: MaterialRef[] } & Body)
   | ({ type: "edit_note"; note_id: string; expected_note_revision: string; title?: string; review_id?: string } & Body)
   | { type: "rename"; node_id: string; title: string }
   | { type: "move"; node_id: string; parent_id?: string | null; position?: number }
@@ -311,6 +311,8 @@ export interface NoteRevisionInfo {
 }
 
 export interface Note {
+  /** Optional review references supplied by newer library responses. */
+  against?: MaterialRef[];
   id: string;
   workspace_id: string;
   parent_id: string | null;

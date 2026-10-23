@@ -7,3 +7,13 @@
 .memory-list small { color: var(--muted); }
 .owner-controls .dialog form { display: grid; gap: 16px; }
 .owner-controls .dialog textarea { min-height: 140px; }
+.owner-settings-disclosure { margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.owner-settings-disclosure > summary { min-height: 52px; padding: var(--space-4); cursor: pointer; font-size: 14px; font-weight: 500; }
+.owner-settings-disclosure[open] > summary { border-bottom: 1px solid var(--line); }
+.owner-settings-disclosure > .settings-section { padding: var(--space-5); margin: 0; border-bottom: 0; }
+.owner-controls h3 { margin-block: var(--space-5) var(--space-3); font-size: 16px; }
+.owner-controls > p { margin-bottom: var(--space-4); line-height: 1.6; }
+.owner-controls .memory-preferences { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+@media (width <= 480px) {
+  .owner-settings-disclosure > .settings-section { padding: var(--space-4); }
+}

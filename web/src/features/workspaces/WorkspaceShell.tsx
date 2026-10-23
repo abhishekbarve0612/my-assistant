@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, listWorkspaces, logout } from "../../api/client";
 import type { AuthSession, Health, Workspace } from "../../api/contracts";
-import { Link, parseRoute, usePath, type Route } from "../../router";
+import { Link, parseRoute, useFragment, usePath, type Route } from "../../router";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
@@ -25,12 +25,33 @@ export interface ShellData {
 
 /** The app frame: primary navigation (rail, or a menu sheet on narrow screens) and the routed view. */
 export function WorkspaceShell({ session, health, onSignedOut }: { session: AuthSession; health: Health; onSignedOut: () => void }) {
-  const route = parseRoute(usePath());
+  const path = usePath();
+  const fragment = useFragment();
+  const route = parseRoute(path);
+  const main = useRef<HTMLElement>(null);
+  const previousPath = useRef(path);
+  const previousFragment = useRef(fragment);
   useReminderNotifications();
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const inbox = useInboxCount();
+  const title = areaTitle(route, workspaces);
+  useEffect(() => { document.title = `${title} · Assistant`; }, [title]);
+  useEffect(() => {
+    let target: HTMLElement | null = null;
+    try { if (fragment) target = document.getElementById(decodeURIComponent(fragment.slice(1))); }
+    catch { /* Ignore malformed fragments, like malformed route identities. */ }
+    if (target && main.current?.contains(target)) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+    } else if (previousPath.current !== path || previousFragment.current && !fragment) {
+      main.current?.focus({ preventScroll: true });
+      if (previousPath.current === path && main.current) main.current.scrollTop = 0;
+    }
+    previousPath.current = path;
+    previousFragment.current = fragment;
+  }, [path, fragment]);
 
   const reloadWorkspaces = useCallback(async () => {
     try {
@@ -71,7 +92,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     {menuOpen && <Dialog title="Navigate" sheet onClose={() => setMenuOpen(false)} className="nav-sheet">{nav}
       {session.mode === "login" && <Button type="button" className="rail-link" onClick={() => void signOut()}><Icon name="logout" />Sign out</Button>}
     </Dialog>}
-    <main id="main" className="main" tabIndex={-1}>
+    <main ref={main} id="main" className="main" tabIndex={-1}>
       <View route={route} data={data} onInboxChange={inbox.refresh} />
     </main>
   </div>;
@@ -87,7 +108,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "onboarding": return <AboutMeRoute />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
     case "interview": return <InterviewView route={route} data={data} />;
-    case "settings": return <SettingsView providerMode={data.providerMode} />;
+    case "settings": return <SettingsView providerMode={data.providerMode} onDataChanged={() => void data.reloadWorkspaces()} />;
     case "missing": return <section className="page"><EmptyState title="Nothing here" action={<Link className="button button-outline" to="/today">Go to Today</Link>}>This address doesn't match a page.</EmptyState></section>;
   }
 }

@@ -18,6 +18,23 @@ function openThread(seed: (fake: FakeServer, ids: ReturnType<typeof seedThread>)
 const log = () => screen.findByRole("log", { name: "Conversation" });
 
 describe("conversation", () => {
+  it("retries an unconfirmed message without replacing a newer draft", async () => {
+    const user = userEvent.setup();
+    const { fake } = openThread((fake, { thread }) => {
+      fake.failNext(`POST /threads/${thread.id}/turns`, { network: true });
+      fake.failNext(`POST /threads/${thread.id}/turns`, { network: true });
+    });
+    const box = await screen.findByLabelText("Message");
+    await user.type(box, "Original question");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("button", { name: "Retry unconfirmed message" });
+    await user.clear(box);
+    await user.type(box, "Keep this newer draft");
+    await user.click(screen.getByRole("button", { name: "Retry unconfirmed message" }));
+    await waitFor(() => expect(fake.requests("POST", "/threads/")).toHaveLength(3));
+    expect((box as HTMLTextAreaElement).value).toBe("Keep this newer draft");
+    expect(fake.requests("POST", "/threads/")[2].body?.text).toBe("Original question");
+  });
   it("streams a reply and saves it", async () => {
     const user = userEvent.setup();
     const { fake } = openThread(undefined, "auto");

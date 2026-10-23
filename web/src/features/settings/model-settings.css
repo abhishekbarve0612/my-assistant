@@ -1,0 +1,17 @@
+.model-settings { scroll-margin-top: var(--space-5); }
+.settings .settings-section > h2[id] { scroll-margin-top: var(--space-5); }
+.model-mode-note { margin-block: var(--space-4); color: var(--muted); font-size: 14px; line-height: 1.6; }
+.model-current { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-5); margin-block: var(--space-4) var(--space-5); background: var(--selected); border-left: 3px solid var(--primary); border-radius: 0 var(--radius-card) var(--radius-card) 0; overflow-wrap: anywhere; }
+.model-current > span { font-size: 12px; color: var(--muted); }
+.model-current > strong { font-size: 20px; font-weight: 500; line-height: 1.4; }
+.model-current > small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.model-form select { text-overflow: ellipsis; }
+.model-detail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); color: var(--muted); font-size: 13px; line-height: 1.6; }
+.model-detail code { flex-basis: 100%; font-size: 12px; }
+.model-cost { padding: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
+.model-scope-note { border-top: 1px solid var(--line); padding-top: var(--space-4); margin-top: var(--space-5); color: var(--muted); font-size: 13px; line-height: 1.7; }
+@media (width <= 480px) {
+  .model-current { padding: var(--space-4); }
+  .model-form .form-actions { align-items: stretch; }
+  .model-form .form-actions .save-status { flex-basis: 100%; }
+}

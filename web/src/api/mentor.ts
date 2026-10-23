@@ -1,4 +1,4 @@
-import { request, newRequestId } from './client';
+import { request, newRequestId, listWorkspaces, listThreads, listSources, getLibrary } from './client';
 import type { PersonalSpace, PersonalGoal, Practice, Suggestion, Reflection, RoutineItem, ReminderPreferences, MemoryRecord, MemorySettings, ExportJob } from './mentorTypes';
 const mutation = <T>(method: 'POST'|'PATCH', path: string, body: object = {}, requestId = newRequestId()) => request<T>(method, path, {...body, request_id: requestId});
 export const openPersonalSpace = (id?: string) => mutation<PersonalSpace>('POST','/me/space',{},id);
@@ -25,10 +25,14 @@ export const forgetMemory = (id:string,requestId:string) => request('DELETE',`/m
 export const createExport = (id:string) => mutation<ExportJob>('POST','/exports',{},id);
 export const exportStatus = (id:string) => request<ExportJob>('GET',`/jobs/${id}`);
 export const deleteRecord = (kind:string,id:string,requestId:string) => mutation('POST','/deletions',{target_kind:kind,target_id:id},requestId);
-export async function deletionTargets(kind:string):Promise<{id:string;title:string}[]> {
+export async function deletionTargets(kind:string,onPartial?:(message:string)=>void):Promise<{id:string;title:string}[]> {
   if(kind==='reflection') return (await reflections()).map(r=>({id:r.id,title:r.summary.slice(0,100)}));
-  const {listWorkspaces,listThreads,listSources,getLibrary}=await import('./client');
-  const [spaces,personal]=await Promise.all([listWorkspaces(),request<{space:null|{workspace_id:string;threads:import('./contracts').Thread[]}}>('GET','/me/space')]);
+  const spaces=await listWorkspaces();
+  let personal:{space:null|{workspace_id:string;threads:import('./contracts').Thread[]}}={space:null};
+  if(kind==='workspace'||kind==='thread') {
+    try { personal=await request<typeof personal>('GET','/me/space'); }
+    catch { onPartial?.('Personal records could not be listed. The choices below cover learning workspaces only. Refresh records to retry.'); }
+  }
   if(kind==='workspace')return [...spaces,...(personal.space?[{id:personal.space.workspace_id,title:'Me (personal)'}]:[])];
   const grouped=await Promise.all(spaces.map(async space=>{
     if(kind==='thread')return (await listThreads(space.id)).map(t=>({id:t.id,title:`${space.title} / ${t.title}`}));

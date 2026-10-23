@@ -33,6 +33,8 @@ import { FakeAdaptive } from "./fakeAdaptive";
 import { FakeFocus } from "./fakeFocus";
 import { FakeWorkshops } from "./fakeWorkshops";
 import { FakeLearning } from "./fakeLearning";
+import { FakeModels } from "./fakeModels";
+import { FakeOwnerControls } from "./fakeOwnerControls";
 import { TERMINAL_EVENTS } from "./contracts";
 
 interface FakeTurn {
@@ -88,6 +90,8 @@ export class FakeServer {
   turns = new Map<string, FakeTurn>();
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
+  readonly modelSettings = new FakeModels();
+  readonly ownerControls = new FakeOwnerControls(this);
   profile: Profile;
   proposals: ProfileProposal[] = [];
   actions: Action[] = [];
@@ -247,6 +251,11 @@ export class FakeServer {
       return json(action);
     }
 
+    const modelResponse = this.modelSettings.route(method, path, body);
+    if (modelResponse) return modelResponse;
+    const ownerResponse = this.ownerControls.route(method, path, query, body);
+    if (ownerResponse) return ownerResponse;
+
     if (path === "/settings") {
       if (method === "GET") return json(this.settings);
       const { request_id: _ignored, ...changes } = body ?? {};
@@ -363,7 +372,19 @@ export class FakeServer {
       const job = this.jobs.find((j) => j.id === match![1]);
       return job ? json(job) : error(404, "not_found", "That job was not found.");
     }
-    if ((match = m(/^\/notes\/([^/]+)\/reviews$/))) return this.createReview(match[1], body);
+    if ((match = m(/^\/notes\/([^/]+)\/reviews$/))) {
+      const noteId = match[1];
+      if (method === "GET") {
+        if (!this.nodes.some((node) => node.id === noteId && node.kind === "my_note")) return error(404, "not_found", "That note was not found.");
+        const revision = query.get("revision");
+        return json({ items: this.reviews.filter((review) => review.note_id === noteId && (!revision || review.note_revision === revision)).slice().reverse().map((review) => ({
+          review_id: review.id, note_revision: review.note_revision,
+          job: this.jobs.find((job) => job.id === review.id) ?? null, review,
+        })) });
+      }
+      if (method === "POST") return this.createReview(noteId, body);
+      return error(405, "method_not_allowed", "Use GET to read reviews or POST to request one.");
+    }
     if ((match = m(/^\/notes\/([^/]+)\/reviews\/([^/]+)$/))) {
       const review = this.reviews.find((r) => r.id === match![2] && r.note_id === match![1]);
       return review ? json(review) : error(404, "not_found", "That review was not found.");
@@ -389,6 +410,12 @@ export class FakeServer {
     if ((match = m(/^\/sources\/([^/]+)$/)) && method === "DELETE") {
       this.sources = this.sources.filter((x) => x.id !== match![1]);
       return json({ ok: true });
+    }
+    if ((match = m(/^\/sources\/([^/]+)\/locations$/))) {
+      const sourceId = match[1];
+      if (!this.sources.some((source) => source.id === sourceId)) return error(404, "not_found", "That source was not found.");
+      const revision = query.get("revision");
+      return json({ items: this.locations.filter((location) => location.source_id === sourceId && (!revision || location.revision === revision)) });
     }
     if ((match = m(/^\/sources\/([^/]+)\/locations\/([^/]+)$/))) {
       const wanted = query.get("revision");

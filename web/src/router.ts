@@ -9,9 +9,11 @@ const CHANGE = "assistant:navigate";
 
 function subscribe(listener: () => void) {
   window.addEventListener("popstate", listener);
+  window.addEventListener("hashchange", listener);
   window.addEventListener(CHANGE, listener);
   return () => {
     window.removeEventListener("popstate", listener);
+    window.removeEventListener("hashchange", listener);
     window.removeEventListener(CHANGE, listener);
   };
 }
@@ -20,8 +22,12 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
 }
 
+export function useFragment(): string {
+  return useSyncExternalStore(subscribe, () => window.location.hash);
+}
+
 export function navigate(path: string, { replace = false } = {}) {
-  if (path === window.location.pathname) return;
+  if (path === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (replace) window.history.replaceState(null, "", path);
   else window.history.pushState(null, "", path);
   window.dispatchEvent(new Event(CHANGE));
@@ -41,7 +47,9 @@ export type Route =
   | { area: "missing" };
 
 export function parseRoute(path: string): Route {
-  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  let parts: string[];
+  try { parts = path.split("/").filter(Boolean).map(decodeURIComponent); }
+  catch { return { area: "missing" }; }
   const [first, second, third, fourth] = parts;
   switch (first) {
     case undefined:

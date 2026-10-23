@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { costLabel, totalLabel, usd } from "./format";
+import { costLabel, totalLabel, turnCostLabel, usd } from "./format";
 import type { Cost, SpendTotal } from "../api/contracts";
 
 const total: SpendTotal = { calls: 1, usd: 0.0123, uncached_usd: 0.02, incomplete: 0, input_tokens: 10, cache_write_tokens: 0, cache_read_tokens: 0, output_tokens: 2 };
 const cost: Cost = { status: "exact", usd: null, model: "new-model", input_tokens: 10, cache_write_tokens: 0, cache_read_tokens: 0, output_tokens: 2, parts_usd: {} };
 describe("honest spend labels", () => {
+  it("renders streamed reply costs without turning missing reports into free replies", () => {
+    expect(turnCostLabel({ status: "exact", microusd: 1234 })).toBe("$0.0012");
+    expect(turnCostLabel({ status: "partial", microusd: 1234 })).toBe("≥ $0.0012");
+    expect(turnCostLabel({ status: "partial", microusd: 0 })).toBe("Not fully reported");
+    expect(turnCostLabel({ status: "unknown", microusd: 0 })).toBe("Cost unknown");
+    expect(turnCostLabel({ status: "unpriced", microusd: null })).toBe("Price unavailable");
+    expect(turnCostLabel({ status: "demo", microusd: 0 })).toBe("Demo · free");
+  });
   it("does not represent an unavailable total or missing price as zero", () => {
     expect(totalLabel(undefined)).toBe("—");
     expect(costLabel(cost)).toBe("Cost unknown");

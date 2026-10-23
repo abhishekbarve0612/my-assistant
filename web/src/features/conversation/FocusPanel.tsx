@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   addPreference, ApiError, closeIntention, convertTangent, decidePreference, decideTangent, getIntention, listPreferences, listTangents, newRequestId,
   parkTangent, setIntention,
 } from "../../api/client";
 import type { Intention, Preference, PreferencePreset, Tangent } from "../../api/contracts";
 import { Button } from "../../ui/Button";
+import { Loading, Notice, type NoticeState } from "../../ui/Notice";
+import { useStoredDraft } from "../../drafts";
+
+interface FocusDraft { text: string; requestId: string }
+const isFocusDraft = (value: unknown): value is FocusDraft => !!value && typeof value === "object"
+  && "text" in value && typeof value.text === "string" && "requestId" in value && typeof value.requestId === "string";
+function useFocusDraft(key: string) {
+  const [initial] = useState<FocusDraft>(() => ({ text: "", requestId: newRequestId() }));
+  return useStoredDraft(key, initial, isFocusDraft);
+}
 
 const PRESET_LABELS: Record<PreferencePreset, string> = {
   shorter: "Shorter", longer: "More depth", more_examples: "More examples", code_first: "Code first",
@@ -26,19 +36,50 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
   const [preferences, setPreferences] = useState<Preference[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadNotice, setLoadNotice] = useState<NoticeState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const operation = useRef(false);
+  const generation = useRef(0);
+  const mounted = useRef(true);
 
   const load = useCallback(async () => {
+    const token = ++generation.current;
+    setLoading(true); setLoadNotice(null);
     try {
       const [found, parked, prefs] = await Promise.all([getIntention(threadId), listTangents(workspaceId, threadId), listPreferences(workspaceId)]);
+      if (!mounted.current || token !== generation.current) return;
       setCurrent(found); setTangents(parked); setPreferences(prefs);
-    } catch { /* the panel is optional; the conversation still works without it */ }
+    } catch {
+      if (mounted.current && token === generation.current) setLoadNotice({
+        message: "Couldn't refresh session controls. Previously loaded values may be out of date. You can keep chatting.",
+        action: { label: "Retry session controls", run: () => void load() },
+      });
+    } finally { if (mounted.current && token === generation.current) setLoading(false); }
   }, [workspaceId, threadId]);
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  useEffect(() => {
+    mounted.current = true; void load();
+    return () => { mounted.current = false; ++generation.current; };
+  }, [load, refreshKey]);
 
   const run = async (work: () => Promise<unknown>, done = "") => {
-    setError(null); setStatus("");
-    try { await work(); await load(); setStatus(done); }
-    catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't save that. Try again."); }
+    if (operation.current) return false;
+    operation.current = true;
+    ++generation.current;
+    setBusy(true); setLoading(false); setError(null); setStatus("");
+    try {
+      await work();
+      if (!mounted.current) return true;
+      setStatus(done || "Session controls updated.");
+      await load();
+      return true;
+    } catch (failure) {
+      if (mounted.current) setError(failure instanceof ApiError ? failure.message : "Couldn't confirm the save. Your writing is kept; try again.");
+      return false;
+    } finally {
+      operation.current = false;
+      if (mounted.current) setBusy(false);
+    }
   };
 
   const offers = tangents.filter((t) => t.state === "proposed");
@@ -47,7 +88,11 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
   const activePrefs = preferences.filter((p) => p.state === "active");
 
   return <section className="focus-panel" aria-label="Session focus">
-    <IntentionRow intention={intention} onSet={(text) => run(() => setIntention(threadId, text, newRequestId()))}
+    <Notice notice={loadNotice} />
+    {loading && intention === undefined && <Loading label="Loading session controls…" />}
+    <fieldset className="focus-controls" disabled={busy || loading || loadNotice !== null}>
+    <legend className="sr-only">Session controls</legend>
+    <IntentionRow intention={intention} threadId={threadId} onSet={(text, requestId) => run(() => setIntention(threadId, text, requestId), "Aim saved. It applies from the next reply.")}
       onClose={(value) => run(() => closeIntention(threadId, value, newRequestId()), "Marked. The next reply won't steer by it.")} />
 
     {offers.map((offer) => <div key={offer.id} className="focus-offer" role="group" aria-label="Offer to park a tangent">
@@ -75,7 +120,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
             <Button type="button" onClick={() => void run(() => decideTangent(item.id, "dismiss", newRequestId()))}>Drop</Button>
           </span>
         </li>)}</ul>
-        <ParkForm onPark={(text) => run(() => parkTangent(threadId, text, null, newRequestId()), "Parked.")} />
+        <ParkForm threadId={threadId} onPark={(text, requestId) => run(() => parkTangent(threadId, text, null, requestId), "Parked.")} />
       </details>
       <details>
         <summary>How I explain things{activePrefs.length ? ` (${activePrefs.length})` : ""}</summary>
@@ -92,26 +137,25 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
         </div>
       </details>
     </div>
+    </fieldset>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <p className="sr-only" role="status">{status}</p>
+    <p className="focus-status muted" role="status">{busy ? "Saving session controls…" : status}</p>
   </section>;
 }
 
-function IntentionRow({ intention, onSet, onClose }: {
-  intention: Intention | null | undefined; onSet: (text: string) => Promise<void>; onClose: (status: "met" | "partly" | "not_met") => Promise<void>;
+function IntentionRow({ intention, threadId, onSet, onClose }: {
+  intention: Intention | null | undefined; threadId: string; onSet: (text: string, requestId: string) => Promise<boolean>; onClose: (status: "met" | "partly" | "not_met") => Promise<boolean>;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const draft = useFocusDraft(`session-aim:${threadId}`);
+  const text = draft.value.text;
+  const [editing, setEditing] = useState(() => !!text);
   if (intention === undefined) return null;
   const open = intention?.status === "open";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    setBusy(true);
-    await onSet(text.trim());
-    setBusy(false); setEditing(false); setText("");
+    if (await onSet(text.trim(), draft.value.requestId)) { draft.clear(); setEditing(false); }
   };
 
   if (open && !editing) {
@@ -121,30 +165,32 @@ function IntentionRow({ intention, onSet, onClose }: {
         <Button type="button" onClick={() => void onClose("met")}>Done</Button>
         <Button type="button" onClick={() => void onClose("partly")}>Partly</Button>
         <Button type="button" onClick={() => void onClose("not_met")}>Not done</Button>
-        <Button type="button" onClick={() => { setText(intention.text); setEditing(true); }}>Change</Button>
+        <Button type="button" onClick={() => { draft.setValue({ text: intention.text, requestId: newRequestId() }); setEditing(true); }}>Change</Button>
       </span>
     </div>;
   }
-  return <form className="intention-row" onSubmit={submit}>
+  return <form className="intention-row" noValidate onSubmit={submit}>
     {intention && !open && <p className="muted">Last aim: {intention.text} · {intention.status_text}</p>}
     <label className="intention-label" htmlFor="intention-text">What do you want from this session?</label>
-    <input id="intention-text" value={text} maxLength={300} placeholder="What do you want from this session?" onChange={(e) => setText(e.target.value)} />
-    <Button type="submit" variant="outline" busy={busy} disabled={!text.trim()}>Set aim</Button>
-    {editing && <Button type="button" onClick={() => setEditing(false)}>Cancel</Button>}
+    <input id="intention-text" value={text} maxLength={300} placeholder="What do you want from this session?" onChange={(e) => draft.setValue({ text: e.target.value, requestId: newRequestId() })} />
+    <Button type="submit" variant="outline" disabled={!text.trim()}>Set aim</Button>
+    {editing && <Button type="button" onClick={() => { draft.clear(); setEditing(false); }}>Cancel</Button>}
+    {text && draft.status === "unavailable" && <p className="muted">This browser could not store your aim draft. Save or copy it before leaving.</p>}
   </form>;
 }
 
-function ParkForm({ onPark }: { onPark: (text: string) => Promise<void> }) {
-  const [text, setText] = useState("");
+function ParkForm({ threadId, onPark }: { threadId: string; onPark: (text: string, requestId: string) => Promise<boolean> }) {
+  const draft = useFocusDraft(`session-park:${threadId}`);
+  const text = draft.value.text;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    await onPark(text.trim());
-    setText("");
+    if (await onPark(text.trim(), draft.value.requestId)) draft.clear();
   };
-  return <form className="park-form" onSubmit={submit}>
+  return <form className="park-form" noValidate onSubmit={submit}>
     <label className="sr-only" htmlFor="park-text">Park a side question</label>
-    <input id="park-text" value={text} maxLength={300} placeholder="Park a side question…" onChange={(e) => setText(e.target.value)} />
+    <input id="park-text" value={text} maxLength={300} placeholder="Park a side question…" onChange={(e) => draft.setValue({ text: e.target.value, requestId: newRequestId() })} />
     <Button type="submit" disabled={!text.trim()}>Park</Button>
+    {text && draft.status === "unavailable" && <p className="muted">This browser could not store your side-question draft. Save or copy it before leaving.</p>}
   </form>;
 }

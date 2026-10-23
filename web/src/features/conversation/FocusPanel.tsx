@@ -127,7 +127,7 @@ function IntentionRow({ intention, onSet, onClose }: {
   }
   return <form className="intention-row" onSubmit={submit}>
     {intention && !open && <p className="muted">Last aim: {intention.text} · {intention.status_text}</p>}
-    <label className="sr-only" htmlFor="intention-text">What do you want from this session?</label>
+    <label className="intention-label" htmlFor="intention-text">What do you want from this session?</label>
     <input id="intention-text" value={text} maxLength={300} placeholder="What do you want from this session?" onChange={(e) => setText(e.target.value)} />
     <Button type="submit" variant="outline" busy={busy} disabled={!text.trim()}>Set aim</Button>
     {editing && <Button type="button" onClick={() => setEditing(false)}>Cancel</Button>}

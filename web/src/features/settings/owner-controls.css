@@ -1,0 +1,9 @@
+.owner-controls fieldset { border: 0; padding: 0; display: grid; gap: 14px; min-width: 0; }
+.owner-controls .check-control { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.owner-controls input[type=checkbox] { width: 20px; height: 20px; flex: 0 0 20px; }
+.memory-list { list-style: none; padding: 0; }
+.memory-list li { border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; padding: 16px 0; }
+.memory-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-list small { color: var(--muted); }
+.owner-controls .dialog form { display: grid; gap: 16px; }
+.owner-controls .dialog textarea { min-height: 140px; }

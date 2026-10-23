@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useId, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError, addSource, deleteSource, listSourceFolders, listSources, scanSourceFolder } from "../../api/client";
-import type { Source, SourceFolder } from "../../api/contracts";
+import { listSourceLocations } from "../../api/reviews";
+import type { Source, SourceFolder, SourceLocation } from "../../api/contracts";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import "./material.css";
 import { Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 
@@ -19,6 +22,7 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
   const [status, setStatus] = useState("");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
+  const [inspecting, setInspecting] = useState<Source | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -85,15 +89,15 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
         <Button type="button" busy={busy === folder.id} disabled={folder.status === "scanning"} onClick={() => void scan(folder)}>Scan now</Button>
       </li>)}
     </ul>}
-    {sources?.length === 0 && <p className="muted">No sources yet. Upload a file or paste text below, or add a folder in <Link to="/settings">Settings</Link>.</p>}
+    {sources?.length === 0 && <p className="muted">No sources yet. Open Add material to upload a file or paste text, or add a folder in <Link to="/settings">Settings</Link>.</p>}
     {!!sources?.length && <ul className="source-list">
       {sources.map((source) => <li key={source.id}>
-        <span className="source-name">{source.name}</span>
+        <Button type="button" className="source-name source-read" aria-label={`Read ${source.name}`} onClick={() => setInspecting(source)}>{source.name}</Button>
         <small>{KIND[source.kind]} · {source.folder_id ? `From ${folderPath(source.folder_id) ?? "a source folder"}` : "Uploaded"}</small>
         {!source.folder_id && <Button type="button" className="source-remove" busy={busy === source.id} disabled={busy !== null} onClick={() => void remove(source)} aria-label={`Remove ${source.name}`}>Remove</Button>}
       </li>)}
     </ul>}
-    {sources !== null && <div className="source-add">
+    {sources !== null && <details className="source-add material-disclosure"><summary>Add material</summary>
       <div className="field">
         <label htmlFor={`${headingId}-file`}>Upload a file</label>
         <input id={`${headingId}-file`} type="file" accept={ACCEPT} disabled={busy !== null} onChange={(e) => void pick(e)} aria-describedby={`${headingId}-limits`} />
@@ -105,7 +109,8 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
         <div className="card-actions"><Button type="submit" variant="outline" busy={busy === "add"} disabled={!text.trim() || busy !== null}>Add text</Button></div>
       </form>
       <p className="save-status" role="status">{status}</p>
-    </div>}
+    </details>}
+    {inspecting && <SourceReader source={inspecting} onClose={() => setInspecting(null)} />}
   </section>;
 }
 
@@ -116,4 +121,30 @@ function folderSummary(folder: SourceFolder): string {
   const report = folder.last_report;
   if (!report) return `${kind} · Waiting for its first scan`;
   return `${kind} · Last scan: ${report.added} added, ${report.changed} changed, ${report.removed} removed${report.skipped.length ? `, ${report.skipped.length} skipped` : ""}`;
+}
+
+
+function SourceReader({ source, onClose }: { source: Source; onClose: () => void }) {
+  const [locations, setLocations] = useState<SourceLocation[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLocations(null); setError(null);
+    void listSourceLocations(source.id, source.revision).then((items) => { if (active) setLocations(items); }).catch((failure) => {
+      if (active) setError(failure instanceof ApiError ? failure.message : "Couldn't open this source. Your other material still works.");
+    });
+    return () => { active = false; };
+  }, [source.id, source.revision, attempt]);
+  return <Dialog className="material-reader-dialog" title={source.name} onClose={onClose}>
+    <p className="muted">Extracted reading text · {KIND[source.kind]}</p>
+    {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => setAttempt((n) => n + 1) } }} />}
+    {!error && !locations && <Loading label="Opening source…" />}
+    {locations?.length === 0 && <p className="muted">No readable text was stored for this source.</p>}
+    {locations?.map((location) => <section key={location.location_id} className="material-section">
+      <h3>{location.heading || (location.page ? `Page ${location.page}` : source.name)}</h3>
+      {!location.current && <p className="muted">A retained version; this source has changed or is no longer active.</p>}
+      <p className="material-text">{location.text}</p>
+    </section>)}
+  </Dialog>;
 }

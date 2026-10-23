@@ -1,5 +1,7 @@
-import { useState } from "react";
-import type { LibraryResult, Note } from "../../api/contracts";
+import { useEffect, useRef, useState } from "react";
+import { getNote } from "../../api/client";
+import { readDraft, useStoredDraft } from "../../drafts";
+import type { LibraryOperation, LibraryResult, MaterialRef, Note } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { SourcesView } from "../sources/SourcesView";
@@ -10,7 +12,10 @@ import { useLibrary } from "./useLibrary";
 
 type Writing =
   | { kind: "edit"; note: Note }
-  | { kind: "new"; parentId: string | null; title: string; beside: string | null };
+  | { kind: "new"; parentId: string | null; title: string; beside: string | null; against?: MaterialRef[] };
+
+type WritingSelector = { kind: "edit"; noteId: string } | Extract<Writing, { kind: "new" }>;
+const validSelector = (value: unknown): value is WritingSelector => !!value && typeof value === "object" && "kind" in value && (value.kind === "edit" ? "noteId" in value && typeof value.noteId === "string" : value.kind === "new" && "title" in value && typeof value.title === "string" && "parentId" in value && "beside" in value);
 
 /**
  * A workspace's material: the library tree (and its sources), a reader, and the owner's editor.
@@ -25,35 +30,77 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
   const library = useLibrary(workspaceId);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [version, setVersion] = useState(0);
+  const selector = useStoredDraft<WritingSelector | null>(`library-writing:${workspaceId}`, null, (v): v is WritingSelector | null => v === null || validSelector(v));
+  const intent = useRef(0);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const startWriting = (next: Writing) => {
+    ++intent.current;
+    setWriting(next);
+    selector.setValue(next.kind === "edit" ? { kind: "edit", noteId: next.note.id } : next);
+  };
+  const hasWriting = (stored: WritingSelector) => readDraft(stored.kind === "edit" ? `note:${stored.noteId}` : `note-new:${workspaceId}:new:${stored.beside ?? stored.parentId ?? "root"}`, (v): v is Record<string, unknown> => !!v && typeof v === "object" && "text" in v) !== null;
+  const closeWriting = () => {
+    ++intent.current;
+    if (selector.value && !hasWriting(selector.value)) selector.clear();
+    setWriting(null);
+  };
+  const resume = async () => {
+    const stored = selector.value;
+    if (!stored) return;
+    if (!hasWriting(stored)) { selector.clear(); return; }
+    setResumeError(null);
+    const token = ++intent.current;
+    try {
+      if (stored.kind === "new") setWriting(stored);
+      else {
+        const note = await getNote(stored.noteId);
+        if (token === intent.current && note.workspace_id === workspaceId) setWriting({ kind: "edit", note });
+      }
+    } catch { if (token === intent.current) setResumeError("Couldn't reopen the draft's note. Your local writing is still saved."); }
+  };
+  useEffect(() => { let active = true; const token = intent.current;
+    const stored = selector.value;
+    if (stored && !hasWriting(stored)) { selector.clear(); return; }
+    if (stored?.kind === "new") setWriting(stored);
+    else if (stored?.kind === "edit") void getNote(stored.noteId).then((note) => { if (active && token === intent.current && note.workspace_id === workspaceId) setWriting({ kind: "edit", note }); }).catch(() => { if (active && token === intent.current) setResumeError("Couldn't reopen the draft's note. Your local writing is still saved."); });
+    return () => { active = false; ++intent.current; };
+  // Restore the workspace selector once on mount. Navigation within the studio remains explicit.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
+  const applyWriting = (operation: LibraryOperation) => library.apply(operation.type === "create_note" && writing?.kind === "new" ? { ...operation, against: writing.against ?? [] } : operation);
 
   const saved = (result: LibraryResult) => {
+    ++intent.current;
+    selector.clear();
     setWriting(null);
     setVersion((v) => v + 1);
     onOpen(result.id);
   };
-  const open = (id: string) => { setWriting(null); onOpen(id); };
+  const open = (id: string) => { ++intent.current; setWriting(null); onOpen(id); };
 
   const reader = noteId && <NoteReader noteId={noteId} version={version} compact={writing?.kind === "new" && writing.beside === noteId}
-    onEdit={(note) => setWriting({ kind: "edit", note })}
-    onWriteBeside={(guide) => setWriting({ kind: "new", parentId: guide.parent_id, title: `Notes on ${guide.title}`, beside: guide.id })} />;
+    onEdit={(note) => startWriting({ kind: "edit", note })}
+    onWriteBeside={(guide) => startWriting({ kind: "new", parentId: guide.parent_id, title: `Notes on ${guide.title}`, beside: guide.id, against: [{ kind: guide.kind, id: guide.id, revision: guide.revision, title: guide.title }] })} />;
 
   return <div className="studio">
     <div className="studio-index">
+      {!writing && selector.value && <Button type="button" variant="outline" onClick={() => void resume()}>Resume draft</Button>}
+      {resumeError && <Notice notice={{ message: resumeError, action: { label: "Retry", run: () => void resume() } }} />}
+      {selector.status === "unavailable" && <p role="status" className="muted">Draft recovery is unavailable after closing this browser.</p>}
       {library.error && <Notice notice={{ message: library.error.message, action: { label: "Retry", run: () => void library.reload() } }} />}
       {!library.tree && !library.error && <Loading />}
       {library.tree && <LibraryBrowser tree={library.tree} selectedId={noteId} apply={library.apply} onOpen={open}
-        onNewNote={(parentId) => setWriting({ kind: "new", parentId, title: "Untitled note", beside: null })} />}
+        onNewNote={(parentId) => startWriting({ kind: "new", parentId, title: "Untitled note", beside: null })} />}
       {showSources && <SourcesView workspaceId={workspaceId} />}
     </div>
     <div className={`studio-main${writing?.kind === "new" && writing.beside ? " is-paired" : ""}`}>
-      {writing?.kind === "edit" && <NoteEditor key={writing.note.revision} target={{ kind: "edit", note: writing.note }} apply={library.apply} onSaved={saved} onCancel={() => setWriting(null)} />}
+      {writing?.kind === "edit" && <NoteEditor key={writing.note.revision} target={{ kind: "edit", note: writing.note }} apply={applyWriting} workspaceId={workspaceId} onSaved={saved} onCancel={closeWriting} />}
       {writing?.kind === "new" && <>
         {writing.beside && reader}
-        <NoteEditor target={{ kind: "new", parentId: writing.parentId, title: writing.title }} apply={library.apply} onSaved={saved} onCancel={() => setWriting(null)} />
+        <NoteEditor key={`new:${writing.beside ?? writing.parentId ?? "root"}`} draftIdentity={`new:${writing.beside ?? writing.parentId ?? "root"}`} target={{ kind: "new", parentId: writing.parentId, title: writing.title }} apply={applyWriting} workspaceId={workspaceId} onSaved={saved} onCancel={closeWriting} />
       </>}
-      {!writing && (reader || <EmptyState title="Open something to read"
-        action={<Button type="button" variant="outline" onClick={() => setWriting({ kind: "new", parentId: null, title: "Untitled note", beside: null })}>Write a note</Button>}>
-        Pick a study guide or one of your notes from the list.
+      {!writing && (reader || <EmptyState title="Open something to read">
+        Pick a study guide or one of your notes from the list. Choose New note to start writing.
       </EmptyState>)}
     </div>
   </div>;

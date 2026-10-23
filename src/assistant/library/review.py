@@ -140,11 +140,33 @@ def _material(conn: sqlite3.Connection, ctx: OwnerContext, against: list[dict]) 
     found = []
     for ref in against:
         location = ref.get("location_id")
-        if not isinstance(location, str):
+        if isinstance(location, str):
+            row = lookup(conn, ctx, ref["id"], ref.get("revision"), location)
+            if row is not None:
+                found.append(row)
             continue
-        row = lookup(conn, ctx, ref["id"], ref.get("revision"), location)
-        if row is not None:
-            found.append(row)
+        # A whole guide/source reference retains the chosen revision, and expands to
+        # actual stored locations so the model can quote verifiable citations.
+        if ref["kind"] in {"study_guide", "my_note"}:
+            rows = conn.execute(
+                "SELECT c.location_id FROM note_chunks c JOIN library_nodes n ON n.id = c.note_id"
+                " WHERE n.owner_id = ? AND n.id = ?"
+                " AND c.revision_id = COALESCE(?, n.current_revision_id) ORDER BY c.ordinal",
+                (ctx.owner_id, ref["id"], ref.get("revision")),
+            ).fetchall()
+        elif ref["kind"] == "source":
+            rows = conn.execute(
+                "SELECT c.location_id FROM source_chunks c JOIN sources s ON s.id = c.source_id"
+                " WHERE s.owner_id = ? AND s.id = ?"
+                " AND c.revision_id = COALESCE(?, s.current_revision_id) ORDER BY c.ordinal",
+                (ctx.owner_id, ref["id"], ref.get("revision")),
+            ).fetchall()
+        else:
+            continue
+        for row in rows[:MAX_MATERIAL]:
+            resolved = lookup(conn, ctx, ref["id"], ref.get("revision"), row["location_id"])
+            if resolved is not None:
+                found.append(resolved)
     return found[:MAX_MATERIAL]
 
 
@@ -310,11 +332,13 @@ class ReviewService:
         self.jobs = jobs or JobService(db, clock)
         self.continuity = continuity or ContinuityService(db, clock, jobs=self.jobs)
 
-    def request(self, ctx: OwnerContext, note_id: str, against: list[dict], request_id: str) -> Job:
+    def request(
+        self, ctx: OwnerContext, note_id: str, against: list[dict] | None, request_id: str
+    ) -> Job:
         """Queue a review of the note's current revision. Returns the job; its ID is the
         review's ID once the job succeeds."""
-        against = refs.clean(against)
         note = self.library.get_note(ctx, note_id)
+        against = refs.clean(note.get("against", []) if against is None else against)
         if note["kind"] != "my_note":
             raise DomainError("invalid", "Only your own notes get a review.")
         if note["trashed"]:
@@ -339,6 +363,53 @@ class ReviewService:
             request_id,
             note["revision"],
             study_session_id=session_id,
+        )
+
+    def list(self, ctx: OwnerContext, note_id: str, revision: str | None = None) -> list[dict]:
+        # First scope through the library; an owner cannot enumerate another note's jobs.
+        note = self.library.get_note(ctx, note_id)
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT * FROM jobs WHERE owner_id = ? AND workspace_id = ? AND kind = ?"
+                " AND json_extract(payload_json, '$.note_id') = ?"
+                " AND (? IS NULL OR input_revision = ?) ORDER BY created_at DESC, rowid DESC",
+                (ctx.owner_id, note["workspace_id"], NOTE_REVIEW, note_id, revision, revision),
+            ).fetchall()
+        items = []
+        for row in rows:
+            job = Job.from_row(row)
+            review = self.get(ctx, job.id).to_json() if job.state == "succeeded" else None
+            items.append(
+                {
+                    "review_id": job.id,
+                    "note_revision": job.input_revision,
+                    "job": job.to_json(),
+                    "review": review,
+                }
+            )
+        # Exports intentionally omit queue bookkeeping, so completed reviews must
+        # remain discoverable even when their original job record is not retained.
+        with self.db.read() as conn:
+            completed = conn.execute(
+                "SELECT id, note_revision FROM note_reviews WHERE owner_id = ? AND note_id = ?"
+                " AND (? IS NULL OR note_revision = ?) ORDER BY created_at DESC, rowid DESC",
+                (ctx.owner_id, note_id, revision, revision),
+            ).fetchall()
+        known = {item["review_id"] for item in items}
+        for row in completed:
+            if row["id"] in known:
+                continue
+            review = self.get(ctx, row["id"]).to_json()
+            items.append(
+                {
+                    "review_id": row["id"],
+                    "note_revision": row["note_revision"],
+                    "job": None,
+                    "review": review,
+                }
+            )
+        return sorted(
+            items, key=lambda item: (item["review"] or item["job"])["created_at"], reverse=True
         )
 
     def get(self, ctx: OwnerContext, review_id: str) -> NoteReview:

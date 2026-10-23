@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, listDecisions, newRequestId, reviewDecision, saveDecision } from "../../api/client";
 import type { Decision } from "../../api/contracts";
 import { Button } from "../../ui/Button";
@@ -50,6 +50,8 @@ export function DecisionsView({ workspaceId }: { workspaceId: string }) {
 }
 
 function DecisionForm({ workspaceId, onSaved }: { workspaceId: string; onSaved: (decision: Decision) => void }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState("");
   const [chosen, setChosen] = useState("");
@@ -76,24 +78,35 @@ function DecisionForm({ workspaceId, onSaved }: { workspaceId: string; onSaved: 
       for (const set of [setQuestion, setOptions, setChosen, setAssumptions, setExpected, setExperiment, setReviewOn]) set("");
       setRequestId(newRequestId());
       onSaved(made);
+      if (disclosure.current) disclosure.current.open = false;
+      summary.current?.focus();
     } catch (failure) {
       setError(failure instanceof ApiError ? `${failure.message} What you wrote is still here.` : "Couldn't save it. What you wrote is still here.");
     } finally { setBusy(false); }
   };
 
-  return <details className="card decision-form-card">
-    <summary>Write down a decision</summary>
+  return <details ref={disclosure} className="card decision-form-card feature-disclosure">
+    <summary ref={summary}>Write down a decision</summary>
     <form className="correct-form" onSubmit={submit}>
+      <fieldset className="feature-form-group">
+      <legend>The choice</legend>
       <Field label="What are you deciding?"><input value={question} maxLength={300} onChange={(e) => edit(setQuestion)(e.target.value)} /></Field>
       <Field label="Options" hint="One per line."><textarea rows={3} value={options} onChange={(e) => edit(setOptions)(e.target.value)} /></Field>
       <Field label="Your choice"><select value={chosen} onChange={(e) => edit(setChosen)(e.target.value)} disabled={!choices.length}>
         <option value="">{choices.length ? "Pick one" : "Write the options first"}</option>
         {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select></Field>
+      </fieldset>
+      <fieldset className="feature-form-group">
+      <legend>What you're counting on</legend>
       <Field label="What you're assuming" hint="One per line. You'll say later which ones held."><textarea rows={3} value={assumptions} onChange={(e) => edit(setAssumptions)(e.target.value)} /></Field>
       <Field label="What you expect to happen"><textarea rows={2} value={expected} maxLength={1000} onChange={(e) => edit(setExpected)(e.target.value)} /></Field>
+      </fieldset>
+      <fieldset className="feature-form-group feature-form-pair">
+      <legend>Follow through</legend>
       <Field label="A small experiment to test it (optional)"><input value={experiment} maxLength={1000} onChange={(e) => edit(setExperiment)(e.target.value)} /></Field>
       <Field label="Review on (optional)" hint="It becomes a to-do that morning."><input type="date" value={reviewOn} min={localDate()} onChange={(e) => edit(setReviewOn)(e.target.value)} /></Field>
+      </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="primary" busy={busy} disabled={!ready}>Save decision</Button></div>
     </form>
@@ -120,9 +133,10 @@ function DecisionCard({ decision, onChange }: { decision: Decision; onChange: (d
     <p className="eyebrow">{decision.state === "reviewed" ? "Reviewed" : decision.review_on ? `Review on ${decision.review_on}` : "No review date"}</p>
     <h4>{decision.question}</h4>
     <p><strong>Chose:</strong> {decision.chosen}{decision.options.length > 1 && <span className="muted"> (over {decision.options.filter((o) => o !== decision.chosen).join(", ")})</span>}</p>
+    <div className="decision-assumptions"><p className="eyebrow">Assumptions</p>
     <ul className="plain-list" aria-label="Assumptions">{decision.assumptions.map((a) => <li key={a.text}>
       {a.held === null ? "" : a.held ? "✓ " : "✗ "}{a.text}{a.held === false && <span className="muted"> (didn't hold)</span>}
-    </li>)}</ul>
+    </li>)}</ul></div>
     {decision.expected && <p><strong>Expected:</strong> {decision.expected}</p>}
     {decision.experiment && <p><strong>Experiment:</strong> {decision.experiment}</p>}
     {decision.outcome && <p><strong>What happened:</strong> {decision.outcome}</p>}

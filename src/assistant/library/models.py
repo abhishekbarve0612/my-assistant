@@ -43,6 +43,7 @@ class CreateNote(_Content):
     parent_id: str | None = None
     kind: NoteKind
     title: str
+    against: list[dict] = Field(default_factory=list, max_length=12)
 
 
 class EditNote(_Content):

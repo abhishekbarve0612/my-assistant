@@ -125,6 +125,11 @@ def test_the_app_packs_context_from_its_real_services(tmp_path):
     assert "Likes Go examples" in slow
     assert "Knee hurts" not in slow + volatile
     slow, _ = services.conversations.context_layers(ctx, workspace["id"], "t", "mentor", "")
+    assert "Knee hurts" not in slow
+    personal = services.workspaces.personal_space(ctx, "personal-space")
+    slow, _ = services.conversations.context_layers(
+        ctx, personal["workspace_id"], personal["thread"]["id"], "mentor", ""
+    )
     assert "Knee hurts" in slow
 
 

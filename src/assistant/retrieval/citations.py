@@ -81,6 +81,31 @@ class Citations:
     def __init__(self, db: Database) -> None:
         self.db = db
 
+    def locations(
+        self, ctx: OwnerContext, source_id: str, revision: str | None = None
+    ) -> list[dict]:
+        """Extracted text from one retained source revision, scoped to its owner."""
+        with self.db.read() as conn:
+            source = conn.execute(
+                "SELECT s.id FROM sources s LEFT JOIN workspaces w ON w.id = s.workspace_id"
+                " WHERE s.id = ? AND s.owner_id = ? AND s.state != 'deleted'"
+                " AND (s.workspace_id IS NULL OR w.archived_at IS NULL)",
+                (source_id, ctx.owner_id),
+            ).fetchone()
+            if source is None:
+                raise _not_found()
+            rows = conn.execute(
+                "SELECT c.location_id FROM source_chunks c JOIN sources s ON s.id = c.source_id"
+                " WHERE s.id = ? AND s.owner_id = ?"
+                " AND c.revision_id = COALESCE(?, s.current_revision_id)"
+                " ORDER BY c.ordinal LIMIT 500",
+                (source_id, ctx.owner_id, revision),
+            ).fetchall()
+            found = [lookup(conn, ctx, source_id, revision, row["location_id"]) for row in rows]
+            if not found:
+                raise _not_found()
+            return [row for row in found if row is not None]
+
     def resolve_citation(
         self, ctx: OwnerContext, source_id: str, revision: str | None, location_id: str
     ) -> dict:

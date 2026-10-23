@@ -116,3 +116,58 @@ describe("library studio", () => {
     expect(await screen.findByText(/note isn't here/i)).toBeTruthy();
   });
 });
+
+it("recovers writing beside a guide with its material revision after remount", async () => {
+  const user = userEvent.setup();
+  let ids!: ReturnType<typeof seedLibrary>;
+  const first = renderApp("/", {}, (fake) => { ids = seedLibrary(fake); return `/library/notes/${ids.guide.id}`; });
+  await user.click(await screen.findByRole("button", { name: "Write my note on this" }));
+  await user.type(screen.getByLabelText("Your note"), "Draft beside Raft.");
+  expect(JSON.stringify(localStorage)).toContain("Draft beside Raft.");
+  first.unmount();
+  const second = renderApp(`/library/notes/${ids.guide.id}`, {}, (fake) => { seedLibrary(fake); });
+  expect((await screen.findByLabelText("Your note") as HTMLTextAreaElement).value).toBe("Draft beside Raft.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("heading", { name: "Notes on Raft in ten minutes" });
+  expect(second.fake.requests("POST", "/workspaces/").at(-1)?.body).toMatchObject({ operation: { against: [{ kind: "study_guide", id: ids.guide.id, revision: ids.guide.revisions[0].id }] } });
+});
+
+it("keeps the displayed guide revision when writing beside an older version", async () => {
+  const user = userEvent.setup();
+  let ids!: ReturnType<typeof seedLibrary>;
+  const { fake } = renderApp("/", {}, (fake) => {
+    ids = seedLibrary(fake);
+    fake.editElsewhere(ids.guide.id, "<p>Updated leader election.</p>");
+    return `/library/notes/${ids.guide.id}`;
+  });
+  const original = ids.guide.revisions[0].id;
+  await user.selectOptions(await screen.findByLabelText("Version"), original);
+  await user.click(screen.getByRole("button", { name: "Write my note on this" }));
+  await user.type(screen.getByLabelText("Your note"), "Original version notes.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("heading", { name: "Notes on Raft in ten minutes" });
+  expect(fake.requests("POST", "/workspaces/").at(-1)?.body).toMatchObject({ operation: { against: [{ revision: original }] } });
+});
+
+it("ignores a late draft restore after the owner starts another note", async () => {
+  const { render, act } = await import("@testing-library/react");
+  const { LibraryStudio } = await import("../LibraryStudio");
+  const { writeDraft, removeDraft } = await import("../../../drafts");
+  const { FakeServer } = await import("../../../api/fake");
+  const fake = new FakeServer();
+  const workspace = fake.addWorkspace("Late restore");
+  const old = fake.addNote(workspace.id, "my_note", "Old draft", "Old text.");
+  writeDraft(`library-writing:${workspace.id}`, { kind: "edit", noteId: old.id });
+  writeDraft(`note:${old.id}`, { title: "Old draft", text: "Unfinished old text.", base: old.revisions[0].id, format: "markdown" });
+  let release!: (response: Response) => void;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => input.endsWith(`/notes/${old.id}`) ? new Promise<Response>((resolve) => { release = resolve; }) : fake.fetch(input, init));
+  render(<LibraryStudio workspaceId={workspace.id} noteId={null} onOpen={() => {}} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New note" }));
+  await user.type(screen.getByLabelText("Your note"), "My new writing.");
+  await act(async () => { release(await fake.fetch(`/api/v1/notes/${old.id}`)); });
+  expect((screen.getByLabelText("Your note") as HTMLTextAreaElement).value).toBe("My new writing.");
+  removeDraft(`library-writing:${workspace.id}`);
+  removeDraft(`note:${old.id}`);
+  removeDraft(`note-new:${workspace.id}:new:root`);
+});

@@ -24,7 +24,7 @@ class ApplyOperation(BaseModel):
 class RequestReview(BaseModel):
     model_config = {"extra": "forbid"}
     # The study guides or source locations the note is about.
-    against: list[dict] = Field(default_factory=list)
+    against: list[dict] | None = None
     request_id: str = Field(min_length=1, max_length=128)
 
 
@@ -108,6 +108,11 @@ def request_review(note_id: str, body: RequestReview, ctx: Owner, request: Reque
     job = reviews(request).request(ctx, note_id, body.against, body.request_id)
     # The review takes the job's ID once the job succeeds.
     return {**job.to_json(), "review_id": job.id}
+
+
+@router.get("/notes/{note_id}/reviews")
+def list_reviews(note_id: str, ctx: Owner, request: Request, revision: str | None = None) -> dict:
+    return {"items": reviews(request).list(ctx, note_id, revision)}
 
 
 @router.get("/notes/{note_id}/reviews/{review_id}")

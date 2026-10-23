@@ -523,7 +523,31 @@ class MentorService:
                 " AND local_date = ?",
                 (ctx.owner_id, local_date),
             ).fetchone()[0]
-            if generated_mark is not None and generated_mark >= latest_mark:
+            states = ports.goal_states(conn, ctx)
+            settled_practices = {
+                row["practice_id"]
+                for row in current
+                if row["state"] in {"accepted", "done", "skipped"}
+            }
+            active = [
+                row
+                for row in conn.execute(
+                    "SELECT id, goal_id FROM personal_practices WHERE owner_id = ?"
+                    " AND state = 'active' ORDER BY created_at, rowid",
+                    (ctx.owner_id,),
+                )
+                if (states is None or states.get(row["goal_id"]) == "active")
+                and row["id"] not in settled_practices
+            ]
+            unwell = {s["goal_id"] for s in signals if s["kind"] in {"pain", "illness"}}
+            rest = active and (None in unwell or unwell & {p["goal_id"] for p in active})
+            expected = (
+                ({None} if None not in settled_practices else set())
+                if rest
+                else {p["id"] for p in active[:MAX_SUGGESTIONS]}
+            )
+            pending = {row["practice_id"] for row in current if row["state"] == "suggested"}
+            if generated_mark is not None and generated_mark >= latest_mark and pending == expected:
                 return [_suggestion(row) for row in current]
             conn.execute(
                 "UPDATE mentor_suggestions SET state = 'withdrawn' WHERE owner_id = ?"
@@ -669,8 +693,27 @@ class MentorService:
 
         def mutation(conn: sqlite3.Connection) -> dict:
             current = self._suggestion_row(conn, ctx, suggestion_id)
-            if current["state"] not in {"suggested", target}:
+            allowed = {"suggested", target}
+            if target in {"done", "skipped"}:
+                allowed.add("accepted")
+            if current["state"] not in allowed:
                 raise DomainError("conflict", f"This suggestion was already {current['state']}.")
+            if current["action_id"] and target in {"done", "skipped"}:
+                from assistant.coaching.service import CoachingService, load_action
+
+                action = load_action(conn, ctx, current["action_id"])
+                desired = "completed" if target == "done" else "dropped"
+                if action["state"] not in {"completed", "dropped"}:
+                    CoachingService(self.db, self.clock)._update(
+                        conn,
+                        ctx,
+                        action,
+                        desired,
+                        {
+                            key: action[key]
+                            for key in ("title", "minutes", "finish_condition", "deferred_until")
+                        },
+                    )
             conn.execute(
                 "UPDATE mentor_suggestions SET state = ?, decided_at = ?,"
                 " action_id = COALESCE(?, action_id) WHERE id = ?",

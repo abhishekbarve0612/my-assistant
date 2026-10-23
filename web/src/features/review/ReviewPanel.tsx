@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, acceptReview, disputeMark, getJob, getReview, requestReview } from "../../api/client";
+import { ApiError, acceptReview, cancelJob, disputeMark, getJob, getReview } from "../../api/client";
+import { listReviews, requestStoredReview, type StoredReview } from "../../api/reviews";
 import type { Note, NoteReview, ReviewMark } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -12,7 +13,7 @@ const POLL_MS = 1500;
 
 type Status =
   | { phase: "pending"; jobId: string }
-  | { phase: "failed"; message: string }
+  | { phase: "failed"; message: string; jobId?: string; paused?: boolean }
   | { phase: "done"; review: NoteReview };
 
 /**
@@ -27,34 +28,71 @@ export function ReviewPanel({ note, onAccepted }: { note: Note; onAccepted: () =
   const titleId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef(true);
+  const generation = useRef(0);
+  const [history, setHistory] = useState<StoredReview[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [retryLoad, setRetryLoad] = useState(0);
 
   useEffect(() => { live.current = true; return () => { live.current = false; clearTimeout(timer.current); }; }, []);
 
-  // The review runs as a job; once it succeeds the review has the job's ID.
   const follow = (jobId: string, reviewId: string) => {
+    clearTimeout(timer.current);
+    const token = ++generation.current;
+    let failures = 0;
+    const current = () => live.current && generation.current === token;
     const check = async () => {
       try {
         const job = await getJob(jobId);
-        if (!live.current) return;
+        if (!current()) return;
         if (job.state === "succeeded") {
           const review = await getReview(note.id, reviewId);
-          if (live.current) setStatus({ phase: "done", review });
-        } else if (job.state === "failed" || job.state === "cancelled" || job.state === "needs_reconciliation") {
-          setStatus({ phase: "failed", message: job.error?.message ?? "The review couldn't be finished." });
+          if (current()) setStatus({ phase: "done", review });
+        } else if (["failed", "cancelled", "needs_reconciliation"].includes(job.state)) {
+          setStatus({ phase: "failed", jobId, message: job.error?.message ?? (job.state === "cancelled" ? "Review cancelled." : "The review couldn't be finished.") });
         } else {
+          failures = 0;
           timer.current = setTimeout(() => void check(), POLL_MS);
         }
       } catch {
-        if (live.current) timer.current = setTimeout(() => void check(), POLL_MS * 2);
+        if (!current()) return;
+        if (++failures >= 3) setStatus({ phase: "failed", jobId, paused: true, message: "Couldn't reconnect to the review. Retry checks the existing job." });
+        else timer.current = setTimeout(() => void check(), POLL_MS);
       }
     };
+    setStatus({ phase: "pending", jobId });
     void check();
+  };
+
+  useEffect(() => {
+    let active = true;
+    clearTimeout(timer.current); ++generation.current;
+    setStatus(null); setHistory([]); setLoading(true); setNotice(null);
+    void listReviews(note.id).then((items) => {
+      if (!active) return;
+      setHistory(items);
+      const latest = items[0];
+      if (latest?.review) setStatus({ phase: "done", review: latest.review });
+      else if (latest?.job) follow(latest.job.id, latest.review_id);
+    }).catch((error) => {
+      if (active) setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load saved reviews.", action: { label: "Retry", run: () => setRetryLoad((n) => n + 1) } });
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; ++generation.current; clearTimeout(timer.current); };
+    // Each change restores persisted state for this exact note. Polling owns its own token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note.id, retryLoad]);
+
+  const cancel = async (id: string) => {
+    try {
+      await cancelJob(id);
+      ++generation.current; clearTimeout(timer.current);
+      setStatus({ phase: "failed", message: "Review cancelled. Your note is unchanged." });
+    } catch (error) { setNotice({ message: error instanceof ApiError ? error.message : "Couldn't cancel. Retry checking the existing review." }); }
   };
 
   const request = async () => {
     setBusy("request"); setNotice(null); setAccepted(null);
     try {
-      const job = await requestReview(note.id);
+      const job = await requestStoredReview(note.id, note.against);
       setStatus({ phase: "pending", jobId: job.id });
       follow(job.id, job.review_id);
     } catch (error) {
@@ -89,17 +127,26 @@ export function ReviewPanel({ note, onAccepted }: { note: Note; onAccepted: () =
 
   return <>
     <div className="card-actions">
-      <Button type="button" variant="outline" busy={busy === "request"} disabled={busy !== null || status?.phase === "pending"} onClick={() => void request()}>
+      <Button type="button" variant="outline" busy={busy === "request"} disabled={loading || busy !== null || status?.phase === "pending" || (status?.phase === "failed" && status.paused === true)} onClick={() => void request()}>
         {review && !forThisVersion ? "Request a new review" : "Request review"}
       </Button>
     </div>
+    {loading && <p role="status" className="muted">Loading saved reviews…</p>}
+    {history.length > 1 && <div className="field"><label htmlFor={`${titleId}-history`}>Saved reviews</label><select id={`${titleId}-history`} value={status?.phase === "done" ? status.review.id : status?.phase === "pending" ? status.jobId : ""} onChange={(e) => {
+      const item = history.find((r) => r.review_id === e.target.value);
+      if (!item) return;
+      ++generation.current; clearTimeout(timer.current);
+      if (item.review) setStatus({ phase: "done", review: item.review }); else if (item.job) follow(item.job.id, item.review_id);
+    }}>{history.map((item, index) => <option key={item.review_id} value={item.review_id}>{index === 0 ? "Latest" : `Earlier ${index}`} · {item.review?.state ?? item.job?.state ?? "stored"}</option>)}</select></div>}
     <Notice notice={notice} />
     {accepted && <p className="notice notice-info" role="status">{accepted}</p>}
     {status && <section className="review" aria-labelledby={titleId}>
       <h3 id={titleId}>Review</h3>
-      {status.phase === "pending" && <p className="muted" role="status"><span className="button-spinner" aria-hidden="true" /> Reviewing your note…</p>}
-      {status.phase === "failed" && <p className="message-error">{status.message} Your note is unchanged.</p>}
+      {status.phase === "pending" && <p className="muted" role="status"><span className="button-spinner" aria-hidden="true" /> Reviewing your note… <Button type="button" onClick={() => void cancel(status.jobId)}>Cancel review</Button></p>}
+      {status.phase === "failed" && <div><p className="message-error">{status.message} Your note is unchanged.</p>{status.jobId && <div className="card-actions"><Button type="button" onClick={() => follow(status.jobId!, status.jobId!)}>Retry</Button><Button type="button" onClick={() => void cancel(status.jobId!)}>Cancel review</Button></div>}</div>}
       {review && <>
+        {review.accepted_revision && <p role="status">Polished version accepted. Your original is kept as an earlier version.</p>}
+        {!!review.against.length && <p className="review-material">Material: {review.against.map((ref, index) => <MaterialRefLink key={index} value={ref} />)}</p>}
         {review.summary && <p>{review.summary}</p>}
         <MarkLegend />
         {reviewedText !== null

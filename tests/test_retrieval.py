@@ -167,3 +167,19 @@ def test_search_route(tmp_path):
         assert location.status_code == 200 and location.json()["current"] is True
         assert client.get(f"/api/v1/workspaces/{workspace}/search").status_code == 422
         assert client.get("/api/v1/workspaces/nope/search", params={"q": "x"}).status_code == 404
+
+
+def test_inspecting_source_retains_revision_and_scopes_owner(sources, owner, other_owner, db):
+    from assistant.retrieval.citations import Citations
+
+    first = upload(sources, owner, "Original", "Stored original text.")
+    citations = Citations(db)
+    shown = citations.locations(owner, first.source_id, first.revision)
+    assert shown[0]["text"] == "Stored original text."
+    assert shown[0]["revision"] == first.revision
+    with pytest.raises(DomainError):
+        citations.locations(other_owner, first.source_id, first.revision)
+    with db.write() as conn:
+        conn.execute("UPDATE workspaces SET archived_at = '2026-10-23' WHERE id = 'workspace-a'")
+    with pytest.raises(DomainError):
+        citations.locations(owner, first.source_id, first.revision)

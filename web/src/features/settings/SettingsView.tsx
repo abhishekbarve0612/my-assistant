@@ -39,6 +39,12 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
 export function SettingsView({ providerMode }: { providerMode: Health["provider_mode"] }) {
   return <section className="page settings">
     <header className="page-header"><h1>Settings</h1><p>Changes apply from your next message. They never delete history.</p></header>
+    <nav className="settings-nav" aria-label="Settings sections">
+      <a href="#settings-how-the-assistant-talks-to-you">Preferences</a><a href="#settings-spending">Spending</a>
+      <a href="#settings-source-folders">Source folders</a><a href="#settings-phone-notifications">Notifications</a>
+      <a href="#settings-google-calendar">Calendar</a><a href="#settings-gmail">Gmail</a>
+      <a href="#settings-capture-from-the-browser">Capture</a><a href="#settings-web-research">Web research</a>
+    </nav>
     <DeliverySection />
     <SpendingSection providerMode={providerMode} />
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><ResearchSettings /></Section>

@@ -26,13 +26,21 @@ export function AboutMe() {
   const { profile } = about;
   return <section className="card about-me" aria-labelledby="about-heading">
     <div className="card-head"><h2 id="about-heading">About me</h2><Link className="button button-outline" to="/onboarding">Update</Link></div>
+    <p className="muted">{cap(profile.directness)} feedback · {cap(profile.language)}</p>
+    <details className="profile-details">
+    <summary>View profile details</summary>
     <dl className="about-facts">
-      <div><dt>{FIELD_LABEL.work_hours}</dt><dd>{WEEKDAYS.filter((d) => profile.work_hours[d.id]).map((d) => `${d.label} ${profile.work_hours[d.id]!.start}–${profile.work_hours[d.id]!.end}`).join(", ") || "Not set"}</dd></div>
-      <div><dt>{FIELD_LABEL.routine}</dt><dd>{ROUTINE.filter((a) => profile.routine[a.id]).map((a) => `${a.label} ${profile.routine[a.id]}`).join(", ") || "Not set"}</dd></div>
+      <div><dt>{FIELD_LABEL.work_hours}</dt><dd>{Object.keys(profile.work_hours).length
+        ? <ul className="profile-schedule" aria-label="Work hours">{WEEKDAYS.filter((day) => profile.work_hours[day.id]).map((day) => <li key={day.id}><span>{day.label}</span><span>{profile.work_hours[day.id]!.start}–{profile.work_hours[day.id]!.end}</span></li>)}</ul>
+        : "Not set"}</dd></div>
+      <div><dt>{FIELD_LABEL.routine}</dt><dd>{Object.keys(profile.routine).length
+        ? <ul className="profile-routine" aria-label="Routine">{ROUTINE.filter((anchor) => profile.routine[anchor.id]).map((anchor) => <li key={anchor.id}><span>{anchor.label}</span><span>{profile.routine[anchor.id]}</span></li>)}</ul>
+        : "Not set"}</dd></div>
       <div><dt>{FIELD_LABEL.weekly_availability}</dt><dd>{profile.weekly_availability.mon !== undefined ? `${profile.weekly_availability.mon} min weekdays, ${profile.weekly_availability.sat ?? 0} min weekends` : "Not set"}</dd></div>
-      <div><dt>{FIELD_LABEL.goals}</dt><dd>{profile.goals.join(" · ") || "None yet"}</dd></div>
+      <div><dt>{FIELD_LABEL.goals}</dt><dd>{profile.goals.length ? <ul className="profile-goals">{profile.goals.map((goal, index) => <li key={index}>{goal}</li>)}</ul> : "None yet"}</dd></div>
       <div><dt>Style</dt><dd>{cap(profile.directness)}, {cap(profile.language)}</dd></div>
     </dl>
+    </details>
     {about.proposals.length > 0 && <div className="proposals">
       <h3>Proposed changes</h3>
       <p className="muted">Nothing changes until you accept it.</p>

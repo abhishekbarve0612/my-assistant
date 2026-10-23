@@ -1,0 +1,20 @@
+.activity-page { max-width: 1000px; }
+.activity-card { display: block; min-width: 0; }
+.activity-card h3 { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
+.activity-card p { overflow-wrap: anywhere; }
+.activity-stack { display: grid; gap: 1rem; }
+.activity-controls { padding: 0; margin: .75rem 0 0; border: 0; min-width: 0; }
+.activity-controls .card-actions, .activity-card .card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.activity-form { display: grid; gap: .8rem; max-width: 680px; }
+.activity-form input, .activity-form select, .activity-form textarea { max-width: 100%; min-width: 0; width: 100%; }
+.activity-form textarea { resize: vertical; }
+.activity-section { margin-block: 1.75rem; }
+.activity-section > h2 { margin-bottom: .75rem; }
+.activity-answer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; }
+.activity-saved { color: var(--muted); font-size: .875rem; }
+.activity-card details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.activity-plan-list { padding-left: 1.25rem; }
+.activity-plan-list li { padding-block: .35rem; }
+.activity-plan-budget { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+.activity-plan-budget .field { max-width: 230px; }
+@media (max-width: 600px) { .activity-plan-budget { align-items: stretch; flex-direction: column; } .activity-plan-budget .field { max-width: none; } }

@@ -1,0 +1,10 @@
+.personal-controls { display: grid; gap: 20px; margin-top: 24px; }
+.personal-controls form { display: grid; gap: 12px; margin-top: 16px; }
+.personal-list { list-style: none; padding: 0; margin: 12px 0; }
+.personal-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--line); padding: 14px 0; }
+.personal-list small { display: block; color: var(--muted); margin-top: 6px; }
+.personal-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.personal-controls textarea { min-height: 120px; }
+.personal-mentor .conversation { min-height: 460px; height: min(650px, 75vh); }
+.personal-list input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
+@media(max-width:600px) { .personal-controls .field-row { display: grid; grid-template-columns: 1fr; } .personal-list .form-actions { flex-wrap: wrap; } }

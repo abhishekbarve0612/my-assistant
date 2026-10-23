@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, listInterviews, listQuestions, newRequestId, startInterview } from "../../api/client";
 import type { InterviewKind, InterviewLevel, InterviewSession } from "../../api/contracts";
 import { Link, navigate, paths, type Route } from "../../router";
@@ -29,12 +29,32 @@ export function InterviewView({ route, data }: { route: InterviewRoute; data: Sh
         {tabs.map((tab) => <Link key={tab.id} to={tab.to} className="tab" aria-current={route.view === tab.id ? "page" : undefined}>{tab.label}</Link>)}
       </nav>
     </header>
-    {route.view === "questions" ? <QuestionBank data={data} /> : <>
-      <ReadinessPanel />
-      <SessionSetup data={data} />
-      <RecentSessions />
-    </>}
+    {route.view === "questions" ? <QuestionBank data={data} /> : <InterviewHome data={data} />}
   </section>;
+}
+
+function InterviewHome({ data }: { data: ShellData }) {
+  const [sessions, setSessions] = useState<InterviewSession[] | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    listInterviews().then(
+      (found) => { if (live) { setSessions(found); setError(null); } },
+      (failure) => { if (live) setError(failure instanceof ApiError ? failure : new ApiError({ code: "offline", message: "Couldn't load interviews." })); },
+    );
+    return () => { live = false; };
+  }, [attempt]);
+  const retry = () => setAttempt((value) => value + 1);
+
+  if (error?.code === "route_missing") return <section className="interview-unavailable" aria-labelledby="interview-unavailable-heading">
+    <h2 id="interview-unavailable-heading">Interview practice is unavailable</h2>
+    <p>The running assistant server doesn't provide interview practice. Your conversations and library are still available. Retry after the server has been updated.</p>
+    <div className="form-actions"><Button type="button" variant="outline" onClick={retry}>Retry</Button><Link className="button button-ghost" to="/workspaces">Open workspaces</Link></div>
+  </section>;
+  if (!sessions && !error) return <Loading label="Opening interview practice…" />;
+
+  return <><ReadinessPanel /><SessionSetup data={data} /><RecentSessions sessions={sessions} error={error?.message ?? null} onRetry={retry} /></>;
 }
 
 function SessionSetup({ data }: { data: ShellData }) {
@@ -78,6 +98,7 @@ function SessionSetup({ data }: { data: ShellData }) {
     <h2 id="interview-setup-heading">Start an interview</h2>
     {!workspaces.length && <p className="muted">Create a workspace first; each interview keeps its conversation in one.</p>}
     <form className="interview-setup" onSubmit={submit}>
+      <fieldset className="interview-field-group interview-focus"><legend>Topic and level</legend>
       <Field label="Kind">
         <select value={kind} onChange={(e) => { const next = e.target.value as InterviewKind; change(setKind)(next); setMinutes(TIMEBOX[next]); }}>
           {KINDS.map((k) => <option key={k} value={k}>{KIND_TITLES[k]}</option>)}
@@ -88,6 +109,8 @@ function SessionSetup({ data }: { data: ShellData }) {
           <option value="basic">Basic</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
         </select>
       </Field>
+      </fieldset>
+      <fieldset className="interview-field-group"><legend>Session preferences</legend>
       <Field label="Mode" hint={mode === "practice" ? "Short feedback after each answer." : "Feedback after the interview ends."}>
         <select value={mode} onChange={(e) => change(setMode)(e.target.value as InterviewSession["mode"])}>
           <option value="interviewer">Interview</option><option value="practice">Practice</option>
@@ -106,6 +129,7 @@ function SessionSetup({ data }: { data: ShellData }) {
           {workspaces.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}
         </select>
       </Field>}
+      </fieldset>
       <label className="checkbox"><input type="checkbox" checked={includePending} onChange={(e) => change(setIncludePending)(e.target.checked)} /> Include questions still waiting for review</label>
       <div className="form-actions">
         <Button type="submit" variant="primary" busy={busy} disabled={!chosen || available === 0 || minutes < 5 || minutes > 180}>Start interview</Button>
@@ -120,19 +144,10 @@ const STATE_LABEL: Record<InterviewSession["state"], string> = {
   running: "Running", paused: "Paused", ended: "Ended", switched_to_tutoring: "Switched to tutoring",
 };
 
-function RecentSessions() {
-  const [sessions, setSessions] = useState<InterviewSession[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    setError(null);
-    try { setSessions(await listInterviews()); }
-    catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't load interviews."); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
+function RecentSessions({ sessions, error, onRetry }: { sessions: InterviewSession[] | null; error: string | null; onRetry: () => void }) {
   return <section className="today-section" aria-labelledby="recent-interviews-heading">
     <h2 id="recent-interviews-heading">Your interviews</h2>
-    {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
+    {error && <Notice notice={{ message: `Your interviews couldn't be loaded. ${error}`, action: { label: "Retry", run: onRetry } }} />}
     {!sessions && !error && <Loading />}
     {sessions?.length === 0 && <EmptyState title="No interviews yet">Start one above. Each keeps its own thread, timer, and feedback.</EmptyState>}
     {!!sessions?.length && <ul className="card-list single">{sessions.slice(0, 10).map((session) => <li key={session.id}>

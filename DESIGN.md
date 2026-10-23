@@ -37,7 +37,7 @@ Two sides share one memory: **Learning** (Workspaces, Library, Practice) and **M
 
 ## Information architecture
 
-Primary areas, in rail order: **Today**, **Workspaces** (each workspace listed beneath), **Library**, **Me**, **Inbox**, **Settings**. A workspace has three subviews: **Conversation**, **Material**, **Practice**. On wide screens Material sits beside Conversation (Task 19). URLs are stable paths (`/workspaces/{id}/threads/{thread}`, `/library/notes/{id}`), so refresh and back/forward restore the view.
+Primary areas include **Today**, **Inbox**, **Library**, **Interview**, **Me**, **Workspaces**, and **Settings**. A workspace has five subviews: **Conversation**, **Material**, **Practice**, **Workshops**, and **Decisions**. On wide screens Material can sit beside Conversation. Workspace tabs wrap at narrow widths. URLs are stable paths (`/workspaces/{id}/threads/{thread}`, `/library/notes/{id}`), so refresh and back/forward restore the view.
 
 First run (About me `onboarded_at` is null) opens onboarding before anything else; it can be skipped and resumed from Me. Off loopback, an unauthenticated session shows only the login page.
 
@@ -52,6 +52,20 @@ First run (About me `onboarded_at` is null) opens onboarding before anything els
 - **360:** the rail becomes a top bar with a menu button that opens navigation in a modal sheet. Every control keeps a 44px target. Usable, not optimised (phone companion is V2).
 
 The conversation owns its own scroll; the composer stays outside it and grows to 160px.
+
+### Spacing and hierarchy refinement
+
+Runtime spacing uses `--space-1` through `--space-6` in `web/src/styles.css`: 4, 8, 12, 16, 24, and 32px. Related labels and controls use 8–12px gaps, panel content uses 16–24px insets, and separate sections use 32px. Buttons retain a 44px minimum height with room between icon and label; long labels wrap inside their control. Text actions also keep a 44px target.
+
+Today uses the full available row for resume cards, with a primary Continue action and visibly separated daily plans. An empty plan offers a direct conversation link when time is available. The library index stays quiet when empty; the main pane carries the reading prompt. Settings has section links and side-by-side preference choices on larger screens, stacking at phone widths. The library title remains visible on phones, and thread creation stacks its fields rather than squeezing them into a narrow row. These refinements preserve the palette, typography, routes, and domain behavior.
+
+Thread creation is a native disclosure on phones, initially closed to leave room for conversation. Its fields remain mounted when collapsed, retaining the unfinished title and selected role. It opens on entering desktop widths; the desktop form remains visible. Me has section shortcuts, a compact About me card with expandable profile details, and a separate routine-settings group. Work hours, routine entries, and goals are displayed as lists inside the profile. The Library toolbar provides the single **New note** entry point; the empty reader directs the owner to it.
+
+Interview setup groups topic/level and session preferences separately. When the server reports the interview sessions route is missing, the page shows one availability explanation and a retry action. Other loading failures leave setup accessible and show a contextual history error. Standard secondary action rows and compact forms use the shared 44px button height and 12px horizontal insets.
+
+Session aim and parked-question inputs use the same 44px fields as the rest of the app. Parked questions and explanation preferences stay behind native disclosures with 44px summary targets. Expanded session controls scroll within a bounded panel so the composer remains reachable. Thinking partner shows a short explanation when selected; it helps weigh options while leaving the choice with the owner.
+
+Workshop setup spans the page above the workshop list, giving the project brief and optional owner-written steps room to breathe. The list and current workshop sit side by side on larger screens and stack below 1000px. Submission fields, reviews, hints, and reference confirmation share the normal spacing and touch targets. The decision journal groups a new entry into the choice, assumptions, and follow-through; saved cards separate assumptions from the chosen option and outcome. Successful workshop creation and decision saving collapse setup and return keyboard focus to its summary. Failed requests keep setup open with the entered text. No review or submission is described as executed code.
 
 ## States
 

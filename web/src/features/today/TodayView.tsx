@@ -172,7 +172,10 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
     {(needsMinutes || editing) && <MinutesForm initial={plan?.available_minutes} onSave={setMinutes} onCancel={editing ? () => setEditing(false) : undefined} />}
     {plan && <>
       {planned.length === 0
-        ? <p className="muted">{plan.available_minutes === 0 ? "Nothing is planned today, and that's fine." : "Nothing fits today's time yet. Accept a suggestion, or ask for one in a conversation."}</p>
+        ? <div className="day-empty">
+          <p className="muted">{plan.available_minutes === 0 ? "Nothing is planned today, and that's fine." : "Nothing fits today's time yet. Accept a suggestion, or ask for one in a conversation."}</p>
+          {plan.available_minutes > 0 && <Link className="button button-outline" to={paths.workspace(workspace.id)}>Open conversation</Link>}
+        </div>
         : <ol className="plan-list" aria-label={`Plan for ${workspace.title}`}>
           {planned.map((item, index) => <li key={item.action_id ?? `review-${index}`} className={`plan-item slot-${item.slot}`}>
             <p className="slot-label">{item.slot === "primary" ? "Main task" : item.slot === "review" ? `Short review · ${item.minutes} min` : "If there's time"}</p>

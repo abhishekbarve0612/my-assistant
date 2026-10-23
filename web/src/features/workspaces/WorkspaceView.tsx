@@ -131,6 +131,15 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
+  const [expanded, setExpanded] = useState(() => !(window.matchMedia?.("(max-width: 760px)").matches ?? false));
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 760px)");
+    if (!media) return;
+    const resize = () => setExpanded(!media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -154,6 +163,8 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
         </Link>
       </li>)}
     </ul>}
+    <details className="thread-create" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    <summary><Icon name="plus" size={18} />New thread<Icon name="chevron" size={16} /></summary>
     <form className="thread-form" onSubmit={submit}>
       <label htmlFor={`thread-title-${workspaceId}`}>New thread</label>
       <input id={`thread-title-${workspaceId}`} placeholder="What's it about?" maxLength={200} value={title}
@@ -167,5 +178,6 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
       </div>
       <Notice notice={notice} />
     </form>
+    </details>
   </aside>;
 }

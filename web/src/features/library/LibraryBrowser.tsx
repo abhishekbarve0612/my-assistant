@@ -4,7 +4,7 @@ import type { LibraryNode, LibraryOperation, LibraryTree } from "../../api/contr
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { EmptyState, Notice, type NoticeState } from "../../ui/Notice";
+import { Notice, type NoticeState } from "../../ui/Notice";
 import { findNode, folderChoices } from "./useLibrary";
 
 export const KIND_LABEL = { folder: "Folder", study_guide: "Study guide", my_note: "My note" } as const;
@@ -53,7 +53,7 @@ export function LibraryBrowser({ tree, selectedId, onOpen, apply, onNewNote }: {
     <Notice notice={notice} />
     <nav aria-label="Library contents">
       {tree.nodes.length === 0
-        ? <EmptyState title="Nothing in this library yet">Write a note in your own words, or ask the assistant for a study guide in the conversation.</EmptyState>
+        ? <p className="library-empty muted">Your notes and study guides will appear here.</p>
         : <NodeList nodes={tree.nodes} tree={tree} selectedId={selectedId} onOpen={onOpen} run={run} busy={busy} />}
     </nav>
     {tree.trash.length > 0 && <div className="trash">

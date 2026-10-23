@@ -2,6 +2,8 @@
 
 Status: proposed capabilities for discussion, not committed implementation scope. No product code is being built at this stage.
 
+Update: the user accepted all ten core capabilities on 2026-10-22. Their release placement, the additional candidates, and later personal-development coaching are recorded in the [versioned roadmap](../roadmap.md). The [formal specification](../superpowers/specs/2026-10-22-personal-assistant-design.md) governs V1 scope.
+
 ## Product principle
 
 The assistant should turn meaningful conversations into useful action, learning evidence, reusable material, and better next decisions. Initiative should reduce the user's burden. More tasks, more messages, or more generated pages are not automatically useful outcomes.

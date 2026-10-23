@@ -3,6 +3,7 @@ import { listActions } from "../../api/client";
 import type { Action, Health, Thread, ThreadRole } from "../../api/contracts";
 import { ActionCard } from "./ActionCard";
 import { FocusPanel } from "./FocusPanel";
+import { ReplyContent } from "./ReplyContent";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -198,7 +199,7 @@ function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Ac
         <span>{activity.summary}</span>
       </li>)}
     </ul>}
-    {item.text ? <p className="message-text">{item.text}</p>
+    {item.text ? <ReplyContent text={item.text} streaming={item.state === "streaming"} />
       : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
     {item.error && <p className="message-error">{item.error}</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}

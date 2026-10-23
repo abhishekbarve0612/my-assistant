@@ -10,6 +10,8 @@ The [Settings and chat follow-up](2026-10-23-codex-settings-followup.md) adds fo
 
 The [session-control and tab-continuity handoff](2026-10-23-codex-session-focus-handoff.md) is the newest frontend status: **198 tests passing across 48 files**, production build passing, and zero strict design-audit findings. Codex fixed session draft loss, read/error recovery and duplicate submissions, and preserved the selected chat/reply stream across workspace tabs while stopping hidden dictation. Backend and native voice ownership remain unchanged. Use the cumulative patch for all Codex work, or the documented increments for an already-partially-merged frontend.
 
+The [reply-readability handoff](2026-10-23-codex-reply-readability-handoff.md) is now the latest frontend delivery: **204 tests passing across 49 files**, production build passing, strict design audit clean. It adds Markdown presentation and code-copy controls using a pinned Marked lexer and React rendering. Claude's reported new backend files still are not present in this checkout or the running backend schema; model/voice integration requires the actual local checkout path or source sync. No parallel backend implementation was started.
+
 The 22-task plan (`docs/superpowers/plans/2026-10-22-v1-implementation.md`) is built in parallel
 threads. Tasks 1–5 are the shared foundation and are done on `main`: config, identity and
 loopback access, workspaces and settings, operation receipts, blobs, spending budgets and study

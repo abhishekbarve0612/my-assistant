@@ -6,6 +6,8 @@ Subsequent update: [Settings and chat follow-up](2026-10-23-codex-settings-follo
 
 Latest update: [Session controls and tab continuity](2026-10-23-codex-session-focus-handoff.md), with 198 tests passing. The current cumulative patch includes all three passes; earlier test totals describe their respective delivery states.
 
+Current delivery: [Reply readability](2026-10-23-codex-reply-readability-handoff.md), with 204 tests passing. Current cumulative packages also include this feature and its pinned frontend dependency.
+
 ## Completed UI work
 
 | Area | Result |

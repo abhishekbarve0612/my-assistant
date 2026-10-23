@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
+import { MailSettings } from "./MailSettings";
 import { ResearchSettings } from "./ResearchSettings";
 import { UsageTraces } from "./UsageTraces";
 
@@ -43,6 +44,7 @@ export function SettingsView({ providerMode }: { providerMode: Health["provider_
     <SourceFoldersSection />
     <PhoneNotificationsSection />
     <CalendarSection />
+    <Section title="Gmail" intro="Bills, renewals, interviews and deadlines from one Gmail label become suggested to-dos. Only what was found is kept (with the line it came from), never the email itself."><MailSettings /></Section>
   </section>;
 }
 

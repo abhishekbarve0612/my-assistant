@@ -70,6 +70,8 @@ import type {
   TurnCreated,
   UsageDay,
   ResearchSettings,
+  MailItem,
+  MailStatus,
   UsageTraces,
   Workspace,
   InterviewFeedback,
@@ -347,6 +349,15 @@ export const removeSourceFolder = (id: string) =>
 export const scanSourceFolder = (id: string) => request<Job>("POST", `/source-folders/${enc(id)}/scan`, mutation({}));
 
 export const getCalendar = () => request<CalendarStatus>("GET", "/calendar");
+export const getMail = () => request<MailStatus>("GET", "/mail");
+export const connectMail = (label: string) => request<{ auth_url: string }>("POST", "/mail/connect", mutation({ label }));
+export const setMailLabel = (label: string) => request<MailStatus>("PATCH", "/mail", { label });
+export const scanMail = () => request<MailStatus>("POST", "/mail/scan", mutation({}));
+export const disconnectMail = (keepTodos: boolean) => request<MailStatus>("DELETE", "/mail", mutation({ keep_todos: keepTodos }));
+export const listMailItems = () => request<MailItem[]>("GET", "/mail/items");
+export const acceptMailItem = (id: string, workspaceId: string) =>
+  request<MailItem>("POST", `/mail/items/${encodeURIComponent(id)}/accept`, mutation({ workspace_id: workspaceId }));
+export const dismissMailItem = (id: string) => request<MailItem>("POST", `/mail/items/${encodeURIComponent(id)}/dismiss`);
 export const connectCalendar = () => request<{ auth_url: string }>("POST", "/calendar/connect", mutation({}));
 export const disconnectCalendar = () => request<CalendarStatus>("DELETE", "/calendar", mutation({}));
 

@@ -24,7 +24,8 @@ the directory you start the app from.
 | `ASSISTANT_LIGHT_MODEL` | background model | Small structured jobs: bookmarks, recall questions, misconception checks. Use the cheapest model whose evals pass. |
 | `ASSISTANT_BRAVE_API_KEY` | unset | Brave Search, for web research on models without their own search. Also set its price per 1,000 searches in Settings > Web research; without a price Brave stays off. |
 | `ASSISTANT_ANTHROPIC_API_KEY` | unset | Also read from `ANTHROPIC_API_KEY`. |
-| `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar (below). |
+| `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar and Gmail (below). |
+| `ASSISTANT_GOOGLE_MAIL_REDIRECT_URI` | `http://127.0.0.1:8000/api/v1/mail/callback` | Where Google returns after the Gmail sign-in. |
 | `ASSISTANT_PHONE_HOST` | unset | The Mac's Tailscale name for phone access. See [phone.md](phone.md). |
 | `ASSISTANT_PUSH_CONTACT` | unset | Contact address push services see for this sender (`mailto:` or `https:`). Defaults to `https://` plus the phone host. |
 
@@ -60,6 +61,30 @@ only asks for the `calendar.app.created` scope, so it can see and change only th
 To revoke access, choose Disconnect in Settings (this removes the stored token), and remove
 the app under "Third-party access" in your Google account if you want Google to forget the
 grant too. The events already written stay in the app's calendar until you delete it.
+
+## Gmail (one label, read-only)
+
+The assistant can turn bills, renewals, interviews and deadlines from your mail into
+suggested to-dos. It reads only messages that carry one label you choose (default
+`Assistant`; a Gmail filter can add it for you).
+
+1. Use the same OAuth client as the calendar. Enable the Gmail API in the same Google Cloud
+   project, add the scope `gmail.readonly` to the consent screen, and register
+   `http://127.0.0.1:8000/api/v1/mail/callback` as a second redirect URI.
+2. In Settings > Gmail, name the label and choose Connect Gmail. Google shows its own consent
+   screen; the sign-in token is kept in `secrets/google-gmail-token.json`, separate from the
+   calendar's.
+3. The app checks the label every hour (or when you choose Check now). Each new message is
+   read once; only what was found is kept (kind, title, date, amount, the line it came from,
+   and a link back to Gmail). The body is never stored.
+
+Google cannot narrow `gmail.readonly` to one label, so the app does: it lists only that label
+and drops any message without it unread. Suggestions are personal: the mentor sees pending
+ones, the tutor and coach never do. While the consent screen is in testing mode, Google ends
+the sign-in after 7 days; Settings then asks you to connect again.
+
+Disconnect in Settings revokes the token and deletes everything extracted. To-dos you already
+added stay unless you untick "Keep to-dos I added from mail".
 
 ## Checks
 

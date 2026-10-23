@@ -67,6 +67,9 @@ from assistant.lifecycle import routes as lifecycle_routes
 from assistant.lifecycle.deletion import DeletionService
 from assistant.lifecycle.export import ExportService
 from assistant.lifecycle.maintenance import startup_checks
+from assistant.mail import jobs as mail_jobs
+from assistant.mail import routes as mail_routes
+from assistant.mail.service import build_mail
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
@@ -110,6 +113,7 @@ STATUS_BY_CODE = {
     "session_ended": 409,
     "unpriced": 422,
     "calendar_not_configured": 422,
+    "mail_not_configured": 422,
     "model_not_configured": 503,
     "url_invalid": 422,
     "url_blocked": 422,
@@ -220,6 +224,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     # Reminders: the worker ticks them each minute; the app answers catch-up on demand.
     services.calendar = build_calendar(db, clock, settings)
+    # Gmail, one label, read-only (V4 task J): its own sign-in, separate from the calendar's.
+    services.mail = build_mail(db, clock, settings, services.jobs)
+    mail_jobs.configure(services.mail.port_factory)
     services.exports = ExportService(db, clock, services.jobs)
     services.deletions = DeletionService(db, clock, blobs)
     # Reports (and logs) damage or missing files; it never repairs or resets data.
@@ -292,6 +299,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
+    api.include_router(mail_routes.router)
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
     api.include_router(adaptive_routes.router)

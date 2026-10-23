@@ -142,6 +142,29 @@ export interface ResearchSettings {
   brave_ready: boolean;
 }
 
+export type MailState = "disconnected" | "pending" | "connected" | "needs_reconnect";
+
+export interface MailStatus {
+  configured: boolean;
+  state: MailState;
+  label: string;
+  last_scan_at: string | null;
+  suggested: number;
+}
+
+export interface MailItem {
+  id: string;
+  kind: "bill" | "renewal" | "interview" | "deadline";
+  title: string;
+  due_date: string;
+  amount: string;
+  quote: string;
+  link: string;
+  received_at: string;
+  state: "suggested" | "accepted" | "dismissed";
+  action_id: string | null;
+}
+
 export interface UsageTraces {
   days: number;
   models: Record<string, string>;

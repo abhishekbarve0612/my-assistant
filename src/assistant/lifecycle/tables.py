@@ -29,7 +29,7 @@ OWNER_TABLES = {
     "interview_scores", "misconceptions", "misconception_evidence", "misconception_scans",
     "exercises", "thread_intentions", "parked_tangents", "explanation_preferences", "decisions",
     "attempt_rewrites", "workshops", "workshop_steps", "workshop_submissions", "preparations",
-    "lookback_settings", "lookbacks",
+    "lookback_settings", "lookbacks", "mail_items", "mail_seen",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
@@ -48,6 +48,7 @@ EXCLUDED = {
     "login_failures": "rate-limit bookkeeping",
     "calendar_links": "calendar access is not carried by exports or restores",
     "calendar_events": "a mirror of events in the owner's Google calendar",
+    "mail_links": "mail access (and its sign-in state) is not carried by exports or restores",
     "operation_receipts": "retry bookkeeping",
     "jobs": "queue bookkeeping; results live in their own records",
     "schema_version": "recorded in the manifest",

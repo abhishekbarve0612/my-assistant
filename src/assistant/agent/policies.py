@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from assistant.agent.contracts import Effort, ModelMessage, ModelRequest, SystemBlock, Tier
 from assistant.agent.prompts import prompt, style
@@ -134,6 +135,26 @@ SCHEMAS: dict[str, dict] = {
         }
     ),
     "thread_summary": _object({"summary": _text(3_000)}),
+    "mail_extract": _object(
+        {
+            "items": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object(
+                    {
+                        "kind": {
+                            "type": "string",
+                            "enum": ["bill", "renewal", "interview", "deadline"],
+                        },
+                        "title": _text(200),
+                        "due_date": _text(10, 10),
+                        "amount": _text(60, 0),
+                        "quote": _text(400),
+                    }
+                ),
+            }
+        }
+    ),
     "bookmark": _object(
         {
             "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
@@ -398,6 +419,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
     # Sees only the thread's own messages, never other records.
     "thread_summary": ("thread_summary", "background", 800, "tutor", False),
+    # The owner's mail is personal; only extracted fields are kept (V4 task J).
+    "mail_extract": ("mail_extract", "light", 800, "mentor", True),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -484,7 +507,16 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     """
     problems: list[str] = []
     name = policy_.name
-    if name == "feedback":
+    if name == "mail_extract":
+        body = inputs["body"]
+        for i, item in enumerate(data["items"]):
+            if " ".join(item["quote"].split()) not in body:
+                problems.append(f"items[{i}] quotes a line that is not in the email")
+            try:
+                date.fromisoformat(item["due_date"])
+            except ValueError:
+                problems.append(f"items[{i}] due_date is not a YYYY-MM-DD date")
+    elif name == "feedback":
         if data["quote"] and data["quote"] not in inputs["answer"]:
             problems.append("quote is not in the owner's answer")
     elif name == "recall":

@@ -40,6 +40,7 @@ REQUIRED = {
     "workshop_plan",
     "workshop_review",
     "thread_summary",
+    "mail_extract",
 }
 
 
@@ -58,6 +59,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "recall",
         "bookmark",
         "misconceptions",
+        "mail_extract",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {
@@ -87,7 +89,8 @@ def test_stable_layer_depends_only_on_policy_and_settings():
 
 def test_personal_records_reach_only_mentor_policies():
     personal = {name for name in POLICY_NAMES if policy(name).personal}
-    assert personal == {"mentor", "onboarding", "suggestion"}
+    # Mail is the owner's own (V4 J): the extractor reads it as Me data, for the mentor.
+    assert personal == {"mentor", "onboarding", "suggestion", "mail_extract"}
 
 
 def test_feedback_quote_must_come_from_the_answer():

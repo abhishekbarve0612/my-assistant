@@ -1413,6 +1413,45 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        803,
+        # V4 task J: one Gmail label, read-only. Only extracted fields are kept, never bodies.
+        """
+        CREATE TABLE mail_links (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'connected', 'needs_reconnect')),
+            label_name TEXT NOT NULL,
+            label_id TEXT,
+            oauth_state TEXT,
+            code_verifier TEXT,
+            last_scan_at TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE mail_seen (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL,
+            seen_at TEXT NOT NULL,
+            PRIMARY KEY (owner_id, message_id)
+        );
+        CREATE TABLE mail_items (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL,
+            link TEXT NOT NULL,
+            received_at TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('bill', 'renewal', 'interview', 'deadline')),
+            title TEXT NOT NULL,
+            due_date TEXT NOT NULL,
+            amount TEXT NOT NULL DEFAULT '',
+            quote TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('suggested', 'accepted', 'dismissed')),
+            action_id TEXT REFERENCES actions(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX mail_items_owner_state ON mail_items (owner_id, state, due_date)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

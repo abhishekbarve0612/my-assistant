@@ -37,6 +37,8 @@ from assistant.library.blobs import BlobStore
 from assistant.library.service import note_ref_available
 from assistant.lifecycle import export as _export  # noqa: F401 - registers the export job
 from assistant.lifecycle.maintenance import sweep_orphan_blobs
+from assistant.mail import jobs as mail_jobs
+from assistant.mail.service import build_mail
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.prep import service as prep
@@ -208,6 +210,7 @@ def _worker_models(ctx: WorkerContext) -> None:
     review.set_reviewer(review.PolicyReviewer(models))
     if not agent_jobs.configured():
         agent_jobs.configure(models, ctx.settings.data_dir)
+        mail_jobs.configure(build_mail(ctx.db, ctx.clock, ctx.settings).port_factory)
 
 
 register_worker_start(_worker_models)

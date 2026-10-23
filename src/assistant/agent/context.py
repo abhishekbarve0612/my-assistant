@@ -70,6 +70,10 @@ class ContextPacker:
         if pack["role"] == "interviewer":
             interview = self.interview_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (interview, volatile) if p)
+        mail = getattr(self.services, "mail", None)
+        if mail is not None and pack["role"] == "mentor":
+            # Mail suggestions are personal (Me): only the mentor sees them (V4 task J).
+            volatile = "\n\n".join(p for p in (volatile, mail.context_block(ctx)) if p)
         focus = getattr(self.services, "focus", None)
         if focus is not None:
             purpose = focus.context_block(ctx, thread_id)

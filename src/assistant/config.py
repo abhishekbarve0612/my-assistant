@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     # explains what is missing. The redirect must match one registered for that client.
     google_client_secrets_file: Path | None = None
     google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/calendar/callback"
+    # Gmail (V4 task J) signs in with the same client, so register this redirect too.
+    google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
 
     @field_validator("timezone")
     @classmethod

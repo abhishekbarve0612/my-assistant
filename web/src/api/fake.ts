@@ -6,6 +6,8 @@
 
 import type {
   ResearchSettings,
+  MailItem,
+  MailStatus,
   UsageTraces,
   Job,
   Action,
@@ -108,6 +110,9 @@ export class FakeServer {
   readonly workshops: FakeWorkshops = new FakeWorkshops(this);
   folders: SourceFolder[] = [];
   calendar: CalendarStatus = { connected: false, calendar_name: null };
+  mail: MailStatus = { configured: true, state: "disconnected", label: "Assistant", last_scan_at: null, suggested: 0 };
+  mailItems: MailItem[] = [];
+  mailScans = 0;
   pushEndpoints = new Set<string>();
   eveningSummary: EveningSummary = { local_date: "2026-10-22", workspaces: [], dismissed: false };
   pushSent = 0;
@@ -338,6 +343,30 @@ export class FakeServer {
       return json(this.calendar);
     }
     if (path === "/calendar/connect") return json({ auth_url: "https://accounts.example.test/oauth" });
+    const mailStatus = () => json({ ...this.mail, suggested: this.mailItems.filter((i) => i.state === "suggested").length });
+    if (path === "/mail") {
+      if (method === "PATCH") this.mail.label = String(body?.label ?? this.mail.label);
+      if (method === "DELETE") {
+        if (!body?.keep_todos) this.actions = this.actions.filter((a) => !this.mailItems.some((i) => i.action_id === a.id));
+        this.mailItems = [];
+        this.mail = { ...this.mail, state: "disconnected", last_scan_at: null };
+      }
+      return mailStatus();
+    }
+    if (path === "/mail/connect") {
+      if (!this.mail.configured) return error(422, "mail_not_configured", "Gmail is not set up yet: add the Google OAuth client file first.");
+      this.mail.label = String(body?.label || "Assistant");
+      return json({ auth_url: "https://accounts.example.test/oauth?mail" });
+    }
+    if (path === "/mail/scan") { this.mailScans += 1; return mailStatus(); }
+    if (path === "/mail/items") return json(this.mailItems.filter((i) => i.state === "suggested"));
+    if ((match = m(/^\/mail\/items\/([^/]+)\/(accept|dismiss)$/))) {
+      const item = this.mailItems.find((i) => i.id === match![1]);
+      if (!item) return error(404, "not_found", "That suggestion was not found.");
+      if (match[2] === "dismiss") item.state = "dismissed";
+      else if (item.state === "suggested") { item.state = "accepted"; item.action_id = this.nextId("a"); }
+      return json({ ...item });
+    }
     if (path === "/companion/push") return json({ public_key: FAKE_PUSH_KEY, devices: this.pushEndpoints.size });
     if (path === "/companion/push-subscriptions") {
       const endpoint = String(body?.endpoint ?? "");

@@ -88,17 +88,26 @@ class GoogleCalendar:
 
 
 class GoogleOAuth:
-    """The owner's Google sign-in for the calendar, with tokens kept in one local file."""
+    """The owner's Google sign-in, with tokens kept in one local file."""
 
-    def __init__(self, client_secrets_file: Path, redirect_uri: str, token_path: Path) -> None:
+    def __init__(
+        self,
+        client_secrets_file: Path,
+        redirect_uri: str,
+        token_path: Path,
+        *,
+        scopes: list[str] | None = None,
+    ) -> None:
         self.client_secrets_file = Path(client_secrets_file)
         self.redirect_uri = redirect_uri
         self.token_path = Path(token_path)
+        # Mail uses the same client with its own scope and token file (mail/gmail.py).
+        self.scopes = scopes or SCOPES
 
     def _flow(self, code_verifier: str | None = None):
         return Flow.from_client_secrets_file(
             str(self.client_secrets_file),
-            scopes=SCOPES,
+            scopes=self.scopes,
             redirect_uri=self.redirect_uri,
             code_verifier=code_verifier,
             autogenerate_code_verifier=code_verifier is None,
@@ -120,7 +129,7 @@ class GoogleOAuth:
         """Stored credentials, refreshed when needed, or None before the owner connects."""
         if not self.token_path.exists():
             return None
-        creds = Credentials.from_authorized_user_file(str(self.token_path), SCOPES)
+        creds = Credentials.from_authorized_user_file(str(self.token_path), self.scopes)
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
             self._save(creds.to_json())

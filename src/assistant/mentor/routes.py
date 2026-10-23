@@ -1,11 +1,15 @@
 """Me: routine items and nudges, practices, suggestions, signals, and reflections."""
 
+from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from assistant.coaching.models import ActionDraft
+from assistant.core.contracts import DomainError
 from assistant.identity.routes import Owner
 from assistant.mentor.service import MentorService
 
@@ -59,6 +63,12 @@ class OnboardingTurn(Body):
     request_id: str = RequestId
 
 
+class PersonalTodo(Body):
+    title: str
+    due_local: datetime | None = None
+    request_id: str = RequestId
+
+
 class Reflect(Body):
     message: str
     next_step: str | None = None
@@ -75,6 +85,43 @@ def _today(ctx, request: Request) -> str:
 
 
 router = APIRouter()
+
+
+@router.get("/me/space")
+def get_personal_space(ctx: Owner, request: Request) -> dict:
+    return {"space": request.app.state.services.workspaces.find_personal_space(ctx)}
+
+
+@router.post("/me/space")
+def personal_space(body: Decide, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.workspaces.personal_space(ctx, body.request_id)
+
+
+@router.post("/me/todos", status_code=201)
+def personal_todo(body: PersonalTodo, ctx: Owner, request: Request) -> dict:
+    services = request.app.state.services
+    space = services.workspaces.personal_space(ctx, f"{body.request_id}:space")
+    due = body.due_local
+    if due is not None:
+        if due.tzinfo is not None:
+            raise DomainError("invalid", "Choose a local due time in your configured time zone.")
+        due = due.replace(tzinfo=ZoneInfo(services.settings.get(ctx)["timezone"]))
+    return services.coaching.create(
+        ctx,
+        space["workspace_id"],
+        ActionDraft(
+            kind="todo",
+            goal_id=None,
+            title=body.title,
+            reason="",
+            minutes=0,
+            finish_condition="",
+            smaller_version=None,
+            origin_message_id=None,
+            due_at=due,
+        ),
+        body.request_id,
+    )
 
 
 @router.get("/routine-items")

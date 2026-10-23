@@ -2,6 +2,8 @@
 
 Status: draft for discussion; application code has not been copied or modified.
 
+Superseded for implementation by the [formal specification](../superpowers/specs/2026-10-22-personal-assistant-design.md) and [versioned roadmap](../roadmap.md). In particular, the formal design adapts library behaviors into the Python backend rather than keeping the exploratory Node worker described below. This file preserves the earlier reasoning.
+
 Related exploration: [capability brainstorm](2026-10-22-capability-brainstorm.md) covers daily commissions, coaching behavior, practice, continuity, and additional assistant activities. Those candidates are not all committed delivery scope.
 
 ## Purpose and product direction

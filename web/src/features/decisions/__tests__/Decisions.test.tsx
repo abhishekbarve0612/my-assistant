@@ -21,6 +21,9 @@ describe("Decision journal", () => {
     await user.click(save);
 
     const card = await screen.findByRole("article", { name: "Learn Kafka before system design?" });
+    const setup = screen.getByText("Write down a decision");
+    expect(setup.closest("details")?.open).toBe(false);
+    expect(document.activeElement).toBe(setup);
     expect(within(card).getByText("Review on 2026-11-12")).toBeTruthy();
     const todo = fake.actions.find((a) => a.title.startsWith("Review your decision"));
     expect(todo?.due_at).toContain("2026-11-12");

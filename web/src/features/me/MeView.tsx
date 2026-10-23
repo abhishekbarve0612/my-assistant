@@ -21,14 +21,21 @@ export function MeView({ data }: { data: ShellData }) {
   const [goalsVersion, setGoalsVersion] = useState(0);
   return <section className="page me">
     <header className="page-header"><h1>Me</h1><p>What the assistant knows about you, and the personal side of your days. It only changes when you change it or accept a proposal.</p></header>
+    <nav className="section-nav" aria-label="Personal page sections">
+      <a href="#about-heading">About me</a><a href="#personal-goals">Goals</a>
+      <a href="#personal-reflections">Reflections</a><a href="#personal-routine">Routine settings</a>
+    </nav>
     <AboutMe />
     <PersonalGoals key={goalsVersion} workspaces={data.workspaces} />
     <Wellbeing />
     <WeeklyCheckIn onGoalsChanged={() => setGoalsVersion((v) => v + 1)} />
     <LookBacks />
-    <ReflectionView />
+    <div id="personal-reflections" className="anchor-section"><ReflectionView /></div>
+    <div id="personal-routine" className="me-routine-group anchor-section" role="group" aria-label="Routine settings">
+    <p className="me-group-title">Routine settings</p>
     <RoutineSettings />
     <ReminderSettingsSection />
+    </div>
   </section>;
 }
 
@@ -62,7 +69,7 @@ function PersonalGoals({ workspaces }: { workspaces: Workspace[] | null }) {
   const replaceGoal = (goal: Goal) => setGoals((previous) => previous?.map((g) => (g.id === goal.id ? goal : g)) ?? null);
   const replacePractice = (practice: Practice) => setPractices((previous) => previous.some((p) => p.id === practice.id) ? previous.map((p) => (p.id === practice.id ? practice : p)) : [...previous, practice]);
 
-  return <section className="settings-section" aria-labelledby={headingId}>
+  return <section id="personal-goals" className="settings-section" aria-labelledby={headingId}>
     <h2 id={headingId}>Personal goals</h2>
     <p className="section-intro">Goals for your own life, each with a small practice and a smaller version for harder days. Pause any of them any time.</p>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}

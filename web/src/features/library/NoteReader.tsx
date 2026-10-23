@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getNote, noteDownloadUrl, noteViewUrl } from "../../api/client";
 import type { Note } from "../../api/contracts";
 import { Button } from "../../ui/Button";
@@ -23,17 +23,22 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
   const [error, setError] = useState<ApiError | null>(null);
   const [revision, setRevision] = useState<string | null>(null);
 
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const token = ++generation.current;
     setError(null);
     try {
       const loaded = await getNote(noteId);
+      if (token !== generation.current) return;
       setNote(loaded);
-      setRevision(loaded.revision);
+      const cited = new URLSearchParams(window.location.search).get("revision");
+      setRevision(cited && loaded.revisions.some((r) => r.id === cited) ? cited : loaded.revision);
     } catch (failure) {
+      if (token !== generation.current) return;
       setError(failure instanceof ApiError ? failure : new ApiError({ code: "offline", message: "Couldn't open the note." }));
     }
   }, [noteId]);
-  useEffect(() => { setNote(null); void load(); }, [load, version]);
+  useEffect(() => { setNote(null); void load(); return () => { ++generation.current; }; }, [load, version]);
 
   if (error?.code === "not_found" || error?.code === "route_missing") {
     return <EmptyState title="This note isn't here">It may have been deleted, or the link is wrong. Notes keep their link when they move, so an old link still works while the note exists.</EmptyState>;
@@ -61,11 +66,11 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
         </div>}
         <a className="button button-ghost" href={noteDownloadUrl(note.id, revision)} download><Icon name="download" size={18} />Download</a>
         {note.kind === "my_note" && onEdit && isCurrent && !note.trashed && <Button type="button" variant="outline" onClick={() => onEdit(note)}><Icon name="pen" size={18} />Edit</Button>}
-        {note.kind === "study_guide" && onWriteBeside && !note.trashed && <Button type="button" variant="outline" onClick={() => onWriteBeside(note)}><Icon name="pen" size={18} />Write my note on this</Button>}
+        {note.kind === "study_guide" && onWriteBeside && !note.trashed && <Button type="button" variant="outline" onClick={() => onWriteBeside({ ...note, revision })}><Icon name="pen" size={18} />Write my note on this</Button>}
       </div>
     </header>
     {!isCurrent && <p className="callout">You're reading an earlier version. The current one is version {note.revision_number}.</p>}
     <iframe key={revision} className="reader-frame" title={note.title} sandbox="" referrerPolicy="no-referrer" loading="lazy" src={noteViewUrl(note.id, revision)} />
-    {note.kind === "my_note" && !note.trashed && <ReviewPanel note={note} onAccepted={() => void load()} />}
+    {note.kind === "my_note" && isCurrent && !note.trashed && <ReviewPanel key={note.id} note={note} onAccepted={() => void load()} />}
   </article>;
 }

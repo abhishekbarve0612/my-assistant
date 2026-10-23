@@ -30,6 +30,16 @@ def search(
     return {"items": [hit.to_json() for hit in hits]}
 
 
+@router.get("/sources/{source_id}/locations")
+def source_locations(
+    source_id: str,
+    ctx: Owner,
+    request: Request,
+    revision: str | None = Query(default=None, max_length=64),
+) -> dict:
+    return {"items": citations(request).locations(ctx, source_id, revision)}
+
+
 @router.get("/sources/{source_id}/locations/{location_id}")
 def source_location(
     source_id: str,

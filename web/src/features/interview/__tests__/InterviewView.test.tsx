@@ -34,6 +34,36 @@ const SCORED: Omit<InterviewReview, "id" | "question_id" | "question_text"> = {
 };
 
 describe("Interview", () => {
+  it("keeps setup choices when retrying a failed interview history request", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview", {}, (fake) => {
+      seed(fake);
+      fake.failNext("GET /interview/sessions", { status: 503, code: "unavailable", message: "History is temporarily unavailable." });
+    });
+    await screen.findByRole("button", { name: "Start interview" });
+    await user.selectOptions(screen.getByLabelText("Mode"), "practice");
+    await user.clear(screen.getByLabelText("Minutes"));
+    await user.type(screen.getByLabelText("Minutes"), "25");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(/Your interviews couldn't be loaded/)).toBeNull());
+    expect((screen.getByLabelText("Mode") as HTMLSelectElement).value).toBe("practice");
+    expect((screen.getByLabelText("Minutes") as HTMLInputElement).value).toBe("25");
+  });
+
+  it("shows one unavailable state and recovers after retrying an updated server", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview", {}, (fake) => {
+      seed(fake);
+      fake.failNext("GET /interview/sessions", { status: 404, code: "route_missing", message: "That isn't part of this version of the assistant." });
+    });
+    expect(await screen.findByRole("heading", { name: "Interview practice is unavailable" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start interview" })).toBeNull();
+    expect(screen.queryByText("That isn't part of this version of the assistant.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Start interview" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Interview practice is unavailable" })).toBeNull();
+  });
+
   it("imports questions, reports what came in, and approves them in bulk", async () => {
     const user = userEvent.setup();
     const { fake } = renderApp("/interview/questions", {}, (fake) => {

@@ -37,6 +37,7 @@ describe("sources", () => {
     const user = userEvent.setup();
     const { fake } = open();
     const region = await sources();
+    await user.click(await within(region).findByText("Add material"));
     await user.type(within(region).getByLabelText("Paste text"), "Paxos has two phases.");
     await user.type(within(region).getByLabelText("Name"), "Paxos summary");
     await user.click(within(region).getByRole("button", { name: "Add text" }));
@@ -48,9 +49,21 @@ describe("sources", () => {
     const user = userEvent.setup();
     const { fake } = open();
     const region = await sources();
+    await user.click(await within(region).findByText("Add material"));
     const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge.pdf", { type: "application/pdf" });
     await user.upload(within(region).getByLabelText("Upload a file"), big);
     expect((await within(region).findByRole("alert")).textContent).toMatch(/10 MB/);
     expect(fake.requests("POST", "/workspaces/")).toHaveLength(0);
   });
+});
+
+it("opens extracted source text and keeps Add material folded initially", async () => {
+  const user = userEvent.setup();
+  const { fake } = open();
+  fake.locations.push({ kind: "source", source_id: "s2", revision: "sr2", location_id: "page-1", title: "paxos.pdf", heading: "Page 1", text: "Paxos has two phases.", page: 1, current: true, href: "/sources/s2/locations/page-1" });
+  const region = await sources();
+  const details = (await within(region).findByText("Add material")).closest("details")!;
+  expect(details.open).toBe(false);
+  await user.click(await within(region).findByRole("button", { name: "Read paxos.pdf" }));
+  expect(await screen.findByText("Paxos has two phases.")).toBeTruthy();
 });

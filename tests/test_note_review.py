@@ -444,3 +444,143 @@ async def test_demo_models_are_not_asked(db, clock, reviews, owner, note):
     finally:
         review.set_reviewer(saved)
     assert model.dispatches == 0 and done.marks == []
+
+
+async def test_review_list_recovers_jobs_marks_disputes_and_acceptance(
+    db, clock, reviews, owner, other_owner, note, reviewer
+):
+    job = reviews.request(owner, note.id, [], "recover-review")
+    fresh = ReviewService(db, clock, reviews.library)
+    pending = fresh.list(owner, note.id)
+    assert pending[0]["job"]["id"] == job.id
+    assert pending[0]["review_id"] == job.id
+    assert pending[0]["note_revision"] == note.note_revision
+    assert pending[0]["review"] is None
+    with pytest.raises(DomainError) as err:
+        fresh.list(other_owner, note.id)
+    assert err.value.code == "not_found"
+    await run_once(JobService(db, clock), HANDLERS, "recovery-worker")
+    done = reviews.get(owner, job.id)
+    reviews.dispute(owner, done.id, done.marks[0].id, "I disagree", "recover-dispute")
+    accepted = reviews.accept(owner, done.id, note.note_revision, "recover-accept")
+    recovered = ReviewService(db, clock, reviews.library).list(owner, note.id)[0]
+    assert recovered["review"]["marks"][0]["disputed"] is True
+    assert recovered["review"]["accepted_revision"] == accepted.note_revision
+    assert fresh.list(owner, note.id, revision="missing") == []
+
+
+async def test_saved_guide_reference_grounds_review_at_its_original_revision(
+    db, clock, library, reviews, owner, guide
+):
+    original = library.get_note(owner, guide)
+    ref = {"kind": "study_guide", "id": guide, "revision": original["revision"]}
+    made = library.apply(
+        owner,
+        "workspace-a",
+        {
+            "type": "create_note",
+            "kind": "my_note",
+            "title": "Grounded",
+            "markdown": "Processes",
+            "against": [ref],
+        },
+        library.tree(owner, "workspace-a")["revision"],
+        "grounded-note",
+    )
+    library.apply(
+        owner,
+        "workspace-a",
+        {
+            "type": "edit_note",
+            "note_id": guide,
+            "expected_note_revision": original["revision"],
+            "html": "<p>NEW TEXT</p>",
+        },
+        library.tree(owner, "workspace-a")["revision"],
+        "guide-update",
+        actor="assistant",
+    )
+    assert library.get_note(owner, made.id)["against"] == [ref]
+    model = GatedModel(policy_reply(polished="Processes explained"))
+    saved = review.get_reviewer()
+    review.set_reviewer(review.PolicyReviewer({"conversation": model}, always=True))
+    try:
+        job = reviews.request(owner, made.id, None, "grounded-review")
+        await run_once(JobService(db, clock), HANDLERS, "grounded-worker")
+        assert reviews.get(owner, job.id).against == [ref]
+    finally:
+        review.set_reviewer(saved)
+    sent = str(model.requests[0])
+    assert "Processes" in sent and "NEW TEXT" not in sent
+
+
+def test_real_review_list_and_note_citation_contracts_survive_restart(tmp_path):
+    settings = Settings(data_dir=tmp_path, allowed_hosts=["testserver"])
+    app = create_app(settings)
+    with TestClient(app) as client:
+        workspace = client.post(
+            "/api/v1/workspaces", json={"title": "Read", "request_id": "w"}, headers=HEADERS
+        ).json()
+        path = f"/api/v1/workspaces/{workspace['id']}/library/operations"
+        made = client.post(
+            path,
+            json={
+                "operation": {
+                    "type": "create_note",
+                    "kind": "my_note",
+                    "title": "Memory",
+                    "markdown": "# Memory\nStored original.",
+                },
+                "expected_revision": "initial",
+                "request_id": "n",
+            },
+            headers=HEADERS,
+        ).json()
+        assert "id" in made
+        queued = client.post(
+            f"/api/v1/notes/{made['id']}/reviews", json={"request_id": "r"}, headers=HEADERS
+        ).json()
+        listed = client.get(f"/api/v1/notes/{made['id']}/reviews")
+        assert listed.status_code == 200
+        assert listed.json()["items"][0]["review_id"] == queued["review_id"]
+        assert listed.json()["items"][0]["job"]["state"] == "queued"
+        assert client.get("/api/v1/notes/missing/reviews").status_code == 404
+        with app.state.services.library.db.read() as conn:
+            location = conn.execute(
+                "SELECT location_id FROM note_chunks WHERE note_id = ?", (made["id"],)
+            ).fetchone()[0]
+        citation = client.get(
+            f"/api/v1/sources/{made['id']}/locations/{location}?revision={made['note_revision']}"
+        ).json()
+        assert citation["kind"] == "my_note"
+        assert citation["href"].startswith(f"/library/notes/{made['id']}")
+        assert citation["revision"] == made["note_revision"]
+        source = client.post(
+            f"/api/v1/workspaces/{workspace['id']}/sources",
+            data={"text": "Paxos has two phases.", "name": "Paxos", "request_id": "source"},
+            headers=HEADERS,
+        )
+        assert source.status_code == 201
+        source = source.json()
+        inspection = client.get(
+            f"/api/v1/sources/{source['source_id']}/locations?revision={source['revision']}"
+        )
+        assert inspection.status_code == 200
+        assert inspection.json()["items"][0]["text"] == "Paxos has two phases."
+        assert inspection.json()["items"][0]["revision"] == source["revision"]
+
+    with TestClient(create_app(settings)) as client:
+        restored = client.get(f"/api/v1/notes/{made['id']}/reviews").json()["items"]
+        assert restored[0]["review_id"] == queued["review_id"]
+
+
+async def test_completed_reviews_remain_listed_without_queue_bookkeeping(
+    db, clock, reviews, owner, note, reviewer
+):
+    done = await run_review(db, clock, reviews, owner, note)
+    with db.write() as conn:
+        conn.execute("DELETE FROM jobs WHERE id = ?", (done.id,))
+    restored = reviews.list(owner, note.id)
+    assert restored[0]["review_id"] == done.id
+    assert restored[0]["review"]["id"] == done.id
+    assert restored[0]["job"] is None

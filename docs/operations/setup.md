@@ -14,6 +14,11 @@ npm --prefix web ci && npm --prefix web run build   # served at / once web/dist 
 Settings are environment variables prefixed with `ASSISTANT_`, or lines in a `.env` file in
 the directory you start the app from.
 
+Copy [`.env.example`](../../.env.example) to `.env` in the project root for a commented
+reference covering local development, live AI replies, Calendar, and phone access. The
+default example runs in demo mode without credentials. Restart the backend after edits;
+variables already set in your terminal take precedence over `.env`.
+
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `ASSISTANT_DATA_DIR` | `data` | Database, blobs, exports and backups. Never put it inside a source folder. |

@@ -80,6 +80,7 @@ export function ConversationView({ thread, providerMode, closed, onThreadsChange
         </label>)}
       </fieldset>}
       <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
+      {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
     </div>
 
     {!interview && !closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}

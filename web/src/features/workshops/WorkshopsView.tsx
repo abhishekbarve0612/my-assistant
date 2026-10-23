@@ -49,15 +49,15 @@ export function WorkshopsView({ workspaceId }: { workspaceId: string }) {
     </header>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!items && !error && <Loading />}
+    <NewWorkshopForm workspaceId={workspaceId} onCreated={(made) => { replace(made); setOpenId(made.id); }} />
+    {items?.length === 0 && <EmptyState title="No workshops yet">Start with a small project, then build and review it one step at a time.</EmptyState>}
     <div className="workshop-layout">
       <div className="workshop-list">
-        <NewWorkshopForm workspaceId={workspaceId} onCreated={(made) => { replace(made); setOpenId(made.id); }} />
-        {items?.length === 0 && <EmptyState title="No workshops yet">Name a small project above, like "a rate limiter in Spring Boot".</EmptyState>}
-        {!!items?.length && <ul className="plain-list" aria-label="Your workshops">{items.map((w) => <li key={w.id}>
+        {!!items?.length && <><h3 className="column-label">Your workshops</h3><ul className="plain-list" aria-label="Your workshops">{items.map((w) => <li key={w.id}>
           <button type="button" className="workshop-link" aria-current={w.id === openId ? "true" : undefined} onClick={() => setOpenId(w.id)}>
             <span>{w.title}</span><small>{progress(w)}</small>
           </button>
-        </li>)}</ul>}
+        </li>)}</ul></>}
       </div>
       {open && <WorkshopDetail key={open.id} workshop={open} onChange={replace} />}
     </div>
@@ -228,6 +228,8 @@ function SubmissionView({ step, submission, run }: { step: WorkshopStep; submiss
 }
 
 function NewWorkshopForm({ workspaceId, onCreated }: { workspaceId: string; onCreated: (workshop: Workshop) => void }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
   const [title, setTitle] = useState("");
   const [brief, setBrief] = useState("");
   const [own, setOwn] = useState(false);
@@ -247,15 +249,20 @@ function NewWorkshopForm({ workspaceId, onCreated }: { workspaceId: string; onCr
       const made = await createWorkshop(workspaceId, { title: title.trim(), brief: brief.trim(), ...(own ? { steps: ownSteps } : {}) }, requestId);
       setTitle(""); setBrief(""); setSteps([{ title: "", task: "", checks: "" }]); setRequestId(newRequestId());
       onCreated(made);
+      if (disclosure.current) disclosure.current.open = false;
+      summary.current?.focus();
     } catch (failure) { setError(failure instanceof ApiError ? `${failure.message} What you wrote is still here.` : "Couldn't start it. What you wrote is still here."); }
     finally { setBusy(false); }
   };
 
-  return <details className="card">
-    <summary>Start a workshop</summary>
+  return <details ref={disclosure} className="card workshop-create feature-disclosure">
+    <summary ref={summary}>Start a workshop</summary>
     <form className="correct-form" onSubmit={submit}>
+      <fieldset className="feature-form-group">
+      <legend className="sr-only">Project brief</legend>
       <Field label="What do you want to build?"><input value={title} maxLength={200} placeholder="A rate limiter in Spring Boot" onChange={(e) => { setTitle(e.target.value); touch(); }} /></Field>
       <Field label="Anything it should cover (optional)"><textarea rows={2} value={brief} maxLength={2000} onChange={(e) => { setBrief(e.target.value); touch(); }} /></Field>
+      </fieldset>
       <label className="check"><input type="checkbox" checked={own} onChange={(e) => { setOwn(e.target.checked); touch(); }} /> I'll write the steps myself</label>
       {own && steps.map((step, i) => <fieldset key={i} className="own-step">
         <legend>Step {i + 1}</legend>

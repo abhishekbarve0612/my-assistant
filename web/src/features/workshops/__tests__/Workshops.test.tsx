@@ -30,6 +30,9 @@ describe("Workshops", () => {
     const user = userEvent.setup();
     renderApp("/", {}, planned);
     const step = await start(user);
+    const setup = screen.getByText("Start a workshop");
+    expect(setup.closest("details")?.open).toBe(false);
+    expect(document.activeElement).toBe(setup);
     expect(within(step).queryByText(/What must be remembered/)).toBeNull();
     await user.click(within(step).getByRole("button", { name: "Show a nudge" }));
     expect(await within(step).findByText("What must be remembered?")).toBeTruthy();

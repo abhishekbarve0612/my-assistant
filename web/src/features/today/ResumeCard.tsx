@@ -10,7 +10,7 @@ export function ResumeCard({ workspace, bookmark }: { workspace: Workspace; book
     {bookmark.difficulty && <p className="muted">Last time, the hard part was {lowerFirst(bookmark.difficulty)}.</p>}
     {bookmark.resolved.length > 0 && <p className="muted">Settled: {bookmark.resolved.join("; ")}.</p>}
     {bookmark.refs.length > 0 && <p className="ref-row">{bookmark.refs.map((ref) => <MaterialRefLink key={`${ref.kind}:${ref.id}:${ref.location_id ?? ""}`} value={ref} />)}</p>}
-    <Link className="button button-outline" to={paths.workspace(workspace.id)}>Continue in {workspace.title}</Link>
+    <Link className="button button-primary" to={paths.workspace(workspace.id)}>Continue in {workspace.title}</Link>
   </article>;
 }
 

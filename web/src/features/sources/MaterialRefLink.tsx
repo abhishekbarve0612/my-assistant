@@ -25,7 +25,7 @@ export function MaterialRefLink({ value }: { value: MaterialRef }) {
   // A reference stored on a mark was checked when it was made, so it carries no status.
   const usable = value.status === undefined || value.status === "available";
   const unverified = value.status === "unverified" && <span className="ref-flag"> (unverified)</span>;
-  if (NOTE_KINDS.has(value.kind) && usable) return <Link className="ref" to={paths.note(value.id)}><Icon name="link" size={14} />{label}</Link>;
+  if (NOTE_KINDS.has(value.kind) && usable) return <Link className="ref" to={`${paths.note(value.id)}${value.revision ? `?revision=${encodeURIComponent(value.revision)}` : ""}`}><Icon name="link" size={14} />{label}</Link>;
   if (!isLocation || !usable) return <span className="ref"><Icon name="link" size={14} />{label}{unverified}</span>;
   return <>
     <Button type="button" className="ref ref-button" onClick={() => setOpen(true)}>
@@ -56,7 +56,7 @@ function SourceLocationDialog({ value, onClose }: { value: MaterialRef; onClose:
       <p className="muted">
         {location.current ? "This is the current version." : "A newer version exists; this is the version that was cited."}
       </p>
-      {location.kind === "note" && <Link className="button button-outline" to={location.href.split("#")[0]} onClick={onClose}>Open the note</Link>}
+      {NOTE_KINDS.has(location.kind) && <Link className="button button-outline" to={`${location.href.split("#")[0]}?revision=${encodeURIComponent(location.revision)}`} onClick={onClose}>Open the note</Link>}
     </div>}
   </Dialog>;
 }

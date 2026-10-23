@@ -1,5 +1,9 @@
 # V1 build workstreams
 
+## Current coordination — 23 October 2026
+
+Codex has claimed **model-configuration frontend UI/UX** at the owner's request. Backend model configuration and voice mechanics remain with the Anthropic workstream; voice/composer frontend ownership requires separate coordination. See [the ownership boundary and handoff](2026-10-23-model-settings-frontend-handoff.md). This claim is recorded locally; delivery to the Anthropic session is not confirmed. The recent model API contract is not present in the inspected local copy. The V1 build instructions below are historical context.
+
 The 22-task plan (`docs/superpowers/plans/2026-10-22-v1-implementation.md`) is built in parallel
 threads. Tasks 1–5 are the shared foundation and are done on `main`: config, identity and
 loopback access, workspaces and settings, operation receipts, blobs, spending budgets and study

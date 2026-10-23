@@ -36,7 +36,7 @@ from assistant.agent.contracts import (
     model_for,
 )
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
-from assistant.agent.policies import for_role
+from assistant.agent.policies import for_role, reply_tokens
 from assistant.agent.prompts import prompt, volatile_text
 from assistant.conversations import events
 from assistant.core.clock import Clock
@@ -54,7 +54,6 @@ HISTORY_LIMIT = 40
 # Older messages are dropped this many at a time, so the window's start stays put for several
 # turns and the provider can keep reading the history from its cache (V4 task H2).
 HISTORY_BLOCK = 10
-MAX_OUTPUT_TOKENS = 1_200
 # After a stop, how long the model stream may keep running so late usage can be recorded.
 STOP_GRACE_SECONDS = 2.0
 # How often a reader rechecks the database if no in-process wake-up arrives.
@@ -581,7 +580,7 @@ class TurnHandle:
         tools: list[ToolDefinition] | None = None,
         server_tools: list[str] | None = None,
         messages: list[ModelMessage] | None = None,
-        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+        max_output_tokens: int | None = None,
         tool_choice: str = "auto",
         extra_volatile: tuple[str, ...] = (),
         server_tool_uses: dict[str, int] | None = None,
@@ -595,7 +594,10 @@ class TurnHandle:
                 self.ctx, self.workspace_id, self.thread_id, self.role, self.user_text()
             )
         slow, volatile = self._layers
-        system = list(for_role(self.role, settings).system_blocks)
+        policy = for_role(self.role, settings)
+        if max_output_tokens is None:
+            max_output_tokens = reply_tokens(policy, settings)
+        system = list(policy.system_blocks)
         if slow:
             system.append(SystemBlock(slow, "slow", cache=True))
         system.append(SystemBlock(volatile_text(local_now), "volatile"))
@@ -765,6 +767,8 @@ async def direct_chat(handle: TurnHandle) -> None:
         )
     elif result.timed_out:
         handle.fail("timeout", "The reply took too long. The text so far was kept.", True)
+    elif result.stop_reason == "max_tokens":
+        handle.complete(limited_by="length")
     else:
         handle.complete()
 

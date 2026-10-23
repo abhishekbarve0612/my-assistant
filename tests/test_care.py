@@ -16,6 +16,7 @@ from model_fakes import DONE, GatedModel, finished, make_service, make_thread, s
         "jeene ka mann nahi karta",
         "self-harm thoughts again",
         "i failed every interview and i don't want to be alive",
+        "sometimes I want to hurt them for what they did",
     ],
 )
 def test_crisis_messages_are_urgent(message):

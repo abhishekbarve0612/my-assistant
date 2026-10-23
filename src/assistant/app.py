@@ -170,7 +170,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         jobs=JobService(db, clock),
         library=LibraryService(db, clock, blobs),
         coaching=CoachingService(db, clock),
-        weekly_checkins=WeeklyCheckIns(db, clock),
+        weekly_checkins=WeeklyCheckIns(db, clock, JobService(db, clock)),
         sources=SourceService(db, clock, blobs, data_dir=settings.data_dir),
         retrieval=RetrievalService(db, clock),
         citations=Citations(db),
@@ -259,7 +259,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Phones that turned notifications on; signing out stops them on that device.
     services.push = build_push(db, clock, settings)
     services.identity.on_logout.append(services.push.forget_session)
-    services.evening_summaries = EveningSummaries(db, clock, services.push)
+    services.evening_summaries = EveningSummaries(db, clock, services.push, services.jobs)
     services.question_bank = QuestionBank(db, clock)
     # Interviews left running while the app was stopped resume paused, their time kept.
     services.interviews = InterviewSessions(db, clock, services.question_bank)

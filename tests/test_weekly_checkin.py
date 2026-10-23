@@ -124,3 +124,32 @@ def test_weekly_checkin_route(tmp_path):
         assert again.json()["id"] == first.json()["id"]
         fetched = client.get(f"/api/v1/weekly-checkins/{first.json()['id']}")
         assert fetched.status_code == 200
+
+
+async def test_a_live_model_words_the_week(db, clock, owner, coaching):
+    from assistant.agent import jobs as agent_jobs
+    from assistant.jobs.handlers import HANDLERS
+    from assistant.jobs.service import JobService
+    from assistant.jobs.worker import run_once
+    from model_fakes import DONE, GatedModel, set_budget, text, usage
+
+    jobs = JobService(db, clock)
+    checkins = WeeklyCheckIns(db, clock, jobs)
+    goal = coaching.create_goal(owner, "workspace-a", "Java concurrency", False, "g1")
+    done = coaching.create(owner, "workspace-a", todo_for(goal["id"], "Locks"), "a1")
+    finish(coaching, owner, done, "completed", "t1")
+    clock.set(datetime(2026, 10, 25, 13, 0, tzinfo=UTC))
+    made = checkins.create(owner, "c1")
+    assert made["note"] is None
+
+    set_budget(db, clock, owner)
+    note = "Locks are done, which was the hard part of Java concurrency this week."
+    model = GatedModel([text('{"note": "' + note + '"}'), usage(200, 40), DONE], paid=True)
+    agent_jobs.configure({"conversation": model, "light": model})
+    try:
+        assert await run_once(jobs, HANDLERS, "w1")
+    finally:
+        agent_jobs.configure({})
+    assert checkins.get(owner, made["id"])["note"] == note
+    assert "Java concurrency" in model.requests[0].messages[0].plain_text()
+    assert checkins.create(owner, "c2")["id"] == made["id"]  # still one per week

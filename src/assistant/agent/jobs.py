@@ -31,6 +31,10 @@ from assistant.agent.structured import StructuredResult, run_policy
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
 from assistant.coaching.service import CoachingService
+from assistant.coaching.weekly import WORD_WEEK, WeeklyCheckIns
+from assistant.coaching.weekly import save_note as save_week_note
+from assistant.companion.summary import WORD_DAY, EveningSummaries
+from assistant.companion.summary import save_note as save_day_note
 from assistant.continuity.profile import ProfileService
 from assistant.core.clock import FrozenClock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
@@ -346,6 +350,72 @@ async def _run_daily(job: Job, runtime: JobRuntime) -> dict:
 register(ATTEMPT_FEEDBACK, Handler(run=_run_feedback))
 register(RECALL_PROPOSALS, Handler(run=_run_recall, publish=_publish_recall))
 register(DAILY_PROPOSAL, Handler(run=_run_daily))
+
+
+# The evening summary and weekly check-in, in the assistant's own words. The record stays the
+# source; the note is a few sentences over it, written only when a live model is configured.
+
+
+async def _run_word_day(job: Job, runtime: JobRuntime) -> dict:
+    db, clock = runtime.service.db, runtime.service.clock
+    day = EveningSummaries(db, clock).get(job.ctx, job.payload["local_date"])
+    if not day["workspaces"]:
+        return {"skipped": "nothing_to_word"}
+    record = {
+        "owner": _owner_name(db, clock, job.ctx),
+        "date": day["local_date"],
+        "workspaces": [
+            {
+                "title": w["workspace_title"],
+                "done": [a["title"] for a in w["done"]],
+                "moved": [a["title"] for a in w["moved"]],
+                "tomorrow_first_step": w["next"]["title"] if w["next"] else None,
+            }
+            for w in day["workspaces"]
+        ],
+    }
+    message = "Today's record, as data:\n" + json.dumps(record, ensure_ascii=False)
+    result = await call_policy(job, runtime, "day_note", message)
+    if result is None:
+        return SKIPPED
+    save_day_note(db, job.ctx, day["local_date"], result.data["note"])
+    return {"note": result.data["note"]}
+
+
+async def _run_word_week(job: Job, runtime: JobRuntime) -> dict:
+    db, clock = runtime.service.db, runtime.service.clock
+    checkin = WeeklyCheckIns(db, clock).get(job.ctx, job.payload["checkin_id"])
+    summary = checkin["summary"]
+    titles = {g["goal_id"]: g["title"] for g in summary["goals"]}
+    record = {
+        "owner": _owner_name(db, clock, job.ctx),
+        "week_start": checkin["week_start"],
+        "goals": [
+            {k: g[k] for k in ("title", "personal", "state", "completed", "dropped")}
+            for g in summary["goals"]
+        ],
+        "todos": summary["todos"],
+        "focus_next_week": [titles[g] for g in summary["focus"] if g in titles],
+        "proposed_changes": [
+            {"goal": titles.get(p["goal_id"], ""), "change": p["change"], "why": p["reason"]}
+            for p in checkin["proposals"]
+            if p["state"] == "suggested"
+        ],
+    }
+    message = "This week's record, as data:\n" + json.dumps(record, ensure_ascii=False)
+    result = await call_policy(job, runtime, "week_note", message)
+    if result is None:
+        return SKIPPED
+    save_week_note(db, job.ctx, checkin["id"], result.data["note"])
+    return {"note": result.data["note"]}
+
+
+def _owner_name(db, clock, ctx: OwnerContext) -> str | None:
+    return SettingsService(db, clock).get(ctx).get("name") or None
+
+
+register(WORD_DAY, Handler(run=_run_word_day))
+register(WORD_WEEK, Handler(run=_run_word_week))
 
 
 # The session bookmark, written by the bookmark policy when a live model is configured.

@@ -156,6 +156,9 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    # A few warm sentences over a day's or a week's record (the record stays the source).
+    "day_note": _object({"note": _text(600)}),
+    "week_note": _object({"note": _text(900)}),
     "bookmark": _object(
         {
             "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
@@ -418,6 +421,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "repair": ("repair", "conversation", 800, "tutor", False),
     "recall": ("recall", "light", 800, "tutor", False),
     "bookmark": ("bookmark", "light", 500, "tutor", False),
+    "day_note": ("day_note", "light", 400, "mentor", True),
+    "week_note": ("week_note", "light", 600, "mentor", True),
     "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
@@ -480,6 +485,20 @@ def policy(name: str, settings: dict | None = None) -> Policy:
 
 def for_role(role: str, settings: dict | None = None) -> Policy:
     return policy(role if role in CONVERSATION_POLICIES else "study", settings)
+
+
+# Room for a chat reply by the owner's detail setting. The prompt asks for the length the
+# question needs; this only keeps a long answer from being cut off.
+DETAIL_TOKENS = {"brief": 1_500, "balanced": 3_000, "deep": 6_000}
+
+
+def reply_tokens(policy_: Policy, settings: dict | None) -> int:
+    """Output room for a chat turn: the detail setting's, except for a structured or
+    interview policy, which keeps its own."""
+    if policy_.output_schema is not None or policy_.name == "interviewer":
+        return policy_.max_output_tokens
+    detail = (settings or {}).get("detail", "balanced")
+    return max(policy_.max_output_tokens, DETAIL_TOKENS.get(detail, DETAIL_TOKENS["balanced"]))
 
 
 def care_block() -> SystemBlock:

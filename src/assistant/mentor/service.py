@@ -63,9 +63,20 @@ REST_SMALLER = "Nothing at all is fine too."
 _CRISIS = re.compile(
     r"\b(suicid\w*|kill myself|end it all|end my life|self[- ]harm|hurt myself|want to die|"
     r"don'?t want to (live|be here)|no reason to live|"
-    r"(kill|hurt) (someone|somebody|him|her|them)\b|"
     r"marna chaht(a|i|e)|mar jaana chaht\w*|mar jaau+n|jeena nahi|jeene ka (mann|man) nahi|"
     r"zindagi khatam|sab khatam kar\w*|khud ko (khatam|nuksaan|hurt)\w*)",
+    re.IGNORECASE,
+)
+# Harm to others reads differently in a technical sentence: "kill them all" about worker
+# threads is not a crisis. The exclusion applies to this branch only, never to self-harm.
+_HARM_OTHERS = re.compile(
+    r"\b(kill|hurt|harm) (someone|somebody|him|her|them|people|everyone)\b", re.IGNORECASE
+)
+_TECHNICAL = re.compile(
+    r"\b(process(es)?|threads?|pids?|jobs?|tasks?|workers?|containers?|pods?|daemons?|"
+    r"servers?|sessions?|connections?|queries|query|zombies?|signals?|sig(term|kill|int)|"
+    r"docker|kubectl|kubernetes|linux|bash|shell|script|terminal|ports?|services?|"
+    r"goroutines?|coroutines?|executor|shutdown|kill -9)\b",
     re.IGNORECASE,
 )
 CARE_RESPONSE = (
@@ -78,7 +89,9 @@ CARE_RESPONSE = (
 
 
 def is_crisis(message: str) -> bool:
-    return bool(_CRISIS.search(message))
+    if _CRISIS.search(message):
+        return True
+    return bool(_HARM_OTHERS.search(message)) and not _TECHNICAL.search(message)
 
 
 def _routine(row: sqlite3.Row) -> RoutineItem:

@@ -7,6 +7,9 @@ A day with no activity gets nothing, and no notification.
 
 Records keep action IDs, not titles, so a deleted action drops out of old summaries. The
 notification carries only counts, so nothing private shows on a lock screen.
+
+With a live model, a `word_day` job then adds a short note in the assistant's own words
+(agent/jobs.py); without one the record alone is the summary.
 """
 
 from __future__ import annotations
@@ -24,19 +27,28 @@ from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
+from assistant.jobs.service import JobService
 from assistant.reminders.models import parse_clock_time
 from assistant.reminders.scheduler import in_quiet_hours, owner_settings
 
 log = logging.getLogger(__name__)
 
 OPEN = ("accepted", "in_progress")
+WORD_DAY = "word_day"
 
 
 class EveningSummaries:
-    def __init__(self, db: Database, clock: Clock, push: PushService | None = None) -> None:
+    def __init__(
+        self,
+        db: Database,
+        clock: Clock,
+        push: PushService | None = None,
+        jobs: JobService | None = None,
+    ) -> None:
         self.db = db
         self.clock = clock
         self.push = push
+        self.jobs = jobs
 
     def tick(self, ctx: OwnerContext, now: datetime) -> list[dict]:
         """Write (and send) today's summary if it is time and none exists yet."""
@@ -77,6 +89,13 @@ class EveningSummaries:
                 self.push.send(ctx.owner_id, notification(entries, day))
             except Exception:  # noqa: BLE001 - the summary is still in the app
                 log.warning("evening summary push failed")
+        if self.jobs is not None:
+            try:
+                self.jobs.enqueue(
+                    ctx, None, WORD_DAY, {"local_date": day.isoformat()}, f"word_day:{day}"
+                )
+            except Exception:  # noqa: BLE001 - the record is the summary without a note
+                log.warning("evening note could not be queued")
         return entries
 
     def get(self, ctx: OwnerContext, local_date: str | None = None) -> dict:
@@ -110,8 +129,11 @@ class EveningSummaries:
                         "next": upcoming[0] if upcoming else None,
                     }
                 )
+        notes = [row["note"] for row in rows if row["note"]]
         return {
             "local_date": local_date,
+            # The assistant's few sentences over the day, once written; None until then.
+            "note": notes[0] if notes else None,
             "workspaces": workspaces,
             "dismissed": bool(rows) and all(row["dismissed_at"] for row in rows),
         }
@@ -137,6 +159,14 @@ class EveningSummaries:
                 mutation,
                 self.clock,
             )
+
+
+def save_note(db: Database, ctx: OwnerContext, local_date: str, note: str) -> None:
+    with db.write() as conn:
+        conn.execute(
+            "UPDATE evening_summaries SET note = ? WHERE owner_id = ? AND local_date = ?",
+            (note, ctx.owner_id, local_date),
+        )
 
 
 def tick_all(summaries: EveningSummaries, now: datetime) -> None:

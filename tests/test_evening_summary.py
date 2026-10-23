@@ -185,3 +185,45 @@ def test_routes_show_and_dismiss_the_summary(tmp_path, clock):
         )
         assert dismissed.json()["dismissed"] is True
         assert client.get("/api/v1/companion/evening-summary").json()["dismissed"] is True
+
+
+async def test_a_live_model_adds_a_note_in_its_own_words(db, clock, owner, coaching):
+    from assistant.agent import jobs as agent_jobs
+    from assistant.jobs.handlers import HANDLERS
+    from assistant.jobs.service import JobService
+    from assistant.jobs.worker import run_once
+    from model_fakes import DONE, GatedModel, set_budget, text, usage
+
+    jobs = JobService(db, clock)
+    summaries = EveningSummaries(db, clock, None, jobs)
+    at(clock, ist(9))
+    move(coaching, owner, todo(coaching, owner, "Read chapter 3"), "completed")
+    summaries.tick(owner, at(clock, ist(18)))
+    assert summaries.get(owner)["note"] is None  # the record stands on its own
+
+    set_budget(db, clock, owner)
+    note = "You got through chapter 3 today. Tomorrow can start wherever feels easiest."
+    model = GatedModel([text('{"note": "' + note + '"}'), usage(200, 40), DONE], paid=True)
+    agent_jobs.configure({"conversation": model, "light": model})
+    try:
+        assert await run_once(jobs, HANDLERS, "w1")
+    finally:
+        agent_jobs.configure({})
+    assert summaries.get(owner)["note"] == note
+    sent = model.requests[0].messages[0].plain_text()
+    assert "Read chapter 3" in sent
+
+
+async def test_without_a_live_model_the_record_stays_the_summary(db, clock, owner, coaching):
+    from assistant.jobs.handlers import HANDLERS
+    from assistant.jobs.service import JobService
+    from assistant.jobs.worker import run_once
+
+    jobs = JobService(db, clock)
+    summaries = EveningSummaries(db, clock, None, jobs)
+    at(clock, ist(9))
+    move(coaching, owner, todo(coaching, owner, "Read chapter 3"), "completed")
+    summaries.tick(owner, at(clock, ist(18)))
+    assert await run_once(jobs, HANDLERS, "w1")
+    day = summaries.get(owner)
+    assert day["note"] is None and day["workspaces"][0]["done"][0]["title"] == "Read chapter 3"

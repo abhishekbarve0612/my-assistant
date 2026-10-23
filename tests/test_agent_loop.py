@@ -57,6 +57,10 @@ def registry_with(handler, name: str = "lookup") -> ToolRegistry:
     return ToolRegistry([Tool(name, "Look something up.", SCHEMA, handler)])
 
 
+# The spec's original limits, which these tests pin down; the defaults are larger.
+FOUR_SIX = Limits(rounds=4, tool_calls=6)
+
+
 async def run_turn(db, clock, owner, model, registry, limits=None, message="help"):
     service = make_service(db, clock, model, runner=agent_runner(registry, limits))
     thread = make_thread(db, clock, owner, "workspace-a")
@@ -69,14 +73,15 @@ async def test_rounds_are_capped_at_four_with_a_useful_ending(db, clock, owner):
     handler = Counter()
     rounds = [[text(f"step {i}. "), call(f"c{i}", query=f"q{i}"), DONE] for i in range(6)]
     model = GatedModel(*rounds)
-    _, _, events = await run_turn(db, clock, owner, model, registry_with(handler))
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(handler), FOUR_SIX)
     assert model.dispatches == 4
     assert len(handler.calls) == 3  # the fourth round's call is not executed
     last = events[-1]
     assert last["type"] == "completed"
     assert last["payload"]["limited_by"] == "rounds"
     assert last["payload"]["text"].startswith("step 0. step 1. step 2. step 3.")
-    assert "allowed number of steps" in last["payload"]["text"]
+    # The reply already says something, so the limit shows as a chip, not a canned line.
+    assert "allowed number of steps" not in last["payload"]["text"]
     assert [r.tool_choice for r in model.requests] == ["auto", "auto", "auto", "none"]
     # Tools stay listed every round, so the cached prefix does not change.
     assert all(r.tools == model.requests[0].tools for r in model.requests)
@@ -86,7 +91,7 @@ async def test_tool_calls_are_capped_at_six(db, clock, owner):
     handler = Counter()
     burst = [[call(f"r{r}c{i}", query=f"{r}-{i}") for i in range(4)] + [DONE] for r in range(2)]
     model = GatedModel(*burst, [text("Done."), DONE])
-    _, _, events = await run_turn(db, clock, owner, model, registry_with(handler))
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(handler), FOUR_SIX)
     assert len(handler.calls) == 6
     second_results = model.requests[2].messages[-1].content
     errors = [r for r in second_results if r["is_error"]]
@@ -502,3 +507,54 @@ async def test_a_long_tool_result_is_cut_with_a_note(db, clock, owner):
     body = json.loads(result["content"])
     assert body["truncated"] is True and "narrower" in body["note"]
     assert len(body["result"]) == MAX_RESULT_CHARS
+
+
+CUT = ModelEvent("completed", {"stop_reason": "max_tokens"})
+
+
+def test_the_default_limits_leave_room_to_look_things_up():
+    assert (Limits().rounds, Limits().tool_calls, Limits().seconds) == (8, 10, 120.0)
+
+
+async def test_a_reply_cut_off_by_length_is_continued_once(db, clock, owner):
+    model = GatedModel([text("The first half, "), CUT], [text("and the rest."), DONE])
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()))
+    last = events[-1]
+    assert last["payload"]["text"] == "The first half, and the rest."
+    assert last["payload"].get("limited_by") is None
+    follow_up = model.requests[1].messages
+    assert follow_up[-2].role == "assistant" and "Continue exactly" in follow_up[-1].plain_text()
+
+
+async def test_a_reply_cut_twice_completes_as_cut_short(db, clock, owner):
+    model = GatedModel([text("Part one, "), CUT], [text("part two"), CUT])
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()))
+    last = events[-1]
+    assert last["payload"]["limited_by"] == "length"
+    assert last["payload"]["text"] == "Part one, part two"
+    assert model.dispatches == 2
+
+
+async def test_a_transient_failure_before_any_text_is_retried_once(db, clock, owner):
+    flaky = ModelEvent("failed", {"code": "overloaded", "message": "busy", "retryable": True})
+    model = GatedModel([flaky], [text("Here you go."), DONE])
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()))
+    assert events[-1]["type"] == "completed"
+    assert events[-1]["payload"]["text"] == "Here you go."
+    assert model.dispatches == 2
+
+
+async def test_a_second_failure_is_reported(db, clock, owner):
+    flaky = ModelEvent("failed", {"code": "overloaded", "message": "busy", "retryable": True})
+    model = GatedModel([flaky], [flaky], [text("never"), DONE])
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()))
+    assert events[-1]["type"] == "error" and model.dispatches == 2
+
+
+async def test_a_limit_with_nothing_said_still_explains_itself(db, clock, owner):
+    rounds = [[call(f"c{i}", query=f"q{i}"), DONE] for i in range(3)]
+    model = GatedModel(*rounds)
+    limits = Limits(rounds=2, tool_calls=6)
+    _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()), limits)
+    assert events[-1]["payload"]["limited_by"] == "rounds"
+    assert "allowed number of steps" in events[-1]["payload"]["text"]

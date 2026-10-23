@@ -142,7 +142,8 @@ register_periodic("reminders.tick", 60, _tick_reminders)
 def _evening_summaries(ctx: WorkerContext) -> None:
     """Write and send each owner's evening summary once its time has come."""
     push = build_push(ctx.db, ctx.clock, ctx.settings)
-    evening.tick_all(evening.EveningSummaries(ctx.db, ctx.clock, push), ctx.clock.now())
+    summaries = evening.EveningSummaries(ctx.db, ctx.clock, push, JobService(ctx.db, ctx.clock))
+    evening.tick_all(summaries, ctx.clock.now())
 
 
 register_periodic("companion.evening_summary", 60, _evening_summaries)

@@ -1,10 +1,16 @@
 """The bounded assistant loop: model rounds with native tool calls, inside one turn.
 
-Per turn, at most four model rounds, six tool calls and 90 seconds (spec §7). The first
-limit reached ends the loop with the useful partial result: the text already streamed
-stays, and the turn completes with `limited_by` saying which limit ended it. The last
-allowed round keeps the tools visible but asks for an answer (tool_choice "none"), so the
-model writes one instead of calling again.
+Per turn, at most eight model rounds, ten tool calls and 120 seconds (raised from the
+spec's 4/6/90 by the 2026-10-23 quality review, so a real question can look things up and
+still answer). The first limit reached ends the loop with the useful partial result: the
+text already streamed stays, and the turn completes with `limited_by` saying which limit
+ended it; the app shows that as a quiet chip, so no canned sentence is added to a reply
+that already says something. The last allowed round keeps the tools visible but asks for
+an answer (tool_choice "none"), so the model writes one instead of calling again.
+
+A reply cut off by the output limit is continued once in a further round; if it is cut
+again the turn completes with `limited_by="length"`. A retryable provider failure before
+any text or tool call is retried once after a short pause.
 
 Every round is a separate paid call, admitted against the budget before dispatch. A
 model without native tools gets the direct-chat path: exactly one call, no tools.
@@ -34,19 +40,26 @@ BUDGET_CODES = {"budget_exceeded", "budget_not_configured", "budget_blocked", "u
 
 @dataclass(frozen=True)
 class Limits:
-    rounds: int = 4
-    tool_calls: int = 6
-    seconds: float = 90.0
+    rounds: int = 8
+    tool_calls: int = 10
+    seconds: float = 120.0
     web_searches: int = 2
     web_fetches: int = 3
 
 
+# Written only when the turn produced no text at all; otherwise `limited_by` alone says it.
 LIMIT_NOTES = {
     "rounds": "I stopped here because this reply used its allowed number of steps.",
     "tool_calls": "I stopped here because this reply used its allowed number of lookups.",
     "time": "I stopped here because this reply reached its time limit.",
     "budget": "I stopped here because the spending limit was reached.",
+    "length": "I stopped here because this reply reached its length limit.",
 }
+CONTINUE = (
+    "Your reply was cut off by the length limit. Continue exactly where it stopped, "
+    "mid-sentence if needed, without repeating or summarising what you already wrote."
+)
+RETRY_DELAY_SECONDS = 1.0
 
 
 RESEARCH_ROLES = {"study", "tutor", "coach", "thinking_partner"}
@@ -110,6 +123,25 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
     results_by_id: dict[str, dict] = {}
     results_by_call: dict[str, dict] = {}
     produced_text = False
+    continued = False
+    calls = 0  # model calls so far; a retry is a call but not a round
+
+    async def call_model(request):
+        nonlocal calls
+        result = await handle.call(model, request, calls, deadline=deadline)
+        calls += 1
+        failure = result.failure or {}
+        if (
+            failure.get("retryable")
+            and not result.text
+            and not result.tool_calls
+            and not result.stopped
+            and loop.time() + RETRY_DELAY_SECONDS < deadline
+        ):
+            await asyncio.sleep(RETRY_DELAY_SECONDS)
+            result = await handle.call(model, request, calls, deadline=deadline)
+            calls += 1
+        return result
 
     for round_no in range(limits.rounds):
         last_round = round_no == limits.rounds - 1 or calls_used >= limits.tool_calls
@@ -123,7 +155,7 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
             tool_choice="none" if (last_round and (tools or research)) else "auto",
         )
         try:
-            result = await handle.call(model, request, round_no, deadline=deadline)
+            result = await call_model(request)
         except DomainError as exc:
             if exc.code in BUDGET_CODES and round_no > 0:
                 _limited(handle, "budget", produced_text)
@@ -153,6 +185,14 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
                 _limited(handle, "rounds", produced_text)
                 return
             messages.append(ModelMessage("assistant", _assistant_content(result)))
+            continue
+        if result.stop_reason == "max_tokens" and not result.tool_calls:
+            if continued or last_round:
+                _limited(handle, "length", produced_text)
+                return
+            continued = True
+            messages.append(ModelMessage("assistant", _assistant_content(result)))
+            messages.append(ModelMessage.text("user", CONTINUE))
             continue
         if not result.tool_calls or last_round:
             if result.tool_calls:
@@ -309,6 +349,6 @@ def _server_activity(handle: TurnHandle, result) -> None:
 
 
 def _limited(handle: TurnHandle, limit: str, produced_text: bool) -> None:
-    note = LIMIT_NOTES[limit]
-    handle.text(f"\n\n{note}" if produced_text else note)
+    if not produced_text:
+        handle.text(LIMIT_NOTES[limit])
     handle.complete(limited_by=limit)

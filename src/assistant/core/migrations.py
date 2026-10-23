@@ -1546,7 +1546,9 @@ MIGRATIONS: list[tuple[int, str]] = [
             decided_at TEXT
         );
         CREATE INDEX memory_proposals_open ON memory_proposals(owner_id, state);
-        ALTER TABLE messages ADD COLUMN actions_json TEXT
+        ALTER TABLE messages ADD COLUMN actions_json TEXT;
+        ALTER TABLE evening_summaries ADD COLUMN note TEXT;
+        ALTER TABLE weekly_checkins ADD COLUMN note TEXT
         """,
     ),
 ]

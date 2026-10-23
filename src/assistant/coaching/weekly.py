@@ -2,7 +2,8 @@
 
 It is made once per local week (Monday to Sunday in the owner's timezone). The summary is
 deterministic: what got done, what was dropped, and which goals have open work. Goal
-changes it proposes stay suggestions until the owner accepts them.
+changes it proposes stay suggestions until the owner accepts them. With a live model, a
+`word_week` job adds a short note in the assistant's own words (agent/jobs.py).
 """
 
 from __future__ import annotations
@@ -19,11 +20,14 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 
+WORD_WEEK = "word_week"
+
 
 class WeeklyCheckIns:
-    def __init__(self, db: Database, clock: Clock) -> None:
+    def __init__(self, db: Database, clock: Clock, jobs=None) -> None:
         self.db = db
         self.clock = clock
+        self.jobs = jobs  # JobService; None leaves the check-in without a worded note
 
     def create(self, ctx: OwnerContext, request_id: str) -> dict:
         """This week's check-in. Asking again in the same week returns the same one."""
@@ -45,9 +49,14 @@ class WeeklyCheckIns:
                 return self._make(conn, ctx, week_start.isoformat(), stamp(start), stamp(end))
 
             payload = {"week_start": week_start.isoformat()}
-            return apply_once(
+            made = apply_once(
                 conn, ctx, request_id, "weekly_checkin.create", payload, mutation, self.clock
             )
+        if self.jobs is not None:
+            self.jobs.enqueue(
+                ctx, None, WORD_WEEK, {"checkin_id": made["id"]}, f"word_week:{made['id']}"
+            )
+        return made
 
     def get(self, ctx: OwnerContext, checkin_id: str) -> dict:
         with self.db.read() as conn:
@@ -196,5 +205,14 @@ def _load(conn: sqlite3.Connection, ctx: OwnerContext, checkin_id: str) -> dict:
         "week_start": row["week_start"],
         "summary": json.loads(row["summary_json"]),
         "proposals": [_proposal_json(p) for p in proposals],
+        "note": row["note"],
         "created_at": row["created_at"],
     }
+
+
+def save_note(db: Database, ctx: OwnerContext, checkin_id: str, note: str) -> None:
+    with db.write() as conn:
+        conn.execute(
+            "UPDATE weekly_checkins SET note = ? WHERE id = ? AND owner_id = ?",
+            (note, checkin_id, ctx.owner_id),
+        )

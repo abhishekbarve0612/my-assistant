@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, UNAUTHENTICATED, getAuthSession, getHealth, getProfile } from "./api/client";
 import type { AuthSession, Health, ProfileResponse } from "./api/contracts";
 import { Login } from "./features/auth/Login";
+import { CapturePage } from "./features/capture/CapturePage";
 import { Onboarding } from "./features/me/Onboarding";
 import { WorkspaceShell } from "./features/workspaces/WorkspaceShell";
 import { navigate } from "./router";
@@ -21,6 +22,11 @@ type Boot =
  * otherwise the app shell.
  */
 export default function App() {
+  // The bookmarklet's page stands alone: it uses a capture key, not the sign-in (V4 task K).
+  return window.location.pathname === "/capture" ? <CapturePage /> : <Shell />;
+}
+
+function Shell() {
   const [boot, setBoot] = useState<Boot>({ stage: "loading" });
 
   const load = useCallback(async () => {

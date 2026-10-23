@@ -1452,6 +1452,21 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX mail_items_owner_state ON mail_items (owner_id, state, due_date)
         """,
     ),
+    (
+        804,
+        # V4 task K: capture tokens for the bookmarklet. Only a hash of each is kept.
+        """
+        CREATE TABLE capture_tokens (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at TEXT
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

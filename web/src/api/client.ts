@@ -72,6 +72,9 @@ import type {
   ResearchSettings,
   MailItem,
   MailStatus,
+  CaptureDevice,
+  CapturePayload,
+  CaptureSaved,
   UsageTraces,
   Workspace,
   InterviewFeedback,
@@ -349,6 +352,26 @@ export const removeSourceFolder = (id: string) =>
 export const scanSourceFolder = (id: string) => request<Job>("POST", `/source-folders/${enc(id)}/scan`, mutation({}));
 
 export const getCalendar = () => request<CalendarStatus>("GET", "/calendar");
+export const listCaptureDevices = () => request<CaptureDevice[]>("GET", "/capture/devices");
+export const addCaptureDevice = (name: string) => request<CaptureDevice & { token: string }>("POST", "/capture/devices", { name });
+export const revokeCaptureDevice = (id: string) => request<{ revoked: string }>("DELETE", `/capture/devices/${encodeURIComponent(id)}`);
+
+/** The capture page's calls: a capture token as a bearer header, and never cookies (V4 K). */
+async function captureRequest<T>(method: Method, path: string, token: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", Authorization: `Bearer ${token}` };
+  if (method !== "GET") headers["X-Assistant-Request"] = "1";
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "omit" });
+  } catch { throw offline(); }
+  if (!response.ok) throw await errorFrom(response);
+  return (await response.json()) as T;
+}
+export const captureWorkspaces = (token: string) => captureRequest<{ id: string; title: string }[]>("GET", "/capture/workspaces", token);
+export const saveCapture = (token: string, workspaceId: string, page: CapturePayload, requestId: string) =>
+  captureRequest<CaptureSaved>("POST", "/capture", token, { ...page, workspace_id: workspaceId, request_id: requestId });
+
 export const getMail = () => request<MailStatus>("GET", "/mail");
 export const connectMail = (label: string) => request<{ auth_url: string }>("POST", "/mail/connect", mutation({ label }));
 export const setMailLabel = (label: string) => request<MailStatus>("PATCH", "/mail", { label });

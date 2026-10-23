@@ -16,6 +16,8 @@ from assistant.agent.providers import build_models
 from assistant.agent.tools import default_registry
 from assistant.calendar import routes as calendar_routes
 from assistant.calendar.google import build_calendar
+from assistant.capture import routes as capture_routes
+from assistant.capture.service import CaptureService
 from assistant.coaching import lookback_routes
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
@@ -227,6 +229,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Gmail, one label, read-only (V4 task J): its own sign-in, separate from the calendar's.
     services.mail = build_mail(db, clock, settings, services.jobs)
     mail_jobs.configure(services.mail.port_factory)
+    # The bookmarklet's capture page saves pages as sources with a revocable token (V4 K).
+    services.capture = CaptureService(db, clock, services.sources)
     services.exports = ExportService(db, clock, services.jobs)
     services.deletions = DeletionService(db, clock, blobs)
     # Reports (and logs) damage or missing files; it never repairs or resets data.
@@ -300,6 +304,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
     api.include_router(mail_routes.router)
+    api.include_router(capture_routes.router)
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
     api.include_router(adaptive_routes.router)

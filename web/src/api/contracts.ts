@@ -165,6 +165,30 @@ export interface MailItem {
   action_id: string | null;
 }
 
+export interface CaptureDevice {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  token?: string;
+}
+
+export interface CapturePayload {
+  url: string;
+  title: string;
+  text: string;
+  selection: boolean;
+}
+
+export interface CaptureSaved {
+  source_id: string;
+  revision: string;
+  changed: boolean;
+  name: string;
+  url: string;
+  characters: number;
+}
+
 export interface UsageTraces {
   days: number;
   models: Record<string, string>;

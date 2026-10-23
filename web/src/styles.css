@@ -640,3 +640,12 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .usage-table caption { text-align: left; color: var(--muted); padding-bottom: 6px; }
 .usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e5e5); white-space: nowrap; }
 .usage-table thead th { color: var(--muted); font-weight: 500; }
+
+/* Capture from the browser (V4 task K) */
+.capture-page { max-width: 560px; margin: 0 auto; padding: 16px; }
+.capture-facts { display: grid; gap: 6px; margin: 0 0 12px; }
+.capture-facts dt { font-size: 12px; color: #6b6b6b; }
+.capture-facts dd { margin: 0; overflow-wrap: anywhere; }
+.capture-text { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; background: #fafafa; }
+.bookmarklet { padding: 2px 8px; border: 1px dashed #b8a46a; border-radius: 4px; cursor: grab; }
+.mail-item blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #ddd; color: #444; }

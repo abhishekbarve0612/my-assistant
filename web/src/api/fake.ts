@@ -5,6 +5,7 @@
  */
 
 import type {
+  CaptureDevice,
   ResearchSettings,
   MailItem,
   MailStatus,
@@ -113,6 +114,8 @@ export class FakeServer {
   mail: MailStatus = { configured: true, state: "disconnected", label: "Assistant", last_scan_at: null, suggested: 0 };
   mailItems: MailItem[] = [];
   mailScans = 0;
+  captureDevices: (CaptureDevice & { token: string; revoked: boolean })[] = [];
+  captures: { body: Record<string, unknown>; credentials: RequestCredentials | undefined; cookie: boolean }[] = [];
   pushEndpoints = new Set<string>();
   eveningSummary: EveningSummary = { local_date: "2026-10-22", workspaces: [], dismissed: false };
   pushSent = 0;
@@ -210,6 +213,15 @@ export class FakeServer {
     if (failure) return error(failure.status ?? 500, failure.code ?? "http_error", failure.message ?? "Failed.");
     if (method !== "GET" && (init.headers as Record<string, string> | undefined)?.["X-Assistant-Request"] !== "1") {
       return error(403, "forbidden", "This change must come from the assistant app.");
+    }
+    if (path === "/capture" || path === "/capture/workspaces") {
+      const auth = (init.headers as Record<string, string> | undefined)?.Authorization ?? "";
+      const device = this.captureDevices.find((d) => !d.revoked && `Bearer ${d.token}` === auth);
+      if (!device) return error(401, "unauthenticated", "This capture link was revoked. Set up capture again.");
+      if (path === "/capture/workspaces") return json(this.workspaces.map((w) => ({ id: w.id, title: w.title })));
+      this.captures.push({ body: body ?? {}, credentials: init.credentials, cookie: init.credentials !== "omit" });
+      const text = String(body?.text ?? "");
+      return json({ source_id: this.nextId("s"), revision: "r1", changed: true, name: String(body?.title || "page"), url: String(body?.url), characters: text.length }, 201);
     }
     if (!path.startsWith("/auth") && path !== "/health" && !this.authenticated) {
       return error(401, "unauthenticated", "Sign in to continue.");
@@ -343,6 +355,17 @@ export class FakeServer {
       return json(this.calendar);
     }
     if (path === "/calendar/connect") return json({ auth_url: "https://accounts.example.test/oauth" });
+    if (path === "/capture/devices") {
+      if (method === "GET") return json(this.captureDevices.filter((d) => !d.revoked).map(({ token: _t, revoked: _r, ...d }) => d));
+      const device = { id: this.nextId("cd"), name: String(body?.name ?? "This device"), created_at: this.now(), last_used_at: null, token: `tok-${this.ids}`, revoked: false };
+      this.captureDevices.push(device);
+      return json({ ...device, revoked: undefined }, 201);
+    }
+    if ((match = m(/^\/capture\/devices\/([^/]+)$/)) && method === "DELETE") {
+      const device = this.captureDevices.find((d) => d.id === match![1]);
+      if (device) device.revoked = true;
+      return json({ revoked: match[1] });
+    }
     const mailStatus = () => json({ ...this.mail, suggested: this.mailItems.filter((i) => i.state === "suggested").length });
     if (path === "/mail") {
       if (method === "PATCH") this.mail.label = String(body?.label ?? this.mail.label);

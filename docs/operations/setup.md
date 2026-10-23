@@ -86,6 +86,23 @@ the sign-in after 7 days; Settings then asks you to connect again.
 Disconnect in Settings revokes the token and deletes everything extracted. To-dos you already
 added stay unless you untick "Keep to-dos I added from mail".
 
+## Capture from the browser (bookmarklet)
+
+In Settings > Capture from the browser, choose Set up this device. That browser gets its own
+capture key (kept in the app's local storage, never in the bookmarklet), and the section shows
+a "Save to assistant" link: drag it to the bookmarks bar. On a phone, copy it and paste it as a
+bookmark's address; open the app over Tailscale first, so the bookmarklet points there.
+
+On any page, click the bookmark. It opens the app's capture page and hands it the page's
+address, title and text (or only what you selected). The capture page shows exactly what will
+be saved; choose the workspace and Save. The source keeps the page address as its origin.
+
+- The bookmarklet reads nothing but the address, title and text. The capture page sends the
+  key as a bearer header and never sends cookies; a session cookie alone cannot capture.
+- Pages that block pop-ups need pop-ups allowed once. Video players, embedded frames and
+  protected readers are not captured.
+- Revoke a device in the same section; its capture page then says capture was turned off.
+
 ## Checks
 
 `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5

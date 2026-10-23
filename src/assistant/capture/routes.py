@@ -1,0 +1,73 @@
+"""Capture routes (V4 task K): capture devices from Settings, and the capture page's two
+calls, which authenticate with a capture token instead of a session."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+
+from assistant.capture.service import CaptureService
+from assistant.core.contracts import OwnerContext
+from assistant.identity.routes import Owner
+
+RequestId = Field(min_length=1, max_length=128)
+
+
+class NewDevice(BaseModel):
+    name: str = Field(default="This device", max_length=100)
+
+
+class Capture(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1, max_length=4000)
+    title: str = Field(default="", max_length=1000)
+    text: str = Field(min_length=1, max_length=2_100_000)
+    selection: bool = False
+    request_id: str = RequestId
+
+
+def capture(request: Request) -> CaptureService:
+    return request.app.state.services.capture
+
+
+def capture_owner(request: Request) -> OwnerContext:
+    """The owner behind a capture token. Cookies are not read here."""
+    return capture(request).authenticate(request.headers.get("authorization"))
+
+
+CaptureOwner = Annotated[OwnerContext, Depends(capture_owner)]
+
+router = APIRouter()
+
+
+@router.get("/capture/devices")
+def devices(ctx: Owner, request: Request) -> list[dict]:
+    return capture(request).tokens(ctx)
+
+
+@router.post("/capture/devices", status_code=201)
+def add_device(body: NewDevice, ctx: Owner, request: Request) -> dict:
+    return capture(request).create_token(ctx, body.name)
+
+
+@router.delete("/capture/devices/{token_id}")
+def revoke_device(token_id: str, ctx: Owner, request: Request) -> dict:
+    return capture(request).revoke(ctx, token_id)
+
+
+@router.get("/capture/workspaces")
+def workspaces(ctx: CaptureOwner, request: Request) -> list[dict]:
+    return capture(request).workspaces(ctx)
+
+
+@router.post("/capture", status_code=201)
+def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
+    return capture(request).save(
+        ctx,
+        body.workspace_id,
+        url=body.url,
+        title=body.title,
+        text=body.text,
+        selection=body.selection,
+        request_id=body.request_id,
+    )

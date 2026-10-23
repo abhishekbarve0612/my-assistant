@@ -48,6 +48,7 @@ EXCLUDED = {
     "login_failures": "rate-limit bookkeeping",
     "calendar_links": "calendar access is not carried by exports or restores",
     "calendar_events": "a mirror of events in the owner's Google calendar",
+    "capture_tokens": "capture tokens are credentials; make new ones after a restore",
     "mail_links": "mail access (and its sign-in state) is not carried by exports or restores",
     "operation_receipts": "retry bookkeeping",
     "jobs": "queue bookkeeping; results live in their own records",

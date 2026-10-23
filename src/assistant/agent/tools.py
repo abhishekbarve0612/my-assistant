@@ -82,7 +82,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "study": _STUDY,
     "tutor": _STUDY,
     "coach": _STUDY,
-    "mentor": frozenset(_DAY | {"save_reflection", "search_conversations"}),
+    "mentor": frozenset(_DAY | {"save_reflection", "search_conversations", "propose_about_me"}),
     "interviewer": frozenset({"record_attempt"}),
     "thinking_partner": frozenset(
         {

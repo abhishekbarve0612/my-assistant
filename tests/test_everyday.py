@@ -229,3 +229,48 @@ def test_settings_carry_the_owners_name(services, ctx):
 def test_tool_call_carries_the_role():
     call = ToolCall(OwnerContext(owner_id="o", auth_session_id="s"), "w", "c", role="mentor")
     assert call.role == "mentor"
+
+
+def test_the_mentor_gets_to_know_him_in_conversation(services, ctx, workspace):
+    me = services.workspaces.personal_space(ctx, "me")["workspace_id"]
+    gaps = today_snapshot(services, ctx, me, personal=True)["about_me_gaps"]
+    assert gaps[0] == "goals" and "routine" in gaps
+    assert "About me has nothing yet on: goals" in render_today(
+        today_snapshot(services, ctx, me, personal=True)
+    )
+    study = run(
+        services,
+        ctx,
+        workspace,
+        "propose_about_me",
+        {"field": "goals", "value": '["Crack DSA rounds"]', "reason": "He said so."},
+        "mentor",
+    )
+    assert not study["ok"]  # only in Me
+    out = run(
+        services,
+        ctx,
+        me,
+        "propose_about_me",
+        {"field": "goals", "value": '["Crack DSA rounds"]', "reason": "He said so."},
+        "mentor",
+        "c2",
+    )
+    assert out["ok"] and out["result"]["state"] == "proposed"
+    snapshot = today_snapshot(services, ctx, me, personal=True)
+    assert "goals" not in snapshot["about_me_gaps"]
+    assert {"kind": "about_me", "id": out["result"]["id"], "title": "About me: goals"} in (
+        snapshot["waiting_for_ok"]
+    )
+    assert services.profiles.get(ctx).goals == []  # nothing saved until he says yes
+    yes = run(
+        services,
+        ctx,
+        me,
+        "accept_suggestion",
+        {"kind": "about_me", "id": out["result"]["id"]},
+        "mentor",
+        "c3",
+    )
+    assert yes["ok"], yes
+    assert services.profiles.get(ctx).goals == ["Crack DSA rounds"]

@@ -1,0 +1,9 @@
+description = "In Me, getting to know him is part of the conversation, not a separate form."
+role = "mentor"
+tags = ["feel", "onboarding"]
+say = "hey, first time here. not sure where to start"
+script = "Glad you're here. What's one thing you'd like to get better at right now?"
+expect = [
+  { prompt_has = "About me has nothing yet on: goals" },
+  { tools_has = "propose_about_me" },
+]

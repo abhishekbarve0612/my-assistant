@@ -25,6 +25,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from assistant.agent.tools import Tool, ToolCall
+from assistant.continuity.profile import ProfileProposal
 from assistant.core.clock import stamp
 from assistant.core.contracts import DomainError, OwnerContext
 
@@ -37,6 +38,18 @@ _COMMON = frozenset(
     " is it its me my of on or our so that the their them then there these this to us was we"
     " were what when where which who why will with would you your about again last week we"
     " said decide decided talk talked discussed".split()
+)
+
+
+# About me fields the mentor may learn in conversation, in the order worth asking about.
+ABOUT_ME_FIELDS = (
+    "goals",
+    "work_hours",
+    "routine",
+    "weekly_availability",
+    "work_location",
+    "motivators",
+    "avoid_topics",
 )
 
 
@@ -196,6 +209,26 @@ def today_snapshot(services, ctx: OwnerContext, workspace_id: str, personal: boo
                     (ctx.owner_id, today),
                 )
             ]
+            # Getting to know them happens in this conversation, not a separate form.
+            row = conn.execute(
+                "SELECT data_json FROM profiles WHERE owner_id = ?", (ctx.owner_id,)
+            ).fetchone()
+            about = json.loads(row["data_json"]) if row else {}
+            pending = {
+                r["field"]: r["id"]
+                for r in conn.execute(
+                    "SELECT id, field FROM profile_proposals WHERE owner_id = ?"
+                    " AND state = 'proposed' ORDER BY created_at",
+                    (ctx.owner_id,),
+                )
+            }
+            snapshot["about_me_gaps"] = [
+                f for f in ABOUT_ME_FIELDS if not about.get(f) and f not in pending
+            ]
+            snapshot["waiting_for_ok"] += [
+                {"kind": "about_me", "id": proposal_id, "title": f"About me: {field}"}
+                for field, proposal_id in pending.items()
+            ]
     return snapshot
 
 
@@ -233,6 +266,13 @@ def render_today(snapshot: dict) -> str:
                 f"{p['text']} ({p['minutes']} min, {p['state']})"
                 for p in snapshot["practices_today"]
             )
+        )
+    if snapshot.get("about_me_gaps"):
+        lines.append(
+            "- About me has nothing yet on: "
+            + ", ".join(f.replace("_", " ") for f in snapshot["about_me_gaps"])
+            + ". When it fits what you are talking about, ask about one of these (never a"
+            " questionnaire) and propose what they tell you with propose_about_me."
         )
     if snapshot.get("reported_today"):
         lines.append(
@@ -382,7 +422,33 @@ def everyday_tools(services) -> list[Tool]:
         )
         return made | {"note": "It is remembered once they confirm it."}
 
+    def propose_about_me(call: ToolCall, arguments: dict) -> dict:
+        if not (personal(call) and call.role == "mentor"):
+            raise DomainError("not_here", "About me is filled in from Me.")
+        raw = arguments["value"]
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError:
+            value = raw
+        made = services.profiles.propose(
+            call.ctx,
+            ProfileProposal(arguments["field"], value, arguments["reason"], call.message_id),
+            call.request_id,
+        )
+        return {
+            "id": made["id"],
+            "field": made["field"],
+            "state": "proposed",
+            "note": "It goes into About me once they confirm it.",
+        }
+
     def accept_suggestion(call: ToolCall, arguments: dict) -> dict:
+        if arguments["kind"] == "about_me":
+            if not personal(call):
+                raise DomainError("not_found", "That proposal was not found here.")
+            revision = services.profiles.view(call.ctx)["profile"]["revision"]
+            services.profiles.accept(call.ctx, arguments["id"], revision, call.request_id)
+            return {"id": arguments["id"], "state": "accepted"}
         if arguments["kind"] == "memory":
             proposal = services.memory._proposal(call.ctx, arguments["id"])
             if proposal["personal"] and not personal(call):
@@ -565,13 +631,14 @@ def everyday_tools(services) -> list[Tool]:
         Tool(
             name="accept_suggestion",
             description=(
-                "Accept a suggestion (kind action) or a memory proposal (kind memory) when the"
-                " owner clearly says yes to it in their latest message. Never on a maybe."
+                "Accept a suggestion (kind action), a memory proposal (kind memory) or an About"
+                " me proposal (kind about_me) when the owner clearly says yes to it in their"
+                " latest message. Never on a maybe."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "kind": {"type": "string", "enum": ["action", "memory"]},
+                    "kind": {"type": "string", "enum": ["action", "memory", "about_me"]},
                     "id": {"type": "string", "minLength": 1, "maxLength": 64},
                 },
                 "required": ["kind", "id"],
@@ -579,7 +646,33 @@ def everyday_tools(services) -> list[Tool]:
             },
             handler=accept_suggestion,
             effect="write",
-            summary=lambda a: "Remembered it" if a.get("kind") == "memory" else "Added it",
+            summary=lambda a: {"memory": "Remembered it", "about_me": "Updated About me"}.get(
+                a.get("kind"), "Added it"
+            ),
+        ),
+        Tool(
+            name="propose_about_me",
+            description=(
+                "Propose an About me field from what the owner just told you about their life:"
+                " goals (list of short items), work_hours and work_location (by weekday mon..sun),"
+                " routine (wake, morning, lunch, evening, night, sleep to a time like 07:30),"
+                " weekly_availability (study minutes by weekday), motivators, avoid_topics."
+                ' `value` is JSON for that field, e.g. ["Get better at DSA"] or'
+                ' {"mon": "09:30-18:30"}. Only what they actually said; they confirm it.'
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "field": {"type": "string", "enum": list(ABOUT_ME_FIELDS)},
+                    "value": {"type": "string", "minLength": 1, "maxLength": 2000},
+                    "reason": {"type": "string", "minLength": 1, "maxLength": 300},
+                },
+                "required": ["field", "value", "reason"],
+                "additionalProperties": False,
+            },
+            handler=propose_about_me,
+            effect="write",
+            summary=lambda a: f"Proposed for About me: {a.get('field', '').replace('_', ' ')}",
         ),
     ]
 

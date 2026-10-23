@@ -459,6 +459,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "save_decision",
         "save_reflection",
         "propose_memory",
+        "propose_about_me",
         "accept_suggestion",
     }
 

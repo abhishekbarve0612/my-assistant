@@ -82,3 +82,14 @@ describe("Capture from the browser", () => {
     post.mockRestore();
   });
 });
+
+describe("Chrome extension setup", () => {
+  it("makes a key for the extension and shows it once", async () => {
+    const user = userEvent.setup();
+    renderApp("/settings");
+    await user.click(await screen.findByRole("button", { name: "Set up the Chrome extension" }));
+    expect(await screen.findByText(/Key for the extension \(shown once\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy key" })).toBeTruthy();
+    expect(await screen.findByText(/Chrome extension, added/)).toBeTruthy();
+  });
+});

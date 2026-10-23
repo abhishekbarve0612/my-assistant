@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Save to assistant: options</title><link rel="stylesheet" href="style.css"></head>
+<body class="options">
+  <main>
+    <h1>Save to assistant</h1>
+    <p class="muted">In the assistant, open Settings &gt; Capture from the browser and choose <strong>Set up the Chrome extension</strong>. Copy the key it shows and paste it here.</p>
+    <form id="form">
+      <label for="app">Assistant address</label>
+      <input id="app" type="url" required placeholder="http://127.0.0.1:8000">
+      <p class="hint">On this Mac it's usually http://127.0.0.1:8000. Use your Tailscale address on another computer.</p>
+      <label for="key">Capture key</label>
+      <input id="key" type="password" required autocomplete="off" spellcheck="false">
+      <div class="actions"><button type="submit">Connect</button><button type="button" id="forget" class="secondary">Forget key</button></div>
+      <p id="status" class="status" role="status"></p>
+    </form>
+    <p class="muted">The extension reads a page only when you click it or use the right-click menu, and sends only that page's address, title and text to your assistant.</p>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

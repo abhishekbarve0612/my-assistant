@@ -16,7 +16,7 @@ until you set up the phone (step 8), and no passphrase is needed while it stays 
 | 6. Go live | Real replies, within spending limits | Step 4 or 5 |
 | 7. Google | Calendar reminders and Gmail suggestions | A Google Cloud project |
 | 8. Phone | The app on Android and iPhone | Tailscale |
-| 9. Optional extras | Free web search, source folders, capture from the browser | See each |
+| 9. Optional extras | Free web search, source folders, capture extension or bookmarklet | See each |
 | 10. Voice | Read replies aloud, talk instead of typing | About 2 GB of disk |
 
 ## 1. Install and run
@@ -238,6 +238,15 @@ choose the workspace and Save.
 - Pages that block pop-ups need pop-ups allowed once. Video players, embedded frames and
   protected readers are not captured.
 - Revoke a device in the same section; its capture page then says capture was turned off.
+
+### Capture from the browser (Chrome extension)
+
+On the Mac, the extension is the better way: one click or a right-click on a selection, no
+pop-up, and it works on sites that block bookmarklets. Load the `extension` folder in Chrome
+(`chrome://extensions`, Developer mode, Load unpacked), then in Settings > Capture from the
+browser choose Set up the Chrome extension and paste the key in the extension's options. See
+`extension/README.md`. It works in Chrome, Edge, Brave and Arc; keep the bookmarklet for the
+phone.
 
 ## 10. Voice: read aloud and push-to-talk
 

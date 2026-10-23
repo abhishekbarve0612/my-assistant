@@ -13,6 +13,7 @@ export function CaptureSettings() {
   const [ready, setReady] = useState(() => storedToken() !== null);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [extensionKey, setExtensionKey] = useState<string | null>(null);
   const link = useRef<HTMLAnchorElement>(null);
   const code = bookmarklet(window.location.origin);
 
@@ -34,6 +35,23 @@ export function CaptureSettings() {
       await load();
     } catch (failure) { setNotice({ message: failure instanceof ApiError ? failure.message : "Couldn't set up capture." }); }
     finally { setBusy(false); }
+  };
+
+  // The extension keeps its own key, shown here once to paste into its options.
+  const setUpExtension = async () => {
+    setBusy(true); setNotice(null);
+    try {
+      const made = await addCaptureDevice("Chrome extension");
+      setExtensionKey(made.token);
+      await load();
+    } catch (failure) { setNotice({ message: failure instanceof ApiError ? failure.message : "Couldn't make a key." }); }
+    finally { setBusy(false); }
+  };
+
+  const copyKey = async () => {
+    if (!extensionKey) return;
+    try { await navigator.clipboard.writeText(extensionKey); setNotice({ message: "Key copied. Paste it in the extension's options." }); }
+    catch { setNotice({ message: "Couldn't copy. Select the key and copy it." }); }
   };
 
   const revoke = async (device: CaptureDevice) => {
@@ -62,6 +80,14 @@ export function CaptureSettings() {
       </div>
       : <div className="form-actions"><p className="muted">Not set up in this browser.</p>
         <Button type="button" variant="outline" busy={busy} onClick={() => void setUp()}>Set up this device</Button></div>}
+    <div className="capture-setup">
+      <h3>Chrome extension</h3>
+      <p className="muted">One click or a right-click on a selection, with no pop-up. Load the <code>extension</code> folder in Chrome (chrome://extensions, Developer mode, Load unpacked), then paste a key in its options.</p>
+      {extensionKey
+        ? <><p>Key for the extension (shown once): <code className="capture-key">{extensionKey}</code></p>
+          <div className="form-actions"><Button type="button" variant="outline" onClick={() => void copyKey()}>Copy key</Button></div></>
+        : <div className="form-actions"><Button type="button" variant="outline" busy={busy} onClick={() => void setUpExtension()}>Set up the Chrome extension</Button></div>}
+    </div>
     {devices.length > 0 && <ul className="plain-list" aria-label="Capture devices">{devices.map((d) => <li key={d.id} className="form-actions">
       <span>{d.name}, added {new Date(d.created_at).toLocaleDateString()}{d.last_used_at ? `, last used ${new Date(d.last_used_at).toLocaleDateString()}` : ""}</span>
       <Button type="button" variant="ghost" busy={busy} onClick={() => void revoke(d)}>Revoke</Button>

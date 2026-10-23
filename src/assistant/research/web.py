@@ -105,9 +105,7 @@ class WebResearch:
             key = f"{name}_price_microusd"
             price = changes.get(key, current[key])
             if price is not None and not (0 <= int(price) <= MAX_PRICE_MICROUSD):
-                raise DomainError(
-                    "invalid", "The price per search must be between $0 and $0.10."
-                )
+                raise DomainError("invalid", "The price per search must be between $0 and $0.10.")
             prices[name] = price
         with self.db.write() as conn:
             conn.execute(

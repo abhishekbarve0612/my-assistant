@@ -752,3 +752,4 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .engine-row { border-top: 1px solid var(--line); padding-top: 12px }
 .engine-row p { margin: 0 0 8px }
 .engine-state { color: var(--muted); font-size: 13px; margin-left: 6px }
+.capture-key { display: inline-block; max-width: 100%; overflow-wrap: anywhere; user-select: all; padding: 2px 6px; background: var(--selected); border-radius: 6px }

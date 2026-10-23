@@ -30,9 +30,24 @@ class MutationGuard(BaseHTTPMiddleware):
             if request.headers.get("x-assistant-request") != "1":
                 return _forbidden("This change must come from the assistant app.")
             origin = request.headers.get("origin")
-            if origin is not None and (urlsplit(origin).hostname or "") not in self.allowed_hosts:
+            if (
+                origin is not None
+                and (urlsplit(origin).hostname or "") not in self.allowed_hosts
+                and not _bearer_capture(request)
+            ):
                 return _forbidden("This change came from another site.")
         return await call_next(request)
+
+
+def _bearer_capture(request: Request) -> bool:
+    """A save from the browser extension: its Origin is the extension's own, and it proves
+    itself with a capture token rather than a cookie, so another site cannot forge it. The
+    capture route reads only that token (V4 task K)."""
+    return (
+        request.method == "POST"
+        and request.url.path == "/api/v1/capture"
+        and (request.headers.get("authorization") or "").startswith("Bearer ")
+    )
 
 
 def _forbidden(message: str) -> JSONResponse:

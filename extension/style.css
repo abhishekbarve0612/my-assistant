@@ -1,0 +1,21 @@
+:root { color-scheme: light; --text: #273126; --muted: #5c6650; --line: #dfe4d6; --primary: #687d3d; --primary-hover: #52672e; --danger: #9f4138; --paper: #f7f7f0; }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--paper); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+body.popup { width: 360px; padding: 14px 16px }
+body.options main { max-width: 520px; margin: 32px auto; padding: 0 16px }
+h1 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere }
+p { margin: 0 0 10px }
+.muted, .hint { color: var(--muted) }
+.hint { font-size: 12px; margin-top: 4px }
+.url { font-size: 12px; overflow-wrap: anywhere }
+blockquote { margin: 0 0 12px; padding: 8px 10px; max-height: 140px; overflow: auto; background: #fffefa; border-left: 3px solid var(--line); white-space: pre-wrap; font-size: 13px }
+label { display: block; font-weight: 600; margin: 10px 0 4px }
+input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffefa; color: inherit; font: inherit }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.actions { display: flex; gap: 8px; margin-top: 12px }
+button { padding: 8px 14px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer }
+button:hover { background: var(--primary-hover) }
+button:disabled { opacity: .6; cursor: default }
+button.secondary { background: transparent; color: var(--primary); border: 1px solid var(--line) }
+.status { min-height: 20px; margin-top: 8px; color: var(--muted) }
+.error { color: var(--danger) }

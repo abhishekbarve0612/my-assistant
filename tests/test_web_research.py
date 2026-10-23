@@ -84,9 +84,13 @@ def searxng(status: int = 200, results: list | None = None, seen: list | None = 
     def handler(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request)
-        found = results if results is not None else [
-            {"title": "Mutex", "url": "https://example.org/mutex", "content": "One at a time."}
-        ]
+        found = (
+            results
+            if results is not None
+            else [
+                {"title": "Mutex", "url": "https://example.org/mutex", "content": "One at a time."}
+            ]
+        )
         return httpx.Response(status, json={"results": found})
 
     return SearxngSearch("http://127.0.0.1:8888/", transport=httpx.MockTransport(handler))
@@ -131,9 +135,7 @@ async def test_free_searxng_is_ready_without_a_price_and_is_never_charged(db, cl
 async def test_search_falls_back_to_the_next_engine_and_charges_only_that_one(db, clock, owner):
     set_budget(db, clock, owner)
     seen = []
-    web = WebResearch(
-        db, clock, brave(seen=seen), searxng=searxng(results=[]), tavily=tavily(401)
-    )
+    web = WebResearch(db, clock, brave(seen=seen), searxng=searxng(results=[]), tavily=tavily(401))
     web.update(owner, {"brave_price_microusd": 5000, "tavily_price_microusd": 0})
     found = await web.search(owner, "mutex", "q1")
     assert found["engine"] == "brave" and len(seen) == 1

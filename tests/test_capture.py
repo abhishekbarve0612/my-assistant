@@ -109,3 +109,30 @@ def test_only_web_pages_and_only_his_workspaces(setup):
     assert refused.json()["code"] == "invalid"
     missing = capture(client, token, "not-a-workspace", request_id="c3")
     assert missing.status_code == 404
+
+
+def test_the_browser_extension_can_save_from_its_own_origin_with_a_token_only(setup):
+    _, client, workspace = setup
+    token = device(client)["token"]
+    extension = {"Origin": "chrome-extension://abcdefghijklmnop"}
+    saved = client.post(
+        "/api/v1/capture",
+        json={"workspace_id": workspace, "url": "https://a.example/p", "title": "P",
+              "text": TEXT, "request_id": "ext-1"},
+        headers={**bearer(token), **extension},
+    )  # fmt: skip
+    assert saved.status_code == 201, saved.text
+    # Without a token, or on any other route, a foreign origin is still refused.
+    no_token = client.post(
+        "/api/v1/capture",
+        json={"workspace_id": workspace, "url": "https://a.example", "text": "x",
+              "request_id": "ext-2"},
+        headers={**HEADERS, **extension},
+    )  # fmt: skip
+    assert no_token.status_code == 403
+    other = client.post(
+        "/api/v1/workspaces",
+        json={"title": "Nope", "request_id": "ext-3"},
+        headers={**bearer(token), **extension},
+    )
+    assert other.status_code == 403

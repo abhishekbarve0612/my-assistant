@@ -47,6 +47,11 @@ def _empty(value: object) -> bool:
     return value in (None, "", [], {})
 
 
+# Roles whose turns get no retrieved material up front: the mentor works from personal
+# context, and an interview should not have the owner's notes in view (V4 task H6).
+NO_PREFETCH_ROLES = {"mentor", "interviewer"}
+
+
 class ContextPacker:
     """A `ContextLayers` callable for ConversationService.
 
@@ -167,7 +172,7 @@ class ContextPacker:
             ]
 
         retrieval = getattr(self.services, "retrieval", None)
-        if retrieval is not None and query.strip() and role != "mentor":
+        if retrieval is not None and query.strip() and role not in NO_PREFETCH_ROLES:
             try:
                 pack["material"] = retrieval.context_chunks(ctx, workspace_id, query)
             except DomainError:

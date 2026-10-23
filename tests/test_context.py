@@ -126,3 +126,13 @@ def test_the_app_packs_context_from_its_real_services(tmp_path):
     assert "Knee hurts" not in slow + volatile
     slow, _ = services.conversations.context_layers(ctx, workspace["id"], "t", "mentor", "")
     assert "Knee hurts" in slow
+
+
+def test_an_interview_turn_gets_no_notes_up_front():
+    """V4 H6: the interviewer must not see the owner's notes, so nothing is retrieved."""
+    pack, retrieval = packer()
+    _, volatile = pack(CTX, "w", "t", "interviewer", "explain a mutex")
+    assert retrieval.queries == []
+    assert "<reference" not in volatile
+    pack(CTX, "w", "t", "tutor", "explain a mutex")
+    assert retrieval.queries  # a tutor turn still gets material

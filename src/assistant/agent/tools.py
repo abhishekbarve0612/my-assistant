@@ -50,7 +50,8 @@ NEVER_MODEL_TOOLS = re.compile(
     r"delete|remove|purge|publish|share|send|mark_(complete|done)|complete_action"
     r"|edit_my_note|overwrite|credential|password|secret|token"
 )
-MAX_RESULT_CHARS = 20_000
+# A tool result longer than this is cut, with a note saying so (V4 task H6).
+MAX_RESULT_CHARS = 16_000  # a whole page read (MAX_PAGE_CHARS) plus its details fits
 # The tools each thread role is offered (V4 task H3). A role not listed gets every tool.
 ROLE_TOOLS: dict[str, frozenset[str]] = {
     "interviewer": frozenset({"record_attempt"}),
@@ -112,6 +113,10 @@ class ToolRegistry:
         # Sorted, so the tool list (the first part of the cached prefix) never reorders.
         return [self._tools[name].definition for name in sorted(self._tools) if allowed(role, name)]
 
+    def read_only(self, name: str) -> bool:
+        tool = self._tools.get(name)
+        return tool is not None and tool.effect == "read"
+
     def describe(self, name: str, arguments: dict) -> str:
         tool = self._tools.get(name)
         return tool.describe(arguments) if tool else name
@@ -145,7 +150,13 @@ class ToolRegistry:
             return _error(exc.code, exc.message)
         text = json.dumps(result, ensure_ascii=False, default=str)
         if len(text) > MAX_RESULT_CHARS:
-            return {"ok": True, "truncated": True, "result": text[:MAX_RESULT_CHARS]}
+            return {
+                "ok": True,
+                "truncated": True,
+                "note": f"Cut to the first {MAX_RESULT_CHARS:,} characters. Ask for a narrower"
+                " read (one page or one source) if the rest matters.",
+                "result": text[:MAX_RESULT_CHARS],
+            }
         return {"ok": True, "result": result}
 
 

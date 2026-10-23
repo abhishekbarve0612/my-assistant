@@ -148,15 +148,23 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
             return
 
         messages.append(ModelMessage("assistant", _assistant_content(result)))
-        tool_results = []
-        for call in result.tool_calls:
+        # Decide every call first (repeats, limits), then run them: read-only calls next to
+        # each other run at the same time, anything that writes runs on its own, in order.
+        outcomes: list[dict | None] = []
+        planned: list[tuple[int, str, str, dict, str]] = []
+        first_by_key: dict[str, int] = {}
+        repeats: dict[int, int] = {}
+        for index, call in enumerate(result.tool_calls):
             call_id, name = call.get("id", ""), call.get("name", "")
             arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
             key = json.dumps([name, arguments], sort_keys=True)
+            outcome = None
             if call_id in results_by_id:
                 outcome = results_by_id[call_id]  # a repeated call ID never runs twice
             elif key in results_by_call:
                 outcome = results_by_call[key]  # nor does the same call with the same input
+            elif key in first_by_key:
+                repeats[index] = first_by_key[key]  # the same call twice in one round
             elif calls_used >= limits.tool_calls:
                 outcome = {
                     "ok": False,
@@ -166,20 +174,37 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
                 outcome = {"ok": False, "error": {"code": "limit", "message": "Out of time."}}
             else:
                 calls_used += 1
-                summary = registry.describe(name, arguments)
-                handle.tool_activity(call_id, name, summary, "running")
-                outcome = await registry.execute(
-                    handle.ctx,
-                    handle.workspace_id,
-                    call_id,
-                    name,
-                    arguments,
-                    thread_id=handle.thread_id,
-                    message_id=handle.user_message_id,
-                    role=handle.role,
-                )
-                handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
+                first_by_key[key] = index
+                planned.append((index, call_id, name, arguments, key))
+            outcomes.append(outcome)
+
+        async def execute(call_id: str, name: str, arguments: dict) -> dict:
+            summary = registry.describe(name, arguments)
+            handle.tool_activity(call_id, name, summary, "running")
+            outcome = await registry.execute(
+                handle.ctx,
+                handle.workspace_id,
+                call_id,
+                name,
+                arguments,
+                thread_id=handle.thread_id,
+                message_id=handle.user_message_id,
+                role=handle.role,
+            )
+            handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
+            return outcome
+
+        for group in _groups(planned, registry):
+            done = await asyncio.gather(*(execute(c, n, a) for _, c, n, a, _ in group))
+            for (index, _, _, _, key), outcome in zip(group, done, strict=True):
+                outcomes[index] = outcome
                 results_by_call[key] = outcome
+        for index, first in repeats.items():
+            outcomes[index] = outcomes[first]
+
+        tool_results = []
+        for call, outcome in zip(result.tool_calls, outcomes, strict=True):
+            call_id = call.get("id", "")
             results_by_id[call_id] = outcome
             tool_results.append(
                 {
@@ -193,6 +218,18 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
         messages.append(ModelMessage("user", tool_results))
         if not handle.running():
             return
+
+
+def _groups(planned: list, registry: ToolRegistry) -> list[list]:
+    """Consecutive read-only calls form one group, run together; each write is its own."""
+    groups: list[list] = []
+    for item in planned:
+        reads = registry.read_only(item[2])
+        if reads and groups and registry.read_only(groups[-1][-1][2]):
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    return groups
 
 
 def _assistant_content(result) -> list[dict]:

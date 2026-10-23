@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -443,3 +444,49 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "workspace_overview",
         "write_study_guide",
     }
+
+
+async def test_reads_in_one_round_run_together_and_writes_wait_their_turn(db, clock, owner):
+    """V4 H6: read-only calls next to each other run at the same time; a write runs alone."""
+    log: list[str] = []
+    both_started = asyncio.Event()
+
+    async def read(tool_call, arguments: dict) -> dict:
+        log.append(f"start {arguments['query']}")
+        if sum(1 for e in log if e.startswith("start")) == 2:
+            both_started.set()
+        await asyncio.wait_for(both_started.wait(), 2)  # would time out if run one by one
+        log.append(f"end {arguments['query']}")
+        return {"found": arguments["query"]}
+
+    def write(tool_call, arguments: dict) -> dict:
+        log.append("write")
+        return {"saved": True}
+
+    registry = ToolRegistry(
+        [
+            Tool("lookup", "Look something up.", SCHEMA, read),
+            Tool("save", "Save something.", SCHEMA, write, effect="write"),
+        ]
+    )
+    model = GatedModel(
+        [call("a", query="x"), call("b", query="y"), call("c", "save", query="z"), DONE],
+        [text("Done."), DONE],
+    )
+    _, _, events = await run_turn(db, clock, owner, model, registry)
+    assert log[:2] == ["start x", "start y"] and log[-1] == "write"
+    results = model.requests[1].messages[-1].content
+    assert [b["tool_use_id"] for b in results] == ["a", "b", "c"]
+    assert events[-1]["payload"]["text"] == "Done."
+
+
+async def test_a_long_tool_result_is_cut_with_a_note(db, clock, owner):
+    from assistant.agent.tools import MAX_RESULT_CHARS
+
+    handler = Counter(result={"text": "x" * (MAX_RESULT_CHARS + 500)})
+    model = GatedModel([call("a", query="big"), DONE], [text("Ok."), DONE])
+    await run_turn(db, clock, owner, model, registry_with(handler))
+    (result,) = model.requests[1].messages[-1].content
+    body = json.loads(result["content"])
+    assert body["truncated"] is True and "narrower" in body["note"]
+    assert len(body["result"]) == MAX_RESULT_CHARS

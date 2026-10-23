@@ -81,3 +81,12 @@ No route was removed or renamed. Existing fields keep their meaning.
   sections that share no words with the query. Exact title matches still come first.
 - `GET /search/meaning` returns `{model, indexed, pending}` (`model` is null when off). A
   quiet line in Settings or Library ("Search by meaning: 412 of 430 ready") is enough.
+
+## 9. Telegram (added later the same day)
+
+- `GET /telegram` returns `{configured, linked, username, linked_at}`.
+- `POST /telegram/link-code` returns `{code, expires_at, send}` (409 when no bot token is set);
+  the owner sends `send` (for example `/start ABCD2345`) to their bot within ten minutes.
+- `POST /telegram/unlink` with `{request_id}`.
+- Suggested UI: a Telegram row in Settings showing linked or not, a "Link Telegram" button that
+  shows the `/start` line to copy, and Unlink. Hidden or explained when `configured` is false.

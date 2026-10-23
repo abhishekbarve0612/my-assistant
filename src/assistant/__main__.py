@@ -15,7 +15,7 @@ import uvicorn
 
 from assistant.app import create_app
 from assistant.config import Settings
-from assistant.core.contracts import DomainError
+from assistant.core.contracts import DomainError, OwnerContext
 from assistant.jobs.worker import run_worker
 from assistant.lifecycle.backup import RestoreError, create_backup, restore_backup
 
@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("worker", help="start only the background worker")
     sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
     sub.add_parser("backup", help="write a backup of the database and files")
+    sub.add_parser("telegram-link", help="print a one-time code to link your Telegram chat")
     restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
     restore.add_argument("archive", type=Path)
     args = parser.parse_args(argv)
@@ -37,6 +38,9 @@ def main(argv: list[str] | None = None) -> None:
     command = args.command or "run"
     if command == "init":
         init_owner(settings, parser)
+        return
+    if command == "telegram-link":
+        link_telegram(settings, parser)
         return
     if command == "backup":
         try:
@@ -65,6 +69,16 @@ def main(argv: list[str] | None = None) -> None:
         uvicorn.run(app, host=settings.bind_host, port=settings.port, workers=1)
     finally:
         stop.set()
+
+
+def link_telegram(settings: Settings, parser: argparse.ArgumentParser) -> None:
+    app = create_app(settings.model_copy(update={"bind_host": "127.0.0.1"}))
+    services = app.state.services
+    if services.telegram_bot is None:
+        parser.error("add ASSISTANT_TELEGRAM_BOT_TOKEN to .env first (docs/operations/setup.md)")
+    owner = services.identity.ensure_local_owner()
+    made = services.telegram_links.new_code(OwnerContext(owner_id=owner, auth_session_id="cli"))
+    print(f"Send this to your bot within ten minutes:  {made['send']}")
 
 
 def init_owner(settings: Settings, parser: argparse.ArgumentParser) -> None:

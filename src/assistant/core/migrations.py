@@ -1568,6 +1568,28 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX chunk_embeddings_owner ON chunk_embeddings(owner_id, kind)
         """,
     ),
+    (
+        # Telegram (telegram/service.py): the owner's one linked chat, one-time link codes
+        # (stored hashed), and the bot's long-poll offset.
+        1020,
+        """
+        CREATE TABLE telegram_links (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            chat_id INTEGER NOT NULL UNIQUE,
+            username TEXT,
+            linked_at TEXT NOT NULL
+        );
+        CREATE TABLE telegram_codes (
+            code_hash TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            expires_at TEXT NOT NULL
+        );
+        CREATE TABLE telegram_state (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            update_offset INTEGER
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

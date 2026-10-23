@@ -49,6 +49,7 @@ from assistant.retrieval import embeddings
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
+from assistant.telegram.service import TelegramChannel, build_bot
 from assistant.usage.service import StudySessions
 from assistant.usage.traces import wrap_models
 from assistant.workspaces.service import SettingsService, WorkspaceService
@@ -116,6 +117,11 @@ def _sweep_closed_sessions(ctx: WorkerContext) -> None:
 register_periodic("continuity.sweep_closed_sessions", 60, _sweep_closed_sessions)
 
 
+def _telegram_channels(ctx: WorkerContext) -> list:
+    bot = build_bot(ctx.settings)
+    return [TelegramChannel(ctx.db, bot)] if bot is not None else []
+
+
 def _tick_reminders(ctx: WorkerContext) -> None:
     """Deliver due reminders, collect missed ones into a catch-up card, and sync the calendar."""
     profiles = ProfileService(ctx.db, ctx.clock, SettingsService(ctx.db, ctx.clock))
@@ -130,6 +136,7 @@ def _tick_reminders(ctx: WorkerContext) -> None:
             InAppChannel(ctx.clock),
             BrowserNotificationChannel(ctx.clock),
             PushChannel(ctx.db, build_push(ctx.db, ctx.clock, ctx.settings)),
+            *_telegram_channels(ctx),
         ],
         calendar=build_calendar(ctx.db, ctx.clock, ctx.settings),
         on_morning=morning_plans(WorkspaceService(ctx.db, ctx.clock), planner),

@@ -1,5 +1,7 @@
 """The FastAPI application factory. Domain services hang off app.state.services."""
 
+import asyncio
+import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -95,6 +97,9 @@ from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
 from assistant.sources import routes as source_routes
 from assistant.sources.service import SourceService
+from assistant.telegram import routes as telegram_routes
+from assistant.telegram.service import TelegramBridge, TelegramLinks, build_bot
+from assistant.telegram.service import poll as telegram_poll
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.usage.traces import Traces, wrap_models
@@ -337,9 +342,35 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(focus_routes.router)
     api.include_router(prep_routes.router)
     api.include_router(lookback_routes.router)
+    api.include_router(telegram_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
+    _start_telegram(app)
     return app
+
+
+def _start_telegram(app: FastAPI) -> None:
+    """With a bot token, read the bot's messages for as long as the server runs."""
+    services = app.state.services
+    services.telegram_links = TelegramLinks(app.state.db, app.state.clock)
+    services.telegram_bot = build_bot(app.state.settings)
+    if services.telegram_bot is None:
+        return
+    bridge = TelegramBridge(
+        services.telegram_bot, services.telegram_links, services.conversations, services.workspaces
+    )
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        stop = asyncio.Event()
+        task = asyncio.create_task(telegram_poll(bridge, stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            task.cancel()
+
+    app.router.lifespan_context = lifespan
 
 
 def _serve_web(app: FastAPI, dist: Path) -> None:

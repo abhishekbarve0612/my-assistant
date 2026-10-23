@@ -282,6 +282,38 @@ Hindi voices are `hf_alpha`, `hf_beta`, `hm_omega` and `hm_psi`. They haven't be
 mlx-audio yet; if Hindi sounds wrong, tell me which server and voice you used. The API is in
 [models.md](models.md#voice).
 
+## 11. Telegram: chat and reminders anywhere
+
+A private Telegram bot gives you the Me conversation and your reminders on any phone, even
+away from Tailscale. It's free, and the app reaches Telegram itself, so no public URL is needed.
+
+1. In Telegram, open @BotFather, send `/newbot`, and pick a name and a username ending in `bot`.
+   BotFather replies with a token like `123456789:AA...`.
+2. Add it to `.env` and restart the app:
+
+   ```sh
+   ASSISTANT_TELEGRAM_BOT_TOKEN=123456789:AA...
+   ```
+
+3. Get a link code (valid ten minutes) and send it to your bot:
+
+   ```sh
+   uv run python -m assistant telegram-link
+   ```
+
+   It prints something like `/start ABCD2345`. Send exactly that to your bot; it answers
+   "Linked." (Once Settings shows Telegram, a button there does the same.)
+
+Good to know:
+
+- Only the linked chat is answered; anyone else who finds the bot gets one line saying it is
+  private. `/unlink` in the chat, or `POST /api/v1/telegram/unlink`, stops it.
+- Messages go to the same Me conversation the app shows, so you can continue either side.
+- Reminders arrive in the chat too, after quiet hours and the daily cap. Personal ones show no
+  title, like the lock screen.
+- Telegram's servers see these messages. Keep anything you'd rather not share with Telegram
+  in the app.
+
 ## Is it working?
 
 - `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5

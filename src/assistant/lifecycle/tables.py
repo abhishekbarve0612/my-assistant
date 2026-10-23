@@ -56,6 +56,9 @@ EXCLUDED = {
     "schema_version": "recorded in the manifest",
     "push_subscriptions": "a device's push address; the phone subscribes again after a restore",
     "chunk_embeddings": "derived vectors; the embed task rebuilds them after a restore",
+    "telegram_links": "a chat link is like a sign-in; link the chat again after a restore",
+    "telegram_codes": "one-time link codes are credentials",
+    "telegram_state": "the bot's poll position",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

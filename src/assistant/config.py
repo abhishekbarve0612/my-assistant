@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     models: str | None = None
     # The local Ollama server.
     ollama_url: str = "http://127.0.0.1:11434"
+    # Telegram: a bot token from @BotFather. The app then chats and sends reminders there.
+    telegram_bot_token: SecretStr | None = None
     # Search by meaning: an Ollama embedding model (`ollama pull nomic-embed-text`), or "off".
     # Without it, or with Ollama stopped, search is keyword search alone.
     embeddings_model: str = "nomic-embed-text"

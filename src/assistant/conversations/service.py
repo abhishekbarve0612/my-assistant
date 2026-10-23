@@ -274,8 +274,8 @@ class ConversationService:
         with self.db.read() as conn:
             _thread(conn, ctx, thread_id)
             rows = conn.execute(
-                "SELECT id, role, text, created_at, turn_id, state, answered_as FROM messages"
-                " WHERE owner_id = ? AND thread_id = ? ORDER BY ordinal",
+                "SELECT id, role, text, created_at, turn_id, state, answered_as, actions_json"
+                " FROM messages WHERE owner_id = ? AND thread_id = ? ORDER BY ordinal",
                 (ctx.owner_id, thread_id),
             ).fetchall()
             running = conn.execute(
@@ -284,7 +284,7 @@ class ConversationService:
                 (ctx.owner_id, thread_id),
             ).fetchone()
         return {
-            "items": [dict(row) for row in rows],
+            "items": [_message(row) for row in rows],
             "running_turn": (
                 {"turn_id": running["id"], "last_seq": running["last_seq"]} if running else None
             ),
@@ -793,6 +793,13 @@ async def care_chat(handle: TurnHandle) -> None:
         partial = result is not None and result.text.strip()
         handle.text(f"\n\n{care.CARE_REPLY}" if partial else care.CARE_REPLY)
     handle.complete()
+
+
+def _message(row: sqlite3.Row) -> dict:
+    item = {key: row[key] for key in row.keys() if key != "actions_json"}
+    # What the reply's tools changed (set a reminder, proposed a memory), one line each.
+    item["actions"] = json.loads(row["actions_json"]) if row["actions_json"] else []
+    return item
 
 
 def _thread(conn: sqlite3.Connection, ctx: OwnerContext, thread_id: str) -> sqlite3.Row:

@@ -579,3 +579,25 @@ async def test_a_small_local_model_gets_the_core_tools_and_fewer_rounds(db, cloc
     assert {t.name for t in model.requests[0].tools} == {"today"} <= COMPACT_TOOLS
     assert model.dispatches == 3
     assert any("Only the tools attached" in b.text for b in model.requests[0].system)
+
+
+async def test_what_a_reply_changed_is_listed_with_the_message(db, clock, owner):
+    registry = ToolRegistry(
+        [
+            Tool(
+                "save_it",
+                "Save something.",
+                SCHEMA,
+                lambda c, a: {"id": "n1", "title": a["query"]},
+                effect="write",
+                summary=lambda a: "Saved it",
+            )
+        ]
+    )
+    model = GatedModel([call("c1", "save_it", query="BFS"), DONE], [text("Saved."), DONE])
+    service, _, _ = await run_turn(db, clock, owner, model, registry)
+    with db.read() as conn:
+        thread_id = conn.execute("SELECT thread_id FROM turns").fetchone()[0]
+    items = service.messages(owner, thread_id)["items"]
+    assert items[-1]["actions"] == ["Saved it (id n1, title BFS)"]
+    assert items[0]["actions"] == []

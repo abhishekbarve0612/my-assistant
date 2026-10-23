@@ -49,11 +49,22 @@ log = logging.getLogger(__name__)
 MAX_MESSAGE_CHARS = 20_000
 # Messages of history sent with each turn. Context packing (agent/context.py) refines this.
 HISTORY_LIMIT = 40
+# Older messages are dropped this many at a time, so the window's start stays put for several
+# turns and the provider can keep reading the history from its cache (V4 task H2).
+HISTORY_BLOCK = 10
 MAX_OUTPUT_TOKENS = 1_200
 # After a stop, how long the model stream may keep running so late usage can be recorded.
 STOP_GRACE_SECONDS = 2.0
 # How often a reader rechecks the database if no in-process wake-up arrives.
 POLL_SECONDS = 0.5
+
+
+def history_start(total: int) -> int:
+    """Index of the first message sent: at most HISTORY_LIMIT are sent, and the start moves
+    forward HISTORY_BLOCK messages at a time rather than one per message."""
+    over = total - HISTORY_LIMIT
+    return 0 if over <= 0 else -(-over // HISTORY_BLOCK) * HISTORY_BLOCK
+
 
 # What the turn runner gets to build and stream a reply.
 Runner = Callable[["TurnHandle"], Awaitable[None]]
@@ -521,13 +532,17 @@ class TurnHandle:
 
     def history(self) -> list[ModelMessage]:
         with self.service.db.read() as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM messages WHERE owner_id = ? AND thread_id = ?",
+                (self.ctx.owner_id, self.thread_id),
+            ).fetchone()[0]
             rows = conn.execute(
                 "SELECT role, text FROM messages WHERE owner_id = ? AND thread_id = ?"
-                " ORDER BY ordinal DESC LIMIT ?",
-                (self.ctx.owner_id, self.thread_id, HISTORY_LIMIT),
+                " ORDER BY ordinal LIMIT -1 OFFSET ?",
+                (self.ctx.owner_id, self.thread_id, history_start(total)),
             ).fetchall()
         messages: list[ModelMessage] = []
-        for row in reversed(rows):
+        for row in rows:
             # Providers want alternating roles; a failed turn can leave two user messages.
             if messages and messages[-1].role == row["role"]:
                 merged = messages[-1].plain_text() + "\n\n" + row["text"]

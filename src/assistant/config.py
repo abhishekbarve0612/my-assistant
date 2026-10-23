@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     models: str | None = None
     # The local Ollama server.
     ollama_url: str = "http://127.0.0.1:11434"
+    # Voice mode: a local speech server with OpenAI's audio API (mlx-audio or
+    # Kokoro-FastAPI). "off" leaves read-aloud to the browser's own voice.
+    speech: Literal["off", "local"] = "off"
+    speech_url: str = "http://127.0.0.1:8880/v1"
+    tts_model: str = "mlx-community/Kokoro-82M-bf16"
+    tts_voice: str = "af_heart"
+    stt_model: str = "mlx-community/whisper-large-v3-turbo-asr-fp16"
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),

@@ -98,3 +98,50 @@ Spending from every model call, per local day, model and tier, newest first:
 `total_usd`, `by_model` (`model`, `calls`, `cost_usd`) and `lines` (`day`, `model`, `tier`,
 `calls`, `failed_calls`, token counts, `cost_usd`, `unpriced_calls`). Local and free models
 show their tokens at `0.00`. `?format=csv` returns the same lines as a CSV download.
+
+## Voice
+
+Voice mode is free and local: a speech server on the Mac with OpenAI's audio API
+(`ASSISTANT_SPEECH=local`, [setup.md](setup.md) step 10). Code: `src/assistant/voice/`.
+Push-to-talk is: record in the browser, `POST /voice/transcribe`, put the text in the message
+box (or send it), and `POST /voice/speak` with the reply when it completes.
+
+### `GET /api/v1/voice`
+
+```json
+{
+  "server": {
+    "configured": true,
+    "reachable": true,
+    "voices": [{"id": "af_heart", "label": "Heart (US English, female)"}],
+    "fallback": null
+  },
+  "settings": {"enabled": false, "voice": null, "speed": 1.0, "auto_read": false, "language": null}
+}
+```
+
+`fallback: "browser"` means there is no speech server (or it's stopped): use the browser's
+`speechSynthesis` for read-aloud, and hide the microphone or use the keyboard's dictation.
+
+### `PUT /api/v1/settings/voice`
+
+Any of `enabled`, `voice` (a voice id; `null` uses `ASSISTANT_TTS_VOICE`), `speed` (0.5 to
+2.0), `auto_read` (read each reply when it completes) and `language` (`"en"`, `"hi"`, or
+`null` to detect). Fields left out keep their value. Returns the settings.
+
+### `POST /api/v1/voice/speak`
+
+Body `{"text": "...", "voice"?: "hf_alpha", "speed"?: 1.1, "format"?: "mp3"}` (`mp3`, `wav`,
+`opus` or `aac`). Returns the audio, streamed, ready for an `<audio>` element or
+`new Audio(URL.createObjectURL(blob))`. Markdown, code blocks, links and citation marks are
+taken out before reading; code is replaced by "code shown on screen". At most 6,000
+characters after cleaning (`413 too_large`): read a long reply in parts.
+
+### `POST /api/v1/voice/transcribe`
+
+Multipart form: `audio` (the recording, for example `audio/webm` from `MediaRecorder`, at most
+25 MB) and an optional `language`. Returns `{"text": "..."}`.
+
+Errors for both: `409 voice_not_configured` (speech is off), `503 voice_unavailable` (the
+server isn't running), `502 voice_failed` (the server refused). The first two carry
+`details.fallback = "browser"`.

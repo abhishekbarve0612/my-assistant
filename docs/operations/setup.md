@@ -17,6 +17,7 @@ until you set up the phone (step 8), and no passphrase is needed while it stays 
 | 7. Google | Calendar reminders and Gmail suggestions | A Google Cloud project |
 | 8. Phone | The app on Android and iPhone | Tailscale |
 | 9. Optional extras | Brave search, source folders, bookmarklet | See each |
+| 10. Voice | Read replies aloud, talk instead of typing | About 2 GB of disk |
 
 ## 1. Install and run
 
@@ -214,6 +215,34 @@ choose the workspace and Save.
 - Pages that block pop-ups need pop-ups allowed once. Video players, embedded frames and
   protected readers are not captured.
 - Revoke a device in the same section; its capture page then says capture was turned off.
+
+## 10. Voice: read aloud and push-to-talk
+
+Voice runs on the Mac for free: Kokoro reads replies aloud and Whisper writes down what you
+say. One local server does both, and the phone uses it through the app, so audio never leaves
+your devices. Without it, the app can still read aloud with the browser's own (flatter) voice.
+
+1. Install and start [mlx-audio](https://github.com/Blaizzy/mlx-audio), which runs both models
+   on Apple Silicon:
+
+   ```sh
+   uv tool install "mlx-audio[server]"
+   mlx_audio.server --host 127.0.0.1 --port 8880
+   ```
+
+   The first request downloads the models (about 2 GB) from Hugging Face, so it is slow once.
+2. In `.env`, set `ASSISTANT_SPEECH=local` and restart the app. The other `ASSISTANT_TTS_*`,
+   `ASSISTANT_STT_*` and `ASSISTANT_SPEECH_URL` defaults match the command above.
+3. Check: `GET /api/v1/voice` shows `"reachable": true` and the voices. Pick a voice, speed
+   and whether replies are read automatically with `PUT /api/v1/settings/voice`.
+
+Read-aloud only, with no speech-to-text: [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)
+(`./start-gpu_mac.sh`, also on port 8880) works the same way; set
+`ASSISTANT_TTS_MODEL=kokoro`. The phone's keyboard dictation then covers talking.
+
+Hindi voices are `hf_alpha`, `hf_beta`, `hm_omega` and `hm_psi`. They haven't been tried with
+mlx-audio yet; if Hindi sounds wrong, tell me which server and voice you used. The API is in
+[models.md](models.md#voice).
 
 ## Is it working?
 

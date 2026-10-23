@@ -1479,6 +1479,21 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        901,
+        # Voice mode, phase 1: the owner's voice settings. Audio is never stored.
+        """
+        CREATE TABLE voice_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            voice TEXT,
+            speed REAL NOT NULL DEFAULT 1.0,
+            auto_read INTEGER NOT NULL DEFAULT 0,
+            language TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

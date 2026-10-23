@@ -96,6 +96,9 @@ from assistant.sources.service import SourceService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.usage.traces import Traces, wrap_models
+from assistant.voice import routes as voice_routes
+from assistant.voice.settings import VoiceSettings
+from assistant.voice.speech import SpeechConfig, SpeechServer
 from assistant.workspaces import routes as workspace_routes
 from assistant.workspaces.service import SettingsService, WorkspaceService
 
@@ -120,6 +123,9 @@ STATUS_BY_CODE = {
     "mail_not_configured": 422,
     "model_not_configured": 503,
     "model_unavailable": 409,
+    "voice_not_configured": 409,
+    "voice_unavailable": 503,
+    "voice_failed": 502,
     "url_invalid": 422,
     "url_blocked": 422,
     "fetch_failed": 502,
@@ -173,6 +179,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     model_catalog = Catalog.from_settings(settings)
     services.model_catalog = model_catalog
     services.model_choices = ModelChoices(db, clock)
+    # Voice mode: the local speech server and the owner's voice settings.
+    services.speech = SpeechServer(SpeechConfig.from_settings(settings))
+    services.voice_settings = VoiceSettings(db, clock)
     services.conversations = ConversationService(
         db,
         clock,
@@ -298,6 +307,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
     api.include_router(model_routes.router)
+    api.include_router(voice_routes.router)
     api.include_router(job_routes.router)
     api.include_router(library_routes.router)
     api.include_router(coaching_routes.router)

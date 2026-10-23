@@ -631,3 +631,12 @@ legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 10px; }
 .lookback { display: grid; gap: 6px; }
 .lookback summary { cursor: pointer; line-height: 1.5; }
 .lookback-records { padding-left: 16px; font-size: 13px; }
+
+/* Usage traces (V4 H1) */
+.usage-traces { display: grid; gap: 12px; margin-top: 16px; }
+.usage-traces h3 { margin: 0; font-size: 15px; }
+.table-scroll { overflow-x: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.usage-table caption { text-align: left; color: var(--muted); padding-bottom: 6px; }
+.usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e5e5); white-space: nowrap; }
+.usage-table thead th { color: var(--muted); font-weight: 500; }

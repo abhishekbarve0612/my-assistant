@@ -46,6 +46,7 @@ from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
 from assistant.usage.service import StudySessions
+from assistant.usage.traces import wrap_models
 from assistant.workspaces.service import SettingsService, WorkspaceService
 
 # The bookmark fallback lists the workspace's open actions, which coaching owns.
@@ -202,7 +203,7 @@ continuity.set_bookmark_writer(agent_jobs.write_bookmark)
 def _worker_models(ctx: WorkerContext) -> None:
     """A worker started on its own gets the same models as the app: the live note reviewer
     and the policy jobs."""
-    models = build_models(ctx.settings)
+    models = wrap_models(build_models(ctx.settings), ctx.db, ctx.clock)
     review.set_reviewer(review.PolicyReviewer(models))
     if not agent_jobs.configured():
         agent_jobs.configure(models, ctx.settings.data_dir)

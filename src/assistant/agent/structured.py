@@ -40,6 +40,8 @@ async def run_policy(
     on_dispatch: Callable[[str | None], None] | None = None,
 ) -> StructuredResult:
     """Raises DomainError for budget refusals, model failures, and rejected output."""
+    # Every call is traced against its owner, whichever caller built the request.
+    request.attribution.setdefault("owner_id", ctx.owner_id)
     reservation_id = None
     if model.capabilities.paid:
         if study_session_id is None:

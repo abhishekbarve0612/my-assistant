@@ -60,7 +60,7 @@ class Policy:
             tier=self.tier,
             role=self.context_role,
             output_schema=self.output_schema,
-            attribution=attribution or {},
+            attribution={**(attribution or {}), "policy": self.name},
             **kwargs,
         )
 

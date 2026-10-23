@@ -106,6 +106,42 @@ export interface UsageDay {
   price_source: string;
 }
 
+export interface TraceKind {
+  name: string;
+  calls: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  cache_read_share: number;
+  mean_prompt_tokens: number;
+  mean_tools_bytes: number;
+  charged_microusd: number | null;
+  median_ms: number;
+}
+
+export interface TraceUnit {
+  kind: "turn" | "job" | "call";
+  id: string;
+  role: string;
+  policy: string | null;
+  started_at: string;
+  rounds: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  cache_read_share: number;
+  charged_microusd: number | null;
+  duration_ms: number;
+  estimated: boolean;
+}
+
+export interface UsageTraces {
+  days: number;
+  estimated: boolean;
+  overall: TraceKind | null;
+  turns: { count: number; mean_rounds: number; mean_prompt_tokens: number; median_ms: number; mean_charged_microusd: number | null } | null;
+  by_kind: TraceKind[];
+  recent: TraceUnit[];
+}
+
 export type JobState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "needs_reconciliation";
 
 export interface Job {

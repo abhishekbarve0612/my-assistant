@@ -51,6 +51,12 @@ def patch_budgets(body: PatchBudgets, ctx: Owner, request: Request) -> dict:
     return _limits_json(limits)
 
 
+@router.get("/usage/traces")
+def get_traces(ctx: Owner, request: Request, days: int = 7) -> dict:
+    """Where tokens go: totals per role or policy, and the latest turns and jobs."""
+    return request.app.state.services.traces.report(ctx, days=max(1, min(days, 90)))
+
+
 @router.get("/usage")
 def get_usage(ctx: Owner, request: Request) -> dict:
     summary = budgets(request).day_summary(ctx)

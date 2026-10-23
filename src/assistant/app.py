@@ -85,6 +85,7 @@ from assistant.sources import routes as source_routes
 from assistant.sources.service import SourceService
 from assistant.usage import routes as usage_routes
 from assistant.usage.service import BudgetService, StudySessions
+from assistant.usage.traces import Traces, wrap_models
 from assistant.workspaces import routes as workspace_routes
 from assistant.workspaces.service import SettingsService, WorkspaceService
 
@@ -159,7 +160,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.conversations = ConversationService(
         db,
         clock,
-        models=build_models(settings),
+        models=wrap_models(build_models(settings), db, clock),
         study_sessions=services.study_sessions,
         budgets=services.budgets,
         settings=services.settings,
@@ -170,6 +171,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)
+    services.traces = Traces(db, clock)
     services.memory = MemoryService(db, clock)
     services.continuity = ContinuityService(
         db, clock, services.study_sessions, services.jobs, services.profiles

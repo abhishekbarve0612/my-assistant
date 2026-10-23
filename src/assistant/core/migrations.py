@@ -1339,6 +1339,39 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE owner_settings ADD COLUMN voice TEXT NOT NULL DEFAULT 'plain'
         """,
     ),
+    # 800-899: V4 agent tuning, research, Gmail and capture.
+    (
+        800,
+        """
+        CREATE TABLE model_calls (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT,
+            turn_id TEXT,
+            job_id TEXT,
+            round INTEGER NOT NULL DEFAULT 0,
+            tier TEXT NOT NULL,
+            role TEXT NOT NULL,
+            policy TEXT,
+            model TEXT NOT NULL,
+            system_bytes INTEGER NOT NULL,
+            tools_bytes INTEGER NOT NULL,
+            messages_bytes INTEGER NOT NULL,
+            tool_count INTEGER NOT NULL,
+            message_count INTEGER NOT NULL,
+            outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'failed', 'cancelled')),
+            input_tokens INTEGER,
+            output_tokens INTEGER,
+            cache_read_tokens INTEGER,
+            cache_write_tokens INTEGER,
+            charged_microusd INTEGER,
+            started_at TEXT NOT NULL,
+            duration_ms INTEGER NOT NULL
+        );
+        CREATE INDEX model_calls_owner ON model_calls(owner_id, started_at);
+        CREATE INDEX model_calls_turn ON model_calls(turn_id)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
+import { UsageTraces } from "./UsageTraces";
 
 const INITIATIVE = [
   { id: "on_request" as const, label: "Only when I ask", description: "No proposals unless you request them." },
@@ -166,6 +167,7 @@ function SpendingSection({ providerMode }: { providerMode: Health["provider_mode
       <div><dt>Prices as of</dt><dd><a href={usage.price_source} target="_blank" rel="noreferrer">{usage.price_as_of}</a></dd></div>
     </dl>}
     {!!usage?.discrepancies.length && <Notice notice={{ message: `A provider reported more usage than was reserved (${usage.discrepancies.map((d) => `$${d.overage_usd}`).join(", ")}). Paid calls are paused until this is reviewed.` }} />}
+    <UsageTraces />
   </Section>;
 }
 

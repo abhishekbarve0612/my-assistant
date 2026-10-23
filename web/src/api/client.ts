@@ -69,6 +69,7 @@ import type {
   ThreadRole,
   TurnCreated,
   UsageDay,
+  UsageTraces,
   Workspace,
   InterviewFeedback,
   InterviewKind,
@@ -171,6 +172,7 @@ export const getBudgets = () => request<Budgets>("GET", "/budgets");
 export const patchBudgets = (limits: { session_limit_usd: string; day_limit_usd: string }, requestId?: string) =>
   request<Budgets>("PATCH", "/budgets", mutation(limits, requestId));
 export const getUsage = () => request<UsageDay>("GET", "/usage");
+export const getUsageTraces = (days = 7) => request<UsageTraces>("GET", `/usage/traces?days=${days}`);
 
 export const getJob = (id: string) => request<Job>("GET", `/jobs/${enc(id)}`);
 export const cancelJob = (id: string) => request<Job>("POST", `/jobs/${enc(id)}/cancel`, mutation({}));

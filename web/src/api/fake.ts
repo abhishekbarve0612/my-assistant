@@ -5,6 +5,7 @@
  */
 
 import type {
+  UsageTraces,
   Job,
   Action,
   LibraryOperation,
@@ -88,6 +89,8 @@ export class FakeServer {
   turns = new Map<string, FakeTurn>();
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
+  /** What GET /usage/traces returns; tests replace it. */
+  traces: UsageTraces = { days: 7, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
   profile: Profile;
   proposals: ProfileProposal[] = [];
   actions: Action[] = [];
@@ -258,6 +261,7 @@ export class FakeServer {
       if (!(Number(limits.session_limit_usd) > 0) || !(Number(limits.day_limit_usd) > 0)) return error(422, "invalid", "A spending limit must be greater than zero.");
       return this.once(body, "budgets.update", limits, 200, () => (this.budgets = limits));
     }
+    if (path === "/usage/traces") return json({ ...this.traces, days: Number(query.get("days") ?? 7) });
     if (path === "/usage") {
       return json({ day: "2026-10-22", day_limit_usd: this.budgets.day_limit_usd ?? "0", committed_usd: "0", observed_usd: "0", held_usd: "0", in_flight_usd: "0", missing_usage_count: 0, discrepancies: [], price_as_of: "2026-10-01", price_source: "https://example.test/pricing" });
     }

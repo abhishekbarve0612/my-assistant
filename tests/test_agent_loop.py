@@ -445,6 +445,16 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "write_study_guide",
         "search_web",
         "read_web_page",
+        # Everyday tools (agent quality review).
+        "today",
+        "set_reminder",
+        "quiz_me",
+        "recall_result",
+        "search_conversations",
+        "save_decision",
+        "save_reflection",
+        "propose_memory",
+        "accept_suggestion",
     }
 
 

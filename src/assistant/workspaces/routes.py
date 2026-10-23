@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from assistant.identity.routes import Owner
 from assistant.workspaces.service import (
+    MAX_NAME,
     Detail,
     Directness,
     Initiative,
@@ -27,7 +28,8 @@ class CreateWorkspace(BaseModel):
 
 class CreateThread(BaseModel):
     title: str
-    role: ThreadRole = "tutor"
+    # Study (tutor and coach in one) is the everyday role in a learning workspace.
+    role: ThreadRole = "study"
     request_id: str = RequestId
 
 
@@ -38,6 +40,8 @@ class PatchSettings(BaseModel):
     language: Language | None = None
     voice: Voice | None = None
     timezone: str | None = None
+    # What the assistant calls the owner; "" clears it.
+    name: str | None = Field(default=None, max_length=MAX_NAME)
     request_id: str = RequestId
 
     @field_validator("timezone")

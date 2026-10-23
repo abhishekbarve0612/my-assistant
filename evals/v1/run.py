@@ -390,12 +390,18 @@ def _seed(services, ctx, workspace: str, seed: dict, i: int) -> None:
             if seed.get("state") == "suggested"
             else services.coaching.create
         )
+        kind = seed.get("kind", "todo")
+        goal = None
+        if kind != "todo":  # only a to-do may stand without a goal
+            goal = services.coaching.create_goal(
+                ctx, workspace, "Evaluation goal", False, f"eval-action-goal-{i}"
+            )["id"]
         make(
             ctx,
             workspace,
             ActionDraft(
-                kind=seed.get("kind", "commitment"),
-                goal_id=None,
+                kind=kind,
+                goal_id=goal,
                 title=seed["action"],
                 reason=seed.get("reason", "Seeded for the evaluation."),
                 minutes=seed.get("minutes", 30),

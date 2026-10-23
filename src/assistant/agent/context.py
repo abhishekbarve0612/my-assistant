@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from assistant.core.contracts import DomainError, OwnerContext
 
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 
 # About me fields each role may see. Routine and work details are personal (Me).
 PROFILE_FIELDS = {
+    "study": ("goals", "motivators", "avoid_topics", "weekly_availability"),
     "tutor": ("goals", "motivators", "avoid_topics"),
     "coach": ("goals", "motivators", "avoid_topics", "weekly_availability"),
     "interviewer": ("goals", "avoid_topics"),
@@ -48,8 +50,42 @@ def _empty(value: object) -> bool:
 
 
 # Roles whose turns get no retrieved material up front: the mentor works from personal
-# context, and an interview should not have the owner's notes in view (V4 task H6).
-NO_PREFETCH_ROLES = {"mentor", "interviewer"}
+# context, an interview should not have the owner's notes in view (V4 task H6), and the
+# coach plans rather than explains (agent quality review). They can still search.
+NO_PREFETCH_ROLES = {"mentor", "interviewer", "coach"}
+# Passages put in front of the model before it asks; it searches for more when it needs to.
+PREFETCH_CHUNKS = 3
+# Words that say nothing about a topic, so a message made only of them retrieves nothing.
+_FILLER = frozenset(
+    """a about again all also am an and any are as at be because been but by can could did
+    do does doing done example examples explain for from get give go good got great had has
+    have he help helps her here hey hi him his how i if in into is it its just keep kind know
+    let like ll make me more much my need no nope not now of oh ok okay on once one or other
+    our out please pls really right said say see she show simple simply so some sure tell
+    thank thanks that thats the their them then there these they thing think this those thx
+    to too try understand up us use very want was we well were what whats when where which
+    who why will with without would yeah yes yet you your yours bhai yaar haan nahi kya hai
+    hain samajh batao acha accha theek thik matlab aur bhi
+    cool nice awesome perfect fine alright gotcha lol hmm""".split()
+)
+
+
+def prefetch_words(message: str, earlier: str = "") -> list[str]:
+    """The topic words to look up before the model answers, or [] for a message with no
+    topic ("thanks!", "ok"). A follow-up with too few topic words ("explain that again")
+    borrows the owner's previous question."""
+
+    def topical(text: str) -> list[str]:
+        words = []
+        for word in re.findall(r"\w+", text.lower()):
+            if len(word) > 1 and word not in _FILLER and word not in words:
+                words.append(word)
+        return words
+
+    words = topical(message)
+    if len(words) < 2 and earlier:
+        words += [w for w in topical(earlier) if w not in words]
+    return words[:12]
 
 
 class ContextPacker:
@@ -65,7 +101,7 @@ class ContextPacker:
     def __call__(
         self, ctx: OwnerContext, workspace_id: str, thread_id: str, role: str, query: str
     ) -> tuple[str, str]:
-        pack = self.pack(ctx, workspace_id, role, query)
+        pack = self.pack(ctx, workspace_id, role, query, thread_id)
         volatile = self.render_volatile(pack)
         if pack["role"] == "interviewer":
             interview = self.interview_block(ctx, thread_id)
@@ -78,6 +114,18 @@ class ContextPacker:
         if focus is not None:
             purpose = focus.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (purpose, volatile) if p)
+        if pack["role"] != "interviewer" and hasattr(self.services, "workspaces"):
+            # The owner's day: plan, open work, what waits for their OK, reminders, and in Me
+            # how they said they feel (agent quality review).
+            from assistant.agent.everyday import personal_scope, render_today, today_snapshot
+
+            try:
+                personal = personal_scope(self.services, ctx, workspace_id, pack["role"])
+                today = render_today(today_snapshot(self.services, ctx, workspace_id, personal))
+            except DomainError:
+                log.warning("today block failed for workspace %s", workspace_id, exc_info=True)
+                today = ""
+            volatile = "\n\n".join(p for p in (today, volatile) if p)
         slow = self.render_slow(pack)
         preferences = getattr(self.services, "preferences", None)
         if preferences is not None:
@@ -138,8 +186,15 @@ class ContextPacker:
             lines.append(f"Hints used for this question: {hints} (each is counted in feedback).")
         return "\n".join(lines)
 
-    def pack(self, ctx: OwnerContext, workspace_id: str, role: str, query: str) -> dict:
-        role = role if role in PROFILE_FIELDS else "tutor"
+    def pack(
+        self,
+        ctx: OwnerContext,
+        workspace_id: str,
+        role: str,
+        query: str,
+        thread_id: str | None = None,
+    ) -> dict:
+        role = role if role in PROFILE_FIELDS else "study"
         personal_ok = role == "mentor"
         workspaces = getattr(self.services, "workspaces", None)
         if personal_ok and hasattr(workspaces, "is_personal"):
@@ -188,12 +243,31 @@ class ContextPacker:
             ]
 
         retrieval = getattr(self.services, "retrieval", None)
-        if retrieval is not None and query.strip() and role not in NO_PREFETCH_ROLES:
-            try:
-                pack["material"] = retrieval.context_chunks(ctx, workspace_id, query)
-            except DomainError:
-                log.warning("retrieval failed for workspace %s", workspace_id, exc_info=True)
+        if retrieval is not None and role not in NO_PREFETCH_ROLES:
+            words = prefetch_words(query, self._earlier_question(ctx, thread_id))
+            if words:
+                try:
+                    pack["material"] = retrieval.context_chunks(
+                        ctx, workspace_id, " ".join(words), limit=PREFETCH_CHUNKS
+                    )
+                except DomainError:
+                    log.warning("retrieval failed for workspace %s", workspace_id, exc_info=True)
         return pack
+
+    def _earlier_question(self, ctx: OwnerContext, thread_id: str | None) -> str:
+        """The owner's message before this one, for a follow-up like "explain that again"."""
+        if not thread_id:
+            return ""
+        db = getattr(getattr(self.services, "workspaces", None), "db", None)
+        if db is None:
+            return ""
+        with db.read() as conn:
+            rows = conn.execute(
+                "SELECT text FROM messages WHERE owner_id = ? AND thread_id = ? AND role = 'user'"
+                " ORDER BY ordinal DESC LIMIT 2",
+                (ctx.owner_id, thread_id),
+            ).fetchall()
+        return rows[1]["text"] if len(rows) > 1 else ""
 
     @staticmethod
     def render_slow(pack: dict) -> str:

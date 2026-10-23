@@ -1525,6 +1525,30 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE research_settings_new RENAME TO research_settings
         """,
     ),
+    (
+        1000,
+        # Agent quality (2026-10-23): memory the assistant proposes and the owner confirms,
+        # and a short note of what a reply's tools did, sent back with the history.
+        """
+        CREATE TABLE memory_proposals (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            personal INTEGER NOT NULL DEFAULT 0,
+            origin TEXT NOT NULL CHECK (origin IN ('conversation', 'session')),
+            thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+            message_id TEXT,
+            state TEXT NOT NULL CHECK (state IN ('proposed', 'accepted', 'dismissed')),
+            memory_id TEXT REFERENCES memory_records(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE INDEX memory_proposals_open ON memory_proposals(owner_id, state);
+        ALTER TABLE messages ADD COLUMN actions_json TEXT
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

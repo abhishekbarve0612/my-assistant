@@ -35,6 +35,8 @@ class ToolCall:
     # The turn's thread and the owner's message it answers, for tools that point back at them.
     thread_id: str | None = None
     message_id: str | None = None
+    # The thread's role, for tools whose reach depends on it (personal records).
+    role: str | None = None
 
     @property
     def request_id(self) -> str:
@@ -52,10 +54,51 @@ NEVER_MODEL_TOOLS = re.compile(
 )
 # A tool result longer than this is cut, with a note saying so (V4 task H6).
 MAX_RESULT_CHARS = 16_000  # a whole page read (MAX_PAGE_CHARS) plus its details fits
-# The tools each thread role is offered (V4 task H3). A role not listed gets every tool.
+# The tools each thread role is offered (V4 task H3; per role since the agent quality
+# review). A role not listed gets every tool.
+_DAY = {"today", "set_reminder", "propose_action", "accept_suggestion", "propose_memory"}
+_STUDY = frozenset(
+    _DAY
+    | {
+        "workspace_overview",
+        "list_library",
+        "read_library_page",
+        "write_study_guide",
+        "record_attempt",
+        "quiz_me",
+        "recall_result",
+        "save_bookmark",
+        "search_sources",
+        "read_source",
+        "save_web_page",
+        "search_web",
+        "read_web_page",
+        "park_tangent",
+        "propose_preference",
+        "search_conversations",
+    }
+)
 ROLE_TOOLS: dict[str, frozenset[str]] = {
+    "study": _STUDY,
+    "tutor": _STUDY,
+    "coach": _STUDY,
+    "mentor": frozenset(_DAY | {"save_reflection", "search_conversations"}),
     "interviewer": frozenset({"record_attempt"}),
-    "thinking_partner": frozenset({"propose_action", "park_tangent", "propose_preference"}),
+    "thinking_partner": frozenset(
+        {
+            "propose_action",
+            "park_tangent",
+            "propose_preference",
+            "propose_memory",
+            "save_decision",
+            "search_sources",
+            "read_source",
+            "search_conversations",
+            "today",
+            "search_web",
+            "read_web_page",
+        }
+    ),
 }
 
 
@@ -86,8 +129,18 @@ def _error(code: str, message: str) -> dict:
     return {"ok": False, "error": {"code": code, "message": message}}
 
 
+# Every tool some role is offered. A tool outside this set (a new or test tool) reaches every
+# role except the interviewer, whose list is exact.
+KNOWN_TOOLS = frozenset().union(*ROLE_TOOLS.values())
+EXACT_ROLES = {"interviewer"}
+
+
 def allowed(role: str | None, name: str) -> bool:
-    return role not in ROLE_TOOLS or name in ROLE_TOOLS[role]
+    if role not in ROLE_TOOLS:
+        return True
+    if name in ROLE_TOOLS[role]:
+        return True
+    return name not in KNOWN_TOOLS and role not in EXACT_ROLES
 
 
 class ToolRegistry:
@@ -148,7 +201,7 @@ class ToolRegistry:
         if problems:
             return _error("invalid_arguments", "; ".join(problems[:5]))
         try:
-            call = ToolCall(ctx, workspace_id, call_id, thread_id, message_id)
+            call = ToolCall(ctx, workspace_id, call_id, thread_id, message_id, role)
             result = tool.handler(call, arguments)
             if inspect.isawaitable(result):
                 result = await result
@@ -736,7 +789,9 @@ def preference_tools(preferences) -> list[Tool]:
 
 
 def default_registry(services) -> ToolRegistry:
-    tools = workspace_tools(services.workspaces)
+    from assistant.agent.everyday import everyday_tools
+
+    tools = workspace_tools(services.workspaces) + everyday_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

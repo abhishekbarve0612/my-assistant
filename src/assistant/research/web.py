@@ -131,6 +131,10 @@ class WebResearch:
         s = self.settings(ctx)
         if s["mode"] == "off":
             return "off"
+        free = any(e["ready"] and not e["price_microusd"] for e in s["engines"])
+        if s["mode"] == "auto" and free:
+            # Free search first (SearXNG, or Tavily priced at $0): the owner's choice (D6).
+            return "search"
         if s["mode"] in ("auto", "provider") and provider_tools:
             return "provider"
         if s["mode"] in ("auto", "search") and s["search_ready"]:

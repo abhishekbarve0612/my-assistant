@@ -24,6 +24,7 @@ from datetime import date
 from assistant.agent.contracts import Effort, ModelMessage, ModelRequest, SystemBlock, Tier
 from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
+from assistant.continuity.memory import MEMORY_KINDS
 from assistant.core.contracts import DomainError
 
 
@@ -160,6 +161,17 @@ SCHEMAS: dict[str, dict] = {
             "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
             "difficulty": _text(300, 0),
             "next_step": _text(500),
+            "remember": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object(
+                    {
+                        "kind": {"type": "string", "enum": sorted(MEMORY_KINDS)},
+                        "text": _text(300),
+                        "scope": {"type": "string", "enum": ["everywhere", "this_workspace"]},
+                    }
+                ),
+            },
         }
     ),
     "study_guide": _object(
@@ -395,11 +407,12 @@ for _schema in SCHEMAS.values():
 
 # name: (behavior prompt, tier, max output tokens, context role, personal records allowed)
 _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
-    "tutor": ("tutor", "conversation", 1_200, "tutor", False),
-    "coach": ("coach", "conversation", 1_200, "coach", False),
-    "mentor": ("mentor", "conversation", 1_200, "mentor", True),
+    "study": ("study", "conversation", 1_500, "study", False),
+    "tutor": ("tutor", "conversation", 1_500, "tutor", False),
+    "coach": ("coach", "conversation", 1_500, "coach", False),
+    "mentor": ("mentor", "conversation", 1_500, "mentor", True),
     "interviewer": ("interviewer", "conversation", 800, "interviewer", False),
-    "thinking_partner": ("thinking_partner", "conversation", 1_200, "thinking_partner", False),
+    "thinking_partner": ("thinking_partner", "conversation", 1_500, "thinking_partner", False),
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
@@ -430,7 +443,7 @@ _EFFORT: dict[str, Effort] = {
     "exercise_grade": "medium",
 }
 POLICY_NAMES = tuple(_SPECS)
-CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+CONVERSATION_POLICIES = {"study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"}
 # The interviewer keeps a neutral tone, like a real interview.
 VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
 
@@ -440,13 +453,19 @@ def policy(name: str, settings: dict | None = None) -> Policy:
     if name not in _SPECS:
         raise DomainError("invalid", f"Unknown policy: {name}.")
     behavior, tier, max_tokens, role, personal = _SPECS[name]
-    text = prompt("base") + "\n\n" + prompt(behavior)
-    if name not in CONVERSATION_POLICIES:
+    conversation = name in CONVERSATION_POLICIES
+    parts = [prompt("base")]
+    if conversation and name != "interviewer":
+        # One assistant across roles: who it is and how it talks (agent quality review).
+        parts.append(prompt("companion"))
+    text = "\n\n".join([*parts, prompt(behavior)])
+    if not conversation:
         text += "\n\nOnly the JSON object, no other text."
     blocks = [SystemBlock(text, "stable", cache=False)]
     # One cache point closes the stable layer, after the owner's style line.
     voiced = name in VOICED_POLICIES
-    blocks.append(SystemBlock(style(settings or {}, voiced=voiced), "stable", cache=True))
+    line = style(settings or {}, voiced=voiced, conversation=conversation)
+    blocks.append(SystemBlock(line, "stable", cache=True))
     return Policy(
         name=name,
         tier=tier,
@@ -460,7 +479,7 @@ def policy(name: str, settings: dict | None = None) -> Policy:
 
 
 def for_role(role: str, settings: dict | None = None) -> Policy:
-    return policy(role if role in CONVERSATION_POLICIES else "tutor", settings)
+    return policy(role if role in CONVERSATION_POLICIES else "study", settings)
 
 
 def care_block() -> SystemBlock:

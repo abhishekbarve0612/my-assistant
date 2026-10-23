@@ -371,4 +371,5 @@ async def write_bookmark(runtime: JobRuntime, job: Job, inputs: dict) -> dict | 
         "resolved": data["resolved"],
         "difficulty": data["difficulty"] or None,
         "next_step": data["next_step"],
+        "remember": data.get("remember") or [],
     }

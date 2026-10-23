@@ -49,7 +49,7 @@ LIMIT_NOTES = {
 }
 
 
-RESEARCH_ROLES = {"tutor", "coach"}
+RESEARCH_ROLES = {"study", "tutor", "coach", "thinking_partner"}
 SERVER_ACTIVITY = {"web_search": "Searched the web", "web_fetch": "Read a web page"}
 
 
@@ -222,6 +222,8 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
                 role=handle.role,
             )
             handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
+            if not registry.read_only(name):
+                handle.note(_note(summary, outcome))
             return outcome
 
         for group in _groups(planned, registry):
@@ -248,6 +250,21 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
         messages.append(ModelMessage("user", tool_results))
         if not handle.running():
             return
+
+
+# Result fields worth keeping in a reply's tool note: enough to refer back to the thing.
+NOTE_FIELDS = ("id", "href", "title", "state", "at", "source_id")
+
+
+def _note(summary: str, outcome: dict) -> str:
+    """One line for the history about a tool that changed something."""
+    if not outcome.get("ok"):
+        return f"{summary} (failed: {outcome.get('error', {}).get('message', 'error')})"
+    result = outcome.get("result")
+    if not isinstance(result, dict):
+        return summary
+    kept = [f"{k} {result[k]}" for k in NOTE_FIELDS if result.get(k) not in (None, "")]
+    return f"{summary} ({', '.join(kept)})" if kept else summary
 
 
 def _groups(planned: list, registry: ToolRegistry) -> list[list]:

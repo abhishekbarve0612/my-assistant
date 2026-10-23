@@ -125,6 +125,8 @@ class ConversationService:
         self._tasks: dict[str, asyncio.Task] = {}
         self._stops: dict[str, asyncio.Event] = {}
         self._signals: dict[str, asyncio.Event] = {}
+        # What each running turn's tools did, kept with its reply (see TurnHandle.note).
+        self._notes: dict[str, list[str]] = {}
 
     # Starting and stopping
 
@@ -384,6 +386,7 @@ class ConversationService:
         now = self.clock.now().isoformat()
         text = events.received_text(conn, turn_id)
         message_id = None
+        notes = self._notes.pop(turn_id, [])
         if text:
             message_id = uuid.uuid4().hex
             state = "complete" if type_ == "completed" else "partial"
@@ -399,6 +402,11 @@ class ConversationService:
                 turn["role"],
                 now,
             )
+            if notes:
+                conn.execute(
+                    "UPDATE messages SET actions_json = ? WHERE id = ?",
+                    (json.dumps(notes, ensure_ascii=False), message_id),
+                )
         conn.execute(
             "UPDATE turns SET state = ?, assistant_message_id = ?, error_json = ?,"
             " finished_at = ? WHERE id = ?",
@@ -504,6 +512,11 @@ class TurnHandle:
         """Store a text delta. False when the turn already ended (the text is dropped)."""
         return bool(delta) and self._emit("text_delta", {"text": delta})
 
+    def note(self, text: str) -> None:
+        """Keep a line about what a tool did; it is stored with the reply and sent back with
+        the history, so a later turn knows what this one did (agent quality review)."""
+        self.service._notes.setdefault(self.turn_id, []).append(text)
+
     def tool_activity(self, call_id: str, name: str, summary: str, state: str) -> bool:
         return self._emit(
             "tool_activity", {"call_id": call_id, "name": name, "summary": summary, "state": state}
@@ -539,18 +552,23 @@ class TurnHandle:
                 (self.ctx.owner_id, self.thread_id),
             ).fetchone()[0]
             rows = conn.execute(
-                "SELECT role, text FROM messages WHERE owner_id = ? AND thread_id = ?"
-                " ORDER BY ordinal LIMIT -1 OFFSET ?",
+                "SELECT role, text, actions_json FROM messages WHERE owner_id = ?"
+                " AND thread_id = ? ORDER BY ordinal LIMIT -1 OFFSET ?",
                 (self.ctx.owner_id, self.thread_id, history_start(total)),
             ).fetchall()
         messages: list[ModelMessage] = []
         for row in rows:
+            text = row["text"]
+            if row["actions_json"]:
+                # The app's record of what the reply's tools did, ahead of what it said.
+                done = "; ".join(json.loads(row["actions_json"]))
+                text = f"[Tools used in this reply: {done}]\n\n{text}"
             # Providers want alternating roles; a failed turn can leave two user messages.
             if messages and messages[-1].role == row["role"]:
-                merged = messages[-1].plain_text() + "\n\n" + row["text"]
+                merged = messages[-1].plain_text() + "\n\n" + text
                 messages[-1] = ModelMessage.text(row["role"], merged)
             else:
-                messages.append(ModelMessage.text(row["role"], row["text"]))
+                messages.append(ModelMessage.text(row["role"], text))
         # The history must start with the owner speaking.
         while messages and messages[0].role != "user":
             messages.pop(0)

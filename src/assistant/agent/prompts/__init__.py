@@ -40,6 +40,11 @@ VOICE = {
     "dry_humour": "Voice: dry, light humour now and then; never at the owner's expense, and"
     " never when they are struggling or upset.",
 }
+INITIATIVE = {
+    "within_goals": "Initiative: you may suggest one next step that serves an active goal when it"
+    " clearly helps; otherwise answer and stop.",
+    "on_request": "Initiative: Only suggest new actions when asked; otherwise answer and stop.",
+}
 VOICE_GUARD = (
     "The voice changes tone only: evidence rules, quoting, and care guardrails stay exactly"
     " the same."
@@ -51,13 +56,23 @@ def prompt(name: str) -> str:
     return resources.files(__package__).joinpath(f"{name}.md").read_text("utf-8").strip()
 
 
-def style(settings: dict, *, voiced: bool = False) -> str:
-    """The owner's style lines. Only conversational policies take the voice."""
-    lines = [
+def style(settings: dict, *, voiced: bool = False, conversation: bool = False) -> str:
+    """The owner's style lines. Only conversational policies take the voice, the owner's
+    name and the initiative setting."""
+    lines = []
+    name = (settings.get("name") or "").strip()
+    if conversation and name:
+        lines.append(
+            f'The owner is called {name}. Speak to them as "you"; use the name now and then,'
+            " not in every reply."
+        )
+    lines += [
         DIRECTNESS[settings.get("directness", "direct")],
         DETAIL[settings.get("detail", "brief")],
         LANGUAGE[settings.get("language", "english")],
     ]
+    if conversation and voiced:
+        lines.append(INITIATIVE[settings.get("initiative", "within_goals")])
     voice = VOICE.get(settings.get("voice", "plain"), "")
     if voiced and voice:
         lines += [voice, VOICE_GUARD]

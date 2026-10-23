@@ -318,6 +318,13 @@ class CoachingService:
         """An action the owner wrote themselves, so it is accepted from the start."""
         return self._insert(ctx, workspace_id, draft, request_id, "accepted", "owner")
 
+    def create_on_request(
+        self, ctx: OwnerContext, workspace_id: str, draft: ActionDraft, request_id: str
+    ) -> dict:
+        """An action the assistant made because the owner explicitly asked for it (a
+        reminder at a time): accepted from the start, and recorded as the assistant's."""
+        return self._insert(ctx, workspace_id, draft, request_id, "accepted", "assistant")
+
     def _insert(
         self,
         ctx: OwnerContext,

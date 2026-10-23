@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 
 from assistant.continuity import refs
-from assistant.continuity.memory import read_settings
+from assistant.continuity.memory import MemoryService, read_settings
 from assistant.continuity.profile import ProfileService, profile_json
 from assistant.continuity.scope import (
     clean_text,
@@ -44,7 +44,7 @@ MAX_RESOLVED = 10
 FALLBACK_REFS = 8
 EVIDENCE_LIMIT = 5
 REFLECTION_LIMIT = 3
-ROLES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+ROLES = {"study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"}
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,30 @@ def _latest(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str):
         "SELECT * FROM bookmarks WHERE owner_id = ? AND workspace_id = ? ORDER BY seq DESC LIMIT 1",
         (ctx.owner_id, workspace_id),
     ).fetchone()
+
+
+# The session's own conversation, as the bookmark writer reads it: the latest messages, each
+# trimmed, so a long session still fits a light model's prompt.
+CONVERSATION_MESSAGES = 30
+CONVERSATION_CHARS = 600
+
+
+def _conversation(
+    conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str, study_session_id: str
+) -> list[dict]:
+    rows = conn.execute(
+        "SELECT m.role, m.text FROM messages m JOIN turns t ON t.id = m.turn_id"
+        " WHERE t.owner_id = ? AND t.workspace_id = ? AND t.study_session_id = ?"
+        " ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?",
+        (ctx.owner_id, workspace_id, study_session_id, CONVERSATION_MESSAGES),
+    ).fetchall()
+    out = []
+    for row in reversed(rows):
+        text = " ".join(row["text"].split())
+        if len(text) > CONVERSATION_CHARS:
+            text = text[: CONVERSATION_CHARS - 3] + "..."
+        out.append({"role": row["role"], "text": text})
+    return out
 
 
 def _insert(
@@ -314,6 +338,7 @@ class ContinuityService:
                 )
             ]
             actions = refs.open_actions(conn, ctx, workspace_id)
+            conversation = _conversation(conn, ctx, workspace_id, study_session_id)
         merged: list[dict] = []
         for ref in plan.refs + prior:
             key = (ref["kind"], ref["id"], ref.get("revision"))
@@ -331,6 +356,7 @@ class ContinuityService:
             # What a bookmark writer sees; the job drops it before storing a result.
             "inputs": {
                 "previous": _bookmark(previous).to_json() if previous else None,
+                "conversation": conversation,
                 "attempts": attempts,
                 "open_actions": actions,
                 "refs": merged[:FALLBACK_REFS],
@@ -376,11 +402,21 @@ class ContinuityService:
             " ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (ctx.owner_id, workspace_id),
         ).fetchone()
+        if last is None:
+            # No attempts: what he last asked about in this session is the thread to pick up.
+            last = conn.execute(
+                "SELECT m.text AS prompt FROM messages m JOIN turns t ON t.id = m.turn_id"
+                " WHERE t.owner_id = ? AND t.workspace_id = ? AND t.study_session_id = ?"
+                " AND m.role = 'user' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1",
+                (ctx.owner_id, workspace_id, session_id),
+            ).fetchone()
         if last is not None:
             prompt = " ".join(last["prompt"].split())
             short = prompt if len(prompt) <= 80 else prompt[:77] + "..."
             return _Fallback(f"Pick up where you left off: {short}", last_refs)
-        return _Fallback("Choose what to study next.", last_refs)
+        return _Fallback(
+            "Pick a topic from this workspace's notes or goals to start on.", last_refs
+        )
 
     # Context
 
@@ -471,8 +507,9 @@ _writer: BookmarkWriter | None = None
 
 
 def set_bookmark_writer(writer: BookmarkWriter | None) -> None:
-    """`await writer(runtime, job, inputs)` returns {resolved, difficulty, next_step}, or
-    None to keep the fallback (no live model, budget refused)."""
+    """`await writer(runtime, job, inputs)` returns {resolved, difficulty, next_step} and
+    optionally `remember` (things worth remembering, proposed to the owner), or None to keep
+    the fallback (no live model, budget refused)."""
     global _writer
     _writer = writer
 
@@ -507,7 +544,29 @@ async def _run_write_bookmark(job: Job, runtime: JobRuntime) -> dict:
     except DomainError:
         return result  # an unusable answer keeps the fallback
     result["origin"] = "model"
+    _propose_memories(job, runtime, written.get("remember") or [])
     return result
+
+
+MAX_SESSION_MEMORIES = 3
+
+
+def _propose_memories(job: Job, runtime: JobRuntime, items: list) -> None:
+    """Propose what the session showed is worth remembering. Nothing is remembered until the
+    owner accepts; a repeat of a memory or an open proposal is skipped by the service."""
+    memory = MemoryService(runtime.service.db, runtime.service.clock)
+    for index, item in enumerate(items[:MAX_SESSION_MEMORIES]):
+        try:
+            memory.propose(
+                job.ctx,
+                item["kind"],
+                item["text"],
+                f"{job.id}:remember:{index}",
+                workspace_id=job.workspace_id if item.get("scope") == "this_workspace" else None,
+                origin="session",
+            )
+        except (DomainError, KeyError, TypeError):
+            continue  # one unusable or refused item (memory off) never costs the bookmark
 
 
 def _publish_write_bookmark(job: Job, result: dict):

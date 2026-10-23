@@ -49,6 +49,12 @@ class EditMemory(Body):
     request_id: str = RequestId
 
 
+class AcceptMemory(Body):
+    # A correction, when the owner rewords the proposal before accepting it.
+    text: str | None = None
+    request_id: str = RequestId
+
+
 class PatchMemorySettings(Body):
     memory_enabled: bool | None = None
     personal_in_learning: bool | None = None
@@ -140,6 +146,23 @@ def get_memory_settings(ctx: Owner, request: Request) -> dict:
 def patch_memory_settings(body: PatchMemorySettings, ctx: Owner, request: Request) -> dict:
     changes = body.model_dump(exclude_none=True, exclude={"request_id"})
     return memory(request).update_settings(ctx, changes, body.request_id)
+
+
+@router.get("/memory-proposals")
+def list_memory_proposals(ctx: Owner, request: Request) -> dict:
+    return {"items": memory(request).proposals(ctx)}
+
+
+@router.post("/memory-proposals/{proposal_id}/accept")
+def accept_memory_proposal(
+    proposal_id: str, body: AcceptMemory, ctx: Owner, request: Request
+) -> dict:
+    return memory(request).accept_proposal(ctx, proposal_id, body.request_id, body.text)
+
+
+@router.post("/memory-proposals/{proposal_id}/dismiss")
+def dismiss_memory_proposal(proposal_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return memory(request).dismiss_proposal(ctx, proposal_id)
 
 
 @router.get("/memory/{record_id}")

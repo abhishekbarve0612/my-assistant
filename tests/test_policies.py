@@ -17,6 +17,7 @@ from assistant.usage.service import BudgetService, StudySessions
 from model_fakes import PAID_MODEL, GatedModel, set_budget, text, usage
 
 REQUIRED = {
+    "study",
     "tutor",
     "interviewer",
     "thinking_partner",
@@ -73,7 +74,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         p = policy(name)
         assert all(b.layer == "stable" for b in p.system_blocks)
         assert p.system_blocks[-1].cache is True
-        conversation = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+        conversation = {"study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"}
         assert (p.output_schema is None) == (name in conversation)
 
 
@@ -168,7 +169,12 @@ async def test_run_policy_reserves_and_reconciles(db, clock, owner):
     set_budget(db, clock, owner)
     session = StudySessions(db, clock).current(owner)
     budgets = BudgetService(db, clock)
-    reply = {"resolved": ["mutexes"], "difficulty": "", "next_step": "Try a semaphore."}
+    reply = {
+        "resolved": ["mutexes"],
+        "difficulty": "",
+        "next_step": "Try a semaphore.",
+        "remember": [],
+    }
     model = GatedModel(
         [text(json.dumps(reply)), usage(200, 30), ModelEvent("completed")], paid=True
     )

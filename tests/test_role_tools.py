@@ -23,8 +23,16 @@ def test_roles_get_their_own_tools_in_a_fixed_order():
     assert [t.name for t in registry.definitions("tutor")] == NAMES
     assert [t.name for t in registry.definitions("interviewer")] == ["record_attempt"]
     assert [t.name for t in registry.definitions("thinking_partner")] == sorted(
-        ROLE_TOOLS["thinking_partner"]
+        ROLE_TOOLS["thinking_partner"] & set(NAMES)
     )
+    # The mentor gets personal tools, not study ones (agent quality review).
+    assert [t.name for t in registry.definitions("mentor")] == ["propose_action"]
+
+
+def test_a_new_tool_reaches_every_role_but_the_interviewer():
+    registry = ToolRegistry([_tool("brand_new"), _tool("record_attempt")])
+    assert [t.name for t in registry.definitions("mentor")] == ["brand_new"]
+    assert [t.name for t in registry.definitions("interviewer")] == ["record_attempt"]
 
 
 def test_a_call_to_a_tool_the_role_lacks_is_refused():

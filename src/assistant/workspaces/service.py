@@ -16,7 +16,7 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 
-ThreadRole = Literal["tutor", "coach", "mentor", "interviewer", "thinking_partner"]
+ThreadRole = Literal["study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"]
 Directness = Literal["gentle", "direct", "blunt"]
 Initiative = Literal["on_request", "within_goals"]
 Detail = Literal["brief", "balanced", "deep"]
@@ -39,7 +39,10 @@ SETTING_CHOICES = {
     "voice": get_args(Voice),
 }
 MAX_TITLE = 200
+MAX_NAME = 40
 PERSONAL_TITLE = "Me"
+# The owners row's placeholder name, never shown to the model.
+UNNAMED = "Owner"
 
 
 def _not_found(kind: str) -> DomainError:
@@ -235,6 +238,9 @@ class SettingsService:
                     ZoneInfo(value)
                 except (ZoneInfoNotFoundError, ValueError) as exc:
                     raise DomainError("invalid", f"Unknown timezone: {value}.") from exc
+            elif key == "name":
+                if not isinstance(value, str) or len(value.strip()) > MAX_NAME:
+                    raise DomainError("invalid", f"A name has at most {MAX_NAME} characters.")
             elif key not in SETTING_CHOICES or value not in SETTING_CHOICES[key]:
                 raise DomainError("invalid", f"Invalid setting: {key}.")
 
@@ -251,9 +257,10 @@ class SettingsService:
                 {**merged, "owner_id": ctx.owner_id, "updated_at": self.clock.now().isoformat()},
             )
             conn.execute(
-                "UPDATE owners SET timezone = ? WHERE id = ?", (merged["timezone"], ctx.owner_id)
+                "UPDATE owners SET timezone = ?, display_name = ? WHERE id = ?",
+                (merged["timezone"], merged["name"].strip() or UNNAMED, ctx.owner_id),
             )
-            return merged
+            return {**merged, "name": merged["name"].strip()}
 
         with self.db.write() as conn:
             return apply_once(
@@ -296,14 +303,17 @@ class SettingsService:
 
     @staticmethod
     def _get(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:
+        owner = conn.execute(
+            "SELECT timezone, display_name FROM owners WHERE id = ?", (ctx.owner_id,)
+        ).fetchone()
+        if owner is None:
+            raise _not_found("owner")
+        name = "" if owner["display_name"] == UNNAMED else owner["display_name"]
         row = conn.execute(
             "SELECT directness, initiative, detail, language, voice, timezone FROM owner_settings"
             " WHERE owner_id = ?",
             (ctx.owner_id,),
         ).fetchone()
         if row is not None:
-            return dict(row)
-        owner = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()
-        if owner is None:
-            raise _not_found("owner")
-        return {**DEFAULT_SETTINGS, "timezone": owner["timezone"]}
+            return {**dict(row), "name": name}
+        return {**DEFAULT_SETTINGS, "timezone": owner["timezone"], "name": name}

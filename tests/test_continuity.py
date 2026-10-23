@@ -375,3 +375,88 @@ def test_memory_routes(tmp_path):
         gone = client.delete(f"/api/v1/memory/{record['id']}?request_id=d1", headers=HEADERS)
         assert gone.status_code == 200
         assert client.get(f"/api/v1/memory/{record['id']}").status_code == 404
+
+
+def _talk(db, clock, owner, session, lines):
+    """A thread in workspace-a whose turn belongs to `session`, holding `lines` (role, text)."""
+    now = clock.now().isoformat()
+    with db.write() as conn:
+        conn.execute(
+            "INSERT INTO threads (id, owner_id, workspace_id, title, role, created_at)"
+            " VALUES ('t1', ?, 'workspace-a', 'Locks', 'study', ?)",
+            (owner.owner_id, now),
+        )
+        conn.execute(
+            "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role, state,"
+            " study_session_id, user_message_id, created_at)"
+            " VALUES ('turn-1', ?, 't1', 'workspace-a', 'r1', 'study', 'completed', ?, 'm0', ?)",
+            (owner.owner_id, session, now),
+        )
+        for ordinal, (role, text) in enumerate(lines):
+            conn.execute(
+                "INSERT INTO messages (id, owner_id, thread_id, turn_id, ordinal, role, text,"
+                " state, created_at) VALUES (?, ?, 't1', 'turn-1', ?, ?, ?, 'complete', ?)",
+                (f"m{ordinal}", owner.owner_id, ordinal, role, text, now),
+            )
+
+
+async def test_the_bookmark_writer_reads_the_sessions_conversation(db, clock, owner):
+    continuity = ContinuityService(db, clock)
+    session = continuity.note_use(owner, "workspace-a")
+    _talk(
+        db,
+        clock,
+        owner,
+        session,
+        [("user", "Why does wait() need a loop?"), ("assistant", "x" * 900)],
+    )
+    seen = []
+
+    async def writer(runtime, job, inputs):
+        seen.append(inputs)
+        return None
+
+    StudySessions(db, clock).close(owner)
+    continuity.sweep(owner)
+    saved = continuity_service.get_bookmark_writer()
+    continuity_service.set_bookmark_writer(writer)
+    try:
+        assert await run_once(JobService(db, clock), HANDLERS, "w1")
+    finally:
+        continuity_service.set_bookmark_writer(saved)
+    talk = seen[0]["conversation"]
+    assert talk[0] == {"role": "user", "text": "Why does wait() need a loop?"}
+    assert len(talk[1]["text"]) == continuity_service.CONVERSATION_CHARS
+    # Without attempts or open work, the fallback picks up what he last asked about.
+    written = continuity.resume(owner, "workspace-a")
+    assert written.next_step == "Pick up where you left off: Why does wait() need a loop?"
+
+
+async def test_a_session_proposes_what_is_worth_remembering(db, clock, owner):
+    memory = MemoryService(db, clock)
+    memory.propose(owner, "preference", "Likes Java examples.", "p0")
+
+    async def writer(runtime, job, inputs):
+        return {
+            "resolved": ["wait() releases the lock"],
+            "difficulty": None,
+            "next_step": "Write the consumer loop",
+            "remember": [
+                {"kind": "preference", "text": "likes java examples", "scope": "everywhere"},
+                {
+                    "kind": "difficulty",
+                    "text": "Mixes up notify and notifyAll.",
+                    "scope": "this_workspace",
+                },
+                {"kind": "nonsense", "text": "dropped", "scope": "everywhere"},
+            ],
+        }
+
+    await run_with_writer(db, clock, owner, writer)
+    proposals = memory.proposals(owner)
+    assert sorted(p["text"] for p in proposals) == [
+        "Likes Java examples.",
+        "Mixes up notify and notifyAll.",
+    ]
+    session = next(p for p in proposals if p["origin"] == "session")
+    assert session["workspace_id"] == "workspace-a" and memory.list(owner) == []

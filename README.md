@@ -2,7 +2,7 @@
 
 An independent personal assistant for learning, coaching, deliberate practice, and a growing HTML study library, with a personal "Me" mentor. The working name is descriptive; branding is not decided.
 
-**Current stage: V1 built and checked locally (22 October 2026).** All 22 tasks of the V1 plan are implemented. The deterministic checks pass in demo mode: 492 backend tests, 66 web tests, 24 scripted evaluations, a backup/restore drill, and a browser pass at 360 to 1440 pixels wide. A live-model evaluation and a real Google Calendar connection are still to come, because both need the owner's credentials. See [the release evidence](docs/release/v1-evidence.md). Nothing has been deployed or pushed to a remote.
+**Current stage: V4 built in demo mode (23 October 2026).** V1 to V4 are implemented: V4 adds a leaner agent (traces, cache-friendly history, tools per role, a light model tier, batches for background work, long-thread summaries), Brave search with the app's own page reader, read-only Gmail for one label, and a capture bookmarklet. The deterministic checks pass in demo mode: 681 backend tests, 124 web tests and 65 scripted evaluations. Live runs (model, Brave, Google) still need the owner's credentials. See [the V4 release evidence](docs/release/v4-evidence.md) and the earlier [V1](docs/release/v1-evidence.md), [V2](docs/release/v2-evidence.md) and [V3](docs/release/v3-evidence.md) notes. Nothing has been deployed or pushed to a remote.
 
 ## Run it
 

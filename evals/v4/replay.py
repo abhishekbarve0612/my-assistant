@@ -91,25 +91,29 @@ def by_kind(requests) -> list[dict]:
     return rows
 
 
-def _prefix(request, upto_messages: int | None) -> bytes:
-    """The serialised request up to a breakpoint: tools, cached system layers and, when
-    `upto_messages` is given, that many messages."""
+def _prefix(request, upto_messages: int | None, layers=("stable", "slow")) -> bytes:
+    """The serialised request up to a breakpoint: tools, the cached system layers named and,
+    when `upto_messages` is given, that many messages."""
     tools = [[t.name, t.description, t.input_schema] for t in request.tools]
-    system = [b.text for b in request.ordered_system() if b.layer != "volatile"]
+    system = [b.text for b in request.ordered_system() if b.layer in layers]
     messages = [m.content for m in request.messages[: upto_messages or 0]]
     return json.dumps([tools, system, messages], ensure_ascii=False).encode()
 
 
 def cache_reuse(previous, current) -> tuple[int, bool]:
     """Bytes of `current` a provider could read from what `previous` wrote to the cache, and
-    whether that included the conversation history."""
+    whether that included the conversation history. Breakpoints, as the adapter places them:
+    the last message, the end of the slow layer, the end of the stable layer."""
     whole = _prefix(previous, len(previous.messages))
     if _prefix(current, len(previous.messages)) == whole and len(current.messages) > len(
         previous.messages
     ):
         return len(whole), True
-    head = _prefix(previous, None)
-    return (len(head) if _prefix(current, None) == head else 0), False
+    for layers in (("stable", "slow"), ("stable",)):
+        head = _prefix(previous, None, layers)
+        if _prefix(current, None, layers) == head:
+            return len(head), False
+    return 0, False
 
 
 async def long_thread(turns: int = LONG_THREAD_TURNS) -> dict:

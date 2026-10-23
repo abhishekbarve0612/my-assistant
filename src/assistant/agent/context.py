@@ -80,6 +80,11 @@ class ContextPacker:
             # They change only when he confirms or removes one, so they sit in the slow layer.
             wanted = preferences.context_block(ctx, workspace_id)
             slow = "\n\n".join(p for p in (slow, wanted) if p)
+        summaries = getattr(self.services, "summaries", None)
+        if summaries is not None:
+            # Changes only when the history window moves (V4 task H7).
+            earlier = summaries.block(ctx, thread_id)
+            slow = "\n\n".join(p for p in (slow, earlier) if p)
         return slow, volatile
 
     def interview_block(self, ctx: OwnerContext, thread_id: str) -> str:

@@ -133,6 +133,7 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    "thread_summary": _object({"summary": _text(3_000)}),
     "bookmark": _object(
         {
             "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
@@ -395,6 +396,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
     "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
+    # Sees only the thread's own messages, never other records.
+    "thread_summary": ("thread_summary", "background", 800, "tutor", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {

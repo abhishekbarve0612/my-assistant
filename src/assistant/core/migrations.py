@@ -1392,6 +1392,13 @@ MIGRATIONS: list[tuple[int, str]] = [
             submitted_at TEXT NOT NULL,
             ended_at TEXT,
             UNIQUE (owner_id, call_key)
+        );
+        CREATE TABLE thread_summaries (
+            thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            upto INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )
         """,
     ),

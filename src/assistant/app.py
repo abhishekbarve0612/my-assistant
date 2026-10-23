@@ -32,6 +32,7 @@ from assistant.continuity.profile import ProfileService
 from assistant.continuity.service import ContinuityService
 from assistant.conversations import routes as conversation_routes
 from assistant.conversations.service import ConversationService
+from assistant.conversations.summaries import ThreadSummaries
 from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
@@ -182,6 +183,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.focus = FocusService(db, clock)
     services.continuity.intentions = services.focus.session_intentions
     services.preferences = Preferences(db, clock)
+    services.summaries = ThreadSummaries(db, clock, services.jobs)
     services.decisions = Decisions(db, clock)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(default_registry(services))

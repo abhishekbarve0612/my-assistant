@@ -18,6 +18,7 @@ from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
+from assistant.conversations import summaries as _summaries  # noqa: F401 - the summary job
 from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews

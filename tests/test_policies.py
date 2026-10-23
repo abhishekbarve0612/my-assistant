@@ -39,6 +39,7 @@ REQUIRED = {
     "answer_rewrite",
     "workshop_plan",
     "workshop_review",
+    "thread_summary",
 }
 
 
@@ -46,6 +47,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
     assert set(POLICY_NAMES) == REQUIRED
     tiers = {name: policy(name).tier for name in POLICY_NAMES}
     assert {n for n, t in tiers.items() if t == "background"} == {
+        "thread_summary",
         "suggestion",
         "question_extract",
         "exercise",

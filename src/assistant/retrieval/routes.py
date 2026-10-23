@@ -30,6 +30,12 @@ def search(
     return {"items": [hit.to_json() for hit in hits]}
 
 
+@router.get("/search/meaning")
+def meaning_status(ctx: Owner, request: Request) -> dict:
+    """Whether search by meaning is on, and how much of the owner's material it covers."""
+    return retrieval(request).meaning_status(ctx)
+
+
 @router.get("/sources/{source_id}/locations")
 def source_locations(
     source_id: str,

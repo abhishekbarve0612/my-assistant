@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 
 import pytest
@@ -7,6 +8,9 @@ from assistant.core.contracts import OwnerContext
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.library.blobs import BlobStore
+
+# Tests never reach a local Ollama; embedding tests pass a fake embedder.
+os.environ.setdefault("ASSISTANT_EMBEDDINGS_MODEL", "off")
 
 
 @pytest.fixture

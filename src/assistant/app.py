@@ -89,6 +89,7 @@ from assistant.research.brave import BraveSearch
 from assistant.research.engines import SearxngSearch, TavilySearch
 from assistant.research.service import ResearchService
 from assistant.research.web import WebResearch
+from assistant.retrieval import embeddings
 from assistant.retrieval import routes as retrieval_routes
 from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
@@ -194,6 +195,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         on_turn_start=lambda ctx, workspace_id: services.continuity.note_use(ctx, workspace_id),
     )
     agent_jobs.configure(services.conversations.models, settings.data_dir)
+    # Search by meaning when a local embedding model is set (retrieval/embeddings.py).
+    embeddings.configure(embeddings.build(settings))
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)

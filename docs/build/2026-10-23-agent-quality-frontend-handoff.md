@@ -73,3 +73,11 @@ Suggested UI: quiet chips under the assistant message. A reminder chip can link 
 ## Not changed
 
 No route was removed or renamed. Existing fields keep their meaning.
+
+## 8. Search by meaning (added later the same day)
+
+- Search (`GET /workspaces/{id}/search`) now also ranks by meaning when a local embedding
+  model is pulled (`nomic-embed-text`). Same request and response; results may now include
+  sections that share no words with the query. Exact title matches still come first.
+- `GET /search/meaning` returns `{model, indexed, pending}` (`model` is null when off). A
+  quiet line in Settings or Library ("Search by meaning: 412 of 430 ready") is enough.

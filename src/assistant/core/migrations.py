@@ -1551,6 +1551,23 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE weekly_checkins ADD COLUMN note TEXT
         """,
     ),
+    (
+        # Search by meaning (retrieval/embeddings.py): one vector per current chunk and
+        # finished message, keyed by what it describes. Vectors are derived data.
+        1010,
+        """
+        CREATE TABLE chunk_embeddings (
+            kind TEXT NOT NULL CHECK (kind IN ('source', 'note', 'message')),
+            item_key TEXT NOT NULL,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            model TEXT NOT NULL,
+            vector BLOB NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (kind, item_key, model)
+        );
+        CREATE INDEX chunk_embeddings_owner ON chunk_embeddings(owner_id, kind)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -10,6 +10,10 @@ owner's query is always treated as words, never as FTS syntax. Results come in t
 an exact title or ID match first, then chunks with every word, then partial-word
 matches, then chunks with any word.
 
+With a local embedding model (retrieval/embeddings.py), chunks are also ranked by meaning,
+and everything after the exact matches is merged with the keyword tiers by rank. Without
+one, search is the keyword search above, unchanged.
+
 Context packing (agent/context.py, owned by the conversation engine) builds on
 `context_chunks`: explicitly referenced locations first, then the best search hits, at
 most six in all, each with the provenance a citation needs.
@@ -25,6 +29,7 @@ from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.library.service import note_is_live
+from assistant.retrieval import embeddings
 from assistant.retrieval.citations import lookup
 from assistant.sources.service import VISIBLE_IN_WORKSPACE
 
@@ -90,10 +95,28 @@ _NOTE_SELECT = (
 )
 
 
+# Visible current chunks of a workspace, as (kind, item_key) rows for embeddings.nearest.
+_CANDIDATES = (
+    f"SELECT 'source' AS kind, {embeddings.CHUNK_KEY} AS item_key"
+    " FROM source_chunks c JOIN sources s ON s.id = c.source_id"
+    " WHERE s.owner_id = ? AND s.state = 'active' AND c.revision_id = s.current_revision_id"
+    " AND " + VISIBLE_IN_WORKSPACE + f" UNION ALL SELECT 'note', {embeddings.CHUNK_KEY}"
+    " FROM note_chunks c JOIN library_nodes n ON n.id = c.note_id"
+    " WHERE n.owner_id = ? AND n.workspace_id = ? AND c.revision_id = n.current_revision_id"
+)
+
+
 class RetrievalService:
-    def __init__(self, db: Database, clock: Clock) -> None:
+    def __init__(
+        self, db: Database, clock: Clock, embedder: embeddings.Embedder | None = None
+    ) -> None:
         self.db = db
         self.clock = clock
+        self._embedder = embedder
+
+    @property
+    def embedder(self) -> embeddings.Embedder | None:
+        return self._embedder or embeddings.current()
 
     def search(
         self, ctx: OwnerContext, workspace_id: str, query: str, limit: int = 6
@@ -114,6 +137,22 @@ class RetrievalService:
                     (ctx.owner_id, workspace_id, query[:500], self.clock.now().isoformat()),
                 )
         return hits
+
+    def meaning_status(self, ctx: OwnerContext) -> dict:
+        embedder = self.embedder
+        if embedder is None:
+            return {"model": None, "indexed": 0, "pending": 0}
+        with self.db.read() as conn:
+            indexed = conn.execute(
+                "SELECT COUNT(*) FROM chunk_embeddings WHERE owner_id = ? AND model = ?",
+                (ctx.owner_id, embedder.model),
+            ).fetchone()[0]
+            pending = sum(
+                1
+                for _, _, owner, _ in embeddings.missing(conn, embedder.model, 100_000)
+                if owner == ctx.owner_id
+            )
+        return {"model": embedder.model, "indexed": indexed, "pending": pending}
 
     def context_chunks(
         self,
@@ -203,7 +242,56 @@ class RetrievalService:
             take(self._match(conn, ctx, workspace_id, "tri", _quoted(long_words, " "), limit), 2)
         if len(words) > 1 and len(found) < limit:
             take(self._match(conn, ctx, workspace_id, "fts", _quoted(words, " OR "), limit), 3)
-        return sorted(found.values(), key=lambda h: -h.score)[:limit]
+        ranked = sorted(found.items(), key=lambda item: -item[1].score)
+        meaning = self._by_meaning(conn, ctx, workspace_id, query, limit)
+        if not meaning:
+            return [hit for _, hit in ranked][:limit]
+        # Exact title or ID matches stay first; the rest merge keyword and meaning by rank.
+        exact = [key for key, hit in ranked if hit.score >= 4]
+        keyword = [key for key, hit in ranked if hit.score < 4]
+        limit, wanted = limit + len(meaning), limit  # room for every close chunk to compete
+        take([row for _, row in meaning], 2)
+        close = [key for key, _ in meaning if key in found]  # trashed notes drop out
+        order = exact + [k for k in embeddings.fuse(keyword, close) if k not in exact]
+        hits = []
+        for position, key in enumerate(order[:wanted]):
+            hit = found[key]
+            score = hit.score if key in exact else round(3.0 - position * 0.01, 6)
+            hits.append(SearchHit(**{**hit.to_json(), "score": score}))
+        return hits
+
+    def _by_meaning(
+        self,
+        conn: sqlite3.Connection,
+        ctx: OwnerContext,
+        workspace_id: str,
+        query: str,
+        limit: int,
+    ) -> list[tuple[tuple[str, int], sqlite3.Row]]:
+        """Chunks closest in meaning to the query, best first, as (search key, row)."""
+        embedder = self.embedder
+        vector = embeddings.query_vector(embedder, query) if query.strip() else None
+        if vector is None:
+            return []
+        params = (ctx.owner_id, workspace_id, workspace_id, ctx.owner_id, workspace_id)
+        close = embeddings.nearest(conn, embedder.model, vector, _CANDIDATES, params, limit * 2)
+        out = []
+        for item_key, _ in close:
+            revision_id, location_id = item_key.split(":", 1)
+            row = conn.execute(
+                "SELECT c.id, c.source_id, c.revision_id, c.location_id, c.heading, c.text,"
+                " c.page, s.name AS title, 'source' AS kind, 0 AS rank FROM source_chunks c"
+                " JOIN sources s ON s.id = c.source_id"
+                " WHERE c.revision_id = ? AND c.location_id = ?"
+                " UNION ALL SELECT c.id, c.note_id, c.revision_id, c.location_id, c.heading,"
+                " c.text, NULL, n.title, n.kind, 0 FROM note_chunks c"
+                " JOIN library_nodes n ON n.id = c.note_id"
+                " WHERE c.revision_id = ? AND c.location_id = ?",
+                (revision_id, location_id, revision_id, location_id),
+            ).fetchone()
+            if row is not None:
+                out.append(((row["kind"] == "source" and "s" or "n", row["id"]), row))
+        return out
 
     @staticmethod
     def _match(

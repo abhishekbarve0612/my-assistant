@@ -28,6 +28,7 @@ from assistant.agent.tools import Tool, ToolCall
 from assistant.continuity.profile import ProfileProposal
 from assistant.core.clock import stamp
 from assistant.core.contracts import DomainError, OwnerContext
+from assistant.retrieval import embeddings
 
 MAX_LISTED = 8
 SNIPPET_CHARS = 300
@@ -695,31 +696,52 @@ def _in_quiet(at: time, start: str, end: str) -> bool:
 def find_in_conversations(
     services, ctx: OwnerContext, query: str, personal: bool, exclude_thread: str | None
 ) -> list[dict]:
-    """Messages matching the query's words, best first: a simple keyword match is enough
-    for one person's history. Personal (Me) threads only when `personal`."""
+    """Messages matching the query, best first: by its words, and by meaning when a local
+    embedding model is set (the two rankings merged). Personal (Me) threads only when
+    `personal`."""
     words = [w for w in re.findall(r"\w+", query.lower()) if len(w) > 2 and w not in _COMMON]
     if not words:
         return []
     words = sorted(set(words), key=len, reverse=True)[:5]
     like = " OR ".join("lower(m.text) LIKE ?" for _ in words)
+    visible = (
+        "SELECT m.id, m.text, m.role, m.created_at, t.title AS thread, w.title AS workspace,"
+        " t.id AS thread_id FROM messages m JOIN threads t ON t.id = m.thread_id"
+        " JOIN workspaces w ON w.id = t.workspace_id"
+        " WHERE m.owner_id = ? AND w.archived_at IS NULL AND (w.personal = 0 OR ?)"
+        " AND m.thread_id IS NOT ?"
+    )
+    scope = (ctx.owner_id, int(personal), exclude_thread)
     with services.workspaces.db.read() as conn:
         zone = _zone(conn, ctx)
         rows = conn.execute(
-            "SELECT m.text, m.role, m.created_at, t.title AS thread, w.title AS workspace,"
-            " t.id AS thread_id FROM messages m JOIN threads t ON t.id = m.thread_id"
-            " JOIN workspaces w ON w.id = t.workspace_id"
-            " WHERE m.owner_id = ? AND w.archived_at IS NULL AND (w.personal = 0 OR ?)"
-            f" AND m.thread_id IS NOT ? AND ({like}) ORDER BY m.created_at DESC LIMIT 200",
-            (ctx.owner_id, int(personal), exclude_thread, *(f"%{w}%" for w in words)),
+            f"{visible} AND ({like}) ORDER BY m.created_at DESC LIMIT 200",
+            (*scope, *(f"%{w}%" for w in words)),
         ).fetchall()
-    scored = []
-    for row in rows:
-        text = row["text"].lower()
-        score = sum(w in text for w in words)
-        scored.append((score, row["created_at"], row))
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        by_id = {row["id"]: row for row in rows}
+        scored = sorted(
+            rows,
+            key=lambda row: (sum(w in row["text"].lower() for w in words), row["created_at"]),
+            reverse=True,
+        )
+        keyword = [row["id"] for row in scored]
+        close: list[str] = []
+        embedder = embeddings.current()
+        vector = embeddings.query_vector(embedder, query)
+        if vector is not None:
+            candidates = f"SELECT 'message' AS kind, id AS item_key FROM ({visible})"
+            for key, _ in embeddings.nearest(
+                conn, embedder.model, vector, candidates, scope, MAX_LISTED * 2
+            ):
+                if key not in by_id:
+                    row = conn.execute(f"{visible} AND m.id = ?", (*scope, key)).fetchone()
+                    if row is None:
+                        continue
+                    by_id[key] = row
+                close.append(key)
+    order = embeddings.fuse(keyword, close) if close else keyword
     hits = []
-    for _, _, row in scored[:MAX_LISTED]:
+    for row in (by_id[key] for key in order[:MAX_LISTED]):
         text = " ".join(row["text"].split())
         first = min((text.lower().find(w) for w in words if w in text.lower()), default=0)
         start = max(0, first - 80)

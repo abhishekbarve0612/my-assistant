@@ -274,3 +274,23 @@ def test_the_mentor_gets_to_know_him_in_conversation(services, ctx, workspace):
     )
     assert yes["ok"], yes
     assert services.profiles.get(ctx).goals == ["Crack DSA rounds"]
+
+
+def test_past_conversations_are_found_by_meaning_too(services, ctx, workspace):
+    from assistant.retrieval import embeddings
+    from test_embeddings import ConceptEmbedder
+
+    test_conversations_are_searched_by_topic_and_me_stays_private(services, ctx, workspace)
+    query = "what did we say about the broker?"
+    assert find_in_conversations(services, ctx, query, False, None) == []  # no shared words
+    fake = ConceptEmbedder()
+    embeddings.configure(fake)
+    try:
+        db, clock = services.workspaces.db, services.workspaces.clock
+        assert embeddings.index_some(db, clock, fake) == 2
+        hits = find_in_conversations(services, ctx, query, False, None)
+        assert [h["thread"] for h in hits] == ["t-study"]  # Me stays out
+        both = find_in_conversations(services, ctx, query, True, None)
+        assert {h["thread"] for h in both} == {"t-study", "t-me"}
+    finally:
+        embeddings.configure(None)

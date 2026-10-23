@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     models: str | None = None
     # The local Ollama server.
     ollama_url: str = "http://127.0.0.1:11434"
+    # Search by meaning: an Ollama embedding model (`ollama pull nomic-embed-text`), or "off".
+    # Without it, or with Ollama stopped, search is keyword search alone.
+    embeddings_model: str = "nomic-embed-text"
     # Voice mode: a local speech server with OpenAI's audio API (mlx-audio or
     # Kokoro-FastAPI). "off" leaves read-aloud to the browser's own voice.
     speech: Literal["off", "local"] = "off"

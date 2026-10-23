@@ -45,6 +45,7 @@ from assistant.prep import service as prep
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
 from assistant.research import service as _research  # noqa: F401 - the study guide job
+from assistant.retrieval import embeddings
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
@@ -215,3 +216,20 @@ def _worker_models(ctx: WorkerContext) -> None:
 
 
 register_worker_start(_worker_models)
+
+
+def _embed(ctx: WorkerContext) -> None:
+    """Give new chunks and messages a vector, a few batches at a time (search by meaning)."""
+    embedder = embeddings.current()
+    if embedder is None:
+        embedder = embeddings.build(ctx.settings)
+        if embedder is None:
+            return
+        embeddings.configure(embedder)
+    for _ in range(EMBED_BATCHES):
+        if not embeddings.index_some(ctx.db, ctx.clock, embedder):
+            return
+
+
+EMBED_BATCHES = 4
+register_periodic("retrieval.embed", 30, _embed)

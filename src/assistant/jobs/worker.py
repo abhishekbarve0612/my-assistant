@@ -16,7 +16,7 @@ from assistant.config import Settings
 from assistant.core.clock import Clock, SystemClock
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
-from assistant.jobs.handlers import HANDLERS, Handler, JobRuntime, RetryableError
+from assistant.jobs.handlers import HANDLERS, Deferred, Handler, JobRuntime, RetryableError
 from assistant.jobs.service import HEARTBEAT_SECONDS, RUNTIME_LIMIT_SECONDS, JobService
 
 log = logging.getLogger(__name__)
@@ -107,6 +107,8 @@ async def run_once(
         )
     except TimeoutError:
         service.fail(job, worker_id, "the job ran out of time", retryable=True, code="timeout")
+    except Deferred as waiting:
+        service.defer(job, worker_id, waiting.until)
     except RetryableError as exc:
         service.fail(job, worker_id, str(exc), retryable=True, code="retryable")
     except Exception as exc:  # noqa: BLE001 - a handler bug must not stop the worker

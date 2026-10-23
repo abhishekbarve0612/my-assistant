@@ -170,7 +170,9 @@ class JobService:
         with self.db.write() as conn:
             self._recover_expired(conn, now)
             row = conn.execute(
-                "SELECT id FROM jobs WHERE state = 'queued' ORDER BY created_at, rowid LIMIT 1"
+                "SELECT id FROM jobs WHERE state = 'queued'"
+                " AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at, rowid LIMIT 1",
+                (stamp(now),),
             ).fetchone()
             if row is None:
                 return None
@@ -266,6 +268,21 @@ class JobService:
                 self._settle(conn, job.id, "queued", now, error=error)
             else:
                 self._settle(conn, job.id, "failed", now, error=error)
+            return self._load(conn, job.id)
+
+    def defer(self, job: Job, worker_id: str, until: datetime) -> Job:
+        """Put a running job back in the queue until `until`, without using up an attempt.
+        For a job waiting on a batch result; the batch record keeps its dispatch and hold."""
+        now = self.clock.now()
+        with self.db.write() as conn:
+            if not self._holds_lease(conn, job.id, worker_id, now):
+                return self._load(conn, job.id)
+            conn.execute(
+                "UPDATE jobs SET state = 'queued', attempts = MAX(attempts - 1, 0),"
+                " lease_owner = NULL, lease_expires_at = NULL, dispatched_at = NULL,"
+                " not_before = ?, updated_at = ? WHERE id = ?",
+                (stamp(until), stamp(now), job.id),
+            )
             return self._load(conn, job.id)
 
     def cancel(self, ctx: OwnerContext, job_id: str) -> Job:

@@ -62,11 +62,13 @@ class ResearchService:
         *,
         note_id: str | None = None,
         research: bool = False,
+        no_rush: bool = False,
     ) -> Job:
         """Queue a study guide (or, with `research`, a web research brief).
 
         With `note_id`, the job revises that guide and `input_revision` is the note revision
-        the owner asked against; otherwise it creates a new guide.
+        the owner asked against; otherwise it creates a new guide. With `no_rush`, the model
+        call goes through the batch API: cheaper, and usually ready within hours.
         """
         prompt = " ".join((prompt or "").split())
         if not prompt or len(prompt) > MAX_PROMPT:
@@ -77,7 +79,12 @@ class ResearchService:
             ctx,
             workspace_id,
             PREPARE_STUDY_GUIDE,
-            {"prompt": prompt, "note_id": note_id, "research": bool(research)},
+            {
+                "prompt": prompt,
+                "note_id": note_id,
+                "research": bool(research),
+                **({"no_rush": True} if no_rush else {}),
+            },
             request_id,
             input_revision=input_revision,
         )

@@ -189,7 +189,11 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
     if row["kind"] == "exercise":
         try:
             made = Exercises(db, clock, runtime.service).request(
-                job.ctx, "misconception", row["target_id"], f"prep-exercise:{row['id']}"
+                job.ctx,
+                "misconception",
+                row["target_id"],
+                f"prep-exercise:{row['id']}",
+                no_rush=True,  # prepared ahead of time: the batch API is fine
             )
         except DomainError as refused:
             return {"state": "skipped", "reason": refused.message, "at": at}

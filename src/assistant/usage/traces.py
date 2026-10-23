@@ -70,6 +70,18 @@ class Traced:
         finally:
             self._record(request, started, int((time.monotonic() - began) * 1000), outcome, usage)
 
+    async def submit_batch(self, request: ModelRequest, custom_id: str) -> str:
+        return await self.inner.submit_batch(request, custom_id)
+
+    async def batch_events(self, request: ModelRequest, batch_id: str, custom_id: str):
+        """A batched call is traced once, when its result comes in."""
+        events = await self.inner.batch_events(batch_id, custom_id)
+        if events is not None:
+            usage = next((e.payload for e in reversed(events) if e.type == "usage"), None)
+            failed = any(e.type == "failed" for e in events)
+            self._record(request, self.clock.now(), 0, "failed" if failed else "ok", usage)
+        return events
+
     def _record(self, request, started, duration_ms: int, outcome: str, usage) -> None:
         who = request.attribution or {}
         if not who.get("owner_id"):

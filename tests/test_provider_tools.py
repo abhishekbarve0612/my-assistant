@@ -243,3 +243,58 @@ async def test_unknown_server_tool_is_refused_before_dispatch():
     assert events[0].payload["code"] == "tools_unsupported"
     assert events[0].payload["not_dispatched"] is True
     assert calls == []
+
+
+async def test_a_batched_call_is_submitted_polled_and_read_at_the_batch_rate():
+    seen: list[tuple[str, str]] = []
+    state = {"status": "in_progress"}
+    batch = {
+        "id": "msgbatch_1",
+        "type": "message_batch",
+        "processing_status": "in_progress",
+        "request_counts": {"processing": 1, "succeeded": 0, "errored": 0, "canceled": 0,
+                           "expired": 0},
+        "created_at": "2026-10-23T00:00:00Z",
+        "expires_at": "2026-10-24T00:00:00Z",
+        "ended_at": None,
+        "archived_at": None,
+        "cancel_initiated_at": None,
+        "results_url": None,
+    }  # fmt: skip
+    message = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [{"type": "text", "text": '{"ok": true}'}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 300, "output_tokens": 40},
+    }
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append((request.method, request.url.path))
+        if request.method == "POST":
+            body = json.loads(request.content)
+            assert body["requests"][0]["custom_id"] == "call-1"
+            assert "stream" not in body["requests"][0]["params"]
+            return httpx2.Response(200, json=batch)
+        if request.url.path.endswith("/results"):
+            line = {"custom_id": "call-1", "result": {"type": "succeeded", "message": message}}
+            return httpx2.Response(200, text=json.dumps(line) + "\n")
+        ended = state["status"] == "ended"
+        url = "https://api.anthropic.com/v1/messages/batches/msgbatch_1/results"
+        status = {"processing_status": state["status"], "results_url": url if ended else None}
+        return httpx2.Response(200, json={**batch, **status})
+
+    model = model_with(handler)
+    assert model.capabilities.batch
+    assert await model.submit_batch(REQUEST, "call-1") == "msgbatch_1"
+    assert await model.batch_events(REQUEST, "msgbatch_1", "call-1") is None
+    state["status"] = "ended"
+    events = await model.batch_events(REQUEST, "msgbatch_1", "call-1")
+    kinds = [e.type for e in events]
+    assert kinds == ["text_delta", "usage", "completed"]
+    assert events[0].payload["text"] == '{"ok": true}'
+    assert events[1].payload["parts"][0]["batch"] is True
+    assert seen[-1] == ("GET", "/v1/messages/batches/msgbatch_1/results")

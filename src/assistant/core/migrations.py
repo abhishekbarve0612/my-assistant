@@ -1372,6 +1372,29 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX model_calls_turn ON model_calls(turn_id)
         """,
     ),
+    (
+        801,
+        """
+        ALTER TABLE jobs ADD COLUMN not_before TEXT;
+        CREATE TABLE model_batches (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            job_id TEXT,
+            call_key TEXT NOT NULL,
+            custom_id TEXT NOT NULL,
+            model TEXT NOT NULL,
+            provider_batch_id TEXT,
+            state TEXT NOT NULL CHECK (state IN ('submitted', 'ended')),
+            reservation_id TEXT,
+            events_json TEXT,
+            reconciled INTEGER NOT NULL DEFAULT 0,
+            polls INTEGER NOT NULL DEFAULT 0,
+            submitted_at TEXT NOT NULL,
+            ended_at TEXT,
+            UNIQUE (owner_id, call_key)
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

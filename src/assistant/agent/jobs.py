@@ -100,6 +100,7 @@ async def call_policy(
         server_tools=server,
         server_tool_uses={name: SERVER_TOOL_MAX_USES[name] for name in server},
     )
+    call = f"{name}{':' + name_suffix if name_suffix else ''}"
     return await run_policy(
         job.ctx,
         p,
@@ -107,9 +108,12 @@ async def call_policy(
         model,
         budgets=BudgetService(db, clock),
         study_session_id=session,
-        request_id=f"job:{job.id}:{job.attempts}:{name}{':' + name_suffix if name_suffix else ''}",
+        request_id=f"job:{job.id}:{job.attempts}:{call}",
         inputs=inputs,
         on_dispatch=runtime.mark_dispatch,
+        # Work nobody is waiting on goes through the batch API, at about half the price.
+        batch_key=f"job:{job.id}:{call}" if job.payload.get("no_rush") else None,
+        job_id=job.id,
     )
 
 

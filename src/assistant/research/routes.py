@@ -19,6 +19,7 @@ class PrepareGuide(BaseModel):
     note_id: str | None = None
     input_revision: str | None = None
     research: bool = False
+    no_rush: bool = False
     request_id: str = RequestId
 
 
@@ -44,5 +45,6 @@ def prepare_guide(workspace_id: str, body: PrepareGuide, ctx: Owner, request: Re
         body.request_id,
         note_id=body.note_id,
         research=body.research,
+        no_rush=body.no_rush,
     )
     return {"job": job.to_json()}

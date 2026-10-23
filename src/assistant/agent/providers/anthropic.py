@@ -17,6 +17,7 @@ the loop sends it back unchanged in the next round.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import AsyncIterator
 
 import anthropic
@@ -71,6 +72,7 @@ class AnthropicModel:
             usage=True,
             conservative_quote=True,
             paid=True,
+            batch=True,
         )
 
     def params(self, request: ModelRequest) -> dict:
@@ -171,24 +173,73 @@ class AnthropicModel:
                         part = _part(event.message.model, event.message.usage, None)
                         yield ModelEvent("usage", usage_payload((part,), final=False))
                 final = await stream.get_final_message()
+        for event in _final_events(final):
+            yield event
 
-        payload = usage_payload(_final_usage(final), final=True)
-        server_use = getattr(final.usage, "server_tool_use", None)
-        payload["web_searches"] = int(getattr(server_use, "web_search_requests", 0) or 0)
-        payload["web_fetches"] = int(getattr(server_use, "web_fetch_requests", 0) or 0)
-        yield ModelEvent("usage", payload)
-        if final.stop_reason == "refusal":
-            yield ModelEvent(
-                "failed",
-                {"code": "declined", "message": "The model declined this.", "retryable": False},
+    # Message Batches (V4 task H5): no server-side fallback there, and no streaming.
+
+    async def submit_batch(self, request: ModelRequest, custom_id: str) -> str:
+        params = self.params(request)
+        with _mapped_errors():
+            batch = await self._client.messages.batches.create(
+                requests=[{"custom_id": custom_id, "params": params}]
             )
-            return
-        content = [block.model_dump(mode="json", exclude_none=True) for block in final.content]
-        if final.stop_reason != "max_tokens":
-            for block in final.content:
-                if block.type == "tool_use":
-                    yield ModelEvent(
-                        "tool_call",
-                        {"id": block.id, "name": block.name, "arguments": block.input},
-                    )
-        yield ModelEvent("completed", {"stop_reason": final.stop_reason, "content": content})
+        return batch.id
+
+    async def batch_events(
+        self, request: ModelRequest, batch_id: str, custom_id: str
+    ) -> list[ModelEvent] | None:
+        """The call's events once the batch has ended, or None while it is still running."""
+        with _mapped_errors():
+            batch = await self._client.messages.batches.retrieve(batch_id)
+            if batch.processing_status != "ended":
+                return None
+            async for item in await self._client.messages.batches.results(batch_id):
+                if item.custom_id != custom_id:
+                    continue
+                if item.result.type == "succeeded":
+                    events = list(_final_events(item.result.message, batch=True))
+                    text = "".join(b.text for b in item.result.message.content if b.type == "text")
+                    return [ModelEvent("text_delta", {"text": text}), *events]
+                # errored, canceled or expired: nothing was charged.
+                return [_batch_failure(item.result.type)]
+        return [_batch_failure("missing")]
+
+
+def _batch_failure(kind: str) -> ModelEvent:
+    return ModelEvent(
+        "failed",
+        {
+            "code": "batch_" + kind,
+            "message": f"The batched call did not finish ({kind}).",
+            "retryable": False,
+            "not_dispatched": True,
+        },
+    )
+
+
+def _final_events(final, *, batch: bool = False):
+    """Usage, any refusal, tool calls and the completed content of a final message."""
+    parts = _final_usage(final)
+    if batch:
+        parts = tuple(dataclasses.replace(p, batch=True) for p in parts)
+    payload = usage_payload(parts, final=True)
+    server_use = getattr(final.usage, "server_tool_use", None)
+    payload["web_searches"] = int(getattr(server_use, "web_search_requests", 0) or 0)
+    payload["web_fetches"] = int(getattr(server_use, "web_fetch_requests", 0) or 0)
+    yield ModelEvent("usage", payload)
+    if final.stop_reason == "refusal":
+        yield ModelEvent(
+            "failed",
+            {"code": "declined", "message": "The model declined this.", "retryable": False},
+        )
+        return
+    content = [block.model_dump(mode="json", exclude_none=True) for block in final.content]
+    if final.stop_reason != "max_tokens":
+        for block in final.content:
+            if block.type == "tool_use":
+                yield ModelEvent(
+                    "tool_call",
+                    {"id": block.id, "name": block.name, "arguments": block.input},
+                )
+    yield ModelEvent("completed", {"stop_reason": final.stop_reason, "content": content})

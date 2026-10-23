@@ -133,6 +133,8 @@ class Capabilities:
     conservative_quote: bool = False
     # A paid model needs a budget reservation before every call.
     paid: bool = False
+    # Can take requests through a batch API (submit_batch / batch_events), at a discount.
+    batch: bool = False
 
 
 class ModelPort(Protocol):

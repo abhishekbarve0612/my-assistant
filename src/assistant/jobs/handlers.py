@@ -20,6 +20,14 @@ class RetryableError(Exception):
     """A failure known to be safe to retry: nothing was dispatched to a provider."""
 
 
+class Deferred(Exception):  # noqa: N818 - a signal, not an error
+    """The job is waiting on work elsewhere (a batch result); run it again after `until`."""
+
+    def __init__(self, until) -> None:
+        super().__init__(f"waiting until {until}")
+        self.until = until
+
+
 @dataclass
 class JobRuntime:
     service: JobService

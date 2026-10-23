@@ -72,9 +72,11 @@ class Exercises:
         request_id: str,
         *,
         teach_back: bool = False,
+        no_rush: bool = False,
     ) -> dict:
         """A new exercise for a misconception or recall item. A teach-back is ready at once;
-        a generated one is prepared in the background."""
+        a generated one is prepared in the background, through the batch API when `no_rush`
+        (nobody is waiting on it)."""
         if teach_back and target_kind != "misconception":
             raise DomainError("invalid", "Teach-back is for misconceptions.")
 
@@ -128,7 +130,9 @@ class Exercises:
                 conn, ctx, request_id, "exercise.request", payload, mutation, self.clock
             )
         if made["format"] != "teach_back":
-            self._generate(ctx, made["id"], made["workspace_id"], f"exercise:{made['id']}")
+            self._generate(
+                ctx, made["id"], made["workspace_id"], f"exercise:{made['id']}", no_rush=no_rush
+            )
         return self.get(ctx, made["id"])
 
     def retry(self, ctx: OwnerContext, exercise_id: str, request_id: str) -> dict:
@@ -149,8 +153,11 @@ class Exercises:
             raise DomainError("conflict", "There is nothing to try again on this exercise.")
         return self.get(ctx, exercise_id)
 
-    def _generate(self, ctx: OwnerContext, exercise_id: str, workspace_id: str, key: str) -> None:
-        job = self.jobs.enqueue(ctx, workspace_id, EXERCISE_JOB, {"exercise_id": exercise_id}, key)
+    def _generate(
+        self, ctx: OwnerContext, exercise_id: str, workspace_id: str, key: str, no_rush=False
+    ) -> None:
+        payload = {"exercise_id": exercise_id, **({"no_rush": True} if no_rush else {})}
+        job = self.jobs.enqueue(ctx, workspace_id, EXERCISE_JOB, payload, key)
         with self.db.write() as conn:
             conn.execute("UPDATE exercises SET job_id = ? WHERE id = ?", (job.id, exercise_id))
 

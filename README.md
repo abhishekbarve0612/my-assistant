@@ -14,18 +14,17 @@ npm --prefix web ci && npm --prefix web run build
 uv run python -m assistant run        # http://127.0.0.1:8000: the app, its API and the background worker
 ```
 
-It starts in **demo mode**: replies are free placeholders, and no model is called. To use real models, put these in `.env` (or the environment), then set a session and daily spending limit in Settings:
+It starts in **demo mode**: replies are free placeholders, and no model is called. To use real models, copy `.env.example` to `.env`, add a key or start Ollama, and set a session and daily spending limit in Settings:
 
 ```sh
 ASSISTANT_PROVIDER_MODE=live
-ASSISTANT_CONVERSATION_MODEL=...      # tutoring, coaching, study guides, note reviews
-ASSISTANT_BACKGROUND_MODEL=...        # preparation, exercises, imports (a cheaper model)
-ASSISTANT_LIGHT_MODEL=...             # optional: bookmarks, recall items, misconception checks
-ASSISTANT_BRAVE_API_KEY=...           # optional: Brave Search (set its price in Settings)
-ANTHROPIC_API_KEY=...
+ASSISTANT_PRIMARY_MODEL=claude-sonnet     # chat; you can switch it in the app
+ASSISTANT_BACKGROUND_MODEL=claude-haiku   # preparation, exercises, imports
+ASSISTANT_LIGHT_MODEL=ollama-qwen3-8b     # bookmarks, recall items (free, local)
+ANTHROPIC_API_KEY=...                     # or OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, ...
 ```
 
-Paid work is refused until both limits are set. [Setup](docs/operations/setup.md) covers every setting, source folders, and connecting Google Calendar. [Backup and restore](docs/operations/backup-restore.md) and [hosting](docs/operations/hosting.md) cover the rest of operations.
+Paid work is refused until both limits are set; free and local models need none. [Setup](docs/operations/setup.md) walks through everything in order: keys, Ollama, Google Calendar and Gmail, and the phone over Tailscale. [Models](docs/operations/models.md) covers model configuration and the API for the model picker. [Backup and restore](docs/operations/backup-restore.md) and [hosting](docs/operations/hosting.md) cover the rest of operations.
 
 For web development with hot reload, run `npm --prefix web run dev` (http://127.0.0.1:5173, proxied to the API).
 

@@ -468,3 +468,16 @@ async def test_a_turn_says_when_the_fallback_model_answered(db, clock, owner):
     events = await collect_turn(service, owner, turn_id)
     notes = [e for e in events if e["type"] == "tool_activity"]
     assert notes and "Ollama is down" in json.dumps(notes[0]["payload"])
+
+
+def test_the_env_example_loads_and_its_models_resolve(monkeypatch):
+    from pathlib import Path
+
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ASSISTANT_CONVERSATION_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    example = Path(__file__).parent.parent / ".env.example"
+    settings = Settings(_env_file=example)
+    assert settings.provider_mode == "demo" and settings.anthropic_api_key is None
+    cat = catalog()
+    for name in (settings.primary_model, settings.background_model, settings.light_model):
+        assert cat.get(name) is not None

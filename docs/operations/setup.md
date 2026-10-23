@@ -1,101 +1,213 @@
 # Setup
 
-V1 runs on your Mac, bound to `127.0.0.1`. Nothing is reachable from other devices, and no
-passphrase is needed while the app stays on loopback.
+Everything the app needs from you, in the order to do it. Steps 1 to 3 give a working app in
+demo mode with no keys; each later step turns on one more thing and can be done any time.
 
-## First run
+The app runs on your Mac, bound to `127.0.0.1`. Nothing is reachable from other devices
+until you set up the phone (step 8), and no passphrase is needed while it stays on loopback.
+
+| Step | What it turns on | Needs |
+| --- | --- | --- |
+| 1. Install and run | The app in demo mode | uv, Node |
+| 2. `.env` | Your settings | Nothing |
+| 3. Passphrase | Sign-in for the phone and other devices | Nothing |
+| 4. Local models (Ollama) | Free, private replies on the Mac | About 6 GB of disk |
+| 5. Model keys | Claude, OpenAI and free cloud models | Accounts and keys |
+| 6. Go live | Real replies, within spending limits | Step 4 or 5 |
+| 7. Google | Calendar reminders and Gmail suggestions | A Google Cloud project |
+| 8. Phone | The app on Android and iPhone | Tailscale |
+| 9. Optional extras | Brave search, source folders, bookmarklet | See each |
+
+## 1. Install and run
 
 ```sh
+brew install uv node        # once, if you don't have them
 uv sync
-uv run python -m assistant run      # API and worker on http://127.0.0.1:8000
-npm --prefix web ci && npm --prefix web run build   # served at / once web/dist exists
+npm --prefix web ci && npm --prefix web run build   # the web app, served at / once built
+uv run python -m assistant run                       # API and worker on http://127.0.0.1:8000
 ```
 
-Settings are environment variables prefixed with `ASSISTANT_`, or lines in a `.env` file in
-the directory you start the app from.
+Open http://127.0.0.1:8000. In demo mode replies are scripted and free, so you can click
+through everything before adding any keys.
 
-| Setting | Default | What it does |
+## 2. Settings in `.env`
+
+```sh
+cp .env.example .env
+```
+
+[`.env.example`](../../.env.example) explains every setting. Restart the app after you change
+`.env`; variables already set in your terminal win over it. A line like `KEY=` means "not set".
+
+## 3. Owner passphrase
+
+```sh
+uv run python -m assistant init
+```
+
+The phone and any non-loopback address always ask for it. Choose a long one.
+
+## 4. Local models with Ollama (recommended)
+
+Ollama runs open models on the Mac for free, and nothing leaves the machine. On a 16 GB
+M-series Mac, Qwen3 8B (about 5 GB) runs well next to the app; Qwen3 4B is the lighter option.
+
+1. Install it from https://ollama.com/download, or `brew install ollama`. The app version
+   starts at login on its own. With Homebrew, use `brew services start ollama`.
+2. Pull the models:
+
+   ```sh
+   ollama pull qwen3:8b
+   ollama pull qwen3:4b     # optional, faster for small jobs
+   ```
+
+3. Check that the assistant sees them: `GET /api/v1/models` shows `"available": true` for
+   `ollama-qwen3-8b`. If not, `unavailable_reason` says why (not running, or not pulled).
+
+Good to know:
+
+- The first reply after a while is slower, since Ollama loads the model into memory.
+- Long conversations need a bigger context than Ollama's default. If replies seem to forget
+  the start of a thread, start Ollama with a larger one, for example
+  `OLLAMA_CONTEXT_LENGTH=16384 ollama serve`.
+- Qwen3 thinks before it answers. The app hides that thinking, but it takes time; a model
+  without it (for example `ollama:llama3.1:8b`) is quicker for light calls.
+- Not every local model handles tools. Qwen3 and Llama 3.1 or later do. A model added with
+  `"tools": false` still chats, just without notes, reminders or other tools.
+- Another Ollama server is fine: set `ASSISTANT_OLLAMA_URL`.
+
+## 5. Model keys
+
+Add the keys you have to `.env`. Each model appears as available once its key is set.
+
+| Provider | Key | Where | Cost in the app |
+| --- | --- | --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` | https://platform.claude.com/settings/keys | List price, counted against your limits |
+| OpenAI | `OPENAI_API_KEY` | https://platform.openai.com/api-keys | List price, counted against your limits |
+| Google AI Studio | `GEMINI_API_KEY` | https://aistudio.google.com/apikey | $0 (free tier, rate limited) |
+| Groq | `GROQ_API_KEY` | https://console.groq.com/keys | $0 (free tier, rate limited) |
+| OpenRouter | `OPENROUTER_API_KEY` | https://openrouter.ai/settings/keys | $0 for `:free` models |
+
+Free cloud tiers may use your prompts to improve their models. Keep personal work on Ollama
+or a paid key.
+
+### Which model does what
+
+| Setting | Used for | Recommended |
 | --- | --- | --- |
-| `ASSISTANT_DATA_DIR` | `data` | Database, blobs, exports and backups. Never put it inside a source folder. |
-| `ASSISTANT_TIMEZONE` | `Asia/Kolkata` | Dates for daily plans, reminders and daily budgets. |
-| `ASSISTANT_PROVIDER_MODE` | `demo` | `demo` makes no paid calls. `live` sends model work to Anthropic. |
-| `ASSISTANT_CONVERSATION_MODEL` | unset | Tutoring, coaching, study guides and note reviews. |
-| `ASSISTANT_BACKGROUND_MODEL` | unset | Preparation, exercises, question imports and other background jobs (a cheaper model). |
-| `ASSISTANT_LIGHT_MODEL` | background model | Small structured jobs: bookmarks, recall questions, misconception checks. Use the cheapest model whose evals pass. |
-| `ASSISTANT_BRAVE_API_KEY` | unset | Brave Search, for web research on models without their own search. Also set its price per 1,000 searches in Settings > Web research; without a price Brave stays off. |
-| `ASSISTANT_ANTHROPIC_API_KEY` | unset | Also read from `ANTHROPIC_API_KEY`. |
-| `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar and Gmail (below). |
-| `ASSISTANT_GOOGLE_MAIL_REDIRECT_URI` | `http://127.0.0.1:8000/api/v1/mail/callback` | Where Google returns after the Gmail sign-in. |
-| `ASSISTANT_PHONE_HOST` | unset | The Mac's Tailscale name for phone access. See [phone.md](phone.md). |
-| `ASSISTANT_PUSH_CONTACT` | unset | Contact address push services see for this sender (`mailto:` or `https:`). Defaults to `https://` plus the phone host. |
+| Primary (picked in the app; default `ASSISTANT_PRIMARY_MODEL`) | Chat with every role, study guides, note reviews, interview feedback | `claude-sonnet`, or `claude-haiku` to spend less |
+| `ASSISTANT_BACKGROUND_MODEL` | Preparation, exercises, imports | `claude-haiku` (Batches halve the price) |
+| `ASSISTANT_LIGHT_MODEL` | Bookmarks, recall questions, misconception checks | `ollama-qwen3-8b` |
+| `ASSISTANT_FALLBACK_MODEL` | Answers when the primary can't be reached right now | `claude-haiku` |
+| `ASSISTANT_POLICY_MODELS` | One policy on its own model | Only when a policy needs it |
 
-## Going live: set a spending limit first
+Prices for Claude and OpenAI models are built in and dated. To add a model or correct a
+price, use `ASSISTANT_MODELS` (see `.env.example`). A premium model with no price is
+refused in live mode, so the daily limit always holds. [models.md](models.md) has the API
+for the model picker and the cost report.
 
-Live mode refuses paid work until a session limit and a daily limit are set. Set both in
-Settings, or with `PATCH /api/v1/budgets`
-(`{"session_limit_usd": "0.50", "day_limit_usd": "2.00", "request_id": "..."}`).
-`GET /api/v1/usage` shows today's spending against the daily limit.
+## 6. Go live, with a spending limit first
 
-## Source folders
+1. Set `ASSISTANT_PROVIDER_MODE=live` and restart.
+2. In Settings, set a session limit and a daily limit (or `PATCH /api/v1/budgets` with
+   `{"session_limit_usd": "0.50", "day_limit_usd": "2.00", "request_id": "..."}`). Paid calls
+   are refused until both exist. Free and local models don't need them.
+3. Send one message. `GET /api/v1/usage` shows today's spending, and
+   `GET /api/v1/usage/costs` shows spending per day and model (`?format=csv` downloads it).
+
+## 7. Google: Calendar reminders and Gmail
+
+One OAuth client covers both. Do this once in [Google Cloud Console](https://console.cloud.google.com):
+
+1. Create a project. Enable the **Google Calendar API** and, for mail, the **Gmail API**.
+2. Set up the OAuth consent screen as **External**, in testing, and add your own Google
+   account as a **test user**. Add the scopes `calendar.app.created` and, for mail,
+   `gmail.readonly`.
+3. Create an OAuth client of type **Web application** with these redirect URIs:
+   - `http://127.0.0.1:8000/api/v1/calendar/callback`
+   - `http://127.0.0.1:8000/api/v1/mail/callback`
+4. Download the client JSON somewhere outside the data directory and set
+   `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE=/path/to/client_secret.json`. If you run on another
+   port, also set `ASSISTANT_GOOGLE_REDIRECT_URI` and `ASSISTANT_GOOGLE_MAIL_REDIRECT_URI`.
+5. Restart, then in Settings choose **Connect calendar**, and for mail name a label and choose
+   **Connect Gmail**. Connect from the Mac's browser, since Google sends you back to
+   `127.0.0.1`.
+
+While the consent screen is in testing mode, Google ends the sign-in after 7 days, and
+Settings asks you to connect again.
+
+### Calendar
+
+Reminders are written as events in a calendar the app creates. The `calendar.app.created`
+scope lets it see and change only that calendar. Your phone shows the events once that
+calendar is visible in the Google Calendar app, whether or not the Mac is awake.
+
+To revoke access, choose Disconnect in Settings (this removes the stored token), and remove
+the app under "Third-party access" in your Google account if you want Google to forget the
+grant too. The events already written stay in the app's calendar until you delete it.
+
+### Gmail (one label, read-only)
+
+The assistant turns bills, renewals, interviews and deadlines from your mail into suggested
+to-dos. It reads only messages with the label you choose (default `Assistant`; a Gmail filter
+can add it for you). Google cannot narrow `gmail.readonly` to one label, so the app does: it
+lists only that label and drops any message without it unread.
+
+The app checks the label every hour, or when you choose Check now. Each new message is read
+once, and only what was found is kept: kind, title, date, amount, the line it came from, and a
+link back to Gmail. The body is never stored. Suggestions are personal: the mentor sees
+pending ones, the tutor and coach never do. The sign-in token is kept in
+`secrets/google-gmail-token.json`, separate from the calendar's.
+
+Disconnect in Settings revokes the token and deletes everything extracted. To-dos you already
+added stay unless you untick "Keep to-dos I added from mail".
+
+## 8. Phone access through Tailscale
+
+Tailscale is a private network of only your own devices. The app keeps listening on
+`127.0.0.1`, and `tailscale serve` gives the Mac an HTTPS address only your devices can open.
+You don't need your own TLS certificate, an open port or a router change: Tailscale provides
+the certificate. Full details are in [phone.md](phone.md).
+
+1. Do step 3 (passphrase) first.
+2. Install Tailscale on the Mac and the phones, signed in to the same account.
+3. In the Tailscale admin console, under DNS, turn on **MagicDNS** and then **HTTPS
+   certificates**.
+4. Find the Mac's name with `tailscale status` (it looks like `my-mac.tail1234.ts.net`), set
+   `ASSISTANT_PHONE_HOST=my-mac.tail1234.ts.net` in `.env`, and restart the app.
+5. Run `tailscale serve --bg 8000`. It keeps serving after restarts.
+6. On the phone, open `https://my-mac.tail1234.ts.net` with Tailscale connected and sign in.
+   Install it: Chrome's *Install app* on Android, Safari's Share then *Add to Home Screen* on
+   iPhone. Turn on notifications from Settings inside the installed app.
+
+The phone works only while the Mac is awake and the app is running. If the phone ever shows
+the app without asking for the passphrase, stop serving with `tailscale serve --https=443 off`.
+
+## 9. Optional extras
+
+### Brave web search
+
+Claude models search with Anthropic's own tool. Other models can use Brave, at $5 per 1,000
+searches (about $3 a month at 10 search turns a day). Set `ASSISTANT_BRAVE_API_KEY` and the
+price in Settings > Web research; without both, Brave stays off.
+
+### Source folders
 
 Add a folder of notes in Settings, or with `POST /api/v1/source-folders`
 (`path`, `kind` = `web_notes` or `plain`, optional `scan_interval_s` and `workspace_ids`).
 The first scan starts at once and later scans run on the interval. If a folder is moved or
 unmounted, the startup check logs a warning and the folder's sources stay as they were.
 
-## Google Calendar (reminders on your phone)
-
-Reminders are written as events in a calendar the app creates in your Google account. The app
-only asks for the `calendar.app.created` scope, so it can see and change only that calendar.
-
-1. In Google Cloud Console, create a project, enable the Google Calendar API, and create an
-   OAuth client ("Web application"). Add the redirect URI
-   `http://127.0.0.1:8000/api/v1/calendar/callback`. While the consent screen is in testing,
-   add your Google account as a test user.
-2. Download the client JSON somewhere outside the data directory and set
-   `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE=/path/to/client_secret.json`. If you run on another
-   port, also set `ASSISTANT_GOOGLE_REDIRECT_URI` to match the registered URI.
-3. Restart the app and choose Connect calendar in Settings. Your phone shows the events once
-   the calendar is visible in the Google Calendar app.
-
-To revoke access, choose Disconnect in Settings (this removes the stored token), and remove
-the app under "Third-party access" in your Google account if you want Google to forget the
-grant too. The events already written stay in the app's calendar until you delete it.
-
-## Gmail (one label, read-only)
-
-The assistant can turn bills, renewals, interviews and deadlines from your mail into
-suggested to-dos. It reads only messages that carry one label you choose (default
-`Assistant`; a Gmail filter can add it for you).
-
-1. Use the same OAuth client as the calendar. Enable the Gmail API in the same Google Cloud
-   project, add the scope `gmail.readonly` to the consent screen, and register
-   `http://127.0.0.1:8000/api/v1/mail/callback` as a second redirect URI.
-2. In Settings > Gmail, name the label and choose Connect Gmail. Google shows its own consent
-   screen; the sign-in token is kept in `secrets/google-gmail-token.json`, separate from the
-   calendar's.
-3. The app checks the label every hour (or when you choose Check now). Each new message is
-   read once; only what was found is kept (kind, title, date, amount, the line it came from,
-   and a link back to Gmail). The body is never stored.
-
-Google cannot narrow `gmail.readonly` to one label, so the app does: it lists only that label
-and drops any message without it unread. Suggestions are personal: the mentor sees pending
-ones, the tutor and coach never do. While the consent screen is in testing mode, Google ends
-the sign-in after 7 days; Settings then asks you to connect again.
-
-Disconnect in Settings revokes the token and deletes everything extracted. To-dos you already
-added stay unless you untick "Keep to-dos I added from mail".
-
-## Capture from the browser (bookmarklet)
+### Capture from the browser (bookmarklet)
 
 In Settings > Capture from the browser, choose Set up this device. That browser gets its own
 capture key (kept in the app's local storage, never in the bookmarklet), and the section shows
 a "Save to assistant" link: drag it to the bookmarks bar. On a phone, copy it and paste it as a
 bookmark's address; open the app over Tailscale first, so the bookmarklet points there.
 
-On any page, click the bookmark. It opens the app's capture page and hands it the page's
-address, title and text (or only what you selected). The capture page shows exactly what will
-be saved; choose the workspace and Save. The source keeps the page address as its origin.
+On any page, click the bookmark. It opens the app's capture page with the page's address,
+title and text (or only what you selected). The capture page shows exactly what will be saved;
+choose the workspace and Save.
 
 - The bookmarklet reads nothing but the address, title and text. The capture page sends the
   key as a bearer header and never sends cookies; a session cookie alone cannot capture.
@@ -103,8 +215,14 @@ be saved; choose the workspace and Save. The source keeps the page address as it
   protected readers are not captured.
 - Revoke a device in the same section; its capture page then says capture was turned off.
 
-## Checks
+## Is it working?
 
-`GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5
-support, files the database references but cannot find, missing source folders, and a
-missing Google client file. The checks only report; they never repair or reset anything.
+- `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5
+  support, files the database references but cannot find, missing source folders, and a
+  missing Google client file. The checks only report; they never repair or reset anything.
+- `GET /api/v1/models` lists each model and whether it can be used now.
+- `GET /api/v1/settings/model` shows the primary chat model, what is serving right now, and
+  the other stages.
+- In live mode, one chat message should show a cost in `GET /api/v1/usage/costs`, or $0 for a
+  local model.
+- On the phone, Settings > Phone notifications > *Send a test*.

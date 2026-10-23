@@ -1504,6 +1504,27 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE library_nodes ADD COLUMN against_json TEXT NOT NULL DEFAULT '[]'
         """,
     ),
+    (
+        903,
+        # Free search: the app's own search tries SearXNG, Tavily and Brave, so the mode
+        # "brave" becomes "search" and Tavily gets its own price.
+        """
+        CREATE TABLE research_settings_new (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL CHECK (mode IN ('auto', 'provider', 'search', 'off')),
+            brave_price_microusd INTEGER CHECK (brave_price_microusd >= 0),
+            tavily_price_microusd INTEGER CHECK (tavily_price_microusd >= 0),
+            updated_at TEXT NOT NULL
+        );
+        INSERT INTO research_settings_new
+            (owner_id, mode, brave_price_microusd, tavily_price_microusd, updated_at)
+            SELECT owner_id, CASE mode WHEN 'brave' THEN 'search' ELSE mode END,
+                brave_price_microusd, NULL, updated_at
+            FROM research_settings;
+        DROP TABLE research_settings;
+        ALTER TABLE research_settings_new RENAME TO research_settings
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

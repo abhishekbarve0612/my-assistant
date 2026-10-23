@@ -17,6 +17,8 @@ SNIPPET_CHARS = 400
 
 
 class BraveSearch:
+    name = "brave"
+
     def __init__(
         self,
         api_key: str,

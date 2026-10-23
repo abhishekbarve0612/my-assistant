@@ -53,9 +53,11 @@ def prepare_guide(workspace_id: str, body: PrepareGuide, ctx: Owner, request: Re
 
 
 class ResearchSettings(BaseModel):
-    mode: Literal["auto", "provider", "brave", "off"] | None = None
+    # "brave" is the old name for "search" (the app's own search).
+    mode: Literal["auto", "provider", "search", "brave", "off"] | None = None
     # Price per Brave search, in millionths of a dollar ($5 per 1,000 searches is 5000).
     brave_price_microusd: int | None = Field(default=None, ge=0, le=100_000)
+    tavily_price_microusd: int | None = Field(default=None, ge=0, le=100_000)
 
 
 @router.get("/research/settings")

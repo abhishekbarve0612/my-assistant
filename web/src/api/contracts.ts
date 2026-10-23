@@ -133,10 +133,23 @@ export interface TraceUnit {
   estimated: boolean;
 }
 
-export type ResearchMode = "auto" | "provider" | "brave" | "off";
+export type ResearchMode = "auto" | "provider" | "search" | "off";
+export type SearchEngineName = "searxng" | "tavily" | "brave";
+
+export interface SearchEngine {
+  name: SearchEngineName;
+  configured: boolean;
+  free: boolean;
+  price_microusd: number | null;
+  ready: boolean;
+}
 
 export interface ResearchSettings {
   mode: ResearchMode;
+  /** Tried in this order (cheapest first); the next one answers when one fails. */
+  engines: SearchEngine[];
+  search_ready: boolean;
+  tavily_price_microusd: number | null;
   brave_price_microusd: number | null;
   brave_configured: boolean;
   brave_ready: boolean;

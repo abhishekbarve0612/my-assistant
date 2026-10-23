@@ -96,6 +96,17 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ASSISTANT_BRAVE_API_KEY", "BRAVE_API_KEY"),
     )
 
+    # Free and cheap search beside Brave. SearXNG runs on the Mac (its address, e.g.
+    # http://127.0.0.1:8888); Tavily has a free monthly allowance and needs a key.
+    searxng_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_SEARXNG_URL", "SEARXNG_URL"),
+    )
+    tavily_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_TAVILY_API_KEY", "TAVILY_API_KEY"),
+    )
+
     # Google Calendar delivery. The OAuth client file comes from the owner's Google Cloud
     # project ("Desktop app" or "Web application" client); without it, calendar connect
     # explains what is missing. The redirect must match one registered for that client.
@@ -108,7 +119,7 @@ class Settings(BaseSettings):
         "primary_model", "conversation_model", "background_model", "light_model",
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
-        "openrouter_api_key", "brave_api_key",
+        "openrouter_api_key", "brave_api_key", "searxng_url", "tavily_api_key",
         mode="before",
     )  # fmt: skip
     @classmethod

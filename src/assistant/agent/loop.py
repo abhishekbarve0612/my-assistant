@@ -96,9 +96,9 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
         mode = web.mode(handle.ctx, provider_tools=bool(research))
     if mode != "provider":
         research = []
-    # The app's own web tools are offered only when research goes through Brave.
+    # The app's own web tools are offered only when research goes through its own search.
     tools = registry.definitions(
-        handle.role, hidden=frozenset() if mode == "brave" else frozenset(WEB_TOOLS)
+        handle.role, hidden=frozenset() if mode == "search" else frozenset(WEB_TOOLS)
     )
     offered = {t.name for t in tools}
     used = {"web_search": 0, "web_fetch": 0}

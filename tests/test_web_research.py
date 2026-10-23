@@ -10,6 +10,7 @@ from assistant.agent.loop import Limits, agent_runner
 from assistant.agent.tools import ToolRegistry, web_tools
 from assistant.core.contracts import DomainError
 from assistant.research.brave import BraveSearch
+from assistant.research.engines import SearxngSearch, TavilySearch
 from assistant.research.web import WebResearch
 from assistant.usage.service import BudgetService
 from model_fakes import (
@@ -61,14 +62,15 @@ async def test_brave_results_are_plain_titles_links_and_snippets():
     assert refused.value.code == "search_failed"
 
 
-def test_the_research_setting_picks_provider_brave_or_off(db, clock, owner):
+def test_the_research_setting_picks_provider_search_or_off(db, clock, owner):
     web = WebResearch(db, clock, brave())
     assert web.mode(owner, provider_tools=True) == "provider"
     assert web.mode(owner, provider_tools=False) == "off"  # Brave has no price yet
     web.update(owner, {"brave_price_microusd": 5000})
-    assert web.mode(owner, provider_tools=False) == "brave"
-    web.update(owner, {"mode": "brave"})
-    assert web.mode(owner, provider_tools=True) == "brave"
+    assert web.mode(owner, provider_tools=False) == "search"
+    # "brave" is the old name for the app's own search.
+    assert web.update(owner, {"mode": "brave"})["mode"] == "search"
+    assert web.mode(owner, provider_tools=True) == "search"
     web.update(owner, {"mode": "provider"})
     assert web.mode(owner, provider_tools=False) == "off"
     web.update(owner, {"mode": "off"})
@@ -76,6 +78,81 @@ def test_the_research_setting_picks_provider_brave_or_off(db, clock, owner):
     assert WebResearch(db, clock, None).settings(owner)["brave_ready"] is False
     with pytest.raises(DomainError):
         web.update(owner, {"brave_price_microusd": 1_000_000})
+
+
+def searxng(status: int = 200, results: list | None = None, seen: list | None = None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        found = results if results is not None else [
+            {"title": "Mutex", "url": "https://example.org/mutex", "content": "One at a time."}
+        ]
+        return httpx.Response(status, json={"results": found})
+
+    return SearxngSearch("http://127.0.0.1:8888/", transport=httpx.MockTransport(handler))
+
+
+def tavily(status: int = 200, seen: list | None = None) -> TavilySearch:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        found = [{"title": "Lock", "url": "https://example.org/lock", "content": "A lock."}]
+        return httpx.Response(status, json={"results": found})
+
+    return TavilySearch("tvly-key", transport=httpx.MockTransport(handler))
+
+
+async def test_searxng_and_tavily_return_plain_results():
+    seen = []
+    (result,) = await searxng(seen=seen).search("mutex")
+    assert result == {
+        "title": "Mutex", "url": "https://example.org/mutex", "snippet": "One at a time."
+    }  # fmt: skip
+    assert seen[0].url.path == "/search" and seen[0].url.params["format"] == "json"
+    seen = []
+    (result,) = await tavily(seen=seen).search("lock")
+    assert result["url"] == "https://example.org/lock"
+    assert seen[0].headers["authorization"] == "Bearer tvly-key"
+    for failing in (searxng(403), searxng(results=[]), tavily(432)):
+        with pytest.raises(DomainError) as refused:
+            await failing.search("x")
+        assert refused.value.code == "search_failed"
+
+
+async def test_free_searxng_is_ready_without_a_price_and_is_never_charged(db, clock, owner):
+    set_budget(db, clock, owner)
+    web = WebResearch(db, clock, brave(), searxng=searxng())
+    assert web.mode(owner, provider_tools=False) == "search"
+    found = await web.search(owner, "mutex", "q1")
+    assert found["engine"] == "searxng"
+    assert BudgetService(db, clock).day_summary(owner)["observed_microusd"] == 0
+
+
+async def test_search_falls_back_to_the_next_engine_and_charges_only_that_one(db, clock, owner):
+    set_budget(db, clock, owner)
+    seen = []
+    web = WebResearch(
+        db, clock, brave(seen=seen), searxng=searxng(results=[]), tavily=tavily(401)
+    )
+    web.update(owner, {"brave_price_microusd": 5000, "tavily_price_microusd": 0})
+    found = await web.search(owner, "mutex", "q1")
+    assert found["engine"] == "brave" and len(seen) == 1
+    assert BudgetService(db, clock).day_summary(owner)["observed_microusd"] == 5000
+    engines = {e["name"]: e for e in web.settings(owner)["engines"]}
+    assert engines["searxng"]["free"] and engines["tavily"]["ready"]
+    unpriced = WebResearch(db, clock, None, tavily=tavily())
+    unpriced.update(owner, {"tavily_price_microusd": None})
+    assert unpriced.settings(owner)["search_ready"] is False
+
+
+async def test_when_every_engine_fails_the_search_fails_uncharged(db, clock, owner):
+    set_budget(db, clock, owner)
+    web = WebResearch(db, clock, brave(429), searxng=searxng(500))
+    web.update(owner, {"brave_price_microusd": 5000})
+    with pytest.raises(DomainError) as failed:
+        await web.search(owner, "mutex", "q1")
+    assert failed.value.code == "search_failed"
+    assert BudgetService(db, clock).day_summary(owner)["observed_microusd"] == 0
 
 
 async def run_turn(db, clock, owner, model, web: WebResearch):

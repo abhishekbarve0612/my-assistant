@@ -96,7 +96,14 @@ export class FakeServer {
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
   /** What GET /usage/traces returns; tests replace it. */
-  research: ResearchSettings = { mode: "auto", brave_price_microusd: null, brave_configured: false, brave_ready: false };
+  research: ResearchSettings = {
+    mode: "auto", search_ready: false, tavily_price_microusd: null, brave_price_microusd: null, brave_configured: false, brave_ready: false,
+    engines: [
+      { name: "searxng", configured: false, free: true, price_microusd: 0, ready: false },
+      { name: "tavily", configured: false, free: false, price_microusd: null, ready: false },
+      { name: "brave", configured: false, free: false, price_microusd: null, ready: false },
+    ],
+  };
   traces: UsageTraces = { days: 7, models: { conversation: "demo", background: "demo", light: "demo" }, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
   readonly modelSettings = new FakeModels();
   readonly ownerControls = new FakeOwnerControls(this);
@@ -290,9 +297,16 @@ export class FakeServer {
       return this.once(body, "budgets.update", limits, 200, () => (this.budgets = limits));
     }
     if (path === "/research/settings") {
-      if (method === "PATCH") Object.assign(this.research, body);
-      this.research.brave_ready = this.research.brave_configured && this.research.brave_price_microusd !== null;
-      return json({ ...this.research });
+      if (method === "PATCH") Object.assign(this.research, body, body?.mode === "brave" ? { mode: "search" } : {});
+      const r = this.research;
+      for (const engine of r.engines) {
+        if (engine.name === "brave") engine.configured = r.brave_configured;
+        if (!engine.free) engine.price_microusd = engine.name === "brave" ? r.brave_price_microusd : r.tavily_price_microusd;
+        engine.ready = engine.configured && engine.price_microusd !== null;
+      }
+      r.brave_ready = r.engines.find((e) => e.name === "brave")!.ready;
+      r.search_ready = r.engines.some((e) => e.ready);
+      return json({ ...r, engines: r.engines.map((e) => ({ ...e })) });
     }
     if (path === "/usage/traces") return json({ ...this.traces, days: Number(query.get("days") ?? 7) });
     if (path === "/usage") {

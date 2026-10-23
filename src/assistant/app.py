@@ -86,6 +86,7 @@ from assistant.reminders.channels import BrowserNotificationChannel, InAppChanne
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
 from assistant.research import routes as research_routes
 from assistant.research.brave import BraveSearch
+from assistant.research.engines import SearxngSearch, TavilySearch
 from assistant.research.service import ResearchService
 from assistant.research.web import WebResearch
 from assistant.retrieval import routes as retrieval_routes
@@ -203,9 +204,13 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.research = ResearchService(services.sources, services.jobs)
-    brave = settings.brave_api_key
+    brave, tavily = settings.brave_api_key, settings.tavily_api_key
     services.web_research = WebResearch(
-        db, clock, BraveSearch(brave.get_secret_value()) if brave else None
+        db,
+        clock,
+        BraveSearch(brave.get_secret_value()) if brave else None,
+        searxng=SearxngSearch(settings.searxng_url) if settings.searxng_url else None,
+        tavily=TavilySearch(tavily.get_secret_value()) if tavily else None,
     )
     # Session purpose: an intention per thread, tangents parked for later (V3 task D1).
     services.focus = FocusService(db, clock)

@@ -27,8 +27,8 @@ quote, the call and its trace all name the same model.
 - Premium models need a session and daily limit, and a price. A premium model with no price
   is refused in live mode with `unpriced`.
 - Fallback happens before a call is sent, so the fallback model is budgeted like any other.
-- Web search with the model's own tool is Claude only. Other models use Brave when it is
-  configured, and no search otherwise.
+- Web search with the model's own tool is Claude only. Other models use the app's own
+  search (SearXNG, Tavily, then Brave, whichever are set up), and no search otherwise.
 
 ## API for the model picker
 

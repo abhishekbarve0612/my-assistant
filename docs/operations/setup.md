@@ -16,7 +16,7 @@ until you set up the phone (step 8), and no passphrase is needed while it stays 
 | 6. Go live | Real replies, within spending limits | Step 4 or 5 |
 | 7. Google | Calendar reminders and Gmail suggestions | A Google Cloud project |
 | 8. Phone | The app on Android and iPhone | Tailscale |
-| 9. Optional extras | Brave search, source folders, bookmarklet | See each |
+| 9. Optional extras | Free web search, source folders, capture from the browser | See each |
 | 10. Voice | Read replies aloud, talk instead of typing | About 2 GB of disk |
 
 ## 1. Install and run
@@ -186,11 +186,34 @@ the app without asking for the passphrase, stop serving with `tailscale serve --
 
 ## 9. Optional extras
 
-### Brave web search
+### Web search
 
-Claude models search with Anthropic's own tool. Other models can use Brave, at $5 per 1,000
-searches (about $3 a month at 10 search turns a day). Set `ASSISTANT_BRAVE_API_KEY` and the
-price in Settings > Web research; without both, Brave stays off.
+Claude models search with Anthropic's own tool. Otherwise the app's own search tries the
+engines you set up, cheapest first, and moves on when one fails. You need at least one.
+
+**SearXNG (free, recommended).** An open-source search server on your Mac that asks Google,
+Bing, DuckDuckGo and others for you. There is no key and no cost, but results can be patchy
+when those engines rate-limit it, which is why the paid engines below are useful as backup.
+
+```bash
+mkdir -p ~/searxng && cd ~/searxng
+docker run -d --name searxng --restart unless-stopped -p 127.0.0.1:8888:8080 \
+  -v "$PWD:/etc/searxng" searxng/searxng
+```
+
+This needs Docker Desktop (or OrbStack). The first start writes `~/searxng/settings.yml`:
+open it, under `search:` set `formats: [html, json]`, and run `docker restart searxng`. Add
+`ASSISTANT_SEARXNG_URL=http://127.0.0.1:8888` to `.env` and restart the app. To check it
+works, open `http://127.0.0.1:8888/search?q=mutex&format=json`.
+
+**Tavily.** 1,000 free searches a month with no card. Put the key in
+`ASSISTANT_TAVILY_API_KEY` and enter a price of 0.00 in Settings > Web research while you stay
+inside the free allowance.
+
+**Brave.** $5 per 1,000 searches, with $5 of free credit a month (signing up needs a card).
+Put the key in `ASSISTANT_BRAVE_API_KEY` and enter 5.00 in Settings > Web research.
+
+A paid engine without a price is skipped, so a search is never treated as free by mistake.
 
 ### Source folders
 

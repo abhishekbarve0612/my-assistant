@@ -268,3 +268,15 @@ def _final_usage(final) -> tuple[UsagePart, ...]:
         if it.type in ("message", "fallback_message")
     )
     return parts or (_part(final.model, final.usage, final.usage.output_tokens),)
+
+
+# The public names the assistant's tool-calling adapter builds on
+# (assistant/agent/providers/anthropic.py), so it never reaches into private helpers.
+CACHE = _CACHE
+FALLBACK_BETA = _FALLBACK_BETA
+FALLBACK_MODELS = _FALLBACK_MODELS
+SYSTEM_ROLE_MODELS = _SYSTEM_ROLE_MODELS
+final_usage = _final_usage
+mapped_errors = _mapped_errors
+usage_part = _part
+rejects_system_role = _rejects_system_role

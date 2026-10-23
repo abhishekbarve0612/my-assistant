@@ -26,14 +26,14 @@ from assistant.agent.contracts import Capabilities, ModelEvent, ModelRequest, al
 from assistant.agent.costs import FETCH_CONTENT_TOKENS
 from assistant.agent.providers.legacy import NOT_BILLED, usage_payload
 from chatty.providers.anthropic_provider import (
-    _CACHE,
-    _FALLBACK_BETA,
-    _FALLBACK_MODELS,
-    _SYSTEM_ROLE_MODELS,
-    _final_usage,
-    _mapped_errors,
-    _part,
-    _rejects_system_role,
+    CACHE,
+    FALLBACK_BETA,
+    FALLBACK_MODELS,
+    SYSTEM_ROLE_MODELS,
+    final_usage,
+    mapped_errors,
+    rejects_system_role,
+    usage_part,
 )
 from chatty.providers.base import ProviderError
 
@@ -63,8 +63,8 @@ class AnthropicModel:
         )
         self.model = model
         self.effort = effort
-        self._fallbacks = fallbacks and model in _FALLBACK_MODELS
-        self._system_role = model in _SYSTEM_ROLE_MODELS
+        self._fallbacks = fallbacks and model in FALLBACK_MODELS
+        self._system_role = model in SYSTEM_ROLE_MODELS
         self.capabilities = Capabilities(
             native_tools=True,
             server_tools=True,
@@ -85,7 +85,7 @@ class AnthropicModel:
                 continue
             entry: dict = {"type": "text", "text": block.text}
             if block.cache:
-                entry["cache_control"] = _CACHE
+                entry["cache_control"] = CACHE
             system.append(entry)
 
         messages: list[dict] = [
@@ -93,7 +93,7 @@ class AnthropicModel:
         ]
         if messages:
             last = messages[-1]
-            last["content"][-1] = {**last["content"][-1], "cache_control": _CACHE}
+            last["content"][-1] = {**last["content"][-1], "cache_control": CACHE}
         volatile_text = "\n\n".join(volatile)
         if volatile_text:
             if self._system_role:
@@ -135,7 +135,7 @@ class AnthropicModel:
     def _open(self, params: dict):
         if self._fallbacks:
             return self._client.beta.messages.stream(
-                **params, betas=[_FALLBACK_BETA], fallbacks="default"
+                **params, betas=[FALLBACK_BETA], fallbacks="default"
             )
         return self._client.messages.stream(**params)
 
@@ -146,8 +146,8 @@ class AnthropicModel:
                     yield event
             except anthropic.BadRequestError as exc:
                 # Rejected before any output, so the other layout is safe to try.
-                if not (self._system_role and _rejects_system_role(exc)):
-                    with _mapped_errors():
+                if not (self._system_role and rejects_system_role(exc)):
+                    with mapped_errors():
                         raise
                 self._system_role = False
                 async for event in self._stream(request):
@@ -165,13 +165,13 @@ class AnthropicModel:
 
     async def _stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]:
         params = self.params(request)
-        with _mapped_errors(passthrough=(anthropic.BadRequestError,)):
+        with mapped_errors(passthrough=(anthropic.BadRequestError,)):
             async with self._open(params) as stream:
                 async for event in stream:
                     if event.type == "content_block_delta" and event.delta.type == "text_delta":
                         yield ModelEvent("text_delta", {"text": event.delta.text})
                     elif event.type == "message_start":
-                        part = _part(event.message.model, event.message.usage, None)
+                        part = usage_part(event.message.model, event.message.usage, None)
                         yield ModelEvent("usage", usage_payload((part,), final=False))
                 final = await stream.get_final_message()
         for event in _final_events(final):
@@ -181,7 +181,7 @@ class AnthropicModel:
 
     async def submit_batch(self, request: ModelRequest, custom_id: str) -> str:
         params = self.params(request)
-        with _mapped_errors():
+        with mapped_errors():
             batch = await self._client.messages.batches.create(
                 requests=[{"custom_id": custom_id, "params": params}]
             )
@@ -191,7 +191,7 @@ class AnthropicModel:
         self, request: ModelRequest, batch_id: str, custom_id: str
     ) -> list[ModelEvent] | None:
         """The call's events once the batch has ended, or None while it is still running."""
-        with _mapped_errors():
+        with mapped_errors():
             batch = await self._client.messages.batches.retrieve(batch_id)
             if batch.processing_status != "ended":
                 return None
@@ -221,7 +221,7 @@ def _batch_failure(kind: str) -> ModelEvent:
 
 def _final_events(final, *, batch: bool = False):
     """Usage, any refusal, tool calls and the completed content of a final message."""
-    parts = _final_usage(final)
+    parts = final_usage(final)
     if batch:
         parts = tuple(dataclasses.replace(p, batch=True) for p in parts)
     payload = usage_payload(parts, final=True)

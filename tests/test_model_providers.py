@@ -419,7 +419,7 @@ async def test_a_local_model_runs_a_tool_turn_through_the_agent_loop(db, clock, 
             first = {
                 "index": 0,
                 "id": "c1",
-                "function": {"name": "lookup", "arguments": '{"query": "mutex"}'},
+                "function": {"name": "search_sources", "arguments": '{"query": "mutex"}'},
             }  # noqa: E501
             return httpx2.Response(
                 200,
@@ -437,7 +437,15 @@ async def test_a_local_model_runs_a_tool_turn_through_the_agent_loop(db, clock, 
     schema = {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}
     found = []
     registry = ToolRegistry(
-        [Tool("lookup", "Look up.", schema, lambda call, args: found.append(args) or {"ok": 1})]
+        # A core tool: a small local model is offered only those (Capabilities.compact).
+        [
+            Tool(
+                "search_sources",
+                "Look up.",
+                schema,
+                lambda call, args: found.append(args) or {"ok": 1},
+            )
+        ]
     )
     service = make_service(db, clock, adapter(QWEN, handler), runner=agent_runner(registry))
     thread = make_thread(db, clock, owner, "workspace-a")

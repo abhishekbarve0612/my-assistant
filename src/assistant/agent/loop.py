@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from assistant.agent import care
 from assistant.agent.contracts import ModelMessage
@@ -61,6 +61,26 @@ CONTINUE = (
 )
 RETRY_DELAY_SECONDS = 1.0
 
+
+# What a small local model is offered (Capabilities.compact): the everyday core, by role.
+COMPACT_TOOLS = frozenset(
+    {
+        "today",
+        "set_reminder",
+        "accept_suggestion",
+        "propose_action",
+        "propose_memory",
+        "search_sources",
+        "quiz_me",
+        "record_attempt",
+        "save_reflection",
+    }
+)
+COMPACT_ROUNDS = 3
+COMPACT_NOTE = (
+    "Only the tools attached to this request are available right now; for anything else, "
+    "answer directly or say where in the app to do it."
+)
 
 RESEARCH_ROLES = {"study", "tutor", "coach", "thinking_partner"}
 SERVER_ACTIVITY = {"web_search": "Searched the web", "web_fetch": "Read a web page"}
@@ -100,6 +120,9 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
         await direct_chat(handle)
         return
 
+    compact = model.capabilities.compact
+    if compact:
+        limits = replace(limits, rounds=min(limits.rounds, COMPACT_ROUNDS))
     loop = asyncio.get_running_loop()
     deadline = loop.time() + limits.seconds
     messages = handle.history()
@@ -113,6 +136,8 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
     tools = registry.definitions(
         handle.role, hidden=frozenset() if mode == "search" else frozenset(WEB_TOOLS)
     )
+    if compact:
+        tools = [t for t in tools if t.name in COMPACT_TOOLS]
     offered = {t.name for t in tools}
     used = {"web_search": 0, "web_fetch": 0}
     allowance = {"web_search": limits.web_searches, "web_fetch": limits.web_fetches}
@@ -153,6 +178,7 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
             server_tools=server,
             server_tool_uses={n: remaining[n] for n in server},
             tool_choice="none" if (last_round and (tools or research)) else "auto",
+            extra_volatile=(COMPACT_NOTE,) if compact else (),
         )
         try:
             result = await call_model(request)

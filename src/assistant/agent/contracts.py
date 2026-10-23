@@ -149,6 +149,9 @@ class Capabilities:
     # A real model worth asking. The demo model and an unconfigured tier are not, so work
     # that only makes sense with a model (reviews, job calls) is skipped.
     live: bool = False
+    # A small local model (Ollama): a turn offers it a few core tools and fewer rounds, since
+    # a long tool list and many steps make small models wander.
+    compact: bool = False
 
 
 class ModelPort(Protocol):

@@ -559,3 +559,23 @@ async def test_a_limit_with_nothing_said_still_explains_itself(db, clock, owner)
     _, _, events = await run_turn(db, clock, owner, model, registry_with(Counter()), limits)
     assert events[-1]["payload"]["limited_by"] == "rounds"
     assert "allowed number of steps" in events[-1]["payload"]["text"]
+
+
+async def test_a_small_local_model_gets_the_core_tools_and_fewer_rounds(db, clock, owner):
+    from dataclasses import replace
+
+    from assistant.agent.loop import COMPACT_TOOLS
+
+    registry = ToolRegistry(
+        [
+            Tool("today", "Your day.", {"type": "object", "properties": {}}, lambda c, a: {}),
+            Tool("lookup", "Look something up.", SCHEMA, Counter()),
+        ]
+    )
+    rounds = [[call(f"c{i}", "today"), DONE] for i in range(5)]
+    model = GatedModel(*rounds)
+    model.capabilities = replace(model.capabilities, compact=True)
+    _, _, events = await run_turn(db, clock, owner, model, registry)
+    assert {t.name for t in model.requests[0].tools} == {"today"} <= COMPACT_TOOLS
+    assert model.dispatches == 3
+    assert any("Only the tools attached" in b.text for b in model.requests[0].system)

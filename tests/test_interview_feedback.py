@@ -227,6 +227,7 @@ def test_dimensions_must_match_the_kind(services, app, ctx, workspace, questions
         ctx,
         models,
         {"questions": [wrong]},
+        {"questions": [wrong]},  # the repair round repeats the mistake
         {"questions": [scores(questions[0], [2, 2, 2, 2, 2], "flipping each next pointer")]},
     )
     services.interview_feedback.enqueue_due(ctx)

@@ -256,3 +256,55 @@ def test_a_policy_effort_reaches_the_provider_and_chat_stays_low():
     chat = policy("tutor").request([ModelMessage.text("user", "Hi")])
     assert model.params(review)["output_config"]["effort"] == "medium"
     assert model.params(chat)["output_config"]["effort"] == "low"
+
+
+async def test_a_rejected_result_gets_one_repair_round(db, clock, owner):
+    set_budget(db, clock, owner)
+    session = StudySessions(db, clock).current(owner)
+    good = {"resolved": [], "difficulty": "", "next_step": "Try a semaphore.", "remember": []}
+    model = GatedModel(
+        [text('{"next_step": 3}'), usage(10, 5), ModelEvent("completed")],
+        [text(json.dumps(good)), usage(30, 20), ModelEvent("completed")],
+        paid=True,
+    )
+    p = policy("bookmark")
+    result = await run_policy(
+        owner,
+        p,
+        p.request([ModelMessage.text("user", "s")]),
+        model,
+        budgets=BudgetService(db, clock),
+        study_session_id=session,
+        request_id="bm-r",
+    )
+    assert result.data == good
+    repair = model.requests[1].messages
+    assert repair[-2].role == "assistant" and "rejected" in repair[-1].plain_text()
+    with db.read() as conn:
+        held = conn.execute(
+            "SELECT COUNT(*) FROM budget_reservations WHERE request_id LIKE 'bm-r%'"
+        ).fetchone()[0]
+    assert held == 2  # the repair is reserved like the first call
+
+
+async def test_list_items_that_fail_their_check_are_dropped(db, clock, owner):
+    good = [
+        {"question": f"Question {i}?", "answer_hint": "A hint.", "location_id": "loc-1"}
+        for i in range(3)
+    ]
+    bad = {"question": "Made up?", "answer_hint": "No.", "location_id": "nowhere"}
+    reply = {"items": [good[0], bad, good[1], good[2]]}
+    model = GatedModel([text(json.dumps(reply)), ModelEvent("completed")])
+    p = policy("recall")
+    result = await run_policy(
+        owner,
+        p,
+        p.request([ModelMessage.text("user", "s")]),
+        model,
+        budgets=BudgetService(db, clock),
+        study_session_id=None,
+        request_id="rc-1",
+        inputs={"location_ids": ["loc-1"]},
+    )
+    assert result.data["items"] == good
+    assert model.dispatches == 1  # no repair needed

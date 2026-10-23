@@ -133,6 +133,7 @@ def test_an_answer_is_graded_with_quotes_and_becomes_evidence(
         models,
         exercise("apply"),
         grade("correct", "HashMap gives no order"),  # not in the answer: rejected
+        grade("correct", "HashMap gives no order"),  # and again in the repair round
         grade("correct", "LinkedHashMap keeps the order"),
     )
     made = services.exercises.request(ctx, "misconception", misconception["id"], "x1")

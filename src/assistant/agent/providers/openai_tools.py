@@ -31,7 +31,7 @@ from assistant.agent.providers.legacy import NOT_BILLED, usage_payload
 from chatty.pricing import UsagePart
 from chatty.providers.base import ProviderError
 from chatty.providers.catalog import PROVIDERS
-from chatty.providers.openai_compat import _rejects_format, _ThinkFilter, extract_json
+from chatty.providers.openai_compat import ThinkFilter, extract_json, rejects_format
 
 _STOP_REASONS = {"tool_calls": "tool_use", "length": "max_tokens", "stop": "end_turn"}
 _JSON_MODES = ("schema", "object", "prompt")
@@ -72,6 +72,7 @@ class OpenAIToolsModel:
             conservative_quote=True,
             paid=not entry.free,
             live=True,
+            compact=entry.local,
         )
 
     # request
@@ -189,7 +190,7 @@ class OpenAIToolsModel:
         calls: dict[int, dict] = {}
         usage: dict | None = None
         finish: str | None = None
-        think = _ThinkFilter()
+        think = ThinkFilter()
         try:
             async with self._client.stream(
                 "POST", "chat/completions", json=self.body(request, mode)
@@ -199,7 +200,7 @@ class OpenAIToolsModel:
                     if (
                         response.status_code == 400
                         and mode in ("schema", "object")
-                        and _rejects_format(response)
+                        and rejects_format(response)
                     ):
                         raise _FormatRejected
                     raise _status_error(response, self._label, self.entry.model)

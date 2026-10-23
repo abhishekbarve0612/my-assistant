@@ -294,3 +294,9 @@ def _partial_suffix(text: str, tag: str) -> int:
         if tag.startswith(text[-n:]):
             return n
     return 0
+
+
+# The public names the assistant's OpenAI-compatible tool adapter builds on
+# (assistant/agent/providers/openai_tools.py).
+ThinkFilter = _ThinkFilter
+rejects_format = _rejects_format

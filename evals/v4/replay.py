@@ -76,8 +76,17 @@ def by_kind(requests) -> list[dict]:
     rows = []
     for kind, items in sorted(groups.items()):
         mean = {k: round(sum(i[k] for i in items) / len(items)) for k in items[0]}
+        cached = mean["stable_bytes"] + mean["slow_bytes"] + mean["tools_bytes"]
         rows.append(
-            {"kind": kind, "cases": len(items), **mean, "tokens": total(mean) // BYTES_PER_TOKEN}
+            {
+                "kind": kind,
+                "cases": len(items),
+                **mean,
+                "tokens": total(mean) // BYTES_PER_TOKEN,
+                # Compare with the model's minimum cacheable prefix (512 tokens on current
+                # Claude models, up to 4,096 on some older ones): below it, nothing is cached.
+                "cached_prefix_tokens": cached // BYTES_PER_TOKEN,
+            }
         )
     return rows
 
@@ -150,14 +159,14 @@ async def measure() -> dict:
 def render(report: dict) -> str:
     lines = [
         "| Role or policy | Cases | Stable | Slow | Volatile | Tools (count) | Messages"
-        " | ~Tokens |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        " | ~Tokens | ~Cached prefix |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in report["by_kind"]:
         lines.append(
             f"| {r['kind']} | {r['cases']} | {r['stable_bytes']} | {r['slow_bytes']} |"
             f" {r['volatile_bytes']} | {r['tools_bytes']} ({r['tool_count']}) |"
-            f" {r['messages_bytes']} | {r['tokens']} |"
+            f" {r['messages_bytes']} | {r['tokens']} | {r['cached_prefix_tokens']} |"
         )
     t = report["long_thread"]
     lines += [

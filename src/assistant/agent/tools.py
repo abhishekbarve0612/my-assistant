@@ -51,6 +51,11 @@ NEVER_MODEL_TOOLS = re.compile(
     r"|edit_my_note|overwrite|credential|password|secret|token"
 )
 MAX_RESULT_CHARS = 20_000
+# The tools each thread role is offered (V4 task H3). A role not listed gets every tool.
+ROLE_TOOLS: dict[str, frozenset[str]] = {
+    "interviewer": frozenset({"record_attempt"}),
+    "thinking_partner": frozenset({"propose_action", "park_tangent", "propose_preference"}),
+}
 
 
 @dataclass(frozen=True)
@@ -80,6 +85,10 @@ def _error(code: str, message: str) -> dict:
     return {"ok": False, "error": {"code": code, "message": message}}
 
 
+def allowed(role: str | None, name: str) -> bool:
+    return role not in ROLE_TOOLS or name in ROLE_TOOLS[role]
+
+
 class ToolRegistry:
     def __init__(self, tools: list[Tool] | None = None) -> None:
         self._tools: dict[str, Tool] = {}
@@ -99,9 +108,9 @@ class ToolRegistry:
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
-    def definitions(self) -> list[ToolDefinition]:
+    def definitions(self, role: str | None = None) -> list[ToolDefinition]:
         # Sorted, so the tool list (the first part of the cached prefix) never reorders.
-        return [self._tools[name].definition for name in sorted(self._tools)]
+        return [self._tools[name].definition for name in sorted(self._tools) if allowed(role, name)]
 
     def describe(self, name: str, arguments: dict) -> str:
         tool = self._tools.get(name)
@@ -117,11 +126,12 @@ class ToolRegistry:
         *,
         thread_id: str | None = None,
         message_id: str | None = None,
+        role: str | None = None,
     ) -> dict:
         """Run one call. Always returns a result dict: {"ok": True, "result": ...} or
         {"ok": False, "error": {code, message}}."""
         tool = self._tools.get(name)
-        if tool is None:
+        if tool is None or not allowed(role, name):
             return _error("unknown_tool", f"There is no tool named {name}.")
         problems = validate(arguments, tool.input_schema)
         if problems:

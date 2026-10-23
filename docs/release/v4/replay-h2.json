@@ -9,7 +9,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 156,
-      "tokens": 395
+      "tokens": 395,
+      "cached_prefix_tokens": 356
     },
     {
       "kind": "daily_proposal",
@@ -20,7 +21,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 125,
-      "tokens": 447
+      "tokens": 447,
+      "cached_prefix_tokens": 415
     },
     {
       "kind": "exercise",
@@ -31,7 +33,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 108,
-      "tokens": 539
+      "tokens": 539,
+      "cached_prefix_tokens": 512
     },
     {
       "kind": "feedback",
@@ -42,7 +45,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 147,
-      "tokens": 439
+      "tokens": 439,
+      "cached_prefix_tokens": 402
     },
     {
       "kind": "interview_feedback",
@@ -53,7 +57,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 1028,
-      "tokens": 868
+      "tokens": 868,
+      "cached_prefix_tokens": 611
     },
     {
       "kind": "misconceptions",
@@ -64,7 +69,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 320,
-      "tokens": 572
+      "tokens": 572,
+      "cached_prefix_tokens": 492
     },
     {
       "kind": "recall",
@@ -75,7 +81,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 72,
-      "tokens": 421
+      "tokens": 421,
+      "cached_prefix_tokens": 348
     },
     {
       "kind": "repair",
@@ -86,7 +93,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 121,
-      "tokens": 363
+      "tokens": 363,
+      "cached_prefix_tokens": 332
     },
     {
       "kind": "suggestion",
@@ -97,7 +105,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 101,
-      "tokens": 377
+      "tokens": 377,
+      "cached_prefix_tokens": 352
     },
     {
       "kind": "turn:coach",
@@ -108,7 +117,8 @@
       "tools_bytes": 4877,
       "tool_count": 12,
       "messages_bytes": 74,
-      "tokens": 1646
+      "tokens": 1646,
+      "cached_prefix_tokens": 1614
     },
     {
       "kind": "turn:interviewer",
@@ -119,7 +129,8 @@
       "tools_bytes": 4877,
       "tool_count": 12,
       "messages_bytes": 98,
-      "tokens": 2177
+      "tokens": 2177,
+      "cached_prefix_tokens": 2067
     },
     {
       "kind": "turn:mentor",
@@ -130,7 +141,8 @@
       "tools_bytes": 4877,
       "tool_count": 12,
       "messages_bytes": 61,
-      "tokens": 1668
+      "tokens": 1668,
+      "cached_prefix_tokens": 1638
     },
     {
       "kind": "turn:thinking_partner",
@@ -141,7 +153,8 @@
       "tools_bytes": 4877,
       "tool_count": 12,
       "messages_bytes": 92,
-      "tokens": 1870
+      "tokens": 1870,
+      "cached_prefix_tokens": 1833
     },
     {
       "kind": "turn:tutor",
@@ -152,7 +165,8 @@
       "tools_bytes": 4877,
       "tool_count": 12,
       "messages_bytes": 87,
-      "tokens": 1694
+      "tokens": 1694,
+      "cached_prefix_tokens": 1658
     },
     {
       "kind": "workshop_plan",
@@ -163,7 +177,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 72,
-      "tokens": 555
+      "tokens": 555,
+      "cached_prefix_tokens": 537
     },
     {
       "kind": "workshop_review",
@@ -174,7 +189,8 @@
       "tools_bytes": 0,
       "tool_count": 0,
       "messages_bytes": 435,
-      "tokens": 588
+      "tokens": 588,
+      "cached_prefix_tokens": 479
     }
   ],
   "long_thread": {

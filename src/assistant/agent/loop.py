@@ -84,7 +84,7 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + limits.seconds
     messages = handle.history()
-    tools = registry.definitions()
+    tools = registry.definitions(handle.role)
     research = research_tools(model) if handle.role in RESEARCH_ROLES else []
     used = {"web_search": 0, "web_fetch": 0}
     allowance = {"web_search": limits.web_searches, "web_fetch": limits.web_fetches}
@@ -176,6 +176,7 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
                     arguments,
                     thread_id=handle.thread_id,
                     message_id=handle.user_message_id,
+                    role=handle.role,
                 )
                 handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
                 results_by_call[key] = outcome

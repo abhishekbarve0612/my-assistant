@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError, addSourceFolder, connectCalendar, disconnectCalendar, getBudgets, getCalendar, getSettings, getUsage,
   getPushStatus, listSourceFolders, newRequestId, patchBudgets, patchSettings, removeSourceFolder, sendTestPush,
@@ -13,6 +13,8 @@ import { CaptureSettings } from "./CaptureSettings";
 import { MailSettings } from "./MailSettings";
 import { ResearchSettings } from "./ResearchSettings";
 import { UsageTraces } from "./UsageTraces";
+import { ModelSettings } from "./ModelSettings";
+import { OwnerSettings } from "./OwnerSettings";
 
 const INITIATIVE = [
   { id: "on_request" as const, label: "Only when I ask", description: "No proposals unless you request them." },
@@ -36,15 +38,17 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
   { id: "dry_humour", label: "Dry humour", description: "A little wit now and then, never at your expense." },
 ];
 
-export function SettingsView({ providerMode }: { providerMode: Health["provider_mode"] }) {
+export function SettingsView({ providerMode, onDataChanged }: { providerMode: Health["provider_mode"]; onDataChanged?: () => void }) {
   return <section className="page settings">
-    <header className="page-header"><h1>Settings</h1><p>Changes apply from your next message. They never delete history.</p></header>
+    <header className="page-header"><h1>Settings</h1><p>Manage model choices, reply preferences, and spending.</p></header>
     <nav className="settings-nav" aria-label="Settings sections">
-      <a href="#settings-how-the-assistant-talks-to-you">Preferences</a><a href="#settings-spending">Spending</a>
+      <a href="#settings-models">Models</a><a href="#settings-how-the-assistant-talks-to-you">Preferences</a><a href="#settings-spending">Spending</a>
       <a href="#settings-source-folders">Source folders</a><a href="#settings-phone-notifications">Notifications</a>
       <a href="#settings-google-calendar">Calendar</a><a href="#settings-gmail">Gmail</a>
       <a href="#settings-capture-from-the-browser">Capture</a><a href="#settings-web-research">Web research</a>
+      <a href="#settings-memory-and-data">Memory and data</a>
     </nav>
+    <ModelSettings providerMode={providerMode} />
     <DeliverySection />
     <SpendingSection providerMode={providerMode} />
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><ResearchSettings /></Section>
@@ -53,13 +57,14 @@ export function SettingsView({ providerMode }: { providerMode: Health["provider_
     <CalendarSection />
     <Section title="Gmail" intro="Bills, renewals, interviews and deadlines from one Gmail label become suggested to-dos. Only what was found is kept (with the line it came from), never the email itself."><MailSettings /></Section>
     <Section title="Capture from the browser" intro="A bookmarklet saves the page you're reading, or the text you selected, into a workspace as a source. Each browser gets its own capture key, which you can revoke here."><CaptureSettings /></Section>
+    <OwnerSettings onDataChanged={onDataChanged} />
   </section>;
 }
 
 function Section({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   const id = `settings-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return <section className="settings-section" aria-labelledby={id}>
-    <h2 id={id}>{title}</h2>
+    <h2 id={id} tabIndex={-1}>{title}</h2>
     {intro && <p className="section-intro">{intro}</p>}
     {children}
   </section>;
@@ -119,23 +124,48 @@ function SpendingSection({ providerMode }: { providerMode: Health["provider_mode
   const [form, setForm] = useState({ session: "", day: "" });
   const [errors, setErrors] = useState<{ session?: string; day?: string }>({});
   const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [usageNotice, setUsageNotice] = useState<NoticeState | null>(null);
+  const [usageLoading, setUsageLoading] = useState(true);
+  const usageGeneration = useRef(0);
+  const sessionInput = useRef<HTMLInputElement>(null);
+  const dayInput = useRef<HTMLInputElement>(null);
+  const [validationFocus, setValidationFocus] = useState<{ field: "session" | "day" } | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
 
+  const refreshUsage = useCallback(async () => {
+    const token = ++usageGeneration.current;
+    setUsageLoading(true); setUsageNotice(null);
+    try {
+      const today = await getUsage();
+      if (token === usageGeneration.current) setUsage(today);
+    } catch {
+      if (token === usageGeneration.current) setUsageNotice({ message: "Couldn't refresh today's spending. Retry to see current amounts.", action: { label: "Retry spending", run: () => void refreshUsage() } });
+    } finally { if (token === usageGeneration.current) setUsageLoading(false); }
+  }, []);
+
   const load = useCallback(async () => {
     setNotice(null);
+    void refreshUsage();
     try {
-      const [limits, today] = await Promise.all([getBudgets(), getUsage()]);
-      setBudgets(limits); setUsage(today);
+      const limits = await getBudgets();
+      setBudgets(limits);
       setForm({ session: limits.session_limit_usd ?? "", day: limits.day_limit_usd ?? "" });
     } catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load spending.", action: { label: "Retry", run: () => void load() } });
     }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  }, [refreshUsage]);
+  useEffect(() => { void load(); return () => { ++usageGeneration.current; }; }, [load]);
+  useEffect(() => {
+    if (validationFocus?.field === "session") sessionInput.current?.focus();
+    else if (validationFocus?.field === "day") dayInput.current?.focus();
+  }, [validationFocus]);
 
-  const edit = (key: "session" | "day", value: string) => { setForm((previous) => ({ ...previous, [key]: value })); setRequestId(newRequestId()); setStatus(""); };
+  const edit = (key: "session" | "day", value: string) => {
+    setForm((previous) => ({ ...previous, [key]: value })); setRequestId(newRequestId()); setStatus("");
+    setErrors((previous) => { const next = { ...previous }; delete next[key]; return next; });
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -144,15 +174,18 @@ function SpendingSection({ providerMode }: { providerMode: Health["provider_mode
       if (!USD.test(form[key]) || Number(form[key]) <= 0) next[key] = "An amount in USD above zero, like 0.50.";
     }
     setErrors(next);
+    setValidationFocus(next.session ? { field: "session" } : next.day ? { field: "day" } : null);
     if (Object.keys(next).length || busy) return;
     setBusy(true); setNotice(null);
     try {
-      setBudgets(await patchBudgets({ session_limit_usd: form.session, day_limit_usd: form.day }, requestId));
+      const limits = await patchBudgets({ session_limit_usd: form.session, day_limit_usd: form.day }, requestId);
+      setBudgets(limits);
+      setForm({ session: limits.session_limit_usd ?? "", day: limits.day_limit_usd ?? "" });
       setRequestId(newRequestId());
       setStatus("Limits saved.");
-      setUsage(await getUsage());
+      await refreshUsage();
     } catch (error) {
-      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't save the limits. Nothing changed." });
+      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't confirm the limits were saved. Your entered values are kept." });
     } finally { setBusy(false); }
   };
 
@@ -164,15 +197,18 @@ function SpendingSection({ providerMode }: { providerMode: Health["provider_mode
       {!budgets.day_limit_usd && <p className="callout">No spending limit is set, so paid replies are off.</p>}
       <div className="field-row">
         <Field label="Per study session (USD)" error={errors.session} hint="A session ends after 30 idle minutes.">
-          <input inputMode="decimal" placeholder="0.50" value={form.session} onChange={(e) => edit("session", e.target.value.trim())} />
+          <input ref={sessionInput} inputMode="decimal" placeholder="0.50" value={form.session} disabled={busy} onChange={(e) => edit("session", e.target.value.trim())} />
         </Field>
         <Field label="Per day (USD)" error={errors.day} hint="Resets at local midnight.">
-          <input inputMode="decimal" placeholder="1.00" value={form.day} onChange={(e) => edit("day", e.target.value.trim())} />
+          <input ref={dayInput} inputMode="decimal" placeholder="1.00" value={form.day} disabled={busy} onChange={(e) => edit("day", e.target.value.trim())} />
         </Field>
       </div>
       <div className="form-actions"><Button type="submit" variant="primary" busy={busy}>Save limits</Button><span className="save-status" role="status">{status}</span></div>
     </form>}
-    {usage && <dl className="usage-facts" aria-label="Today's spending">
+    <Notice notice={usageNotice} />
+    {usageLoading && <Loading label="Loading today's spending…" />}
+    {usage && usageNotice && <p className="muted">Showing the last loaded spending amounts.</p>}
+    {usage && <dl className="usage-facts" aria-label={usageNotice ? "Last loaded spending" : "Today's spending"}>
       <div><dt>Spent today</dt><dd>${usage.committed_usd}</dd></div>
       <div><dt>Held for running work</dt><dd>${usage.held_usd}</dd></div>
       {usage.missing_usage_count > 0 && <div><dt>Not fully reported</dt><dd>{usage.missing_usage_count} call{usage.missing_usage_count === 1 ? "" : "s"}</dd></div>}
@@ -189,8 +225,10 @@ function SourceFoldersSection() {
   const [kind, setKind] = useState<SourceFolder["kind"]>("web_notes");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [status, setStatus] = useState("");
 
   const load = useCallback(async () => {
+    setNotice(null);
     try { setFolders(await listSourceFolders()); }
     catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load source folders.", action: { label: "Retry", run: () => void load() } });
@@ -201,21 +239,24 @@ function SourceFoldersSection() {
   const add = async (event: FormEvent) => {
     event.preventDefault();
     if (!path.trim() || busy) return;
-    setBusy("add"); setNotice(null);
+    setBusy("add"); setNotice(null); setStatus("");
     try {
       const folder = await addSourceFolder(path.trim(), kind);
       setFolders((previous) => [...(previous ?? []), folder]);
       setPath("");
+      setStatus("Folder added. The first scan may take a few minutes.");
     } catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't add that folder." });
     } finally { setBusy(null); }
   };
 
   const remove = async (folder: SourceFolder) => {
-    setBusy(folder.id); setNotice(null);
+    if (busy) return;
+    setBusy(folder.id); setNotice(null); setStatus("");
     try {
       await removeSourceFolder(folder.id);
       setFolders((previous) => previous?.filter((f) => f.id !== folder.id) ?? null);
+      setStatus(`Stopped reading ${folder.path}. Files in the folder are unchanged.`);
     } catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't remove that folder." });
     } finally { setBusy(null); }
@@ -232,16 +273,17 @@ function SourceFoldersSection() {
       </li>)}
     </ul>}
     {folders?.length === 0 && <p className="muted">No folders yet. Add your Web Notes library first.</p>}
-    {folders && <form className="settings-form" onSubmit={add}>
+    {folders && <form className="settings-form" noValidate onSubmit={add}>
       <div className="field-row">
-        <Field label="Folder path"><input placeholder="/Users/you/learning/notes/web" value={path} onChange={(e) => setPath(e.target.value)} /></Field>
-        <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value as SourceFolder["kind"])}>
+        <Field label="Folder path"><input placeholder="/Users/you/learning/notes/web" value={path} disabled={busy !== null} onChange={(e) => { setPath(e.target.value); setStatus(""); }} /></Field>
+        <Field label="Kind"><select value={kind} disabled={busy !== null} onChange={(e) => { setKind(e.target.value as SourceFolder["kind"]); setStatus(""); }}>
           <option value="web_notes">Web Notes library</option>
           <option value="plain">Plain folder</option>
         </select></Field>
       </div>
       <div className="form-actions"><Button type="submit" variant="outline" busy={busy === "add"} disabled={!path.trim() || busy !== null}>Add folder</Button></div>
     </form>}
+    <p className="save-status" role="status">{status}</p>
   </Section>;
 }
 
@@ -260,6 +302,7 @@ function CalendarSection() {
   const [notice, setNotice] = useState<NoticeState | null>(null);
 
   const load = useCallback(async () => {
+    setNotice(null);
     try { setCalendar(await getCalendar()); }
     catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't load the calendar connection.", action: { label: "Retry", run: () => void load() } });
@@ -272,7 +315,7 @@ function CalendarSection() {
     try {
       const { auth_url } = await connectCalendar();
       window.open(auth_url, "_blank", "noopener");
-      setNotice({ message: "Finish connecting in the new tab, then come back here." });
+      setNotice({ message: "Finish connecting in the new tab, then check the connection here.", action: { label: "Check connection", run: () => void load() } });
     } catch (error) {
       setNotice({ message: error instanceof ApiError ? error.message : "Couldn't start connecting." });
     } finally { setBusy(false); }
@@ -287,6 +330,7 @@ function CalendarSection() {
 
   return <Section title="Google Calendar" intro="Reminders and to-do times go into a separate “Assistant” calendar, so they reach your phone. The assistant reads and writes only that calendar.">
     <Notice notice={notice} tone="info" />
+    {!calendar && !notice && <Loading label="Loading calendar connection…" />}
     {calendar && (calendar.connected
       ? <div className="form-actions"><p>Connected to <strong>{calendar.calendar_name ?? "Assistant"}</strong>.</p>
         <Button type="button" variant="outline" busy={busy} onClick={() => void disconnect()}>Disconnect</Button></div>
@@ -332,6 +376,7 @@ function PhoneNotificationsSection() {
   const others = status ? status.devices - (subscription ? 1 : 0) : 0;
   return <Section title="Phone notifications" intro="Reminders and the evening summary arrive on devices that turn notifications on. They work while the Mac is awake; Google Calendar covers the times it sleeps.">
     <Notice notice={notice} tone="info" />
+    {!status && !notice && <Loading label="Loading notification settings…" />}
     {support === "needs-install" && <p className="muted">On iPhone, first add this app to the Home Screen (Share, then Add to Home Screen), open it from there, and come back to this page.</p>}
     {support === "unsupported" && <p className="muted">This browser can't receive notifications.</p>}
     {support === "supported" && status && (subscription

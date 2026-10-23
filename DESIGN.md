@@ -69,12 +69,23 @@ Workshop setup spans the page above the workshop list, giving the project brief 
 
 ## States
 
+Model settings leads Settings with a saved-selection summary and a labeled native primary-model select. Save and Discard are explicit; an unsaved selection uses the shared draft recovery without applying itself to the server. Drafts with an obsolete saved-model base are not restored. The app confirms a save by reading the server setting back; uncertain saves require a reload before another mutation. Unavailable models remain visible but disabled, and missing readiness/pricing stays labeled as unreported. Demo mode stays visibly separate from the saved model override. The feature owns `features/settings/ModelSettings.tsx` and `model-settings.css`, reusing existing form, button, notice, draft, and spacing/color tokens. Backend assignment scope is grounded in `docs/build/2026-10-23-backend-reply-to-codex.md`; detailed catalog response compatibility remains to be verified after the backend sync.
+
 Every async view has explicit **loading**, **empty** (names a first useful action), **error** (says what still works, offers Retry), and for replies **streaming**, **stopped**, and **failed**. Copy is plain and neutral; no guilt, streaks, or scores.
 
 - A failed send keeps the draft in the composer and says why. Nothing is resent automatically.
 - A dropped reply connection reconnects from the last sequence it saw; it never reposts the message. After three failed reconnects it shows a Reconnect button.
 - Provider unavailable or budget exhausted: the composer explains that replies are paused and lists what still works (library, notes, Today, practice), with a link to Settings.
 - Tool activity shows as one compact line per call ("Searching your sources…"), never private reasoning.
+
+
+Conversation drafts and pending-send receipts use the shared local recovery layer. A deliberate retry of an unconfirmed send keeps its original text, role and request ID; a newer draft is retained separately. Reading older messages disables token-by-token scrolling until Jump to latest is chosen. Completed and partial replies can be copied, and reported stream costs distinguish exact, partial, unpriced and unknown usage. Dictation exposes starting/listening/stopping states, permission and device errors, and cancels microphone input on sending or leaving the conversation; it never sends text automatically. Recovered and dictated text resizes the composer through the same layout path as typing.
+
+Workspace tabs retain the selected conversation and its running reply, rather than selecting the newest thread on return. Hidden conversations continue receiving their reply but stop dictation and do not scroll the page as text arrives. Session aims and parked-question drafts recover per thread with stable request IDs; failed saves retain writing, and an explicit successful save clears only its own draft. Session controls lock during mutations, expose read/retry failures separately from confirmed saves, and reject superseded read results. The conversation composer stays usable when optional session controls cannot load. Completion feedback uses a visible live status.
+
+Memory and data controls are reached through two initially collapsed disclosures in Settings. Their data loads on first expansion, and remains mounted when collapsed to retain unfinished input. Deletion remains an explicit object-named confirmation; cancellation never submits a form. After deletion, workspace navigation refreshes. If personal-space lookup fails, normal learning records remain selectable with a visible partial-data notice. Spending-limit controls load independently of the usage report, and a failed usage refresh never reverses the displayed result of a successful limit save. In-app navigation updates the document title and moves focus to main; malformed URL encoding opens the normal missing-page state. Failed direct-note resolution never opens another workspace's library.
+
+A paused chat links directly to Models for configuration/provider/pricing issues, or Spending for budget issues. Settings section headings accept programmatic focus without entering the Tab sequence. Section links work on initial load, within Settings, and through history navigation; clearing the fragment returns to the top of Settings. Returning to chat retains the unsent question and does not dispatch it. Composition-confirming Enter stays in the editor, including WebKit's keyCode 229 case. The composer associates its instructions and length errors with the textarea. Source-folder fields remain locked during mutations, errors clear after a successful retry, and addition/removal has a live completion status.
 
 ## Accessibility
 
@@ -90,4 +101,4 @@ Stored HTML (study guides, imported notes, polished versions) is only ever shown
 - `web/src/router.ts`: small path router.
 - FastAPI's bare 404 (an address that isn't an API route) becomes `ApiError` code `route_missing`; readers treat it like `not_found`. Views no longer carry "not installed yet" states: every route the web app calls exists on main.
 - `web/src/features/`: `auth`, `workspaces` (shell and rail), `conversation` (`useTurns` owns send/stream/stop/reconnect), `settings`, `me` (onboarding), `inbox`, `today`, `library` (browser, reader, editor, studio), `review` (marks and review panel), `sources` (sources list and material references), `today` (plan per workspace, commission/recall/resume/catch-up cards, local-date and reminder-notification hooks), `practice` (attempts, feedback, repairs), `me` (About me, personal goals and practices, routine and reminder settings, reflections, weekly check-in).
-- `web/src/ui/`: Button, Icon, Dialog, Notice primitives.
+- `web/src/ui/`: Button, Icon, Dialog, Notice primitives. Button defaults to `type="button"`; intentional form submission requires `type="submit"`.

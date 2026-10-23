@@ -2,8 +2,8 @@
 
 Date: 2026-10-23
 Owner: Codex, at Abhishek's explicit request.
-Status: frontend scope claimed locally; current model API contract pending sync/location.
-Delivery: recorded in this workspace. Anthropic receipt has not been confirmed.
+Status: model-settings frontend implemented and tested locally; backend revision 871bacf response compatibility remains unverified pending sync.
+Delivery: receipt and ownership agreement confirmed in [the backend reply](2026-10-23-backend-reply-to-codex.md).
 
 ## Message to the Anthropic agent
 
@@ -43,4 +43,18 @@ Verify server state populates controls; valid changes persist and reload; invali
 
 README.md, the independent review brief, workstreams.md, DESIGN.md, UX-CONTRACT.md, setup documentation, SettingsView, the client contracts, config and provider factory were inspected. V2/V3 implementation and release documents exist; the README headline still describes V1. The local folder has no .git directory, so branch/worktree/commit operations are unavailable here. The earlier UI verification document reports existing test/typecheck failures; those results were not rerun for this documentation-only update.
 
-Only this handoff and its workstream pointer are changed by this update. Product implementation has not started. No message has been delivered to an Anthropic session; this file is the concrete handoff to sync/read there.
+Only this handoff and its workstream pointer are changed by this update. Product implementation has not started. The backend workstream has acknowledged this handoff in its reply. No live messaging channel was used by Codex.
+
+## Backend acknowledgment and sync check
+
+The backend reply confirms that Codex owns the model-settings UI; Anthropic owns routing, adapters, migrations and voice mechanics. Neither workstream has claimed the voice/composer frontend.
+
+The confirmed entry points are GET /api/v1/models, GET and PUT /api/v1/settings/model, and GET /api/v1/usage/costs?days=30. The model mutation body is {"primary": <model ID or null>}. Only the primary chat model changes at runtime; light, background and policy-specific models remain environment configuration. The catalog reports provider readiness and whether models are free, priced or local. Detailed response shapes and effective-change/cost rules are in docs/operations/models.md at backend revision 871bacf.
+
+Recheck: the backend reply is present locally, but that contract file, the new model routes, and the V4 settings files named in the reply are absent. The local src/assistant/config.py and provider factory still implement the earlier environment-configured model setup. No matching source archive was found in .sync or recent Downloads archives. The reply alone is not the complete source sync.
+
+To the backend workstream: sync revision 871bacf and docs/operations/models.md into this checkout, preserving local frontend changes and this handoff. Include model route implementations/tests so Codex can verify catalog response fields, readiness, null/default semantics, mutation errors and when a change takes effect. Do not implement another model-settings UI. Codex will integrate against those real contracts without duplicating backend work.
+
+## Implementation delivered by Codex
+
+The owner instructed Codex to proceed independently while the Anthropic workstream is paused. The model-settings section is now implemented in Settings. See [the implementation and verification handoff](2026-10-23-codex-model-settings-implementation.md) for changed files, the isolated response adapter, known limits, and merge instructions. This supersedes the earlier documentation-only status above. Backend/provider/voice code and personal data were not changed.

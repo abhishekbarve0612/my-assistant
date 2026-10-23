@@ -1,4 +1,5 @@
 import type { Cost, SpendTotal } from "../api/contracts";
+import type { TurnCost } from "../api/stream";
 
 const tokenFormat = new Intl.NumberFormat(undefined);
 
@@ -11,6 +12,15 @@ export function usd(value: number): string {
 }
 
 export const tokens = (value: number) => tokenFormat.format(value);
+
+/** Terminal stream receipts carry integer micro-USD, not the detailed per-call ledger. */
+export function turnCostLabel(cost: TurnCost): string {
+  if (cost.status === "demo") return "Demo · free";
+  if (cost.status === "unpriced") return "Price unavailable";
+  if (cost.status === "unknown" || cost.microusd === null || !Number.isFinite(cost.microusd) || cost.microusd < 0) return "Cost unknown";
+  if (cost.status === "partial" && cost.microusd === 0) return "Not fully reported";
+  return `${cost.status === "partial" ? "≥ " : ""}${usd(cost.microusd / 1_000_000)}`;
+}
 
 /** The ledger only appends: the snapshot with more calls is the newer total. */
 export function latestTotal(receipt?: SpendTotal, summary?: SpendTotal): SpendTotal | undefined {

@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createTurn, getMessages, newRequestId, stopTurn } from "../../api/client";
 import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
 import { streamTurnEvents } from "../../api/stream";
+import { readDraft, removeDraft, writeDraft } from "../../drafts";
+
+interface PendingSend { text: string; role: ThreadRole; requestId: string }
+const isPendingSend = (value: unknown): value is PendingSend => {
+  if (!value || typeof value !== "object") return false;
+  const pending = value as Record<string, unknown>;
+  return typeof pending.text === "string" && typeof pending.requestId === "string" &&
+    ["tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role));
+};
 
 export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "failed";
 
@@ -23,11 +32,17 @@ export interface TurnNotice {
   message: string;
   /** Replies can't be sent right now (budget or provider), but the rest of the app still works. */
   paused?: boolean;
+  settingsLink?: { to: string; label: string };
   reconnect?: () => void;
+  pending?: PendingSend;
 }
 
+const pendingNotice = (pending: PendingSend): TurnNotice => ({
+  message: "Couldn't confirm your message was sent. Your draft is kept; retry the unconfirmed message to check it without sending a duplicate.", pending,
+});
+
 const RECONNECT_DELAYS_MS = [0, 600, 2000];
-const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced", "provider_unavailable"]);
+const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced", "provider_unavailable", "model_not_configured"]);
 
 export const fromMessage = (message: Message): ChatItem => ({
   key: message.id,
@@ -74,20 +89,26 @@ export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
  * and the provider is never called again.
  */
 export function useTurns(threadId: string) {
+  const pendingKey = `conversation-send:${threadId}`;
+  const uncertain = useMemo(() => ({ current: readDraft(pendingKey, isPendingSend) }), [pendingKey]);
   const [items, setItems] = useState<ChatItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<TurnNotice | null>(null);
+  const [notice, setNotice] = useState<TurnNotice | null>(() => uncertain.current ? pendingNotice(uncertain.current) : null);
   const [announcement, setAnnouncement] = useState("");
   const controller = useRef<AbortController | null>(null);
   const lastSeq = useRef(0);
-  /** An uncertain send keeps its request ID, so resending the same text can't duplicate it. */
-  const uncertain = useRef<{ text: string; requestId: string } | null>(null);
+  const sendingLock = useRef(false);
+  const loadGeneration = useRef(0);
   const mounted = useRef(true);
 
   const updateReply = useCallback((turnId: string, update: (item: ChatItem) => ChatItem) => {
-    setItems((previous) => previous?.map((item) => item.key === `reply-${turnId}` ? update(item) : item) ?? previous);
+    setItems((previous) => {
+      const next = previous?.map((item) => item.key === `reply-${turnId}` ? update(item) : item);
+      const reply = next?.find((item) => item.key === `reply-${turnId}`);
+      return reply?.messageId ? next!.filter((item) => item.key === reply.key || item.messageId !== reply.messageId) : next ?? previous;
+    });
   }, []);
 
   const follow = useCallback(async (turnId: string) => {
@@ -128,10 +149,11 @@ export function useTurns(threadId: string) {
   }, [updateReply]);
 
   const load = useCallback(async () => {
+    const token = ++loadGeneration.current;
     setLoadError(null);
     try {
       const page = await getMessages(threadId);
-      if (!mounted.current) return;
+      if (!mounted.current || token !== loadGeneration.current) return;
       const loaded = page.items.map(fromMessage);
       if (page.running_turn) {
         const turnId = page.running_turn.turn_id;
@@ -143,35 +165,60 @@ export function useTurns(threadId: string) {
         setItems(loaded);
       }
     } catch (error) {
-      if (mounted.current) setLoadError(error instanceof ApiError ? error.message : "Couldn't load this conversation.");
+      if (mounted.current && token === loadGeneration.current) setLoadError(error instanceof ApiError ? error.message : "Couldn't load this conversation.");
     }
   }, [threadId, follow]);
 
   useEffect(() => {
     mounted.current = true;
     void load();
-    return () => { mounted.current = false; controller.current?.abort(); };
+    return () => { mounted.current = false; ++loadGeneration.current; controller.current?.abort(); };
   }, [load]);
 
   /** Returns true when the message was accepted, so the composer can clear its draft. */
   const send = useCallback(async (text: string, role: ThreadRole): Promise<boolean> => {
     const message = text.trim();
-    if (!message || sending || running) return false;
-    const requestId = uncertain.current?.text === message ? uncertain.current.requestId : newRequestId();
+    if (!message || sendingLock.current || running || items === null || loadError) return false;
+    const pending = uncertain.current ?? readDraft(pendingKey, isPendingSend);
+    if (pending && (pending.text !== message || pending.role !== role)) {
+      setNotice({ ...pendingNotice(pending), message: "An earlier message is still unconfirmed. Retry it before sending a different message. Your current draft is kept." });
+      return false;
+    }
+    const requestId = pending?.requestId ?? newRequestId();
+    const attempt: PendingSend = { text: message, role, requestId };
+    uncertain.current = attempt;
+    writeDraft(pendingKey, attempt);
+    const clearPending = () => {
+      if (readDraft(pendingKey, isPendingSend)?.requestId === requestId) removeDraft(pendingKey);
+      if (uncertain.current?.requestId === requestId) uncertain.current = null;
+    };
+    sendingLock.current = true;
     setSending(true); setNotice(null);
     try {
       const turn = await createTurn(threadId, message, role, requestId);
-      uncertain.current = null;
+      clearPending();
+      if (!mounted.current) return true;
       lastSeq.current = 0;
-      setItems((previous) => [...(previous ?? []), fromMessage(turn.user_message), replyItem(turn.turn_id, role)]);
+      setItems((previous) => [
+        ...(previous ?? []).filter((item) => item.messageId !== turn.user_message.id && item.key !== `reply-${turn.turn_id}`),
+        fromMessage(turn.user_message), replyItem(turn.turn_id, role),
+      ]);
       void follow(turn.turn_id);
       return true;
     } catch (error) {
-      if (!(error instanceof ApiError) || error.code === "offline") {
-        uncertain.current = { text: message, requestId };
-        setNotice({ message: "Couldn't confirm your message was sent. Your draft is kept; send it again when the connection is back, and it won't be duplicated." });
-      } else if (PAUSED_CODES.has(error.code)) {
-        setNotice({ paused: true, message: `${error.message} Replies are paused, but your library, notes, Today, and practice still work. Spending limits are in Settings.` });
+      const ambiguous = !(error instanceof ApiError) || error.code === "offline" || error.status >= 500 && !PAUSED_CODES.has(error.code);
+      if (!ambiguous) clearPending();
+      if (!mounted.current) return false;
+      if (ambiguous) setNotice(pendingNotice(attempt));
+      else if (PAUSED_CODES.has(error.code)) {
+        const spending = error.code.startsWith("budget_");
+        setNotice({
+          paused: true,
+          message: `${error.message} Replies are paused, but your library, notes, Today, and practice still work.`,
+          settingsLink: spending
+            ? { to: "/settings#settings-spending", label: "Review spending" }
+            : { to: "/settings#settings-models", label: error.code === "model_not_configured" ? "Choose a model" : "Review models" },
+        });
       } else if (error.code === "conflict") {
         setNotice({ message: "A reply is still being written in this thread. Wait for it, or stop it, then send again." });
       } else {
@@ -179,9 +226,10 @@ export function useTurns(threadId: string) {
       }
       return false;
     } finally {
+      sendingLock.current = false;
       if (mounted.current) setSending(false);
     }
-  }, [threadId, sending, running, follow]);
+  }, [threadId, running, follow, items, loadError, uncertain, pendingKey]);
 
   const stop = useCallback(async () => {
     if (!running) return;

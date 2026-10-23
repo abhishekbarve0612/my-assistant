@@ -1,0 +1,19 @@
+.latest-messages { display: flex; flex: none; justify-content: center; padding: var(--space-2) var(--space-4); }
+.latest-messages .button { border-radius: 24px; }
+.dictation-status, .composer-draft-warning { padding: var(--space-2) var(--space-4) 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.composer .icon-button.is-recording { color: var(--primary-hover); background: var(--selected); box-shadow: inset 0 0 0 1px var(--primary); }
+.reply-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-top: var(--space-2); color: var(--muted); }
+.reply-tools .button { padding-inline: var(--space-2); color: var(--muted); font-size: 13px; }
+.reply-cost, .reply-copy-status { font-size: 12px; line-height: 1.6; }
+.reply-copy-status:empty { display: none; }
+.reply-copy-status { overflow-wrap: anywhere; }
+.focus-controls { display: grid; min-width: 0; gap: var(--space-3); border: 0; margin: 0; padding: 0; }
+.focus-status { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.focus-status:empty { display: none; }
+@media (width <= 480px) {
+  .composer-area .notice { flex-direction: column; align-items: stretch; }
+  .reply-copy-status { flex-basis: 100%; }
+}
+@media (forced-colors: active) {
+  .composer .icon-button.is-recording { outline: 2px solid Highlight; outline-offset: -2px; }
+}

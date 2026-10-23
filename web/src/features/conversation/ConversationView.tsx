@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { listActions } from "../../api/client";
 import type { Action, Health, Thread, ThreadRole } from "../../api/contracts";
 import { ActionCard } from "./ActionCard";
@@ -9,6 +9,9 @@ import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { useSpeechInput } from "./useSpeechInput";
 import { useTurns, type ChatItem } from "./useTurns";
+import { useStoredDraft } from "../../drafts";
+import { turnCostLabel } from "../../spending/format";
+import "./conversation-experience.css";
 
 export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
   { id: "tutor", label: "Tutor", description: "Explains and checks understanding." },
@@ -28,20 +31,33 @@ const MAX_MESSAGE = 8000;
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, onThreadsChanged }: {
-  thread: Thread; providerMode: Health["provider_mode"]; closed?: string; onThreadsChanged?: () => void;
+export function ConversationView({ thread, providerMode, closed, active = true, onThreadsChanged }: {
+  thread: Thread; providerMode: Health["provider_mode"]; closed?: string; active?: boolean; onThreadsChanged?: () => void;
 }) {
   const turns = useTurns(thread.id);
   const [role, setRole] = useState<ThreadRole>(thread.role);
-  const [draft, setDraft] = useState("");
+  const stored = useStoredDraft(`conversation:${thread.id}`, "", (value): value is string => typeof value === "string");
+  const { value: draft, setValue: setDraft } = stored;
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const [atLatest, setAtLatest] = useState(true);
   const speech = useSpeechInput((text) => setDraft((previous) => (previous ? `${previous.trimEnd()} ${text}` : text)));
   const tooLong = Array.from(draft).length > MAX_MESSAGE;
   const proposed = useProposedActions(thread.workspace_id, turns.items);
   const finished = turns.items?.filter((i) => i.messageId && i.role === "assistant").length ?? 0;
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.items]);
+  useLayoutEffect(() => {
+    const textarea = input.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+  }, [draft]);
+
+  useEffect(() => { if (active && following.current) end.current?.scrollIntoView({ block: "end" }); }, [active, turns.items]);
+  useEffect(() => { if (!active || closed || turns.sending || turns.running) speech.cancel(); }, [active, closed, turns.sending, turns.running, speech.cancel]);
 
   // After a refresh, keep answering in the role the conversation last used.
   const restored = useRef(false);
@@ -56,18 +72,25 @@ export function ConversationView({ thread, providerMode, closed, onThreadsChange
 
   const submit = async () => {
     if (!draft.trim() || tooLong) return;
+    speech.cancel();
+    following.current = true; setAtLatest(true);
     const sent = draft;
-    if (await turns.send(sent, role)) setDraft((current) => (current === sent ? "" : current));
+    if (await turns.send(sent, role) && storedRef.current.value === sent) storedRef.current.clear();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
       event.preventDefault();
       void submit();
     }
   };
 
   const busy = turns.sending || turns.running !== null;
+  const retryPending = async () => {
+    speech.cancel();
+    const pending = turns.notice?.pending;
+    if (pending && await turns.send(pending.text, pending.role) && storedRef.current.value.trim() === pending.text) storedRef.current.clear();
+  };
 
   return <div className="conversation">
     <div className="conversation-bar">
@@ -85,7 +108,11 @@ export function ConversationView({ thread, providerMode, closed, onThreadsChange
 
     {!interview && !closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
 
-    <div className="messages" role="log" aria-label="Conversation" aria-live="off">
+    <div className="messages" role="log" aria-label="Conversation" aria-live="off" onScroll={(event) => {
+      const log = event.currentTarget;
+      const latest = log.scrollHeight - log.scrollTop - log.clientHeight <= 64;
+      following.current = latest; setAtLatest(latest);
+    }}>
       {turns.items === null && !turns.loadError && <Loading label="Loading the conversation…" />}
       {turns.loadError && <Notice notice={{ message: turns.loadError, action: { label: "Retry", run: () => void turns.reload() } }} />}
       {turns.items?.length === 0 && <EmptyState title="Ask anything about this subject">
@@ -95,30 +122,36 @@ export function ConversationView({ thread, providerMode, closed, onThreadsChange
         actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} />)}
       <div ref={end} />
     </div>
+    {!atLatest && <div className="latest-messages"><Button type="button" variant="outline" onClick={() => {
+      following.current = true; setAtLatest(true); end.current?.scrollIntoView({ block: "end" });
+    }}>Jump to latest</Button></div>}
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
 
     {closed ? <p className="muted composer-closed">{closed}</p> : <div className="composer-area">
-      {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : undefined }}>
-        {turns.notice.paused && <> <Link to="/settings">Open Settings</Link>.</>}
+      {speech.error && <Notice notice={{ message: speech.error, action: { label: "Dismiss dictation notice", run: speech.clearError } }} />}
+      {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
+        {turns.notice.settingsLink && <> <Link to={turns.notice.settingsLink.to}>{turns.notice.settingsLink.label}</Link>.</>}
       </Notice>}
-      <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <form className="composer" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className={`composer-input${tooLong ? " is-invalid" : ""}`}>
           <label htmlFor={`message-${thread.id}`} className="sr-only">Message</label>
           <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} placeholder={interview ? "Answer the interviewer…" : `Message your ${ROLE_LABELS[role].toLowerCase()}…`}
-            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-invalid={tooLong || undefined}
-            style={{ height: "auto" }} onInput={(event) => { const el = event.currentTarget; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }} />
-          {speech.supported && <Button type="button" className="icon-button" aria-pressed={speech.listening} aria-label={speech.listening ? "Stop dictation" : "Dictate"} onClick={speech.toggle}>
+            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-invalid={tooLong || undefined} aria-describedby={`message-help-${thread.id}`}
+            />
+          {speech.supported && <Button type="button" className={`icon-button${speech.active ? " is-recording" : ""}`} aria-pressed={speech.active} aria-label={speech.active ? "Stop dictation" : "Dictate"} disabled={busy || !active} onClick={speech.toggle}>
             <Icon name="mic" />
           </Button>}
           {turns.running
             ? <Button type="button" variant="outline" className="stop-button" onClick={() => void turns.stop()}><Icon name="stop" size={18} />Stop</Button>
-            : <Button type="submit" variant="primary" className="send-button" aria-label="Send" busy={turns.sending} disabled={!draft.trim() || tooLong || busy}><Icon name="send" /></Button>}
+            : <Button type="submit" variant="primary" className="send-button" aria-label="Send" busy={turns.sending} disabled={!draft.trim() || tooLong || busy || turns.items === null || turns.loadError !== null}><Icon name="send" /></Button>}
         </div>
-        <p className="composer-help">
-          {tooLong ? <span className="field-error">Keep messages under {MAX_MESSAGE.toLocaleString()} characters.</span>
+        <p id={`message-help-${thread.id}`} className="composer-help">
+          {tooLong ? <span className="field-error">Use {MAX_MESSAGE.toLocaleString()} characters or fewer.</span>
             : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
         </p>
       </form>
+      {speech.active && <p className="dictation-status" role="status">{speech.status === "starting" ? "Starting dictation…" : speech.status === "stopping" ? "Finishing dictation…" : "Listening… Speech is added to your draft. Review it before sending."}</p>}
+      {stored.status === "unavailable" && draft && <p className="muted composer-draft-warning" role="status">This browser could not store your draft. Keep this conversation open until you send it.</p>}
     </div>}
   </div>;
 }
@@ -154,7 +187,7 @@ function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Ac
       <p className="message-text">{item.text}</p>
     </article>;
   }
-  const label = item.answeredAs ? ROLES.find((r) => r.id === item.answeredAs)?.label : "Assistant";
+  const label = item.answeredAs ? ROLE_LABELS[item.answeredAs] : "Assistant";
   return <article className="message message-assistant" aria-label={label} aria-busy={item.state === "streaming" || undefined}>
     <span className="message-role">{label}</span>
     {item.activities.length > 0 && <ul className="activity" aria-label="Activity">
@@ -169,6 +202,26 @@ function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Ac
       : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
     {item.error && <p className="message-error">{item.error}</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
+    {item.state !== "streaming" && item.text && <ReplyTools item={item} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;
+}
+
+function ReplyTools({ item }: { item: ChatItem }) {
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const copy = async () => {
+    setBusy(true); setStatus("");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(item.text);
+      setStatus("Reply copied.");
+    } catch { setStatus("Copy is unavailable here. Select the reply text and copy it."); }
+    finally { setBusy(false); }
+  };
+  return <div className="reply-tools">
+    {item.cost && <span className="reply-cost"><span className="sr-only">Reply cost: </span>{turnCostLabel(item.cost)}</span>}
+    <Button type="button" busy={busy} onClick={() => void copy()}>Copy reply</Button>
+    <span className="reply-copy-status" role="status">{status}</span>
+  </div>;
 }

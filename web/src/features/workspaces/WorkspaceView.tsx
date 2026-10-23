@@ -60,6 +60,14 @@ type WorkspaceRoute = Extract<Route, { area: "workspace" }>;
 export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: ShellData }) {
   const workspace = data.workspaces?.find((w) => w.id === route.workspaceId);
   const [threads, setThreads] = useState<Thread[] | null>(null);
+  const [selectedThreadId, setSelectedThreadId] = useState(route.threadId);
+  const [conversationSeen, setConversationSeen] = useState(route.view === "conversation");
+  useEffect(() => {
+    if (route.view === "conversation") {
+      setConversationSeen(true);
+      if (route.threadId) setSelectedThreadId(route.threadId);
+    }
+  }, [route.view, route.threadId]);
   const [error, setError] = useState<ApiError | null>(null);
   const [noteId, setNoteId] = useState<string | null>(null);
   const [side, setSide] = useState(false);
@@ -83,7 +91,9 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
   if (error?.code === "not_found") {
     return <section className="page"><EmptyState title="Workspace not found" action={<Link className="button button-outline" to="/workspaces">All workspaces</Link>}>It may have been archived, or the link is wrong.</EmptyState></section>;
   }
-  const thread = threads?.find((t) => t.id === route.threadId) ?? null;
+  const activeId = route.view === "conversation" ? route.threadId : selectedThreadId;
+  const thread = threads?.find((t) => t.id === activeId)
+    ?? (route.view !== "conversation" && !activeId ? threads?.at(-1) : null) ?? null;
   const tabs = [
     { id: "conversation", label: "Conversation", to: thread ? paths.thread(route.workspaceId, thread.id) : paths.workspace(route.workspaceId) },
     { id: "material", label: "Material", to: paths.view(route.workspaceId, "material") },
@@ -112,7 +122,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
         onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
       {threads === null && !error && <Loading />}
       {threads?.length === 0 && <EmptyState title="Start a thread">Ask a question about this subject, or name what you want to work on. Threads keep separate conversations in one workspace.</EmptyState>}
-      {thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} onThreadsChanged={() => void load()} />}
+      {conversationSeen && thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} active={route.view === "conversation"} onThreadsChanged={() => void load()} />}
       {threads && threads.length > 0 && route.threadId && !thread && <EmptyState title="Thread not found">Pick another thread from the list.</EmptyState>}
     </div>
     {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={route.view !== "material" && !(route.view === "conversation" && side)}>

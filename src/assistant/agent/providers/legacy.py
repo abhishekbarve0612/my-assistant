@@ -61,6 +61,7 @@ class LegacyModel:
             usage=True,
             conservative_quote=True,
             paid=paid,
+            live=True,
         )
 
     async def stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]:

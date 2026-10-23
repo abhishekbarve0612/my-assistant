@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
-from assistant.agent.contracts import ModelMessage, ModelPort
+from assistant.agent.contracts import ModelMessage, ModelPort, is_live, model_for
 from assistant.agent.policies import policy
 from assistant.agent.structured import run_policy
 from assistant.continuity import refs
@@ -100,8 +100,8 @@ class PolicyReviewer:
         ctx = job.ctx
         settings = SettingsService(db, clock).get(ctx)
         pol = policy("note_review", settings)
-        model = self.models[pol.tier]
-        if not (model.capabilities.paid or self.always):
+        model = model_for(self.models, pol.tier, pol.name)
+        if not (is_live(model) or self.always):
             return await _demo_reviewer(runtime, request)
         with db.read() as conn:
             material = _material(conn, ctx, request["against"])

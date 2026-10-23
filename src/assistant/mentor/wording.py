@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from assistant.agent.contracts import ModelMessage, ModelPort
+from assistant.agent.contracts import ModelMessage, ModelPort, is_live, model_for
 from assistant.agent.policies import policy
 from assistant.agent.structured import run_policy
 from assistant.core.clock import Clock
@@ -40,8 +40,8 @@ class SuggestionWording:
     async def reword(self, ctx: OwnerContext, suggestions: list[Suggestion]) -> list[Suggestion]:
         """The suggestions, with any not yet worded asked of the model once."""
         pol = policy("suggestion", SettingsService(self.db, self.clock).get(ctx))
-        model = self.models[pol.tier]
-        if not model.capabilities.paid:
+        model = model_for(self.models, pol.tier, pol.name)
+        if not is_live(model):
             return suggestions
         out = []
         for item in suggestions:

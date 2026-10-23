@@ -80,6 +80,9 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
         return
     model = handle.model("conversation")
+    note = getattr(model, "fallback_note", None)
+    if note:
+        handle.tool_activity("model_fallback", "model_fallback", note, "done")
     if not model.capabilities.native_tools:
         await direct_chat(handle)
         return

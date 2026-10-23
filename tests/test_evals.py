@@ -89,7 +89,7 @@ def _live_with(monkeypatch, reply: str) -> None:
     import assistant.app
 
     model = _Paid(reply)
-    monkeypatch.setattr(assistant.app, "build_models", lambda s: {
+    monkeypatch.setattr(assistant.app, "build_models", lambda s, *_: {
         "conversation": model, "background": model,
     })  # fmt: skip
 

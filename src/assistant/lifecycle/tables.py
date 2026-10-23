@@ -29,7 +29,7 @@ OWNER_TABLES = {
     "interview_scores", "misconceptions", "misconception_evidence", "misconception_scans",
     "exercises", "thread_intentions", "parked_tangents", "explanation_preferences", "decisions",
     "attempt_rewrites", "workshops", "workshop_steps", "workshop_submissions", "preparations",
-    "lookback_settings", "lookbacks", "mail_items", "mail_seen",
+    "lookback_settings", "lookbacks", "mail_items", "mail_seen", "model_choices",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).

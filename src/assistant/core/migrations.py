@@ -1467,6 +1467,18 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        900,
+        # Model providers: the primary chat model the owner picked in the app (a catalog id
+        # or a provider:model spec). No row: the .env default.
+        """
+        CREATE TABLE model_choices (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            primary_model TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

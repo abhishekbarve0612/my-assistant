@@ -47,11 +47,22 @@ _RATES: dict[str, Rate] = {
 _LONG_PROMPT = {"claude-haiku-5-5": (100_000, Rate(0.50, 0.625, 0.05, 2.50))}
 
 
+# Rates for models on other providers, keyed by "provider:model" (the assistant's model
+# catalog sets them from its built-in prices and the owner's overrides).
+_EXTRA_RATES: dict[str, Rate] = {}
+
+
+def set_extra_rates(rates: dict[str, Rate]) -> None:
+    """Replace the rates for models outside the Anthropic table."""
+    _EXTRA_RATES.clear()
+    _EXTRA_RATES.update(rates)
+
+
 def rate_for(model: str, prompt_tokens: int) -> Rate | None:
     long = _LONG_PROMPT.get(model)
     if long and prompt_tokens > long[0]:
         return long[1]
-    return _RATES.get(model)
+    return _RATES.get(model) or _EXTRA_RATES.get(model)
 
 
 @dataclass(frozen=True)

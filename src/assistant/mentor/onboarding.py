@@ -15,7 +15,7 @@ import json
 import sqlite3
 import uuid
 
-from assistant.agent.contracts import ModelMessage, ModelPort
+from assistant.agent.contracts import ModelMessage, ModelPort, is_live, model_for
 from assistant.agent.policies import care_block, policy
 from assistant.agent.structured import run_policy
 from assistant.continuity.profile import ProfileProposal, ProfileService, profile_json
@@ -79,10 +79,10 @@ class Onboarding:
         crisis = is_crisis(message)
         settings = SettingsService(self.db, self.clock).get(ctx)
         pol = policy("onboarding", settings)
-        model = self.models[pol.tier]
+        model = model_for(self.models, pol.tier, pol.name)
         turn_id = uuid.uuid4().hex
         topic, proposals = None, []
-        if model.capabilities.paid:
+        if is_live(model):
             reply, proposals = await self._ask(ctx, pol, model, message, crisis, request_id)
             proposals = self._propose(ctx, proposals, turn_id, request_id)
         else:

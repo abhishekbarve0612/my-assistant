@@ -48,8 +48,20 @@ class Traced:
         self.inner = inner
         self.db = db
         self.clock = clock
-        self.model = inner.model
-        self.capabilities = inner.capabilities
+
+    # Read through, since the primary chat model can change at runtime.
+    @property
+    def model(self) -> str:
+        return self.inner.model
+
+    @property
+    def capabilities(self):
+        return self.inner.capabilities
+
+    def pinned(self) -> Traced:
+        """The model a call will use now, still traced (see contracts.model_for)."""
+        pin = getattr(self.inner, "pinned", None)
+        return Traced(pin(), self.db, self.clock) if callable(pin) else self
 
     def __getattr__(self, name: str):
         return getattr(self.inner, name)

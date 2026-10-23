@@ -10,9 +10,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
 from assistant.agent import jobs as agent_jobs
+from assistant.agent import model_routes
+from assistant.agent.catalog import Catalog
 from assistant.agent.context import ContextPacker
 from assistant.agent.loop import agent_runner
-from assistant.agent.providers import build_models
+from assistant.agent.providers import ModelChoices, build_models
 from assistant.agent.tools import default_registry
 from assistant.calendar import routes as calendar_routes
 from assistant.calendar.google import build_calendar
@@ -117,6 +119,7 @@ STATUS_BY_CODE = {
     "calendar_not_configured": 422,
     "mail_not_configured": 422,
     "model_not_configured": 503,
+    "model_unavailable": 409,
     "url_invalid": 422,
     "url_blocked": 422,
     "fetch_failed": 502,
@@ -166,10 +169,14 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         citations=Citations(db),
     )
     services = app.state.services
+    # The models the owner can pick from, and their pick (agent/catalog.py, migration 900).
+    model_catalog = Catalog.from_settings(settings)
+    services.model_catalog = model_catalog
+    services.model_choices = ModelChoices(db, clock)
     services.conversations = ConversationService(
         db,
         clock,
-        models=wrap_models(build_models(settings), db, clock),
+        models=wrap_models(build_models(settings, db, model_catalog, clock), db, clock),
         study_sessions=services.study_sessions,
         budgets=services.budgets,
         settings=services.settings,
@@ -290,6 +297,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(identity_routes.router)
     api.include_router(workspace_routes.router)
     api.include_router(usage_routes.router)
+    api.include_router(model_routes.router)
     api.include_router(job_routes.router)
     api.include_router(library_routes.router)
     api.include_router(coaching_routes.router)

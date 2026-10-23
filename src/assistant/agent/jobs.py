@@ -18,7 +18,13 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 
-from assistant.agent.contracts import SERVER_TOOL_MAX_USES, ModelMessage, ModelPort, model_for
+from assistant.agent.contracts import (
+    SERVER_TOOL_MAX_USES,
+    ModelMessage,
+    ModelPort,
+    is_live,
+    model_for,
+)
 from assistant.agent.loop import research_tools
 from assistant.agent.policies import policy
 from assistant.agent.structured import StructuredResult, run_policy
@@ -62,9 +68,9 @@ def configured() -> bool:
     return bool(_models)
 
 
-def live_model(tier: str) -> ModelPort | None:
-    model = model_for(_models, tier)
-    return model if model is not None and model.capabilities.paid else None
+def live_model(tier: str, policy: str | None = None) -> ModelPort | None:
+    model = model_for(_models, tier, policy)
+    return model if is_live(model) else None
 
 
 async def call_policy(
@@ -88,7 +94,7 @@ async def call_policy(
     db, clock = runtime.service.db, runtime.service.clock
     settings = SettingsService(db, clock).get(job.ctx)
     p = policy(name, settings)
-    model = live_model(p.tier)
+    model = live_model(p.tier, p.name)
     if model is None:
         return None
     session = job.study_session_id or StudySessions(db, clock).current(job.ctx)

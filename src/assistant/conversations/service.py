@@ -32,6 +32,7 @@ from assistant.agent.contracts import (
     ModelRequest,
     SystemBlock,
     ToolDefinition,
+    is_live,
     model_for,
 )
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
@@ -758,7 +759,7 @@ async def care_chat(handle: TurnHandle) -> None:
     """
     model = handle.model("conversation")
     result = None
-    if model.capabilities.paid:
+    if is_live(model):
         try:
             request = handle.build_request(extra_volatile=(prompt("care"),))
             result = await handle.call(model, request, 0)

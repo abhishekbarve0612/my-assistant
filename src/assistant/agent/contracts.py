@@ -65,13 +65,24 @@ def allowed_uses(request: ModelRequest, name: str) -> int:
     return max(0, min(cap, request.server_tool_uses.get(name, cap)))
 
 
-def model_for(models, tier: str):
-    """The model serving a tier. The light tier falls back to the background model, so a
-    setup or test that names only two tiers keeps working."""
-    model = models.get(tier)
+def model_for(models, tier: str, policy: str | None = None):
+    """The model serving a tier, or a policy's own model when ASSISTANT_POLICY_MODELS names
+    one. The light tier falls back to the background model, so a setup or test that names
+    only two tiers keeps working. A model chosen at runtime (the primary chat model) is
+    pinned here, so one call is quoted, sent and recorded against the same model."""
+    model = models.get(f"policy:{policy}") if policy else None
+    if model is None:
+        model = models.get(tier)
     if model is None and tier == "light":
         model = models.get("background")
-    return model
+    pinned = getattr(model, "pinned", None)
+    return pinned() if callable(pinned) else model
+
+
+def is_live(model) -> bool:
+    """Whether a model is a real one worth asking: paid, or free and live (a local Ollama
+    model or a provider's free tier)."""
+    return bool(model is not None and (model.capabilities.live or model.capabilities.paid))
 
 
 @dataclass(frozen=True)
@@ -135,6 +146,9 @@ class Capabilities:
     paid: bool = False
     # Can take requests through a batch API (submit_batch / batch_events), at a discount.
     batch: bool = False
+    # A real model worth asking. The demo model and an unconfigured tier are not, so work
+    # that only makes sense with a model (reviews, job calls) is skipped.
+    live: bool = False
 
 
 class ModelPort(Protocol):

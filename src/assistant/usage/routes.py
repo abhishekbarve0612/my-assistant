@@ -1,9 +1,11 @@
 """Spending limits and today's usage. Amounts cross the API as decimal USD strings."""
 
 from fastapi import APIRouter, Request
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
 from assistant.identity.routes import Owner
+from assistant.usage.costs import as_csv, cost_report
 from assistant.usage.pricing import PRICE_SOURCE, PRICES_AS_OF, format_usd, parse_usd
 from assistant.usage.service import BudgetService
 
@@ -55,6 +57,21 @@ def patch_budgets(body: PatchBudgets, ctx: Owner, request: Request) -> dict:
 def get_traces(ctx: Owner, request: Request, days: int = 7) -> dict:
     """Where tokens go: totals per role or policy, and the latest turns and jobs."""
     return request.app.state.services.traces.report(ctx, days=max(1, min(days, 90)))
+
+
+@router.get("/usage/costs")
+def get_costs(ctx: Owner, request: Request, days: int = 30, format: str = "json"):
+    """Spend per day, model and tier from every traced call; `format=csv` downloads it."""
+    report = cost_report(
+        request.app.state.db, request.app.state.clock, ctx, days=max(1, min(days, 366))
+    )
+    if format == "csv":
+        return PlainTextResponse(
+            as_csv(report),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="assistant-costs.csv"'},
+        )
+    return report
 
 
 @router.get("/usage")

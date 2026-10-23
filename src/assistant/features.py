@@ -206,7 +206,7 @@ continuity.set_bookmark_writer(agent_jobs.write_bookmark)
 def _worker_models(ctx: WorkerContext) -> None:
     """A worker started on its own gets the same models as the app: the live note reviewer
     and the policy jobs."""
-    models = wrap_models(build_models(ctx.settings), ctx.db, ctx.clock)
+    models = wrap_models(build_models(ctx.settings, ctx.db, clock=ctx.clock), ctx.db, ctx.clock)
     review.set_reviewer(review.PolicyReviewer(models))
     if not agent_jobs.configured():
         agent_jobs.configure(models, ctx.settings.data_dir)

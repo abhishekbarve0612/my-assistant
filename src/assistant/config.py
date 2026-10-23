@@ -34,17 +34,57 @@ class Settings(BaseSettings):
     push_contact: str | None = None
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
-    # Three model tiers: conversation (tutoring, coaching, study guides, reviews),
-    # background (preparation, exercises, imports) and light (small structured jobs:
-    # bookmarks, recall questions, misconception checks). Unset in demo mode. With no light
+    # Models (agent/catalog.py): each names a catalog id ("claude-sonnet",
+    # "ollama-qwen3-8b") or a raw "provider:model" spec. Three tiers: conversation (chat,
+    # tutoring, coaching, study guides, reviews), background (preparation, exercises,
+    # imports) and light (small structured jobs: bookmarks, recall questions, misconception
+    # checks). Unset in demo mode.
+    # The primary (conversation) model until the owner picks one in the app; with neither,
+    # the first available free model. ASSISTANT_CONVERSATION_MODEL is the older name.
+    primary_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_PRIMARY_MODEL", "ASSISTANT_CONVERSATION_MODEL"),
+    )
+    # With no background model, background work uses the primary model; with no light
     # model, the light tier uses the background model.
-    conversation_model: str | None = None
     background_model: str | None = None
     light_model: str | None = None
+    # Used once, in place of the primary, when the primary can't be reached right now
+    # (Ollama stopped, a model not pulled, a key missing). The reply says so.
+    fallback_model: str | None = None
+    # Per-policy models, as one-line JSON: {"recall": "ollama-qwen3-8b"}. Policies are the
+    # names in agent/policies.py; chat roles always use the primary model.
+    policy_models: dict[str, str] = Field(default_factory=dict)
+    # Adjusts the built-in model list (one-line JSON array; see agent/catalog.py).
+    models: str | None = None
+    # The local Ollama server.
+    ollama_url: str = "http://127.0.0.1:11434"
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
     )
+    openai_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_OPENAI_API_KEY", "OPENAI_API_KEY"),
+    )
+    gemini_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_GEMINI_API_KEY", "GEMINI_API_KEY"),
+    )
+    groq_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_GROQ_API_KEY", "GROQ_API_KEY"),
+    )
+    openrouter_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
+    )
+
+    @property
+    def conversation_model(self) -> str | None:
+        """The older name for the primary model."""
+        return self.primary_model
+
     # Brave Search, for research on models without provider search (V4 task I). Its price
     # per search is set in Settings; with no key or no price, Brave research stays off.
     brave_api_key: SecretStr | None = Field(
@@ -59,6 +99,22 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/calendar/callback"
     # Gmail (V4 task J) signs in with the same client, so register this redirect too.
     google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
+
+    @field_validator(
+        "primary_model", "background_model", "light_model", "fallback_model", "models",
+        "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
+        "openrouter_api_key", "brave_api_key",
+        mode="before",
+    )  # fmt: skip
+    @classmethod
+    def _blank_is_unset(cls, value):
+        # .env.example lists keys as KEY= ; an empty value means "not set".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("policy_models", mode="before")
+    @classmethod
+    def _blank_map(cls, value):
+        return {} if value is None or (isinstance(value, str) and not value.strip()) else value
 
     @field_validator("timezone")
     @classmethod

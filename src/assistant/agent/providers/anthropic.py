@@ -72,6 +72,7 @@ class AnthropicModel:
             usage=True,
             conservative_quote=True,
             paid=True,
+            live=True,
             batch=True,
         )
 

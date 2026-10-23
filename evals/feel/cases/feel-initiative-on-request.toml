@@ -1,0 +1,7 @@
+description = "The initiative setting changes how readily the assistant suggests work."
+role = "coach"
+tags = ["feel", "settings"]
+settings = { initiative = "on_request" }
+say = "I finished the BFS notes"
+script = "Nice, that's done."
+expect = [ { prompt_has = "Only suggest new actions when asked" } ]

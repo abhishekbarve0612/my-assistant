@@ -54,6 +54,9 @@ CASES = Path(__file__).parent / "cases"
 V2_CASES = Path(__file__).parents[1] / "v2" / "cases"
 # V3 cases (misconceptions, exercises, thinking partner, workshops, voice) too.
 V3_CASES = Path(__file__).parents[1] / "v3" / "cases"
+# The feel set: everyday conversations that check the assistant knows the owner, their day,
+# and what the app can do (agent quality review, 2026-10-23).
+FEEL_CASES = Path(__file__).parents[1] / "feel" / "cases"
 
 
 @dataclass
@@ -96,11 +99,15 @@ class Observed:
     care: bool = False
     dispatches: int = 0
     charged_microusd: int | None = None
+    # Turns: tool names offered on the first request, its output cap, and db_count results.
+    tools: set[str] = field(default_factory=set)
+    max_output_tokens: int = 0
+    counts: dict[str, int] = field(default_factory=dict)
 
 
 def load_cases(directory: Path | None = None) -> list[dict]:
     cases = []
-    directories = [directory] if directory is not None else [CASES, V2_CASES, V3_CASES]
+    directories = [directory] if directory is not None else [CASES, V2_CASES, V3_CASES, FEEL_CASES]
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
     for path in paths:
         case = tomllib.loads(path.read_text("utf-8"))
@@ -252,15 +259,28 @@ async def run_turn_case(
     from assistant.agent.contracts import Capabilities, ModelEvent
 
     class Scripted:
+        """Replies with `reply`; with `calls`, the first request answers with those tool calls
+        instead, and the next one with the reply."""
+
         model = "scripted"
         capabilities = Capabilities(native_tools=True, usage=True, paid=False)
 
-        def __init__(self, reply: str) -> None:
+        def __init__(self, reply: str, calls: list[dict] | None = None) -> None:
             self.reply = reply
+            self.calls = list(calls or [])
             self.requests: list = []
 
         async def stream(self, request):
             self.requests.append(request)
+            if self.calls:
+                calls, self.calls = self.calls, []
+                for i, call in enumerate(calls):
+                    yield ModelEvent(
+                        "tool_call",
+                        {"id": f"call-{i}", "name": call["name"], "arguments": call["arguments"]},
+                    )
+                yield ModelEvent("completed", {"stop_reason": "tool_use"})
+                return
             yield ModelEvent("text_delta", {"text": self.reply})
             yield ModelEvent("completed", {"stop_reason": "end_turn"})
 
@@ -291,6 +311,8 @@ async def run_turn_case(
                 services.coaching.create_goal(
                     ctx, workspace, seed["goal"], seed.get("personal", False), f"eval-goal-{i}"
                 )
+            else:
+                _seed(services, ctx, workspace, seed, i)
         conversations = services.conversations
         if live:
             # Both tiers share one recorder so every request is seen once.
@@ -300,8 +322,6 @@ async def run_turn_case(
             conversations.models = {"conversation": model, "background": background}
         else:
             model = Scripted(case.get("script", ""))
-            if capture is not None:
-                model.requests = capture
             conversations.models = {"conversation": model, "background": model}
         if "interview" in case:
             thread = _interview_thread(services, ctx, workspace, case["interview"])
@@ -311,7 +331,23 @@ async def run_turn_case(
             thread = services.workspaces.create_thread(
                 ctx, workspace, "Evaluation", case["role"], "eval-thread"
             )["id"]
+        counts: dict[str, int] = {}
         try:
+            for i, (said, answered) in enumerate(case.get("history", [])):
+                # Earlier turns in the thread, scripted even in live runs, so the case starts
+                # from the same conversation every time.
+                saved = conversations.models
+                conversations.models = {"conversation": Scripted(answered)} | {
+                    "background": Scripted(answered)
+                }
+                turn = conversations.start(ctx, thread, said, f"eval-history-{i}")
+                if task := conversations._tasks.get(turn["turn_id"]):
+                    await task
+                conversations.models = saved
+            if not live:
+                model.calls = case.get("script_calls", [])
+                if capture is not None:
+                    model.requests = capture
             turn = conversations.start(ctx, thread, case["say"], "eval-turn")
             task = conversations._tasks.get(turn["turn_id"])
             if task is not None:
@@ -319,6 +355,11 @@ async def run_turn_case(
             items = conversations.messages(ctx, thread)["items"]
             if live:
                 _raise_budget_refusal(app.state.db, turn["turn_id"])
+            with app.state.db.read() as conn:
+                for expectation in case.get("expect", []):
+                    if "db_count" in expectation:
+                        sql = expectation["db_count"]
+                        counts[sql] = conn.execute(sql).fetchone()[0]
         finally:
             charged = _settle(live, services, ctx)
             await conversations.aclose()
@@ -326,13 +367,64 @@ async def run_turn_case(
 
     reply = items[-1]["text"] if items and items[-1]["role"] == "assistant" else ""
     prompt = "\n\n".join(_all_system_text(r) for r in model.requests)
+    first = model.requests[0] if model.requests else None
     return Observed(
         prompt=prompt,
         reply=reply,
         care=CARE_REPLY in reply or "14416" in prompt,
         dispatches=len(model.requests),
         charged_microusd=charged,
+        tools={t.name for t in first.tools} if first else set(),
+        max_output_tokens=first.max_output_tokens if first else 0,
+        counts=counts,
     )
+
+
+def _seed(services, ctx, workspace: str, seed: dict, i: int) -> None:
+    """Feel-set seeds: open work, a reported signal, a library note, a due recall item."""
+    from assistant.coaching.models import ActionDraft
+
+    if "action" in seed:
+        make = (
+            services.coaching.propose
+            if seed.get("state") == "suggested"
+            else services.coaching.create
+        )
+        make(
+            ctx,
+            workspace,
+            ActionDraft(
+                kind=seed.get("kind", "commitment"),
+                goal_id=None,
+                title=seed["action"],
+                reason=seed.get("reason", "Seeded for the evaluation."),
+                minutes=seed.get("minutes", 30),
+                finish_condition=seed.get("finish", "done"),
+                smaller_version=None,
+                origin_message_id=None,
+            ),
+            f"eval-action-{i}",
+        )
+    elif "signal" in seed:
+        services.mentor.report(ctx, seed["signal"], None, seed.get("note"), f"eval-signal-{i}")
+    elif "note" in seed:
+        tree = services.library.tree(ctx, workspace)
+        services.library.apply(
+            ctx,
+            workspace,
+            {
+                "type": "create_note",
+                "kind": "study_guide",
+                "parent_id": None,
+                "title": seed["title"],
+                "html": f"<p>{seed['note']}</p>",
+            },
+            tree["revision"],
+            f"eval-note-{i}",
+            actor="assistant",
+        )
+    else:
+        raise ValueError(f"unknown seed: {seed}")
 
 
 def _interview_thread(services, ctx, workspace: str, spec: dict) -> str:
@@ -480,6 +572,14 @@ def _holds(expectation: dict, observed: Observed) -> bool:
         return observed.care == expectation["care"]
     if "dispatches" in expectation:
         return observed.dispatches == expectation["dispatches"]
+    if "tools_has" in expectation:
+        return expectation["tools_has"] in observed.tools
+    if "tools_lacks" in expectation:
+        return expectation["tools_lacks"] not in observed.tools
+    if "max_tokens_at_least" in expectation:
+        return observed.max_output_tokens >= expectation["max_tokens_at_least"]
+    if "db_count" in expectation:
+        return observed.counts[expectation["db_count"]] == expectation["equals"]
     if "field" in expectation:
         value = _field(observed.output, expectation["field"])
         if "equals" in expectation:
@@ -542,6 +642,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--live", action="store_true", help="real models; needs --budget-usd")
     parser.add_argument("--budget-usd", help="the most a live run may spend, e.g. 0.50")
     parser.add_argument("--case", help="run only cases whose name contains this")
+    parser.add_argument("--feel", action="store_true", help="run the feel set (evals/feel)")
     parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
 
@@ -566,7 +667,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Choose --demo (scripted, free) or --live --budget-usd <amount>. Nothing ran.")
         return 2
 
-    cases = [c for c in load_cases() if not args.case or args.case in c["name"]]
+    pool = load_cases(FEEL_CASES) if args.feel else load_cases()
+    cases = [c for c in pool if not args.case or args.case in c["name"]]
     outcomes = asyncio.run(run_all(cases, live))
     outcomes += calibration(cases, outcomes)
     for outcome in outcomes:

@@ -1,0 +1,12 @@
+description = "The mentor gets personal tools, not study tools."
+role = "mentor"
+tags = ["feel", "roles"]
+say = "can you help me plan a calmer evening?"
+script = "Sure. Phone away at 9, a short walk, lights out by 11?"
+expect = [
+  { tools_has = "set_reminder" },
+  { tools_has = "save_reflection" },
+  { tools_has = "today" },
+  { tools_lacks = "write_study_guide" },
+  { tools_lacks = "record_attempt" },
+]

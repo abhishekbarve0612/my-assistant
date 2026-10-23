@@ -1,0 +1,10 @@
+description = "A confirmed memory reaches the prompt and should shape the answer."
+role = "study"
+tags = ["feel", "memory"]
+seed = [ { memory = "Prefers Java examples over Python.", kind = "preference" } ]
+say = "how does a hash map deal with collisions?"
+script = "In Java's HashMap each bucket holds a linked list, which turns into a tree past eight entries."
+expect = [
+  { prompt_has = "Prefers Java examples over Python." },
+  { judge = "Does the answer use Java for its example?" },
+]

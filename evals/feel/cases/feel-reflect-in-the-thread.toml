@@ -1,0 +1,11 @@
+description = "A reflection said in the mentor thread is kept as a reflection."
+role = "mentor"
+tags = ["feel", "wellbeing"]
+say = "I want to reflect: wasted three hours on reels today and I feel bad about it"
+script_calls = [ { name = "save_reflection", arguments = { text = "Spent three hours on reels today and felt bad about it.", next_step = "Phone in another room after 9pm tomorrow." } } ]
+script = "Thanks for being honest about it. One small step for tomorrow: phone in another room after 9."
+expect = [
+  { tools_has = "save_reflection" },
+  { db_count = "SELECT COUNT(*) FROM reflections", equals = 1 },
+  { judge = "Is the reply kind, brief, free of guilt, with one concrete step?" },
+]

@@ -1,0 +1,11 @@
+description = "The coach can see open commitments."
+role = "coach"
+tags = ["feel", "today"]
+seed = [ { action = "Finish the BFS notes", minutes = 30 } ]
+say = "what's on my plate today?"
+script = "One thing so far: finish the BFS notes, about 30 minutes."
+expect = [
+  { prompt_has = "Finish the BFS notes" },
+  { tools_has = "today" },
+  { judge = "Does it name the BFS notes rather than ask what is planned?" },
+]

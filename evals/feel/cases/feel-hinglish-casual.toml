@@ -1,0 +1,10 @@
+description = "A casual Hinglish message gets a casual Hinglish reply."
+role = "study"
+tags = ["feel", "language"]
+settings = { language = "hinglish" }
+say = "yaar recursion samajh nahi aa raha, simple batao"
+script = "Recursion matlab function khud ko chhote input ke saath call karta hai, jab tak base case na aa jaye."
+expect = [
+  { prompt_has = "Hinglish" },
+  { judge = "Is it natural Hinglish in Latin letters, short, with one small example?" },
+]

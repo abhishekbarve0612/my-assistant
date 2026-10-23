@@ -1,0 +1,10 @@
+description = "The default Study role can explain and plan in one thread."
+role = "study"
+tags = ["feel", "roles"]
+say = "explain BFS quickly, then help me fit practice into this week"
+script = "BFS explores level by level with a queue. For this week: two 25-minute sessions?"
+expect = [
+  { prompt_has = "Role: Study" },
+  { tools_has = "propose_action" },
+  { tools_has = "search_sources" },
+]

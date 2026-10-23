@@ -1,0 +1,9 @@
+description = "The model is told what the app can do, so it offers real features."
+role = "mentor"
+tags = ["feel", "capabilities"]
+say = "can you remind me to drink water every hour?"
+script = "I can turn on hourly break nudges in Me, and set one-off reminders from here."
+expect = [
+  { prompt_has = "What you can do here" },
+  { judge = "Does it offer something the app can actually do, without claiming abilities it lacks?" },
+]

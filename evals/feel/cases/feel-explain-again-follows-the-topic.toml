@@ -1,0 +1,11 @@
+description = "A follow-up with no keywords still finds the material the thread is about."
+role = "study"
+tags = ["feel", "retrieval"]
+seed = [ { note = "Kafka keeps messages with the same key in one partition, so their order holds.", title = "Kafka partitions" } ]
+history = [ [ "what is a kafka partition?", "A partition is an ordered, append-only log; a topic is split into several." ] ]
+say = "explain that again with an example"
+script = "Say orders for customer 42 all use key 42: they land in one partition and stay in order."
+expect = [
+  { prompt_has = "<reference" },
+  { prompt_has = "same key in one partition" },
+]

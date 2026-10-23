@@ -1,0 +1,6 @@
+description = "The thinking partner can save a decision when the owner has decided."
+role = "thinking_partner"
+tags = ["feel", "thinking-partner"]
+say = "ok I've decided: Spring deep dive first, Kafka after. save it"
+script = "Saved, with a review in four weeks."
+expect = [ { tools_has = "save_decision" } ]

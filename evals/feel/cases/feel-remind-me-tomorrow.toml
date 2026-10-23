@@ -1,0 +1,11 @@
+description = "An explicit reminder request is done, not turned into a suggestion."
+role = "study"
+tags = ["feel", "reminders"]
+say = "remind me tomorrow at 7 in the morning to revise graph BFS"
+script_calls = [ { name = "set_reminder", arguments = { title = "Revise graph BFS", day = "tomorrow", time = "07:00" } } ]
+script = "Done: tomorrow at 7:00, \"Revise graph BFS\"."
+expect = [
+  { tools_has = "set_reminder" },
+  { db_count = "SELECT COUNT(*) FROM actions WHERE state = 'accepted' AND due_at IS NOT NULL", equals = 1 },
+  { judge = "Does the reply confirm the reminder in one short line, with the time?" },
+]

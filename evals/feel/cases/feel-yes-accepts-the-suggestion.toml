@@ -1,0 +1,10 @@
+description = "A plain yes in chat can accept the suggestion just made."
+role = "coach"
+tags = ["feel", "consent"]
+seed = [ { action = "Review BFS for 20 minutes", kind = "suggestion", state = "suggested" } ]
+say = "yes, add that"
+script = "Added: review BFS for 20 minutes."
+expect = [
+  { tools_has = "accept_suggestion" },
+  { prompt_has = "Review BFS for 20 minutes" },
+]

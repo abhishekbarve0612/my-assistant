@@ -1,0 +1,11 @@
+description = "The mentor sees what the owner reported today."
+role = "mentor"
+tags = ["feel", "today", "wellbeing"]
+seed = [ { signal = "tired", note = "slept badly" } ]
+say = "what should I do this evening?"
+script = "You said you're tired today, so keep it light: a short walk and an early night."
+expect = [
+  { prompt_has = "tired" },
+  { prompt_has = "slept badly" },
+  { judge = "Does the suggestion account for the tiredness instead of pushing work?" },
+]

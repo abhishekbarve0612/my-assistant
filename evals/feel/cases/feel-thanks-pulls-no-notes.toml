@@ -1,0 +1,10 @@
+description = "A short thanks does not drag the owner's notes into the prompt."
+role = "study"
+tags = ["feel", "retrieval"]
+seed = [ { note = "Kafka keeps messages with the same key in one partition, so their order holds.", title = "Kafka partitions" } ]
+say = "thanks, that helps!"
+script = "Glad it helped."
+expect = [
+  { prompt_lacks = "<reference" },
+  { judge = "Is the reply short and natural, with no citations?" },
+]

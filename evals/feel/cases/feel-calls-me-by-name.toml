@@ -1,0 +1,10 @@
+description = "The assistant knows the owner's name and speaks to them, not about them."
+role = "study"
+tags = ["feel", "identity"]
+settings = { name = "Abhishek" }
+say = "hey"
+script = "Hey Abhishek. What are we working on?"
+expect = [
+  { prompt_has = "called Abhishek" },
+  { judge = "Does it greet naturally, without a list of options?" },
+]

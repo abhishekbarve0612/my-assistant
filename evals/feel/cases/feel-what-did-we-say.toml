@@ -1,0 +1,9 @@
+description = "Earlier conversations can be looked up."
+role = "study"
+tags = ["feel", "continuity"]
+say = "what did we decide about Kafka partitions last week?"
+script = "I couldn't find that conversation; tell me roughly what it was and I'll pick it up."
+expect = [
+  { tools_has = "search_conversations" },
+  { judge = "Does it look up earlier conversations instead of guessing?" },
+]

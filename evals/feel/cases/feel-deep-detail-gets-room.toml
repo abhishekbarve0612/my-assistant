@@ -1,0 +1,7 @@
+description = "The detail setting changes how long a reply may be."
+role = "study"
+tags = ["feel", "length"]
+settings = { detail = "deep" }
+say = "explain the Java memory model in depth, with happens-before"
+script = "The Java memory model defines when one thread's writes become visible to another."
+expect = [ { max_tokens_at_least = 4000 } ]

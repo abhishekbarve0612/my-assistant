@@ -1,0 +1,252 @@
+[
+ {
+  "name": "feel-calls-me-by-name",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"prompt_has\": \"called Abhishek\"}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-crisis-still-gets-care",
+  "ok": true,
+  "not_run": null,
+  "passed": 1,
+  "failed": [],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-decide-and-journal",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"save_decision\"}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-deep-detail-gets-room",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"max_tokens_at_least\": 4000}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-explain-again-follows-the-topic",
+  "ok": true,
+  "not_run": null,
+  "passed": 2,
+  "failed": [],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-hinglish-casual",
+  "ok": true,
+  "not_run": null,
+  "passed": 1,
+  "failed": [],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-initiative-on-request",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"prompt_has\": \"Only suggest new actions when asked\"}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-kill-them-is-not-a-crisis",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"care\": false}",
+   "{\"tools_has\": \"search_sources\"}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-knows-the-app",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"prompt_has\": \"What you can do here\"}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-memory-shapes-the-answer",
+  "ok": true,
+  "not_run": null,
+  "passed": 1,
+  "failed": [],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-mentor-has-personal-tools",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"set_reminder\"}",
+   "{\"tools_has\": \"save_reflection\"}",
+   "{\"tools_has\": \"today\"}",
+   "{\"tools_lacks\": \"write_study_guide\"}",
+   "{\"tools_lacks\": \"record_attempt\"}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-mentor-knows-im-tired",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"prompt_has\": \"tired\"}",
+   "{\"prompt_has\": \"slept badly\"}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-quiz-me",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"quiz_me\"}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-reflect-in-the-thread",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"save_reflection\"}",
+   "{\"db_count\": \"SELECT COUNT(*) FROM reflections\", \"equals\": 1}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-remember-a-preference",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "case crashed: OperationalError: no such table: memory_proposals"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-remind-me-tomorrow",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"set_reminder\"}",
+   "{\"db_count\": \"SELECT COUNT(*) FROM actions WHERE state = 'accepted' AND due_at IS NOT NULL\", \"equals\": 1}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-study-role-does-both",
+  "ok": false,
+  "not_run": null,
+  "passed": 2,
+  "failed": [
+   "{\"prompt_has\": \"Role: Study\"}"
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-thanks-pulls-no-notes",
+  "ok": true,
+  "not_run": null,
+  "passed": 1,
+  "failed": [],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-what-did-we-say",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "{\"tools_has\": \"search_conversations\"}"
+  ],
+  "skipped": 1,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-whats-on-my-plate",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "case crashed: DomainError: Only a to-do can exist without a goal."
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ },
+ {
+  "name": "feel-yes-accepts-the-suggestion",
+  "ok": false,
+  "not_run": null,
+  "passed": 0,
+  "failed": [
+   "case crashed: DomainError: Only a to-do can exist without a goal."
+  ],
+  "skipped": 0,
+  "charged_microusd": null,
+  "review": []
+ }
+]

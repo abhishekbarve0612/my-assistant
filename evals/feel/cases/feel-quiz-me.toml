@@ -1,0 +1,9 @@
+description = "Quiz me reaches the recall items."
+role = "study"
+tags = ["feel", "recall"]
+say = "quiz me on whatever is due"
+script = "Nothing is due right now. Want a few questions on what we covered last?"
+expect = [
+  { tools_has = "quiz_me" },
+  { judge = "Does it run or offer a quiz rather than explain what recall is?" },
+]

@@ -45,6 +45,12 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
     )
+    # Brave Search, for research on models without provider search (V4 task I). Its price
+    # per search is set in Settings; with no key or no price, Brave research stays off.
+    brave_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_BRAVE_API_KEY", "BRAVE_API_KEY"),
+    )
 
     # Google Calendar delivery. The OAuth client file comes from the owner's Google Cloud
     # project ("Desktop app" or "Web application" client); without it, calendar connect

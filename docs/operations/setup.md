@@ -22,6 +22,7 @@ the directory you start the app from.
 | `ASSISTANT_CONVERSATION_MODEL` | unset | Tutoring, coaching, study guides and note reviews. |
 | `ASSISTANT_BACKGROUND_MODEL` | unset | Preparation, exercises, question imports and other background jobs (a cheaper model). |
 | `ASSISTANT_LIGHT_MODEL` | background model | Small structured jobs: bookmarks, recall questions, misconception checks. Use the cheapest model whose evals pass. |
+| `ASSISTANT_BRAVE_API_KEY` | unset | Brave Search, for web research on models without their own search. Also set its price per 1,000 searches in Settings > Web research; without a price Brave stays off. |
 | `ASSISTANT_ANTHROPIC_API_KEY` | unset | Also read from `ANTHROPIC_API_KEY`. |
 | `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar (below). |
 | `ASSISTANT_PHONE_HOST` | unset | The Mac's Tailscale name for phone access. See [phone.md](phone.md). |

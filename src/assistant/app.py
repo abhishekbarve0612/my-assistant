@@ -78,7 +78,9 @@ from assistant.reminders import routes as reminder_routes
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
 from assistant.research import routes as research_routes
+from assistant.research.brave import BraveSearch
 from assistant.research.service import ResearchService
+from assistant.research.web import WebResearch
 from assistant.retrieval import routes as retrieval_routes
 from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
@@ -179,6 +181,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.research = ResearchService(services.sources, services.jobs)
+    brave = settings.brave_api_key
+    services.web_research = WebResearch(
+        db, clock, BraveSearch(brave.get_secret_value()) if brave else None
+    )
     # Session purpose: an intention per thread, tangents parked for later (V3 task D1).
     services.focus = FocusService(db, clock)
     services.continuity.intentions = services.focus.session_intentions
@@ -186,7 +192,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.summaries = ThreadSummaries(db, clock, services.jobs)
     services.decisions = Decisions(db, clock)
     # The assistant's tools cover every service registered above.
-    services.conversations.runner = agent_runner(default_registry(services))
+    services.conversations.runner = agent_runner(
+        default_registry(services), web=services.web_research
+    )
     services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)

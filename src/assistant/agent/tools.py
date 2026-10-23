@@ -109,9 +109,15 @@ class ToolRegistry:
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
-    def definitions(self, role: str | None = None) -> list[ToolDefinition]:
+    def definitions(
+        self, role: str | None = None, hidden: frozenset[str] = frozenset()
+    ) -> list[ToolDefinition]:
         # Sorted, so the tool list (the first part of the cached prefix) never reorders.
-        return [self._tools[name].definition for name in sorted(self._tools) if allowed(role, name)]
+        return [
+            self._tools[name].definition
+            for name in sorted(self._tools)
+            if allowed(role, name) and name not in hidden
+        ]
 
     def read_only(self, name: str) -> bool:
         tool = self._tools.get(name)
@@ -616,6 +622,52 @@ def research_tools(research) -> list[Tool]:
     ]
 
 
+# The app's own web research tools (V4 task I), offered only when research uses Brave.
+WEB_TOOLS = {"search_web", "read_web_page"}
+
+
+def web_tools(web) -> list[Tool]:
+    """Search the web (Brave) and read one public page, as reference data to cite."""
+
+    async def search(call: ToolCall, arguments: dict) -> dict:
+        return await web.search(call.ctx, arguments["query"], call.request_id)
+
+    async def read(call: ToolCall, arguments: dict) -> dict:
+        return await web.read_page(arguments["url"])
+
+    def schema(name: str, low: int, high: int) -> dict:
+        return {
+            "type": "object",
+            "properties": {name: {"type": "string", "minLength": low, "maxLength": high}},
+            "required": [name],
+            "additionalProperties": False,
+        }
+
+    return [
+        Tool(
+            name="search_web",
+            description=(
+                "Search the web when the owner's sources do not cover a question or it needs"
+                " current information. Returns titles, links and snippets. At most two"
+                " searches a reply; each one costs money."
+            ),
+            input_schema=schema("query", 2, 300),
+            handler=search,
+            summary=lambda args: f"Searched the web for {args.get('query', '')}"[:120],
+        ),
+        Tool(
+            name="read_web_page",
+            description=(
+                "Read one public web page, usually a search result, as text. At most three"
+                " pages a reply. Private and local addresses are refused."
+            ),
+            input_schema=schema("url", 8, 2000),
+            handler=read,
+            summary=lambda args: f"Read {args.get('url', 'a web page')}"[:120],
+        ),
+    ]
+
+
 def focus_tools(focus) -> list[Tool]:
     """Offer to park a tangent. It waits for the owner's tap; nothing is parked by itself."""
 
@@ -694,6 +746,7 @@ def default_registry(services) -> ToolRegistry:
         ("research", research_tools),
         ("focus", focus_tools),
         ("preferences", preference_tools),
+        ("web_research", web_tools),
     ):
         service = getattr(services, name, None)
         if service is not None:

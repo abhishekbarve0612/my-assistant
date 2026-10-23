@@ -21,6 +21,7 @@ ASSISTANT_PROVIDER_MODE=live
 ASSISTANT_CONVERSATION_MODEL=...      # tutoring, coaching, study guides, note reviews
 ASSISTANT_BACKGROUND_MODEL=...        # preparation, exercises, imports (a cheaper model)
 ASSISTANT_LIGHT_MODEL=...             # optional: bookmarks, recall items, misconception checks
+ASSISTANT_BRAVE_API_KEY=...           # optional: Brave Search (set its price in Settings)
 ANTHROPIC_API_KEY=...
 ```
 

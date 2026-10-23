@@ -443,6 +443,8 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "search_sources",
         "workspace_overview",
         "write_study_guide",
+        "search_web",
+        "read_web_page",
     }
 
 

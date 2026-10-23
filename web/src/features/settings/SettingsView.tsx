@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
+import { ResearchSettings } from "./ResearchSettings";
 import { UsageTraces } from "./UsageTraces";
 
 const INITIATIVE = [
@@ -38,6 +39,7 @@ export function SettingsView({ providerMode }: { providerMode: Health["provider_
     <header className="page-header"><h1>Settings</h1><p>Changes apply from your next message. They never delete history.</p></header>
     <DeliverySection />
     <SpendingSection providerMode={providerMode} />
+    <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><ResearchSettings /></Section>
     <SourceFoldersSection />
     <PhoneNotificationsSection />
     <CalendarSection />

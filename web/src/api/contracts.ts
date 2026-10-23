@@ -133,6 +133,15 @@ export interface TraceUnit {
   estimated: boolean;
 }
 
+export type ResearchMode = "auto" | "provider" | "brave" | "off";
+
+export interface ResearchSettings {
+  mode: ResearchMode;
+  brave_price_microusd: number | null;
+  brave_configured: boolean;
+  brave_ready: boolean;
+}
+
 export interface UsageTraces {
   days: number;
   models: Record<string, string>;

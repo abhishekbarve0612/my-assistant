@@ -1,5 +1,7 @@
 """Research routes: save a public page as a source, and ask for a study guide."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
@@ -48,3 +50,20 @@ def prepare_guide(workspace_id: str, body: PrepareGuide, ctx: Owner, request: Re
         no_rush=body.no_rush,
     )
     return {"job": job.to_json()}
+
+
+class ResearchSettings(BaseModel):
+    mode: Literal["auto", "provider", "brave", "off"] | None = None
+    # Price per Brave search, in millionths of a dollar ($5 per 1,000 searches is 5000).
+    brave_price_microusd: int | None = Field(default=None, ge=0, le=100_000)
+
+
+@router.get("/research/settings")
+def get_research_settings(ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.web_research.settings(ctx)
+
+
+@router.patch("/research/settings")
+def update_research_settings(body: ResearchSettings, ctx: Owner, request: Request) -> dict:
+    changes = body.model_dump(exclude_unset=True)
+    return request.app.state.services.web_research.update(ctx, changes)

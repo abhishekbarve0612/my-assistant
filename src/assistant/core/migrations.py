@@ -1402,6 +1402,17 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        802,
+        """
+        CREATE TABLE research_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL CHECK (mode IN ('auto', 'provider', 'brave', 'off')),
+            brave_price_microusd INTEGER CHECK (brave_price_microusd >= 0),
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -5,6 +5,7 @@
  */
 
 import type {
+  ResearchSettings,
   UsageTraces,
   Job,
   Action,
@@ -90,6 +91,7 @@ export class FakeServer {
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
   /** What GET /usage/traces returns; tests replace it. */
+  research: ResearchSettings = { mode: "auto", brave_price_microusd: null, brave_configured: false, brave_ready: false };
   traces: UsageTraces = { days: 7, models: { conversation: "demo", background: "demo", light: "demo" }, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
   profile: Profile;
   proposals: ProfileProposal[] = [];
@@ -260,6 +262,11 @@ export class FakeServer {
       const limits = { session_limit_usd: String(body?.session_limit_usd), day_limit_usd: String(body?.day_limit_usd) };
       if (!(Number(limits.session_limit_usd) > 0) || !(Number(limits.day_limit_usd) > 0)) return error(422, "invalid", "A spending limit must be greater than zero.");
       return this.once(body, "budgets.update", limits, 200, () => (this.budgets = limits));
+    }
+    if (path === "/research/settings") {
+      if (method === "PATCH") Object.assign(this.research, body);
+      this.research.brave_ready = this.research.brave_configured && this.research.brave_price_microusd !== null;
+      return json({ ...this.research });
     }
     if (path === "/usage/traces") return json({ ...this.traces, days: Number(query.get("days") ?? 7) });
     if (path === "/usage") {

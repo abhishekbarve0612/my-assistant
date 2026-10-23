@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 from assistant.agent import care
 from assistant.agent.contracts import ModelMessage
-from assistant.agent.tools import ToolRegistry
+from assistant.agent.tools import WEB_TOOLS, ToolRegistry
 from assistant.conversations.service import Runner, TurnHandle, care_chat, direct_chat
 from assistant.core.contracts import DomainError
 from assistant.usage.pricing import quote
@@ -64,15 +64,18 @@ def research_tools(model) -> list[str]:
     return ["web_search", "web_fetch"]
 
 
-def agent_runner(registry: ToolRegistry, limits: Limits | None = None) -> Runner:
+def agent_runner(registry: ToolRegistry, limits: Limits | None = None, web=None) -> Runner:
+    """`web` (research/web.py) decides per turn whether research uses the provider's tools,
+    Brave through the app's own tools, or nothing."""
+
     async def run(handle: TurnHandle) -> None:
-        await run_agent(handle, registry, limits or Limits())
+        await run_agent(handle, registry, limits or Limits(), web)
 
     run.registry = registry  # type: ignore[attr-defined]
     return run
 
 
-async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) -> None:
+async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None) -> None:
     if care.classify(handle.user_text()):
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
         return
@@ -84,10 +87,22 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + limits.seconds
     messages = handle.history()
-    tools = registry.definitions(handle.role)
     research = research_tools(model) if handle.role in RESEARCH_ROLES else []
+    mode = "provider" if research else "off"
+    if web is not None and handle.role in RESEARCH_ROLES:
+        mode = web.mode(handle.ctx, provider_tools=bool(research))
+    if mode != "provider":
+        research = []
+    # The app's own web tools are offered only when research goes through Brave.
+    tools = registry.definitions(
+        handle.role, hidden=frozenset() if mode == "brave" else frozenset(WEB_TOOLS)
+    )
+    offered = {t.name for t in tools}
     used = {"web_search": 0, "web_fetch": 0}
     allowance = {"web_search": limits.web_searches, "web_fetch": limits.web_fetches}
+    # The same per-turn allowance holds for the app's own search and page reads.
+    app_used = {"search_web": 0, "read_web_page": 0}
+    app_allowance = {"search_web": limits.web_searches, "read_web_page": limits.web_fetches}
     calls_used = 0
     results_by_id: dict[str, dict] = {}
     results_by_call: dict[str, dict] = {}
@@ -165,6 +180,16 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
                 outcome = results_by_call[key]  # nor does the same call with the same input
             elif key in first_by_key:
                 repeats[index] = first_by_key[key]  # the same call twice in one round
+            elif name not in offered:
+                outcome = {
+                    "ok": False,
+                    "error": {"code": "unknown_tool", "message": f"There is no tool named {name}."},
+                }
+            elif name in app_used and app_used[name] >= app_allowance[name]:
+                outcome = {
+                    "ok": False,
+                    "error": {"code": "limit", "message": "No more of these this reply."},
+                }
             elif calls_used >= limits.tool_calls:
                 outcome = {
                     "ok": False,
@@ -174,6 +199,8 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits) 
                 outcome = {"ok": False, "error": {"code": "limit", "message": "Out of time."}}
             else:
                 calls_used += 1
+                if name in app_used:
+                    app_used[name] += 1
                 first_by_key[key] = index
                 planned.append((index, call_id, name, arguments, key))
             outcomes.append(outcome)

@@ -69,6 +69,7 @@ import type {
   ThreadRole,
   TurnCreated,
   UsageDay,
+  ResearchSettings,
   UsageTraces,
   Workspace,
   InterviewFeedback,
@@ -173,6 +174,9 @@ export const patchBudgets = (limits: { session_limit_usd: string; day_limit_usd:
   request<Budgets>("PATCH", "/budgets", mutation(limits, requestId));
 export const getUsage = () => request<UsageDay>("GET", "/usage");
 export const getUsageTraces = (days = 7) => request<UsageTraces>("GET", `/usage/traces?days=${days}`);
+export const getResearchSettings = () => request<ResearchSettings>("GET", "/research/settings");
+export const patchResearchSettings = (changes: Partial<Pick<ResearchSettings, "mode" | "brave_price_microusd">>) =>
+  request<ResearchSettings>("PATCH", "/research/settings", changes);
 
 export const getJob = (id: string) => request<Job>("GET", `/jobs/${enc(id)}`);
 export const cancelJob = (id: string) => request<Job>("POST", `/jobs/${enc(id)}/cancel`, mutation({}));

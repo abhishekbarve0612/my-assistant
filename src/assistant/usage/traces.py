@@ -117,9 +117,10 @@ def wrap_models(models: Mapping[str, ModelPort], db: Database, clock: Clock) -> 
 
 
 class Traces:
-    def __init__(self, db: Database, clock: Clock) -> None:
+    def __init__(self, db: Database, clock: Clock, models: Mapping[str, ModelPort] | None = None):
         self.db = db
         self.clock = clock
+        self.models = models or {}
 
     def report(self, ctx: OwnerContext, days: int = 7, recent: int = 30) -> dict:
         """Totals per role or policy over the last `days`, and the most recent turns and jobs."""
@@ -138,6 +139,8 @@ class Traces:
         units = _units(calls)
         return {
             "days": days,
+            # Which model serves each tier, so the per-kind rows can be read against it.
+            "models": {tier: model.model for tier, model in self.models.items()},
             "estimated": any(c["input_tokens"] is None for c in calls),
             "overall": _summary("all", calls) if calls else None,
             "turns": _unit_summary([u for u in units if u["kind"] == "turn"]),

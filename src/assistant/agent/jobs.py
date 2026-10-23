@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 
-from assistant.agent.contracts import SERVER_TOOL_MAX_USES, ModelMessage, ModelPort
+from assistant.agent.contracts import SERVER_TOOL_MAX_USES, ModelMessage, ModelPort, model_for
 from assistant.agent.loop import research_tools
 from assistant.agent.policies import policy
 from assistant.agent.structured import StructuredResult, run_policy
@@ -63,7 +63,7 @@ def configured() -> bool:
 
 
 def live_model(tier: str) -> ModelPort | None:
-    model = _models.get(tier)
+    model = model_for(_models, tier)
     return model if model is not None and model.capabilities.paid else None
 
 

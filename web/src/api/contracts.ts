@@ -135,6 +135,7 @@ export interface TraceUnit {
 
 export interface UsageTraces {
   days: number;
+  models: Record<string, string>;
   estimated: boolean;
   overall: TraceKind | null;
   turns: { count: number; mean_rounds: number; mean_prompt_tokens: number; median_ms: number; mean_charged_microusd: number | null } | null;

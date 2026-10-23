@@ -52,5 +52,6 @@ export function UsageTraces() {
         <td>{usd(row.charged_microusd)}</td>
       </tr>)}</tbody>
     </table></div>
+    <p className="section-intro">Models: {Object.entries(traces.models).map(([tier, model]) => `${tier} ${model}`).join(" · ")}. Set them with ASSISTANT_CONVERSATION_MODEL, ASSISTANT_BACKGROUND_MODEL and ASSISTANT_LIGHT_MODEL in .env; the light tier uses the background model until you set one.</p>
   </div>;
 }

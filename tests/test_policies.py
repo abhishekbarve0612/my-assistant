@@ -46,14 +46,25 @@ def test_every_planned_policy_exists_with_the_right_tier():
     assert set(POLICY_NAMES) == REQUIRED
     tiers = {name: policy(name).tier for name in POLICY_NAMES}
     assert {n for n, t in tiers.items() if t == "background"} == {
-        "recall",
-        "bookmark",
         "suggestion",
         "question_extract",
-        "misconceptions",
         "exercise",
         "workshop_plan",
     }
+    # Small structured jobs run on the light tier (V4 H4).
+    assert {n for n, t in tiers.items() if t == "light"} == {
+        "recall",
+        "bookmark",
+        "misconceptions",
+    }
+    efforts = {name: policy(name).effort for name in POLICY_NAMES}
+    assert {n for n, e in efforts.items() if e == "medium"} == {
+        "note_review",
+        "workshop_review",
+        "interview_feedback",
+        "exercise_grade",
+    }
+    assert efforts["tutor"] is None and policy("note_review").request([]).effort == "medium"
     for name in POLICY_NAMES:
         p = policy(name)
         assert all(b.layer == "stable" for b in p.system_blocks)
@@ -200,3 +211,25 @@ def test_a_voice_changes_tone_only_and_never_the_interviewer():
     assert policy("tutor", {"voice": "coach"}).system_blocks[0] == policy("tutor").system_blocks[0]
     assert "Voice:" not in policy("interviewer", {"voice": "coach"}).system_blocks[1].text
     assert "Voice:" not in policy("feedback", {"voice": "coach"}).system_blocks[1].text
+
+
+def test_the_light_tier_uses_the_background_model_unless_one_is_set():
+    from assistant.agent.contracts import model_for
+    from assistant.agent.providers import build_models
+    from assistant.config import Settings
+
+    background = object()
+    assert model_for({"background": background}, "light") is background
+    live = Settings(provider_mode="live", background_model="b", anthropic_api_key="k")
+    models = build_models(live)
+    assert models["light"] is models["background"]
+    own = build_models(live.model_copy(update={"light_model": "l"}))
+    assert own["light"].model == "l" and own["background"].model == "b"
+
+
+def test_a_policy_effort_reaches_the_provider_and_chat_stays_low():
+    model = AnthropicModel("m", api_key="k")
+    review = policy("note_review").request([ModelMessage.text("user", "Review this.")])
+    chat = policy("tutor").request([ModelMessage.text("user", "Hi")])
+    assert model.params(review)["output_config"]["effort"] == "medium"
+    assert model.params(chat)["output_config"]["effort"] == "low"

@@ -90,7 +90,7 @@ export class FakeServer {
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
   budgets: Budgets = { session_limit_usd: null, day_limit_usd: null };
   /** What GET /usage/traces returns; tests replace it. */
-  traces: UsageTraces = { days: 7, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
+  traces: UsageTraces = { days: 7, models: { conversation: "demo", background: "demo", light: "demo" }, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
   profile: Profile;
   proposals: ProfileProposal[] = [];
   actions: Action[] = [];

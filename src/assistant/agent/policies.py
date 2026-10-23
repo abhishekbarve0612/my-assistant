@@ -20,7 +20,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from assistant.agent.contracts import ModelMessage, ModelRequest, SystemBlock, Tier
+from assistant.agent.contracts import Effort, ModelMessage, ModelRequest, SystemBlock, Tier
 from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
 from assistant.core.contracts import DomainError
@@ -37,6 +37,7 @@ class Policy:
     personal: bool = False
     # Owner-facing text follows the owner's directness and language settings.
     styled: bool = True
+    effort: Effort | None = None
     extra: dict = field(default_factory=dict)
 
     def request(
@@ -59,6 +60,7 @@ class Policy:
             max_output_tokens=kwargs.pop("max_output_tokens", self.max_output_tokens),
             tier=self.tier,
             role=self.context_role,
+            effort=kwargs.pop("effort", self.effort),
             output_schema=self.output_schema,
             attribution={**(attribution or {}), "policy": self.name},
             **kwargs,
@@ -379,20 +381,27 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
-    "recall": ("recall", "background", 800, "tutor", False),
-    "bookmark": ("bookmark", "background", 500, "tutor", False),
+    "recall": ("recall", "light", 800, "tutor", False),
+    "bookmark": ("bookmark", "light", 500, "tutor", False),
     "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
     "suggestion": ("suggestion", "background", 300, "mentor", True),
     "question_extract": ("question_extract", "background", 4_000, "tutor", False),
     "interview_feedback": ("interview_feedback", "conversation", 3_000, "interviewer", False),
-    "misconceptions": ("misconceptions", "background", 1_200, "tutor", False),
+    "misconceptions": ("misconceptions", "light", 1_200, "tutor", False),
     "exercise": ("exercise", "background", 1_500, "tutor", False),
     "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
     "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
+}
+# Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
+_EFFORT: dict[str, Effort] = {
+    "note_review": "medium",
+    "workshop_review": "medium",
+    "interview_feedback": "medium",
+    "exercise_grade": "medium",
 }
 POLICY_NAMES = tuple(_SPECS)
 CONVERSATION_POLICIES = {"tutor", "coach", "mentor", "interviewer", "thinking_partner"}
@@ -420,6 +429,7 @@ def policy(name: str, settings: dict | None = None) -> Policy:
         max_output_tokens=max_tokens,
         context_role=role,
         personal=personal,
+        effort=_EFFORT.get(name),
     )
 
 

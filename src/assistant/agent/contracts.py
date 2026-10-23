@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 Layer = Literal["stable", "slow", "volatile"]
-Tier = Literal["conversation", "background"]
+Tier = Literal["conversation", "background", "light"]
+Effort = Literal["low", "medium", "high"]
 EventType = Literal["text_delta", "tool_call", "usage", "completed", "failed"]
 
 LAYER_ORDER: dict[str, int] = {"stable": 0, "slow": 1, "volatile": 2}
@@ -64,6 +65,15 @@ def allowed_uses(request: ModelRequest, name: str) -> int:
     return max(0, min(cap, request.server_tool_uses.get(name, cap)))
 
 
+def model_for(models, tier: str):
+    """The model serving a tier. The light tier falls back to the background model, so a
+    setup or test that names only two tiers keeps working."""
+    model = models.get(tier)
+    if model is None and tier == "light":
+        model = models.get("background")
+    return model
+
+
 @dataclass(frozen=True)
 class ModelRequest:
     system: list[SystemBlock]
@@ -71,6 +81,8 @@ class ModelRequest:
     max_output_tokens: int
     tier: Tier = "conversation"
     role: str = "tutor"
+    # How hard the model should think; None leaves it to the provider adapter (low).
+    effort: Effort | None = None
     tools: list[ToolDefinition] = field(default_factory=list)
     # Provider-hosted tools, such as web_search and web_fetch.
     server_tools: list[str] = field(default_factory=list)

@@ -15,7 +15,7 @@ describe("Usage traces", () => {
   it("shows cost per turn and a row per role", async () => {
     const { fake } = renderApp("/settings");
     fake.traces = {
-      days: 7, estimated: false, overall: tutor, by_kind: [tutor], recent: [],
+      days: 7, models: { conversation: "m-big", background: "m-mid", light: "m-small" }, estimated: false, overall: tutor, by_kind: [tutor], recent: [],
       turns: { count: 2, mean_rounds: 2, mean_prompt_tokens: 4000, median_ms: 5000, mean_charged_microusd: 6000 },
     };
     const table = await screen.findByRole("table", { name: "By role or background job" });
@@ -24,6 +24,7 @@ describe("Usage traces", () => {
     const facts = screen.getByLabelText("Per turn");
     expect(within(facts).getByText("$0.0060")).toBeTruthy();
     expect(screen.queryByText(/are estimates/)).toBeNull();
+    expect(screen.getByText(/light m-small/)).toBeTruthy();
   });
 
   it("says when nothing has been called yet", async () => {

@@ -32,6 +32,7 @@ from assistant.agent.contracts import (
     ModelRequest,
     SystemBlock,
     ToolDefinition,
+    model_for,
 )
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.policies import for_role
@@ -475,7 +476,7 @@ class TurnHandle:
         return self._stop
 
     def model(self, tier: str = "conversation") -> ModelPort:
-        model = self.service.models.get(tier)
+        model = model_for(self.service.models, tier)
         if model is None:
             raise DomainError("model_not_configured", f"No {tier} model is configured.")
         return model

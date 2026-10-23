@@ -19,7 +19,8 @@ It starts in **demo mode**: replies are free placeholders, and no model is calle
 ```sh
 ASSISTANT_PROVIDER_MODE=live
 ASSISTANT_CONVERSATION_MODEL=...      # tutoring, coaching, study guides, note reviews
-ASSISTANT_BACKGROUND_MODEL=...        # bookmarks, recall items (a cheaper model)
+ASSISTANT_BACKGROUND_MODEL=...        # preparation, exercises, imports (a cheaper model)
+ASSISTANT_LIGHT_MODEL=...             # optional: bookmarks, recall items, misconception checks
 ANTHROPIC_API_KEY=...
 ```
 

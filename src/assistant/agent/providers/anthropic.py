@@ -105,7 +105,7 @@ class AnthropicModel:
             "max_tokens": request.max_output_tokens,
             "system": system,
             "messages": messages,
-            "output_config": {"effort": self.effort},
+            "output_config": {"effort": request.effort or self.effort},
         }
         if request.output_schema is not None:
             params["output_config"]["format"] = {

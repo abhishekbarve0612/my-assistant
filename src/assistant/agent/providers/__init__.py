@@ -33,10 +33,14 @@ class UnconfiguredModel:
 def build_models(settings: Settings) -> dict[str, ModelPort]:
     if settings.provider_mode == "demo":
         demo = DemoModel()
-        return {"conversation": demo, "background": demo}
+        return {"conversation": demo, "background": demo, "light": demo}
+    background = _live(settings, "background", settings.background_model)
     return {
         "conversation": _live(settings, "conversation", settings.conversation_model),
-        "background": _live(settings, "background", settings.background_model),
+        "background": background,
+        "light": _live(settings, "light", settings.light_model)
+        if settings.light_model
+        else background,
     }
 
 

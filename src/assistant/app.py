@@ -171,7 +171,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)
-    services.traces = Traces(db, clock)
+    services.traces = Traces(db, clock, services.conversations.models)
     services.memory = MemoryService(db, clock)
     services.continuity = ContinuityService(
         db, clock, services.study_sessions, services.jobs, services.profiles

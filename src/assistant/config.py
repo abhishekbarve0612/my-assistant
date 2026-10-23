@@ -34,10 +34,13 @@ class Settings(BaseSettings):
     push_contact: str | None = None
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
-    # Two model tiers: conversation (tutoring, coaching, study guides, reviews) and
-    # background (bookmarks, recall items, classification). Unset in demo mode.
+    # Three model tiers: conversation (tutoring, coaching, study guides, reviews),
+    # background (preparation, exercises, imports) and light (small structured jobs:
+    # bookmarks, recall questions, misconception checks). Unset in demo mode. With no light
+    # model, the light tier uses the background model.
     conversation_model: str | None = None
     background_model: str | None = None
+    light_model: str | None = None
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ASSISTANT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),

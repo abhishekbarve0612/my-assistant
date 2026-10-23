@@ -20,7 +20,8 @@ the directory you start the app from.
 | `ASSISTANT_TIMEZONE` | `Asia/Kolkata` | Dates for daily plans, reminders and daily budgets. |
 | `ASSISTANT_PROVIDER_MODE` | `demo` | `demo` makes no paid calls. `live` sends model work to Anthropic. |
 | `ASSISTANT_CONVERSATION_MODEL` | unset | Tutoring, coaching, study guides and note reviews. |
-| `ASSISTANT_BACKGROUND_MODEL` | unset | Bookmarks, recall items and classification (a cheaper model). |
+| `ASSISTANT_BACKGROUND_MODEL` | unset | Preparation, exercises, question imports and other background jobs (a cheaper model). |
+| `ASSISTANT_LIGHT_MODEL` | background model | Small structured jobs: bookmarks, recall questions, misconception checks. Use the cheapest model whose evals pass. |
 | `ASSISTANT_ANTHROPIC_API_KEY` | unset | Also read from `ANTHROPIC_API_KEY`. |
 | `ASSISTANT_GOOGLE_CLIENT_SECRETS_FILE` | unset | OAuth client file for Google Calendar (below). |
 | `ASSISTANT_PHONE_HOST` | unset | The Mac's Tailscale name for phone access. See [phone.md](phone.md). |

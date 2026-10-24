@@ -1,0 +1,10 @@
+[
+  {
+    "date": "2026-10-24",
+    "macrostructure": "Workbench",
+    "theme": "DIY Projects preset family",
+    "enrichment": "none",
+    "brief": "Eight appearance presets for Assistant; sidebar, masthead, reading desk and framed workspace",
+    "verification": "357 component/contract tests; rendered browser QA unavailable"
+  }
+]

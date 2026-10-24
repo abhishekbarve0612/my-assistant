@@ -1,0 +1,110 @@
+{
+  "server-pool": {
+    "utilization": {
+      "label": "Server utilization",
+      "unit": "%"
+    },
+    "wait_probability": {
+      "label": "Requests that wait",
+      "unit": "%"
+    },
+    "mean_wait_ms": {
+      "label": "Mean wait in queue",
+      "unit": "ms"
+    }
+  },
+  "cache": {
+    "avg_latency_ms": {
+      "label": "Average read latency",
+      "unit": "ms"
+    },
+    "db_utilization": {
+      "label": "Database utilization",
+      "unit": "%"
+    }
+  },
+  "quorum": {
+    "read_failures_tolerated": {
+      "label": "Failures reads tolerate",
+      "unit": ""
+    },
+    "write_failures_tolerated": {
+      "label": "Failures writes tolerate",
+      "unit": ""
+    }
+  },
+  "kafka-partitions": {
+    "idle_consumers": {
+      "label": "Idle consumers",
+      "unit": ""
+    },
+    "busiest_load": {
+      "label": "Load on the busiest consumer",
+      "unit": "/s"
+    },
+    "lag_growth": {
+      "label": "Lag growth",
+      "unit": "/s"
+    }
+  },
+  "hashmap": {
+    "capacity": {
+      "label": "Final bucket count",
+      "unit": ""
+    },
+    "resizes": {
+      "label": "Resizes",
+      "unit": ""
+    }
+  },
+  "token-bucket": {
+    "accepted": {
+      "label": "Accepted",
+      "unit": ""
+    },
+    "rejected": {
+      "label": "Rejected",
+      "unit": ""
+    }
+  },
+  "consistent-hashing": {
+    "busiest_share": {
+      "label": "Busiest node vs fair share",
+      "unit": "\u00d7"
+    },
+    "keys_moved": {
+      "label": "Keys moved by the change",
+      "unit": "%"
+    }
+  },
+  "cache-eviction": {
+    "lru_hits": {
+      "label": "LRU hit ratio",
+      "unit": "%"
+    },
+    "lfu_hits": {
+      "label": "LFU hit ratio",
+      "unit": "%"
+    }
+  },
+  "btree-index": {
+    "height": {
+      "label": "Levels",
+      "unit": ""
+    },
+    "disk_reads": {
+      "label": "Disk reads per lookup",
+      "unit": ""
+    }
+  },
+  "retries": {
+    "amplification": {
+      "label": "Load multiplier on the failing service",
+      "unit": "\u00d7"
+    },
+    "success": {
+      "label": "Requests that succeed in the end",
+      "unit": "%"
+    }
+  }
+}

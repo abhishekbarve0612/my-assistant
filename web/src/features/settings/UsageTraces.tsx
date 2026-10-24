@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getUsageTraces } from "../../api/client";
 import type { TraceKind, UsageTraces as Traces } from "../../api/contracts";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
+import "./usage-history.css";
 
 const LABELS: Record<string, string> = {
   tutor: "Tutor", coach: "Coach", mentor: "Mentor", interviewer: "Interviewer", thinking_partner: "Thinking partner",
@@ -9,7 +10,7 @@ const LABELS: Record<string, string> = {
 
 const label = (name: string) => LABELS[name] ?? name.replace(/_/g, " ");
 const percent = (share: number) => `${Math.round(share * 100)}%`;
-const usd = (micro: number | null) => (micro === null ? "—" : `$${(micro / 1_000_000).toFixed(4)}`);
+const usd = (micro: number | null) => micro === null ? "Not reported" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 6 }).format(micro / 1_000_000);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 /** Where tokens go: cost per turn, cache reuse, and a row per role or background job (V4 H1). */
@@ -52,6 +53,6 @@ export function UsageTraces() {
         <td>{usd(row.charged_microusd)}</td>
       </tr>)}</tbody>
     </table></div>
-    <p className="section-intro">Models: {Object.entries(traces.models).map(([tier, model]) => `${tier} ${model}`).join(" · ")}. Set them with ASSISTANT_CONVERSATION_MODEL, ASSISTANT_BACKGROUND_MODEL and ASSISTANT_LIGHT_MODEL in .env; the light tier uses the background model until you set one.</p>
+    <p className="section-intro">Models: {Object.entries(traces.models).map(([tier, model]) => `${tier} ${model}`).join(" · ")}. Change your chat model in <a href="#settings-models">Models</a>. Background and light model assignments are managed on the server.</p>
   </div>;
 }

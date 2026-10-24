@@ -1,9 +1,10 @@
 # V1 interaction contract
 
-Authority: `docs/superpowers/specs/2026-10-22-personal-assistant-design.md` §§6–10. Visual tokens live in `web/src/styles.css`; DESIGN.md records the visual identity.
+Authority: `docs/superpowers/specs/2026-10-22-personal-assistant-design.md` §§6–10. Visual theme tokens live in `web/src/theme/tokens.css`; shared spacing lives in `web/src/styles.css`. DESIGN.md records preset typography and layout.
 
 | Capability | Canonical owner | Behavior |
 |---|---|---|
+| Appearance | `web/src/theme/appearance.ts`, `AppearanceSettings.tsx` | Eight presets with independent Light/Dark/System, applied immediately and persisted only on this device. Native radios, visible saved/session-only status, validated startup restoration and cross-tab/device-mode updates. A theme switch retains editor DOM, focus and unsent text; it never makes a provider request. |
 | Forms | `web/src/ui/Form.tsx` | Labeled native inputs, inline errors, retained input, disabled duplicate submit. Native select/date geometry is intentional for this local Mac application. |
 | Status | `web/src/ui/Notice.tsx` | Inline loading/empty/error/retry; semantic live status for completed saves. |
 | Dialogs | `web/src/ui/Dialog.tsx` | App-owned accessible confirmation, Escape and focus restoration. |
@@ -12,7 +13,10 @@ Authority: `docs/superpowers/specs/2026-10-22-personal-assistant-design.md` §§
 | Personal scope | mentor APIs and scoped workspace | Personal conversation/goals/reflections stay out of learning navigation and default learning context. |
 | Data controls | lifecycle/memory APIs | Export is explicit, deletion names the target/consequence and requires app confirmation. No automatic deletion. |
 | Money | budget admission API | Live dispatch requires configured positive budgets. Demo results remain labeled; unknown usage is not zero. |
-| Model choice | `features/settings/ModelSettings.tsx`, `api/models.ts` | Primary-model override only, per the backend handoff `docs/build/2026-10-23-backend-reply-to-codex.md`. Explicit save and read-back confirmation; failed selections retained; uncertain saves require reload. Native select, shared draft recovery and inline status. Live API response compatibility awaits the detailed backend contract. |
+| Cost history | `CostHistory.tsx`, `api/costs.ts`, `api/client.ts` | Read-only 7/30/90-day reports preserve microdollar precision, unpriced counts and owner-local dates. Bounded model/daily tables, explicit CSV export, cancellation and stale-response protection; failures leave budget drafts and labeled previous results intact. |
+| Integration settings | `MailSettings.tsx`, `CaptureSettings.tsx`, `ResearchSettings.tsx` | Explicit Gmail refresh preserves an edited label; dropping open imported to-dos requires confirmation. Capture keys begin masked; confirmed revocation clears the matching browser key/device ID. Research prices lock while saving. Errors and completed actions have distinct shared notice/status semantics. |
+| Model choice | `features/settings/ModelSettings.tsx`, `api/models.ts` | The synced models.md contract supplies primary.chosen, the configured/serving/fallback models, stage assignments, availability reasons, tool support and prices. Explicit primary-only save/read-back confirmation; failed selections retained; uncertain saves require reload. Unavailable and unpriced paid choices cannot be newly selected. |
+| Spoken voice | `SpeechSettings.tsx`, `api/voice.ts`, `useReplySpeech.ts`, `useRecordedInput.ts` | Explicit voice preference saves and local draft recovery; stale-base drafts never replace newer server preferences. Local recordings are transcribed into the current draft and never sent automatically. Read-aloud supports local audio and the documented browser fallback, one active reply, bounded chunks, Stop and cleanup. Only newly completed visible replies can auto-read after opt-in; old history never auto-plays. |
 | Scrollbars/layout | `web/src/styles.css` | Visible scrollbars, bounded conversation scroll, natural page scroll for forms, mobile navigation sheet. |
 
 | Conversation recovery | `features/conversation/useTurns.ts`, `drafts.ts` | Persist unsent text and the original unconfirmed send identity. Retry is explicit and reuses the same text/role/request ID. A different pending message is resolved before another dispatch. |
@@ -27,3 +31,50 @@ Authority: `docs/superpowers/specs/2026-10-22-personal-assistant-design.md` §§
 | Reply presentation | `ReplyContent.tsx`, `reply-content.css` | Assistant Markdown uses semantic elements with bounded code/table overflow. Code copying has success/failure states and waits for a settled reply. User messages and raw HTML stay literal; links reject executable schemes, and images require explicit opening. Whole-reply copy keeps source Markdown. |
 
 Navigation may leave a recoverable local draft without interruption. An unavailable local store warns that recovery cannot be guaranteed; intentional discard is explicit. Async reads ignore superseded results and failures offer a useful retry. Changes use request IDs and revision checks. English UI and configured owner IANA time zone determine Today and reminders; Hinglish is a model delivery preference.
+
+## DSA practice
+
+Business source: approved DSA product plan and frontend handoff section 12 on `claude/main` (`38ab09c`, unchanged contracts at `5297921`); reviewed UI design at `docs/superpowers/specs/2026-10-24-dsa-auditor-ui-design.md`.
+
+| Capability | Canonical owner | Behavior |
+| --- | --- | --- |
+| DSA setup/history | `features/dsa/DsaView.tsx`, `DsaLog.tsx` | `/dsa` opens a reference with ordered capture/paste/memory/retry recovery. Start retains its original payload/request ID until confirmed. History filters/load-more live in URL query state and apply only to the loaded 200-session window. History links resolve the owning workspace through the thread session, then replace the intermediate URL with the canonical workspace-thread URL. |
+| DSA session | `features/dsa/useDsaSession.ts`, `DsaConversation.tsx` | One session read/write owner surrounds one existing ConversationView/useTurns. Server steps/clock/roles stay authoritative. Generic interview links to DSA resolve to that same thread. Skip is disabled pending a server precondition; uncoordinated tutor conversion is unavailable. |
+| DSA evidence/recovery | `features/dsa/DsaEvidence.tsx`, `useDsaSession.ts` | Independent local drafts; explicit saves; no automatic append-write retry. Lost replies re-read event/state evidence; unresolved outcomes block writes until a fresh read and owner acknowledgement. Newer local edits survive an older save. Paused interviews retain editable notes/code while writes are disabled. |
+| DSA spoilers/evidence labels | `ProblemDetails.tsx`, `DsaConversation.tsx`, `DsaRecap.tsx` | Active sessions omit tags, hints, similar problems, pattern suggestions and answer keys. Real interviews additionally suppress streamed assessment activities, inline flags and active-log assessments. When message ordinals are missing, live feedback stays in a labeled unanchored region rather than guessing transcript positions. Ended recaps show separate quoted Solution/Reasoning/Explanation marks with Not assessed for missing evidence. Code and case predictions are not executed evidence. |
+| DSA microphone | `features/conversation/useMicrophoneOwner.ts` | Notes/chat claim a single input owner. Losing ownership cancels native/browser recording and ignores late input. Dictation changes only the intended draft. |
+| DSA revisit | `features/dsa/DsaRevisit.tsx` | Optional Today card shows at most the one server-selected due item, keeps its workspace, and requires deliberate launch. A lost dismissal response is read back before any retry. Missing routes do not disable Today. |
+
+The DSA panel uses native controls under the existing platform-popup decision. No new font, palette, scrollbar baseline, dialog implementation, chat transport or code runner is introduced.
+
+
+## Daily debrief
+
+Business source: approved Daily debrief plan, frontend handoff section 13, and verified backend `e070107`.
+
+| Capability | Canonical owner | Behavior |
+| --- | --- | --- |
+| Today debrief | `features/debrief/DebriefToday.tsx`, `DebriefCard.tsx` | No card for null, bounded status reads for writing, server-owned findings and counts. Manual owner run after 17:00 in the configured timezone; no automatic generation or write replay. |
+| Evidence/correction | `features/debrief/DebriefEvidence.tsx` | Exact kind/ID matching, original quotes and explicit unavailable states. Correction removes the line and excludes its evidence from future debriefs. Uncertain mutations lock writes but permit closing the sheet to reach recovery. |
+| Focus tasks | `features/today/CommissionCard.tsx`, `features/debrief/DebriefCard.tsx` | Planned suggestions use shared acceptance/shrink/drop controls, with Why. New suggestions become actionable when writing completes, without reopening Today. Only card-only tasks repeat in the debrief. |
+| Preferences | `features/debrief/DebriefSettings.tsx` | Explicit save, retained drafts, inline time validation, read-before-repeat recovery. Includes enabled, local write-after time, tone, one-to-three tasks and Telegram inclusion. |
+| History | `features/debrief/DebriefHistory.tsx` | Latest 30 dated records under Look back. Reading and inspecting evidence never queues another debrief. |
+
+The model may reword recorded feedback; the frontend never recomputes patterns, skill judgments, hard-day rules or task budgets. Missing source-link metadata and absent owning screens are named limitations rather than fabricated destinations.
+
+## Scenario labs
+
+| Capability | Canonical owner | Behavior |
+| --- | --- | --- |
+| Lab selection | `features/labs/LabsPanel.tsx`, `router.ts` | Workspace Practice query preserves the selected lab/run. Missing labs stay explicit; no automatic substitution or run. |
+| Prediction and results | `features/labs/LabsPanel.tsx`, `LabResult.tsx`, `api/labs.ts` | Show parameter limits, assumptions and prediction units before explicit computation. Results and rule feedback come from the server. Edited input marks previous results as stale; cited results are labeled separately. |
+| Lab receipt recovery | `LabsPanel.tsx`, `drafts.ts` | Preserve a pending payload/request ID across navigation. Retry is explicit and sealed. Check persisted tab state before posting; completion clears only its matching receipt. |
+| Lab evidence/history | `DebriefEvidence.tsx`, `LabResult.tsx` | Exact workspace/lab/run destination. Read at most 200 lab runs, filter to this workspace, and label the window/unavailable citations. Reads never compute another result. |
+
+## Cited note reviews
+
+| Capability | Canonical owner | Behavior |
+| --- | --- | --- |
+| Evidence destination | `debrief/evidence.py`, `api/debrief.ts`, `DebriefEvidence.tsx`, `router.ts` | Additive optional note/review IDs come from the existing scoped evidence row. Link to the exact note/review/mark; older servers keep the readable unavailable-link state. |
+| Saved-review selection | `features/review/ReviewPanel.tsx` | Explicit citations select the named review, never the latest as a substitute. A missing mark is reported in the correct review. Manual selection updates URL and clears the prior mark; a sole saved review remains selectable. |
+| Citation recovery/focus | `ReviewPanel.tsx` | Abort or ignore obsolete reads; guard mutation callbacks after navigation. Focus the cited mark only after loading the selected review. Opening a link never requests a new review; explicit new requests navigate to their own saved review/job. |

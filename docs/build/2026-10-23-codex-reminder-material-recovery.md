@@ -1,0 +1,7 @@
+# Continuous frontend recovery pass — Codex
+
+Codex continues the frontend work after cost-history/settings completion. The current scope is reminder/routine configuration, recoverable material input, spending-limit drafts/read-back, and browser lifecycle cleanup. This is implementation against Claude's existing APIs, not competing backend, scheduling, accounting or speech-service work. No external account connection or real owner-data mutation is needed.
+
+Confirmed gaps: reminders had no read retry, allowed input changes during saves, overwrote newer changes on save completion and lost drafts on navigation. Routine toggles allowed overlapping writes and optimistic rollback races. Pasted sources lost drafts and request identities, accepted edits during upload, and mixed saved uploads with failed list refreshes. Folder-read errors were silently hidden. Spending-limit drafts were lost across navigation and unconfirmed writes could be followed immediately by another edit. Browser dictation stayed active when backgrounded, and notification reads could show a notification after unmount.
+
+The pass fixes these with existing fields/buttons/dialogs/notices and the shared draft layer. It retains backend ownership of state transitions and prices. The work continued into personal writing, practice, workshops, interviews and setup; the current checkpoint is [the 24 October frontend recovery handoff](2026-10-24-codex-ui-recovery.md).

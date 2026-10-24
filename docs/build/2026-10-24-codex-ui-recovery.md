@@ -1,0 +1,33 @@
+# Frontend recovery and configuration completion — Codex
+
+## Ownership and current checkpoint
+
+Codex continued without an approval pause from the model/voice and cost-history delivery. All implementation is in web/src; Claude still owns backend services, scheduling, model routing, accounting, migrations and provider/native speech workflows. The base checkout remains effc1e7. No backend source, dependencies, credentials or .env were changed, and no commit/push was made.
+
+The first checkpoint is **326 frontend tests passed across 75 files**, a passing TypeScript/production build, **zero strict UI-audit findings**, and clean git diff --check. **138 targeted backend checks passed** in three disjoint groups: 63 reminder/ingestion/source-folder/budget/research checks, 29 mentor/decision/look-back/focus checks, and 46 interview/workshop/attempt/onboarding/profile checks. Proxy variables were unset only for each test process; no global settings were changed.
+
+## Delivered
+
+- Reminder settings now have explicit read retries, input locking, focused inline time validation, save/discard, and local recovery of both choices and request identity. Recovered drafts require the same saved-settings base; confirmed or refused saves do not silently replace newer input. Unconfirmed writes require a read before another change. Browser notification permission is reported separately from the saved cross-browser preference.
+- Routine nudges keep their last confirmed state, lock overlapping changes, cancel obsolete reads and offer read recovery. Look-back frequency is confirmed by the server before selection changes; read failures and uncertain writes have retry/reload paths.
+- Spending limits recover drafts and request identity, reject obsolete bases and read the server back after saving. Unconfirmed or mismatched results freeze further edits until reloaded. Today's spending and cost-history failures remain independent of the limit form. Reply preferences and search settings likewise recheck uncertain saves; search-price drafts recover only against the same saved price.
+- Material input recovers pasted text/name/request identity by workspace. Failed file uploads retain the selected file and request ID on the current page for explicit retry. Uploading locks submitted fields. Confirmed ingestion and failed list refreshes are separate states; retries refresh the list without reposting. Folder status can fail independently with a partial-data notice. Removing an upload names the source and confirms its removal from active search while explaining retained citations. These changes do not alter backend ingestion/deletion semantics.
+- Personal reflections retain unfinished text, next steps and request identity. Failed history reads are visible and retryable, and saves cannot wipe newer input. New decisions and their reviews recover locally, including assumption choices. Review drafts require the same assumptions. Successful submission clears only its acknowledged draft; discarded writing is explicit.
+- Practice attempts and improved answers recover by workspace/attempt with their request identities. Input locks while saving; missing task associations and invalid hint counts get correction paths. Failed attempt-list refreshes do not turn a confirmed save into a failed save. Rewrite polling stops on unmount and does not continue issuing reads after cancellation.
+- Workshop briefs include owner-written steps in recovery; step submissions retain code, type, filename and request identity. File reads are bounded and ignore obsolete results. Related workshop actions lock while pending, reference confirmation stays open when the request is refused, and a manual refresh is available for background plan/review progress. Background reads are canceled when superseded or paused for a mutation.
+- Interview actions lock against overlap. Pausing keeps the answer draft and makes input unavailable until resuming. Failed server-clock rechecks remain visible with retry instead of silently leaving stale status. Backend timing and state transitions are unchanged.
+- About me/setup retains answers and the current step against the saved profile revision. Canceling or skipping does not discard an unfinished setup; skipped first-run answers rebase only to the revision returned by that explicit empty setup-completion write. Newer profiles reject old drafts. Pending saves lock answers, failed validation focuses its field, and changing steps moves keyboard focus to the question.
+- Me's section shortcuts now move keyboard focus, including About me while its data is loading. Hidden browser dictation cancels and ignores late speech. Reminder reads cannot notify after unmount.
+- Shared DeferredPanel gives optional Settings, cost/usage, decision and workshop modules local loading/error/retry states. A failed module cannot remove sibling sections or force a page reload. Static parent headings retain deep-link focus. The production entry is about 486 kB (139 kB gzip), with separate feature chunks and no large-entry warning.
+
+## Verification limits and runtime
+
+All interaction checks use disposable fake/recorded responses; backend checks use temporary fixtures. Verification did not connect an account, change owner settings, open a microphone, execute submitted code or dispatch a paid provider request.
+
+No callable browser connector is available. The BrowserAct CLI is installed; a per-command BROWSERACT_DATA_DIR under /tmp avoids its earlier disallowed log path, but its command daemon still fails to become ready. No browser was created and no rendered/screenshot, device-audio or autoplay success is claimed. The previous Playwright host launch denial was not repeated. Source for the new APIs is present; the separate old backend process on port 8000 still returned 404 for /api/v1/models at the last read. Its earlier sandbox-denied stop was not retried.
+
+Current source is the working-tree diff, including new files, against effc1e7. The cumulative `.sync/codex-ui-recovery-completion.patch` and matching file-hash manifest will include this checkpoint and subsequent verified fixes. Older snapshot patches are historical and must not be reapplied over the merged branch or a newer cumulative patch.
+
+## Completed checkpoint
+
+Workshop archive now names the work in a confirmation and waits for the owner’s explicit action. Background review polling is bounded and surfaces read failures with a manual status refresh. Frontend verification: 326 tests pass. Codex is now handling Appearance presets, based on the owner’s DIY Projects reference; backend workflows remain Claude-owned.

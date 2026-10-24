@@ -7,6 +7,26 @@ import { renderApp } from "../../../testing";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Look back", () => {
+  it("offers a retry after a failed settings read", async () => {
+    renderApp("/me", {}, (fake) => fake.failNext("GET /lookbacks/settings", { message: "Look-back settings unavailable." }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry look-backs" }));
+    expect(await screen.findByRole("radio", { name: "Every month" })).toBeTruthy();
+    expect(screen.queryByText("Look-back settings unavailable.")).toBeNull();
+  });
+
+  it("locks frequency changes until the server confirms them", async () => {
+    const { fake } = renderApp("/me");
+    const choice = await screen.findByRole("radio", { name: "Every two weeks" });
+    const base = fake.fetch; let finish: ((response: Response) => void) | undefined;
+    vi.stubGlobal("fetch", (path: RequestInfo | URL, init?: RequestInit) => init?.method === "PUT" && String(path).endsWith("/lookbacks/settings") ? new Promise<Response>((resolve) => { finish = resolve; }) : base(path, init));
+    await userEvent.click(choice);
+    expect(choice.matches(":disabled")).toBe(true);
+    expect((screen.getByRole("radio", { name: "Every month" }) as HTMLInputElement).checked).toBe(true);
+    finish!(Response.json({ code: "invalid", message: "Frequency refused." }, { status: 422 }));
+    expect(await screen.findByText("Frequency refused.")).toBeTruthy();
+    expect(choice.matches(":disabled")).toBe(false);
+  });
+
   it("sets how often, and every number opens to the records behind it", async () => {
     const user = userEvent.setup();
     const { fake } = renderApp("/", {}, (f) => {

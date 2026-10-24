@@ -1,0 +1,472 @@
+{
+  "revision": "e070107",
+  "source": "Isolated FastAPI TestClient, temporary database, deterministic recorded feedback; no worker/model/network call",
+  "empty_today": {
+    "debrief": null
+  },
+  "writing": {
+    "id": "39bec15261c24f8eb44a44d57d6930c9",
+    "local_date": "2026-10-22",
+    "covers_date": "2026-10-21",
+    "revision": 1,
+    "origin": "schedule",
+    "state": "writing",
+    "wording": null,
+    "tone": "direct",
+    "counts": {},
+    "went_well": [],
+    "noticed": [],
+    "better": null,
+    "tasks": [],
+    "note": null,
+    "reason": null,
+    "created_at": "2026-10-22T04:30:00.000000+00:00",
+    "updated_at": "2026-10-22T04:30:00.000000+00:00"
+  },
+  "ready": {
+    "id": "39bec15261c24f8eb44a44d57d6930c9",
+    "local_date": "2026-10-22",
+    "covers_date": "2026-10-21",
+    "revision": 1,
+    "origin": "schedule",
+    "state": "ready",
+    "wording": "template",
+    "tone": "direct",
+    "counts": {
+      "records": 3,
+      "items": 2,
+      "sources": [
+        "dsa"
+      ]
+    },
+    "went_well": [
+      {
+        "id": "s0",
+        "ref": {
+          "kind": "dsa_event",
+          "id": "2"
+        },
+        "text": "485. Max Consecutive Ones: your explanation was sound. You said: \u201cI reset the count on every zero\u201d.",
+        "quote": "I reset the count on every zero"
+      }
+    ],
+    "noticed": [
+      {
+        "id": "repeat:habit:complexity_reason",
+        "key": "repeat:habit:complexity_reason",
+        "kind": "repeat",
+        "text": "You gave a cost without a reason that holds 2 times, on 2 different problems, since 21 Oct. For example: \u201cit is O(n log n) because of the window\u201d.",
+        "refs": [
+          {
+            "kind": "dsa_event",
+            "id": "1"
+          },
+          {
+            "kind": "dsa_event",
+            "id": "4"
+          }
+        ]
+      }
+    ],
+    "better": null,
+    "tasks": [
+      {
+        "key": "resolve:repeat:habit:complexity_reason",
+        "finding_key": "repeat:habit:complexity_reason",
+        "kind": "resolve",
+        "title": "Re-solve 1004. Max Consecutive Ones III from scratch, and for every cost you state, say the line that causes it",
+        "reason": "Repeated: gave a cost without a reason that holds, 2 times on 2 different items in three weeks.",
+        "minutes": 20,
+        "finish_condition": "Accepted on LeetCode (or traced by hand), with the focus point done",
+        "smaller_version": "Only the part that went wrong: for every cost you state, say the line that causes it",
+        "smaller_minutes": 10,
+        "refs": [
+          {
+            "kind": "dsa_problem",
+            "id": "abc21c39a6234e1e871cbc83963b0be4"
+          }
+        ],
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "state": "planned",
+        "action_id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+        "goal_id": "8f4da0da5669490d8e9fc9fda3c78d09",
+        "main": true,
+        "action_state": "suggested"
+      }
+    ],
+    "note": null,
+    "reason": "Demo contract fixture",
+    "created_at": "2026-10-22T04:30:00.000000+00:00",
+    "updated_at": "2026-10-22T04:30:00.000000+00:00"
+  },
+  "today": {
+    "debrief": {
+      "id": "39bec15261c24f8eb44a44d57d6930c9",
+      "local_date": "2026-10-22",
+      "covers_date": "2026-10-21",
+      "revision": 1,
+      "origin": "schedule",
+      "state": "ready",
+      "wording": "template",
+      "tone": "direct",
+      "counts": {
+        "records": 3,
+        "items": 2,
+        "sources": [
+          "dsa"
+        ]
+      },
+      "went_well": [
+        {
+          "id": "s0",
+          "ref": {
+            "kind": "dsa_event",
+            "id": "2"
+          },
+          "text": "485. Max Consecutive Ones: your explanation was sound. You said: \u201cI reset the count on every zero\u201d.",
+          "quote": "I reset the count on every zero"
+        }
+      ],
+      "noticed": [
+        {
+          "id": "repeat:habit:complexity_reason",
+          "key": "repeat:habit:complexity_reason",
+          "kind": "repeat",
+          "text": "You gave a cost without a reason that holds 2 times, on 2 different problems, since 21 Oct. For example: \u201cit is O(n log n) because of the window\u201d.",
+          "refs": [
+            {
+              "kind": "dsa_event",
+              "id": "1"
+            },
+            {
+              "kind": "dsa_event",
+              "id": "4"
+            }
+          ]
+        }
+      ],
+      "better": null,
+      "tasks": [
+        {
+          "key": "resolve:repeat:habit:complexity_reason",
+          "finding_key": "repeat:habit:complexity_reason",
+          "kind": "resolve",
+          "title": "Re-solve 1004. Max Consecutive Ones III from scratch, and for every cost you state, say the line that causes it",
+          "reason": "Repeated: gave a cost without a reason that holds, 2 times on 2 different items in three weeks.",
+          "minutes": 20,
+          "finish_condition": "Accepted on LeetCode (or traced by hand), with the focus point done",
+          "smaller_version": "Only the part that went wrong: for every cost you state, say the line that causes it",
+          "smaller_minutes": 10,
+          "refs": [
+            {
+              "kind": "dsa_problem",
+              "id": "abc21c39a6234e1e871cbc83963b0be4"
+            }
+          ],
+          "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+          "state": "planned",
+          "action_id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+          "goal_id": "8f4da0da5669490d8e9fc9fda3c78d09",
+          "main": true,
+          "action_state": "suggested"
+        }
+      ],
+      "note": null,
+      "reason": "Demo contract fixture",
+      "created_at": "2026-10-22T04:30:00.000000+00:00",
+      "updated_at": "2026-10-22T04:30:00.000000+00:00"
+    }
+  },
+  "history": {
+    "items": [
+      {
+        "id": "39bec15261c24f8eb44a44d57d6930c9",
+        "local_date": "2026-10-22",
+        "covers_date": "2026-10-21",
+        "origin": "schedule",
+        "state": "ready",
+        "went_well": 1,
+        "noticed": 1,
+        "first_line": "485. Max Consecutive Ones: your explanation was sound. You said: \u201cI reset the count on every zero\u201d.",
+        "tasks": 1
+      }
+    ]
+  },
+  "evidence": {
+    "items": [
+      {
+        "ref": {
+          "kind": "dsa_event",
+          "id": "4"
+        },
+        "at": "2026-10-21T10:00:00.000000+00:00",
+        "polarity": "mistake",
+        "categories": [
+          "dsa:check:reasoning",
+          "habit:complexity_reason"
+        ],
+        "label": "1004. Max Consecutive Ones III: gave a reason that didn't hold",
+        "quote": "it is O(n log n) because of the window",
+        "note": "checked",
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "source": "dsa",
+        "item": "p:abc21c39a6234e1e871cbc83963b0be4",
+        "day": "2026-10-21",
+        "topic": "Array",
+        "topic_key": "array"
+      },
+      {
+        "ref": {
+          "kind": "dsa_event",
+          "id": "2"
+        },
+        "at": "2026-10-21T08:00:00.000000+00:00",
+        "polarity": "strength",
+        "categories": [
+          "dsa:check:explanation",
+          "habit:explaining"
+        ],
+        "label": "485. Max Consecutive Ones: your explanation was sound",
+        "quote": "I reset the count on every zero",
+        "note": "checked",
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "source": "dsa",
+        "item": "p:ac00fdf2d72e474c99ef6a8efbb37c3d",
+        "day": "2026-10-21",
+        "topic": "Array",
+        "topic_key": "array"
+      },
+      {
+        "ref": {
+          "kind": "dsa_event",
+          "id": "1"
+        },
+        "at": "2026-10-21T08:00:00.000000+00:00",
+        "polarity": "mistake",
+        "categories": [
+          "dsa:flag:unjustified_claim",
+          "habit:complexity_reason"
+        ],
+        "label": "485. Max Consecutive Ones: stated a cost or property with no reason",
+        "quote": "it is linear",
+        "note": "noted",
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "source": "dsa",
+        "item": "p:ac00fdf2d72e474c99ef6a8efbb37c3d",
+        "day": "2026-10-21",
+        "topic": "Array",
+        "topic_key": "array"
+      }
+    ]
+  },
+  "settings": {
+    "enabled": true,
+    "write_after": "04:00",
+    "tone": "direct",
+    "max_tasks": 3,
+    "telegram": true
+  },
+  "actions": {
+    "items": [
+      {
+        "id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "goal_id": "8f4da0da5669490d8e9fc9fda3c78d09",
+        "kind": "suggestion",
+        "title": "Re-solve 1004. Max Consecutive Ones III from scratch, and for every cost you state, say the line that causes it",
+        "reason": "Repeated: gave a cost without a reason that holds, 2 times on 2 different items in three weeks.",
+        "minutes": 20,
+        "finish_condition": "Accepted on LeetCode (or traced by hand), with the focus point done",
+        "smaller_version": "Only the part that went wrong: for every cost you state, say the line that causes it",
+        "smaller_minutes": 10,
+        "origin_message_id": null,
+        "created_by": "assistant",
+        "personal": false,
+        "state": "suggested",
+        "deferred_until": null,
+        "due_at": null,
+        "refs": [
+          {
+            "kind": "dsa_problem",
+            "id": "abc21c39a6234e1e871cbc83963b0be4"
+          }
+        ],
+        "planned_on": "2026-10-22",
+        "evidence": null,
+        "revision": "5d8ec06aa3a84ff19252b0e2fea1eb7b",
+        "created_at": "2026-10-22T04:30:00.000000+00:00",
+        "updated_at": "2026-10-22T04:30:00.000000+00:00"
+      }
+    ]
+  },
+  "plan": {
+    "id": "8f0f5a3668df419685f5ce3f682bd078",
+    "local_date": "2026-10-22",
+    "revision": "bc2a8583bce943df8efffc42ab7854ee",
+    "available_minutes": 60,
+    "action_ids": [
+      "c5495fa4cc074091b2a4883fb7b5c5b9"
+    ],
+    "items": [
+      {
+        "slot": "primary",
+        "action_id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+        "recall_ids": [],
+        "minutes": 20,
+        "optional": false
+      }
+    ],
+    "missed": []
+  },
+  "corrected": {
+    "id": "39bec15261c24f8eb44a44d57d6930c9",
+    "local_date": "2026-10-22",
+    "covers_date": "2026-10-21",
+    "revision": 1,
+    "origin": "schedule",
+    "state": "ready",
+    "wording": "template",
+    "tone": "direct",
+    "counts": {
+      "records": 3,
+      "items": 2,
+      "sources": [
+        "dsa"
+      ]
+    },
+    "went_well": [],
+    "noticed": [
+      {
+        "id": "repeat:habit:complexity_reason",
+        "key": "repeat:habit:complexity_reason",
+        "kind": "repeat",
+        "text": "You gave a cost without a reason that holds 2 times, on 2 different problems, since 21 Oct. For example: \u201cit is O(n log n) because of the window\u201d.",
+        "refs": [
+          {
+            "kind": "dsa_event",
+            "id": "1"
+          },
+          {
+            "kind": "dsa_event",
+            "id": "4"
+          }
+        ]
+      }
+    ],
+    "better": null,
+    "tasks": [
+      {
+        "key": "resolve:repeat:habit:complexity_reason",
+        "finding_key": "repeat:habit:complexity_reason",
+        "kind": "resolve",
+        "title": "Re-solve 1004. Max Consecutive Ones III from scratch, and for every cost you state, say the line that causes it",
+        "reason": "Repeated: gave a cost without a reason that holds, 2 times on 2 different items in three weeks.",
+        "minutes": 20,
+        "finish_condition": "Accepted on LeetCode (or traced by hand), with the focus point done",
+        "smaller_version": "Only the part that went wrong: for every cost you state, say the line that causes it",
+        "smaller_minutes": 10,
+        "refs": [
+          {
+            "kind": "dsa_problem",
+            "id": "abc21c39a6234e1e871cbc83963b0be4"
+          }
+        ],
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "state": "planned",
+        "action_id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+        "goal_id": "8f4da0da5669490d8e9fc9fda3c78d09",
+        "main": true,
+        "action_state": "suggested"
+      }
+    ],
+    "note": null,
+    "reason": "Demo contract fixture",
+    "created_at": "2026-10-22T04:30:00.000000+00:00",
+    "updated_at": "2026-10-22T04:30:00.000000+00:00"
+  },
+  "dismissed": {
+    "id": "39bec15261c24f8eb44a44d57d6930c9",
+    "local_date": "2026-10-22",
+    "covers_date": "2026-10-21",
+    "revision": 1,
+    "origin": "schedule",
+    "state": "dismissed",
+    "wording": "template",
+    "tone": "direct",
+    "counts": {
+      "records": 3,
+      "items": 2,
+      "sources": [
+        "dsa"
+      ]
+    },
+    "went_well": [],
+    "noticed": [
+      {
+        "id": "repeat:habit:complexity_reason",
+        "key": "repeat:habit:complexity_reason",
+        "kind": "repeat",
+        "text": "You gave a cost without a reason that holds 2 times, on 2 different problems, since 21 Oct. For example: \u201cit is O(n log n) because of the window\u201d.",
+        "refs": [
+          {
+            "kind": "dsa_event",
+            "id": "1"
+          },
+          {
+            "kind": "dsa_event",
+            "id": "4"
+          }
+        ]
+      }
+    ],
+    "better": null,
+    "tasks": [
+      {
+        "key": "resolve:repeat:habit:complexity_reason",
+        "finding_key": "repeat:habit:complexity_reason",
+        "kind": "resolve",
+        "title": "Re-solve 1004. Max Consecutive Ones III from scratch, and for every cost you state, say the line that causes it",
+        "reason": "Repeated: gave a cost without a reason that holds, 2 times on 2 different items in three weeks.",
+        "minutes": 20,
+        "finish_condition": "Accepted on LeetCode (or traced by hand), with the focus point done",
+        "smaller_version": "Only the part that went wrong: for every cost you state, say the line that causes it",
+        "smaller_minutes": 10,
+        "refs": [
+          {
+            "kind": "dsa_problem",
+            "id": "abc21c39a6234e1e871cbc83963b0be4"
+          }
+        ],
+        "workspace_id": "613d93030c5e40aea8d4bad0d2238306",
+        "state": "planned",
+        "action_id": "c5495fa4cc074091b2a4883fb7b5c5b9",
+        "goal_id": "8f4da0da5669490d8e9fc9fda3c78d09",
+        "main": true,
+        "action_state": "suggested"
+      }
+    ],
+    "note": null,
+    "reason": "Demo contract fixture",
+    "created_at": "2026-10-22T04:30:00.000000+00:00",
+    "updated_at": "2026-10-22T04:30:00.000000+00:00"
+  },
+  "owner_run": {
+    "id": "6494da5d79f5413b98c89202a9c84915",
+    "local_date": "2026-10-22",
+    "covers_date": "2026-10-22",
+    "revision": 2,
+    "origin": "owner",
+    "state": "writing",
+    "wording": null,
+    "tone": "direct",
+    "counts": {},
+    "went_well": [],
+    "noticed": [],
+    "better": null,
+    "tasks": [],
+    "note": null,
+    "reason": null,
+    "created_at": "2026-10-22T04:30:00.000000+00:00",
+    "updated_at": "2026-10-22T04:30:00.000000+00:00"
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "base_revision": "f8bc576",
+  "source": "Isolated FastAPI plus additive note-review evidence metadata patch; temporary database; saved deterministic review, no worker/model/network calls",
+  "note": {
+    "id": "f52054ebd69346d4932c2646bd2ebd49",
+    "workspace_id": "2d8b794aa4684728b08da1da6ad62050",
+    "parent_id": null,
+    "kind": "my_note",
+    "title": "HashMap notes",
+    "href": "/library/notes/f52054ebd69346d4932c2646bd2ebd49",
+    "trashed": false,
+    "revision": "eae78d4007ca4d37b6003686f16e8532",
+    "revision_number": 1,
+    "current_revision": "eae78d4007ca4d37b6003686f16e8532",
+    "format": "markdown",
+    "author": "owner",
+    "content": "Resize doubles capacity.",
+    "created_at": "2026-10-24T08:00:00+00:00",
+    "updated_at": "2026-10-24T08:00:00+00:00",
+    "revisions": [
+      {
+        "id": "eae78d4007ca4d37b6003686f16e8532",
+        "number": 1,
+        "title": "HashMap notes",
+        "author": "owner",
+        "created_at": "2026-10-24T08:00:00+00:00"
+      }
+    ],
+    "against": []
+  },
+  "evidence": {
+    "items": [
+      {
+        "ref": {
+          "kind": "review_mark",
+          "id": "cited-mark"
+        },
+        "at": "2026-10-24T08:00:00.000000+00:00",
+        "workspace_id": "2d8b794aa4684728b08da1da6ad62050",
+        "source": "note_review",
+        "note_id": "f52054ebd69346d4932c2646bd2ebd49",
+        "review_id": "cited-review",
+        "polarity": "strength",
+        "categories": [],
+        "item": "n:cited-review",
+        "label": "your note \u201cHashMap notes\u201d",
+        "quote": "Resize",
+        "note": "Clear explanation.",
+        "day": "2026-10-24",
+        "topic": "Algorithms",
+        "topic_key": "algorithms"
+      }
+    ]
+  },
+  "review": {
+    "id": "cited-review",
+    "note_id": "f52054ebd69346d4932c2646bd2ebd49",
+    "note_revision": "eae78d4007ca4d37b6003686f16e8532",
+    "marks": [
+      {
+        "id": "cited-mark",
+        "kind": "good",
+        "start": 0,
+        "end": 6,
+        "message": "Clear explanation.",
+        "suggestion": null,
+        "source_ref": null,
+        "disputed": false,
+        "quote": "Resize",
+        "stale": false
+      }
+    ],
+    "polished": null,
+    "rubric": "Stored rubric",
+    "format": "markdown",
+    "summary": null,
+    "state": "ready",
+    "attempt_id": null,
+    "accepted_revision": null,
+    "current_note_revision": "eae78d4007ca4d37b6003686f16e8532",
+    "against": [],
+    "created_at": "2026-10-24T08:00:00.000000+00:00"
+  },
+  "mismatched_note": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "That review was not found.",
+      "retryable": false,
+      "details": {}
+    }
+  }
+}

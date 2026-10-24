@@ -1,0 +1,1130 @@
+{
+  "revision": "f8bc576",
+  "source": "Isolated FastAPI, temporary database, deterministic scenario arithmetic; no model/network calls",
+  "catalog": {
+    "items": [
+      {
+        "id": "server-pool",
+        "title": "How many servers?",
+        "topic": "system design",
+        "summary": "Requests arrive at random and each takes a while to serve. See how waiting changes as load approaches capacity.",
+        "assumptions": [
+          "Arrivals are random and independent (Poisson); service times vary exponentially around the mean (M/M/c).",
+          "One shared queue feeds every server; nothing times out or retries."
+        ],
+        "params": [
+          {
+            "key": "arrival_rate",
+            "label": "Requests per second",
+            "minimum": 0.1,
+            "maximum": 100000,
+            "default": 400,
+            "step": 0.1,
+            "unit": "/s",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "service_ms",
+            "label": "Time to serve one request",
+            "minimum": 0.1,
+            "maximum": 60000,
+            "default": 50,
+            "step": 0.1,
+            "unit": "ms",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "servers",
+            "label": "Servers (or worker threads)",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 25,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "normal day": {
+            "arrival_rate": 400,
+            "service_ms": 50,
+            "servers": 25
+          },
+          "sale spike": {
+            "arrival_rate": 480,
+            "service_ms": 50,
+            "servers": 25
+          },
+          "slow dependency": {
+            "arrival_rate": 400,
+            "service_ms": 60,
+            "servers": 25
+          }
+        },
+        "predictable": [
+          "utilization",
+          "wait_probability",
+          "mean_wait_ms"
+        ]
+      },
+      {
+        "id": "cache",
+        "title": "What does the cache buy?",
+        "topic": "system design",
+        "summary": "A read-through cache in front of a database: latency, database load, and what happens when the cache is cold.",
+        "assumptions": [
+          "Every read checks the cache first; a miss then reads the database.",
+          "Latencies are averages; tail latency is not modelled."
+        ],
+        "params": [
+          {
+            "key": "requests_per_s",
+            "label": "Reads per second",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 5000,
+            "step": 1,
+            "unit": "/s",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "hit_ratio",
+            "label": "Cache hit ratio",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 90,
+            "step": 0.1,
+            "unit": "%",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "cache_ms",
+            "label": "Cache read time",
+            "minimum": 0.01,
+            "maximum": 100,
+            "default": 1,
+            "step": 0.01,
+            "unit": "ms",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "db_ms",
+            "label": "Database read time",
+            "minimum": 0.1,
+            "maximum": 5000,
+            "default": 20,
+            "step": 0.1,
+            "unit": "ms",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "db_capacity_rps",
+            "label": "Database capacity",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 2000,
+            "step": 1,
+            "unit": "/s",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "warm": {
+            "hit_ratio": 95
+          },
+          "after deploy (cold)": {
+            "hit_ratio": 20
+          }
+        },
+        "predictable": [
+          "avg_latency_ms",
+          "db_utilization"
+        ]
+      },
+      {
+        "id": "quorum",
+        "title": "Replication quorums",
+        "topic": "distributed systems",
+        "summary": "N replicas, reads from R and writes to W. See when reads are consistent and how many failures each tolerates.",
+        "assumptions": [
+          "Dynamo-style quorums without sloppy quorums or hinted handoff.",
+          "A node is either up or down; network partitions count as down."
+        ],
+        "params": [
+          {
+            "key": "replicas",
+            "label": "Replicas (N)",
+            "minimum": 1,
+            "maximum": 9,
+            "default": 3,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "read_quorum",
+            "label": "Read quorum (R)",
+            "minimum": 1,
+            "maximum": 9,
+            "default": 2,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "write_quorum",
+            "label": "Write quorum (W)",
+            "minimum": 1,
+            "maximum": 9,
+            "default": 2,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "down",
+            "label": "Nodes down",
+            "minimum": 0,
+            "maximum": 9,
+            "default": 0,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "balanced": {
+            "replicas": 3,
+            "read_quorum": 2,
+            "write_quorum": 2
+          },
+          "fast reads": {
+            "replicas": 3,
+            "read_quorum": 1,
+            "write_quorum": 3
+          },
+          "eventual": {
+            "replicas": 3,
+            "read_quorum": 1,
+            "write_quorum": 1
+          }
+        },
+        "predictable": [
+          "read_failures_tolerated",
+          "write_failures_tolerated"
+        ]
+      },
+      {
+        "id": "kafka-partitions",
+        "title": "Partitions and consumers",
+        "topic": "distributed systems",
+        "summary": "One consumer group reads a topic. See how partitions are shared, who is idle, and where lag builds.",
+        "assumptions": [
+          "Keys spread evenly over partitions; each partition belongs to one consumer.",
+          "Every consumer handles the same number of messages per second."
+        ],
+        "params": [
+          {
+            "key": "partitions",
+            "label": "Partitions",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 6,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "consumers",
+            "label": "Consumers in the group",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 4,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "messages_per_s",
+            "label": "Messages per second",
+            "minimum": 1,
+            "maximum": 10000000,
+            "default": 12000,
+            "step": 1,
+            "unit": "/s",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "consumer_capacity",
+            "label": "One consumer's capacity",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 3500,
+            "step": 1,
+            "unit": "/s",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "too many consumers": {
+            "partitions": 6,
+            "consumers": 10
+          },
+          "uneven": {
+            "partitions": 6,
+            "consumers": 4
+          }
+        },
+        "predictable": [
+          "idle_consumers",
+          "busiest_load",
+          "lag_growth"
+        ]
+      },
+      {
+        "id": "hashmap",
+        "title": "HashMap capacity and resizing",
+        "topic": "data structures",
+        "summary": "Java's HashMap rounds capacity to a power of two and doubles past the load factor. See resizes, empty buckets and chain lengths.",
+        "assumptions": [
+          "Hash codes spread keys uniformly (no clustering or treeified bins).",
+          "Follows java.util.HashMap's sizing rule."
+        ],
+        "params": [
+          {
+            "key": "entries",
+            "label": "Entries",
+            "minimum": 0,
+            "maximum": 100000000,
+            "default": 1000,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "initial_capacity",
+            "label": "Initial capacity",
+            "minimum": 1,
+            "maximum": 1073741824,
+            "default": 16,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "load_factor",
+            "label": "Load factor",
+            "minimum": 0.1,
+            "maximum": 4,
+            "default": 0.75,
+            "step": 0.05,
+            "unit": "",
+            "help": "",
+            "integer": false
+          }
+        ],
+        "presets": {
+          "default": {
+            "entries": 1000,
+            "initial_capacity": 16,
+            "load_factor": 0.75
+          }
+        },
+        "predictable": [
+          "capacity",
+          "resizes"
+        ]
+      },
+      {
+        "id": "token-bucket",
+        "title": "Token-bucket rate limiter",
+        "topic": "system design",
+        "summary": "A bucket refills at a fixed rate and each request takes a token. See bursts absorbed and steady overload rejected.",
+        "assumptions": [
+          "The bucket starts full; a spike arrives at time zero, then steady traffic.",
+          "Simulated request by request, not estimated."
+        ],
+        "params": [
+          {
+            "key": "refill_per_s",
+            "label": "Refill rate",
+            "minimum": 0.1,
+            "maximum": 100000,
+            "default": 10,
+            "step": 0.1,
+            "unit": "/s",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "bucket_size",
+            "label": "Bucket size (burst)",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 20,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "requests_per_s",
+            "label": "Steady requests per second",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 15,
+            "step": 0.1,
+            "unit": "/s",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "spike",
+            "label": "Spike at the start",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 30,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "seconds",
+            "label": "Seconds simulated",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 10,
+            "step": 1,
+            "unit": "s",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "login burst": {
+            "spike": 50,
+            "requests_per_s": 5
+          }
+        },
+        "predictable": [
+          "accepted",
+          "rejected"
+        ]
+      },
+      {
+        "id": "consistent-hashing",
+        "title": "Consistent hashing",
+        "topic": "distributed systems",
+        "summary": "Keys spread over a hash ring of nodes. See how even the spread is, and how many keys move when nodes are added, compared with hash mod N.",
+        "assumptions": [
+          "Real hashing (BLAKE2b) of real keys; nothing is estimated.",
+          "Every node has the same number of virtual nodes; no replication."
+        ],
+        "params": [
+          {
+            "key": "nodes",
+            "label": "Nodes",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 5,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "virtual_nodes",
+            "label": "Virtual nodes per node",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "keys",
+            "label": "Keys",
+            "minimum": 1000,
+            "maximum": 100000,
+            "default": 20000,
+            "step": 1000,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "added_nodes",
+            "label": "Nodes added",
+            "minimum": 0,
+            "maximum": 10,
+            "default": 1,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "no virtual nodes": {
+            "virtual_nodes": 1
+          },
+          "scale out": {
+            "nodes": 4,
+            "added_nodes": 4
+          }
+        },
+        "predictable": [
+          "keys_moved",
+          "busiest_share"
+        ]
+      },
+      {
+        "id": "cache-eviction",
+        "title": "LRU, LFU or FIFO?",
+        "topic": "data structures",
+        "summary": "The same skewed request stream through three eviction policies. Turn up the scans to see LRU lose its hot keys.",
+        "assumptions": [
+          "Key popularity follows a Zipf distribution with the given skew.",
+          "Scans read keys once and never again; a fixed random seed keeps runs comparable."
+        ],
+        "params": [
+          {
+            "key": "capacity",
+            "label": "Cache capacity (keys)",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 100,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "distinct_keys",
+            "label": "Distinct keys",
+            "minimum": 10,
+            "maximum": 100000,
+            "default": 1000,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "skew",
+            "label": "Popularity skew (Zipf s)",
+            "minimum": 0,
+            "maximum": 2,
+            "default": 1,
+            "step": 0.05,
+            "unit": "",
+            "help": "",
+            "integer": false
+          },
+          {
+            "key": "requests",
+            "label": "Requests",
+            "minimum": 1000,
+            "maximum": 200000,
+            "default": 50000,
+            "step": 1000,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "scan_share",
+            "label": "Share that is scans",
+            "minimum": 0,
+            "maximum": 50,
+            "default": 0,
+            "step": 1,
+            "unit": "%",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "hot keys": {
+            "skew": 1.2
+          },
+          "with scans": {
+            "scan_share": 30
+          },
+          "uniform": {
+            "skew": 0
+          }
+        },
+        "predictable": [
+          "lru_hits",
+          "lfu_hits"
+        ]
+      },
+      {
+        "id": "btree-index",
+        "title": "B+tree index depth",
+        "topic": "databases",
+        "summary": "A clustered B+tree like InnoDB's: how wide each page is, how tall the tree gets, and how many disk reads a lookup costs.",
+        "assumptions": [
+          "Inner entries are the key plus about 8 bytes; each leaf row has about 20 bytes of overhead.",
+          "Pages are filled to the given fraction, as after random inserts."
+        ],
+        "params": [
+          {
+            "key": "rows",
+            "label": "Rows",
+            "minimum": 1,
+            "maximum": 10000000000,
+            "default": 100000000,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "key_bytes",
+            "label": "Key size",
+            "minimum": 4,
+            "maximum": 256,
+            "default": 8,
+            "step": 1,
+            "unit": "B",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "row_bytes",
+            "label": "Row size",
+            "minimum": 8,
+            "maximum": 8000,
+            "default": 200,
+            "step": 1,
+            "unit": "B",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "page_kb",
+            "label": "Page size",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 16,
+            "step": 1,
+            "unit": "KB",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "fill",
+            "label": "Page fill",
+            "minimum": 50,
+            "maximum": 100,
+            "default": 70,
+            "step": 1,
+            "unit": "%",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "cached_levels",
+            "label": "Top levels in memory",
+            "minimum": 0,
+            "maximum": 6,
+            "default": 2,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "UUID key": {
+            "key_bytes": 36
+          },
+          "billion rows": {
+            "rows": 1000000000
+          }
+        },
+        "predictable": [
+          "height",
+          "disk_reads"
+        ]
+      },
+      {
+        "id": "retries",
+        "title": "Retry storms",
+        "topic": "system design",
+        "summary": "A chain of services each retrying a failing dependency. See how retries multiply load at the bottom, and what retrying at one layer only would do.",
+        "assumptions": [
+          "Each attempt fails independently with the given chance; no backoff, timeouts or circuit breakers.",
+          "A layer's call fails only after all its attempts fail."
+        ],
+        "params": [
+          {
+            "key": "layers",
+            "label": "Layers that retry",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 3,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "retries",
+            "label": "Retries per layer",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 3,
+            "step": 1,
+            "unit": "",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "failure_rate",
+            "label": "Failure rate at the bottom",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 90,
+            "step": 1,
+            "unit": "%",
+            "help": "",
+            "integer": true
+          },
+          {
+            "key": "requests_per_s",
+            "label": "Incoming requests",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 1000,
+            "step": 1,
+            "unit": "/s",
+            "help": "",
+            "integer": true
+          }
+        ],
+        "presets": {
+          "outage": {
+            "failure_rate": 100
+          },
+          "blip": {
+            "failure_rate": 5
+          }
+        },
+        "predictable": [
+          "amplification",
+          "success"
+        ]
+      }
+    ]
+  },
+  "lab": {
+    "id": "hashmap",
+    "title": "HashMap capacity and resizing",
+    "topic": "data structures",
+    "summary": "Java's HashMap rounds capacity to a power of two and doubles past the load factor. See resizes, empty buckets and chain lengths.",
+    "assumptions": [
+      "Hash codes spread keys uniformly (no clustering or treeified bins).",
+      "Follows java.util.HashMap's sizing rule."
+    ],
+    "params": [
+      {
+        "key": "entries",
+        "label": "Entries",
+        "minimum": 0,
+        "maximum": 100000000,
+        "default": 1000,
+        "step": 1,
+        "unit": "",
+        "help": "",
+        "integer": true
+      },
+      {
+        "key": "initial_capacity",
+        "label": "Initial capacity",
+        "minimum": 1,
+        "maximum": 1073741824,
+        "default": 16,
+        "step": 1,
+        "unit": "",
+        "help": "",
+        "integer": true
+      },
+      {
+        "key": "load_factor",
+        "label": "Load factor",
+        "minimum": 0.1,
+        "maximum": 4,
+        "default": 0.75,
+        "step": 0.05,
+        "unit": "",
+        "help": "",
+        "integer": false
+      }
+    ],
+    "presets": {
+      "default": {
+        "entries": 1000,
+        "initial_capacity": 16,
+        "load_factor": 0.75
+      }
+    },
+    "predictable": [
+      "capacity",
+      "resizes"
+    ]
+  },
+  "request": {
+    "params": {},
+    "workspace_id": "3388c4d552d2485b8c4fbfca668d8bc0",
+    "prediction": {
+      "output": "resizes",
+      "value": 6
+    },
+    "request_id": "lab-contract-run"
+  },
+  "run": {
+    "id": "5901c90d1434469ea31df8a026ac96de",
+    "lab_id": "hashmap",
+    "title": "HashMap capacity and resizing",
+    "workspace_id": "3388c4d552d2485b8c4fbfca668d8bc0",
+    "params": {
+      "entries": 1000,
+      "initial_capacity": 16,
+      "load_factor": 0.75
+    },
+    "outputs": [
+      {
+        "key": "capacity",
+        "label": "Final bucket count",
+        "value": 2048,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "resizes",
+        "label": "Resizes",
+        "value": 7,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "load",
+        "label": "Entries per bucket",
+        "value": 0.488,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "empty_buckets",
+        "label": "Empty buckets",
+        "value": 61.4,
+        "unit": "%",
+        "note": ""
+      },
+      {
+        "key": "chain_length",
+        "label": "Average chain in a used bucket",
+        "value": 1.264,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "probes_hit",
+        "label": "Comparisons for a found key",
+        "value": 1.244,
+        "unit": "",
+        "note": ""
+      }
+    ],
+    "verdicts": [
+      "7 resize(s) on the way, each rehashing every entry.",
+      "new HashMap<>(1334) would avoid them."
+    ],
+    "prediction": {
+      "output": "resizes",
+      "label": "Resizes",
+      "value": 6.0,
+      "actual": 7,
+      "verdict": "close",
+      "attempt_id": "043fdb3f3de74932b6baa076715776fc"
+    },
+    "table": "HashMap capacity and resizing\n\n  Entries: 1,000\n  Initial capacity: 16\n  Load factor: 0.75\n\n  Final bucket count: 2,048\n  Resizes: 7\n  Entries per bucket: 0.488\n  Empty buckets: 61.4%\n  Average chain in a used bucket: 1.264\n  Comparisons for a found key: 1.244\n\n- 7 resize(s) on the way, each rehashing every entry.\n- new HashMap<>(1334) would avoid them.",
+    "created_at": "2026-10-24T11:01:36.713713+00:00"
+  },
+  "replay": {
+    "id": "5901c90d1434469ea31df8a026ac96de",
+    "lab_id": "hashmap",
+    "title": "HashMap capacity and resizing",
+    "workspace_id": "3388c4d552d2485b8c4fbfca668d8bc0",
+    "params": {
+      "entries": 1000,
+      "initial_capacity": 16,
+      "load_factor": 0.75
+    },
+    "outputs": [
+      {
+        "key": "capacity",
+        "label": "Final bucket count",
+        "value": 2048,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "resizes",
+        "label": "Resizes",
+        "value": 7,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "load",
+        "label": "Entries per bucket",
+        "value": 0.488,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "empty_buckets",
+        "label": "Empty buckets",
+        "value": 61.4,
+        "unit": "%",
+        "note": ""
+      },
+      {
+        "key": "chain_length",
+        "label": "Average chain in a used bucket",
+        "value": 1.264,
+        "unit": "",
+        "note": ""
+      },
+      {
+        "key": "probes_hit",
+        "label": "Comparisons for a found key",
+        "value": 1.244,
+        "unit": "",
+        "note": ""
+      }
+    ],
+    "verdicts": [
+      "7 resize(s) on the way, each rehashing every entry.",
+      "new HashMap<>(1334) would avoid them."
+    ],
+    "prediction": {
+      "output": "resizes",
+      "label": "Resizes",
+      "value": 6.0,
+      "actual": 7,
+      "verdict": "close",
+      "attempt_id": "043fdb3f3de74932b6baa076715776fc"
+    },
+    "table": "HashMap capacity and resizing\n\n  Entries: 1,000\n  Initial capacity: 16\n  Load factor: 0.75\n\n  Final bucket count: 2,048\n  Resizes: 7\n  Entries per bucket: 0.488\n  Empty buckets: 61.4%\n  Average chain in a used bucket: 1.264\n  Comparisons for a found key: 1.244\n\n- 7 resize(s) on the way, each rehashing every entry.\n- new HashMap<>(1334) would avoid them.",
+    "created_at": "2026-10-24T11:01:36.713713+00:00"
+  },
+  "runs": {
+    "items": [
+      {
+        "id": "5901c90d1434469ea31df8a026ac96de",
+        "lab_id": "hashmap",
+        "title": "HashMap capacity and resizing",
+        "workspace_id": "3388c4d552d2485b8c4fbfca668d8bc0",
+        "params": {
+          "entries": 1000,
+          "initial_capacity": 16,
+          "load_factor": 0.75
+        },
+        "outputs": [
+          {
+            "key": "capacity",
+            "label": "Final bucket count",
+            "value": 2048,
+            "unit": "",
+            "note": ""
+          },
+          {
+            "key": "resizes",
+            "label": "Resizes",
+            "value": 7,
+            "unit": "",
+            "note": ""
+          },
+          {
+            "key": "load",
+            "label": "Entries per bucket",
+            "value": 0.488,
+            "unit": "",
+            "note": ""
+          },
+          {
+            "key": "empty_buckets",
+            "label": "Empty buckets",
+            "value": 61.4,
+            "unit": "%",
+            "note": ""
+          },
+          {
+            "key": "chain_length",
+            "label": "Average chain in a used bucket",
+            "value": 1.264,
+            "unit": "",
+            "note": ""
+          },
+          {
+            "key": "probes_hit",
+            "label": "Comparisons for a found key",
+            "value": 1.244,
+            "unit": "",
+            "note": ""
+          }
+        ],
+        "verdicts": [
+          "7 resize(s) on the way, each rehashing every entry.",
+          "new HashMap<>(1334) would avoid them."
+        ],
+        "prediction": {
+          "output": "resizes",
+          "label": "Resizes",
+          "value": 6.0,
+          "actual": 7,
+          "verdict": "close",
+          "attempt_id": "043fdb3f3de74932b6baa076715776fc"
+        },
+        "table": "HashMap capacity and resizing\n\n  Entries: 1,000\n  Initial capacity: 16\n  Load factor: 0.75\n\n  Final bucket count: 2,048\n  Resizes: 7\n  Entries per bucket: 0.488\n  Empty buckets: 61.4%\n  Average chain in a used bucket: 1.264\n  Comparisons for a found key: 1.244\n\n- 7 resize(s) on the way, each rehashing every entry.\n- new HashMap<>(1334) would avoid them.",
+        "created_at": "2026-10-24T11:01:36.713713+00:00"
+      }
+    ]
+  },
+  "output_labels": {
+    "server-pool": {
+      "utilization": {
+        "label": "Server utilization",
+        "unit": "%"
+      },
+      "wait_probability": {
+        "label": "Requests that wait",
+        "unit": "%"
+      },
+      "mean_wait_ms": {
+        "label": "Mean wait in queue",
+        "unit": "ms"
+      }
+    },
+    "cache": {
+      "avg_latency_ms": {
+        "label": "Average read latency",
+        "unit": "ms"
+      },
+      "db_utilization": {
+        "label": "Database utilization",
+        "unit": "%"
+      }
+    },
+    "quorum": {
+      "read_failures_tolerated": {
+        "label": "Failures reads tolerate",
+        "unit": ""
+      },
+      "write_failures_tolerated": {
+        "label": "Failures writes tolerate",
+        "unit": ""
+      }
+    },
+    "kafka-partitions": {
+      "idle_consumers": {
+        "label": "Idle consumers",
+        "unit": ""
+      },
+      "busiest_load": {
+        "label": "Load on the busiest consumer",
+        "unit": "/s"
+      },
+      "lag_growth": {
+        "label": "Lag growth",
+        "unit": "/s"
+      }
+    },
+    "hashmap": {
+      "capacity": {
+        "label": "Final bucket count",
+        "unit": ""
+      },
+      "resizes": {
+        "label": "Resizes",
+        "unit": ""
+      }
+    },
+    "token-bucket": {
+      "accepted": {
+        "label": "Accepted",
+        "unit": ""
+      },
+      "rejected": {
+        "label": "Rejected",
+        "unit": ""
+      }
+    },
+    "consistent-hashing": {
+      "busiest_share": {
+        "label": "Busiest node vs fair share",
+        "unit": "\u00d7"
+      },
+      "keys_moved": {
+        "label": "Keys moved by the change",
+        "unit": "%"
+      }
+    },
+    "cache-eviction": {
+      "lru_hits": {
+        "label": "LRU hit ratio",
+        "unit": "%"
+      },
+      "lfu_hits": {
+        "label": "LFU hit ratio",
+        "unit": "%"
+      }
+    },
+    "btree-index": {
+      "height": {
+        "label": "Levels",
+        "unit": ""
+      },
+      "disk_reads": {
+        "label": "Disk reads per lookup",
+        "unit": ""
+      }
+    },
+    "retries": {
+      "amplification": {
+        "label": "Load multiplier on the failing service",
+        "unit": "\u00d7"
+      },
+      "success": {
+        "label": "Requests that succeed in the end",
+        "unit": "%"
+      }
+    }
+  }
+}

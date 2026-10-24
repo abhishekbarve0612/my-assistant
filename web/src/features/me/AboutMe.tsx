@@ -21,11 +21,12 @@ export function useProfile() {
 /** About me, with the assistant's proposed changes waiting right beside it. */
 export function AboutMe() {
   const { about, error, load } = useProfile();
-  if (error) return <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />;
-  if (!about) return <Loading />;
-  const { profile } = about;
+  const profile = about?.profile;
   return <section className="card about-me" aria-labelledby="about-heading">
-    <div className="card-head"><h2 id="about-heading">About me</h2><Link className="button button-outline" to="/onboarding">Update</Link></div>
+    <div className="card-head"><h2 id="about-heading" tabIndex={-1}>About me</h2>{about && <Link className="button button-outline" to="/onboarding">Update</Link>}</div>
+    <Notice notice={error ? { message: error.message, action: { label: "Retry", run: () => void load() } } : null} />
+    {!about && !error && <Loading label="Loading About me…" />}
+    {about && profile && <>
     <p className="muted">{cap(profile.directness)} feedback · {cap(profile.language)}</p>
     <details className="profile-details">
     <summary>View profile details</summary>
@@ -47,6 +48,7 @@ export function AboutMe() {
       {about.proposals.map((proposal) => <ProposalCard key={proposal.id} proposal={proposal} profileRevision={profile.revision}
         onResolved={() => void load()} onStale={() => void load()} />)}
     </div>}
+    </>}
   </section>;
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { listActions } from "../../api/client";
-import type { Action, Health, Thread, ThreadRole } from "../../api/contracts";
+import type { Action, Health, Thread, ThreadRole, ToolActivity } from "../../api/contracts";
 import { ActionCard } from "./ActionCard";
 import { FocusPanel } from "./FocusPanel";
 import { ReplyContent } from "./ReplyContent";
@@ -12,9 +12,13 @@ import { useSpeechInput } from "./useSpeechInput";
 import { useTurns, type ChatItem } from "./useTurns";
 import { useStoredDraft } from "../../drafts";
 import { turnCostLabel } from "../../spending/format";
+import { useReplySpeech, type ReplySpeech } from "./useReplySpeech";
+import { useRecordedInput } from "./useRecordedInput";
+import { useMicrophoneOwner } from "./useMicrophoneOwner";
 import "./conversation-experience.css";
 
 export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
+  { id: "study", label: "Study", description: "Explains, plans and checks in, in one conversation." },
   { id: "tutor", label: "Tutor", description: "Explains and checks understanding." },
   { id: "coach", label: "Coach", description: "Plans realistic next actions." },
   { id: "mentor", label: "Mentor", description: "Routine, habits, and how you're doing." },
@@ -23,7 +27,7 @@ export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
 
 /** Labels for every role, including the interviewer, which only interview threads use. */
 export const ROLE_LABELS: Record<ThreadRole, string> = {
-  tutor: "Tutor", coach: "Coach", mentor: "Mentor", interviewer: "Interviewer", thinking_partner: "Thinking partner",
+  study: "Study", dsa_tutor: "DSA tutor", tutor: "Tutor", coach: "Coach", mentor: "Mentor", interviewer: "Interviewer", thinking_partner: "Thinking partner",
 };
 
 const MAX_MESSAGE = 8000;
@@ -32,8 +36,11 @@ const MAX_MESSAGE = 8000;
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, active = true, onThreadsChanged }: {
+export function ConversationView({ thread, providerMode, closed, active = true, onThreadsChanged, fixedRole, afterMessage, onTurnState, activityVisible, onMessageOrdinals }: {
   thread: Thread; providerMode: Health["provider_mode"]; closed?: string; active?: boolean; onThreadsChanged?: () => void;
+  fixedRole?: ThreadRole; afterMessage?: (item: ChatItem) => ReactNode; onTurnState?: (running: boolean) => void;
+  activityVisible?: (activity: ToolActivity) => boolean;
+  onMessageOrdinals?: (ordinals: string) => void;
 }) {
   const turns = useTurns(thread.id);
   const [role, setRole] = useState<ThreadRole>(thread.role);
@@ -46,9 +53,31 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
   const following = useRef(true);
   const [atLatest, setAtLatest] = useState(true);
   const speech = useSpeechInput((text) => setDraft((previous) => (previous ? `${previous.trimEnd()} ${text}` : text)));
+  const voice = useReplySpeech(active);
+  const recording = useRecordedInput(!!voice.data?.settings.enabled && voice.data.server.configured && voice.data.server.reachable && !voice.data.server.fallback,
+    voice.data?.settings.language ?? null, (text) => setDraft((previous) => previous ? `${previous.trimEnd()} ${text}` : text));
+  const claimMicrophone = useMicrophoneOwner(`chat:${thread.id}`, () => { recording.cancel(); speech.cancel(); voice.stop(); });
+  useEffect(() => { if (!active || closed || turns.sending || turns.running) recording.cancel(); }, [active, closed, turns.sending, turns.running, recording.cancel]);
+  useEffect(() => { if (recording.supported) speech.cancel(); }, [recording.supported, speech.cancel]);
+  const streamingReplies = useRef(new Set<string>());
+  useEffect(() => {
+    for (const item of turns.items ?? []) {
+      if (item.role !== "assistant") continue;
+      if (item.state === "streaming") streamingReplies.current.add(item.key);
+      else if (streamingReplies.current.delete(item.key) && item.state === "complete" && voice.data?.settings.enabled && voice.data.settings.auto_read && active) void voice.play(item.key, item.text);
+    }
+  }, [turns.items, voice.data, voice.play, active]);
+  useEffect(() => { if (turns.sending || turns.running) voice.stop(); }, [turns.sending, turns.running, voice.stop]);
   const tooLong = Array.from(draft).length > MAX_MESSAGE;
   const proposed = useProposedActions(thread.workspace_id, turns.items);
   const finished = turns.items?.filter((i) => i.messageId && i.role === "assistant").length ?? 0;
+  const activityState = turns.items?.flatMap((i) => i.activities.map((a) => `${a.call_id}:${a.state}`)).join(",") ?? "";
+  const turnListener = useRef(onTurnState); turnListener.current = onTurnState;
+  const ordinalListener = useRef(onMessageOrdinals); ordinalListener.current = onMessageOrdinals;
+  const ordinalKey = turns.items?.flatMap((i) => i.ordinal == null ? [] : [i.ordinal]).join(",") ?? "";
+  useEffect(() => { ordinalListener.current?.(ordinalKey); }, [ordinalKey, onMessageOrdinals]);
+  useEffect(() => { turnListener.current?.(turns.sending || turns.running !== null || !!turns.notice?.pending); }, [turns.sending, turns.running, turns.notice?.pending, finished, activityState]);
+  useEffect(() => { if (fixedRole && !turns.running && finished) void turns.syncOrdinals(); }, [fixedRole, turns.running, finished, turns.syncOrdinals]);
 
   useLayoutEffect(() => {
     const textarea = input.current;
@@ -63,20 +92,23 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
   // After a refresh, keep answering in the role the conversation last used.
   const restored = useRef(false);
   useEffect(() => {
-    if (restored.current || !turns.items) return;
+    if (restored.current || !turns.items || fixedRole) return;
     restored.current = true;
     const last = [...turns.items].reverse().find((item) => item.role === "assistant" && item.answeredAs);
     // An interview thread answers only as the interviewer, and nothing else does.
     if (last?.answeredAs && last.answeredAs !== "interviewer" && thread.role !== "interviewer") setRole(last.answeredAs);
-  }, [turns.items, thread.role]);
+  }, [turns.items, thread.role, fixedRole]);
   const interview = thread.role === "interviewer";
 
   const submit = async () => {
     if (!draft.trim() || tooLong) return;
+    claimMicrophone();
     speech.cancel();
+    recording.cancel();
+    voice.stop();
     following.current = true; setAtLatest(true);
     const sent = draft;
-    if (await turns.send(sent, role) && storedRef.current.value === sent) storedRef.current.clear();
+    if (await turns.send(sent, fixedRole ?? role) && storedRef.current.value === sent) storedRef.current.clear();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -89,6 +121,7 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
   const busy = turns.sending || turns.running !== null;
   const retryPending = async () => {
     speech.cancel();
+    recording.cancel(); voice.stop();
     const pending = turns.notice?.pending;
     if (pending && await turns.send(pending.text, pending.role) && storedRef.current.value.trim() === pending.text) storedRef.current.clear();
   };
@@ -96,7 +129,7 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
   return <div className="conversation">
     <div className="conversation-bar">
       <h2 className="conversation-title">{thread.title}</h2>
-      {!interview && <fieldset className="segmented" aria-describedby={`role-help-${thread.id}`}>
+      {!interview && !fixedRole && <fieldset className="segmented" aria-describedby={`role-help-${thread.id}`}>
         <legend className="sr-only">Reply as</legend>
         {ROLES.map((option) => <label key={option.id} className={option.id === role ? "is-selected" : ""} title={option.description}>
           <input type="radio" name={`role-${thread.id}`} value={option.id} checked={option.id === role} onChange={() => setRole(option.id)} />
@@ -107,7 +140,7 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
       {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
     </div>
 
-    {!interview && !closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
+    {!interview && !fixedRole && !closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
 
     <div className="messages" role="log" aria-label="Conversation" aria-live="off" onScroll={(event) => {
       const log = event.currentTarget;
@@ -119,8 +152,8 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
       {turns.items?.length === 0 && <EmptyState title="Ask anything about this subject">
         Short answers by default; ask for more depth, an example, or a hint instead of the answer.
       </EmptyState>}
-      {turns.items?.map((item) => <MessageItem key={item.key} item={item}
-        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} />)}
+      {turns.items?.map((item) => <Fragment key={item.key}><MessageItem item={item}
+        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
       <div ref={end} />
     </div>
     {!atLatest && <div className="latest-messages"><Button type="button" variant="outline" onClick={() => {
@@ -128,7 +161,12 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
     }}>Jump to latest</Button></div>}
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
 
-    {closed ? <p className="muted composer-closed">{closed}</p> : <div className="composer-area">
+    {(voice.error || voice.notice) && <div className="voice-notices">
+      {voice.error && <Notice notice={{ message: voice.error, action: { label: "Dismiss voice notice", run: voice.clearError } }} />}
+      {voice.notice && <p className="voice-status muted" role="status">{voice.notice}</p>}
+    </div>}
+    {closed ? <div className="composer-closed"><p className="muted">{closed}</p>{turns.running && <Button variant="outline" onClick={() => void turns.stop()}>Stop reply</Button>}</div> : <div className="composer-area">
+      {recording.error && <Notice notice={{ message: recording.error, action: { label: "Dismiss recording notice", run: recording.clearError } }} />}
       {speech.error && <Notice notice={{ message: speech.error, action: { label: "Dismiss dictation notice", run: speech.clearError } }} />}
       {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
         {turns.notice.settingsLink && <> <Link to={turns.notice.settingsLink.to}>{turns.notice.settingsLink.label}</Link>.</>}
@@ -139,7 +177,8 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
           <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} placeholder={interview ? "Answer the interviewer…" : `Message your ${ROLE_LABELS[role].toLowerCase()}…`}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-invalid={tooLong || undefined} aria-describedby={`message-help-${thread.id}`}
             />
-          {speech.supported && <Button type="button" className={`icon-button${speech.active ? " is-recording" : ""}`} aria-pressed={speech.active} aria-label={speech.active ? "Stop dictation" : "Dictate"} disabled={busy || !active} onClick={speech.toggle}>
+          {recording.supported ? <Button className={`icon-button${recording.active ? " is-recording" : ""}`} aria-pressed={recording.active} aria-label={recording.status === "recording" ? "Finish recording" : recording.active ? "Cancel voice input" : "Record a voice draft"} disabled={busy || !active} onClick={() => { claimMicrophone(); voice.stop(); void recording.toggle(); }}><Icon name="mic" /></Button>
+            : speech.supported && <Button type="button" className={`icon-button${speech.active ? " is-recording" : ""}`} aria-pressed={speech.active} aria-label={speech.active ? "Stop dictation" : "Dictate"} disabled={busy || !active} onClick={() => { claimMicrophone(); voice.stop(); speech.toggle(); }}>
             <Icon name="mic" />
           </Button>}
           {turns.running
@@ -151,6 +190,10 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
             : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
         </p>
       </form>
+      <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice">Voice settings</Link>
+        {!voice.data && !voice.loading && <Button onClick={() => void voice.reload()}>Retry voice</Button>}
+      </div>
+      {recording.active && <p className="voice-status muted" role="status">{recording.status === "starting" ? "Opening microphone…" : recording.status === "recording" ? "Recording… Finish recording to add words to your draft." : "Transcribing… Your message will stay in the draft for review."}</p>}
       {speech.active && <p className="dictation-status" role="status">{speech.status === "starting" ? "Starting dictation…" : speech.status === "stopping" ? "Finishing dictation…" : "Listening… Speech is added to your draft. Review it before sending."}</p>}
       {stored.status === "unavailable" && draft && <p className="muted composer-draft-warning" role="status">This browser could not store your draft. Keep this conversation open until you send it.</p>}
     </div>}
@@ -182,17 +225,18 @@ function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
   return { byMessage, update };
 }
 
-function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void }) {
+function MessageItem({ item, actions, onAction, voice, onRead, activityVisible }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean }) {
   if (item.role === "user") {
     return <article className="message message-user" aria-label="You">
       <p className="message-text">{item.text}</p>
     </article>;
   }
   const label = item.answeredAs ? ROLE_LABELS[item.answeredAs] : "Assistant";
+  const activities = activityVisible ? item.activities.filter(activityVisible) : item.activities;
   return <article className="message message-assistant" aria-label={label} aria-busy={item.state === "streaming" || undefined}>
     <span className="message-role">{label}</span>
-    {item.activities.length > 0 && <ul className="activity" aria-label="Activity">
-      {item.activities.map((activity) => <li key={activity.call_id} className={`activity-${activity.state}`}>
+    {activities.length > 0 && <ul className="activity" aria-label="Activity">
+      {activities.map((activity) => <li key={activity.call_id} className={`activity-${activity.state}`}>
         {activity.state === "running" && <span className="button-spinner" aria-hidden="true" />}
         {activity.state === "done" && <Icon name="check" size={16} />}
         {activity.state === "failed" && <Icon name="close" size={16} />}
@@ -203,12 +247,12 @@ function MessageItem({ item, actions, onAction }: { item: ChatItem; actions?: Ac
       : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
     {item.error && <p className="message-error">{item.error}</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
-    {item.state !== "streaming" && item.text && <ReplyTools item={item} />}
+    {item.state !== "streaming" && item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;
 }
 
-function ReplyTools({ item }: { item: ChatItem }) {
+function ReplyTools({ item, voice, onRead }: { item: ChatItem; voice: ReplySpeech; onRead: () => void }) {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const copy = async () => {
@@ -223,6 +267,10 @@ function ReplyTools({ item }: { item: ChatItem }) {
   return <div className="reply-tools">
     {item.cost && <span className="reply-cost"><span className="sr-only">Reply cost: </span>{turnCostLabel(item.cost)}</span>}
     <Button type="button" busy={busy} onClick={() => void copy()}>Copy reply</Button>
+    {voice.data?.settings.enabled && (voice.reading?.key === item.key
+      ? <Button onClick={voice.stop}>Stop read-aloud</Button>
+      : <Button onClick={() => { onRead(); void voice.play(item.key, item.text); }}>Read aloud</Button>)}
+    {voice.reading?.key === item.key && <span className="reply-copy-status" role="status">{voice.reading.phase === "loading" ? "Preparing audio…" : "Reading aloud…"}</span>}
     <span className="reply-copy-status" role="status">{status}</span>
   </div>;
 }

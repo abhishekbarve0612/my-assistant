@@ -4,7 +4,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../../testing";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe("Web research settings", () => {
   it("says each engine needs its setting in .env when there is none", async () => {
@@ -31,5 +31,56 @@ describe("Web research settings", () => {
     renderApp("/settings", {}, (f) => { f.research.engines[0].configured = true; });
     expect(await screen.findByText("Ready, free")).toBeTruthy();
     expect(screen.queryByLabelText(/SearXNG price/)).toBeNull();
+  });
+
+  it("locks price input during a save and preserves it after refusal", async () => {
+    const { fake } = renderApp("/settings");
+    const input = await screen.findByLabelText(/Brave price per 1,000 searches/);
+    await userEvent.type(input, "5.00");
+    let finish: ((response: Response) => void) | undefined;
+    const base = fake.fetch;
+    vi.stubGlobal("fetch", (path: RequestInfo | URL, init?: RequestInit) => init?.method === "PATCH" && String(path).endsWith("/research/settings") ? new Promise<Response>((resolve) => { finish = resolve; }) : base(path, init));
+    await userEvent.click(screen.getByRole("button", { name: "Save Brave price" }));
+    expect((input as HTMLInputElement).disabled).toBe(true);
+    finish!(Response.json({ code: "invalid", message: "Price refused." }, { status: 422 }));
+    expect(await screen.findByText("Price refused.")).toBeTruthy();
+    expect((input as HTMLInputElement).value).toBe("5.00");
+    expect((input as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it("recovers an unsaved search price after navigation without applying it", async () => {
+    const { fake } = renderApp("/settings");
+    await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
+    await userEvent.click(screen.getByRole("link", { name: "Library" }));
+    await screen.findByRole("heading", { name: "Library", level: 1 });
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect((await screen.findByLabelText(/Brave price per 1,000 searches/) as HTMLInputElement).value).toBe("5.00");
+    expect(fake.research.brave_price_microusd).toBeNull();
+    expect(fake.requests("PATCH", "/research/settings")).toHaveLength(0);
+  });
+
+  it("requires a reload after an unconfirmed search price write", async () => {
+    const { fake } = renderApp("/settings");
+    const input = await screen.findByLabelText(/Brave price per 1,000 searches/);
+    await userEvent.type(input, "5.00");
+    fake.failNext("PATCH /research/settings", { network: true });
+    await userEvent.click(screen.getByRole("button", { name: "Save Brave price" }));
+    const reload = await screen.findByRole("button", { name: "Reload research settings" });
+    expect(input.matches(":disabled")).toBe(true);
+    await userEvent.click(reload);
+    await waitFor(() => expect(input.matches(":disabled")).toBe(false));
+    expect((input as HTMLInputElement).value).toBe("5.00");
+  });
+
+  it("rejects a recovered price draft when its saved base changed elsewhere", async () => {
+    const { fake } = renderApp("/settings");
+    await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
+    await userEvent.click(screen.getByRole("link", { name: "Library" }));
+    await screen.findByRole("heading", { name: "Library", level: 1 });
+    fake.research.brave_price_microusd = 7000;
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect((await screen.findByLabelText(/Brave price per 1,000 searches/) as HTMLInputElement).value).toBe("7.00");
+    expect(await screen.findByText(/Brave price changed elsewhere/)).toBeTruthy();
+    expect(fake.requests("PATCH", "/research/settings")).toHaveLength(0);
   });
 });

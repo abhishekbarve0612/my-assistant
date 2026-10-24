@@ -42,7 +42,11 @@ export function useSpeechInput(onText: (text: string) => void) {
     if (updateState) setStatus("idle");
   }, []);
   const cancel = useCallback(() => release(true), [release]);
-  useEffect(() => () => release(false), [release]);
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") release(true); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => { document.removeEventListener("visibilitychange", hidden); release(false); };
+  }, [release]);
 
   const toggle = () => {
     if (recognition.current) {

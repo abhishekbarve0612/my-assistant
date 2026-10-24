@@ -1,0 +1,11 @@
+.lab-runner { margin-block: var(--space-4); }
+.lab-runner form { margin-block: var(--space-4); }
+.lab-runner fieldset { min-width: 0; }
+.lab-runner .field-row { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.lab-runner .field-row > .field { flex: 1 1 12rem; min-width: 0; }
+.lab-runner .field input, .lab-runner .field select { max-width: 100%; width: 100%; }
+.lab-result { border-block-start: 1px solid var(--line); margin-block-start: var(--space-5); padding-block-start: var(--space-4); overflow-wrap: anywhere; }
+.lab-table-wrap { max-width: 100%; overflow: auto; }
+.lab-table-wrap table { width: 100%; border-collapse: collapse; text-align: start; }
+.lab-table-wrap th, .lab-table-wrap td { border-block-end: 1px solid var(--line); padding: .65rem; text-align: start; }
+.lab-table-wrap caption { text-align: start; color: var(--muted); padding-block: .5rem; }

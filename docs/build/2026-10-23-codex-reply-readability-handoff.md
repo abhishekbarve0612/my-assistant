@@ -1,5 +1,7 @@
 # Chat reply readability — Codex ownership
 
+Subsequent status: the backend and Git sync is now present, and [model/voice frontend integration](2026-10-23-codex-model-voice-integration.md) supersedes the missing-source notes below.
+
 Codex is taking assistant-reply presentation: readable Markdown, semantic headings/lists/tables, bounded code blocks and explicit code-copy feedback. The existing ivory/sage tokens, shared controls, raw reply copy, draft recovery and stream lifecycle remain canonical. User messages stay plain text. This is frontend presentation using existing message text; no backend, model routing or native voice work is included.
 
 Implementation plan: use a pinned Markdown lexer and React elements; keep raw HTML inert and restrict links; add focused rendering/streaming/copy regressions, then verify the full frontend suite and production build. External images should be opened deliberately rather than fetched automatically in the transcript.

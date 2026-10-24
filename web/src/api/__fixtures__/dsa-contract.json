@@ -1,0 +1,871 @@
+{
+  "revision": "5297921",
+  "source": "Isolated FastAPI TestClient; demo mode; httpx.MockTransport; temporary database",
+  "opened": {
+    "found": true,
+    "cached": false,
+    "problem": {
+      "id": "c4030a9039b748c0a05578dc7d479e4b",
+      "origin": "leetcode",
+      "number": 485,
+      "slug": "max-consecutive-ones",
+      "title": "Max Consecutive Ones",
+      "label": "485. Max Consecutive Ones",
+      "difficulty": "Easy",
+      "premium": false,
+      "url": "https://leetcode.com/problems/max-consecutive-ones/",
+      "brief_state": "pending",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "updated_at": "2026-10-24T04:30:00.000000+00:00",
+      "statement": "Given a binary array `nums`, return the maximum number of consecutive `1`'s in the array.",
+      "examples": [
+        {
+          "input": "nums = [1,1,0,1,1,1]",
+          "output": "3",
+          "explanation": "The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3."
+        },
+        {
+          "input": "nums = [1,0,1,1,0,1]",
+          "output": "2",
+          "explanation": ""
+        }
+      ],
+      "constraints": [
+        "1 <= nums.length <= 10^5",
+        "nums[i] is either 0 or 1."
+      ],
+      "tags": [
+        "Array"
+      ],
+      "hints": [
+        "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+      ],
+      "similar": [
+        {
+          "title": "Max Consecutive Ones II",
+          "slug": "max-consecutive-ones-ii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Max Consecutive Ones III",
+          "slug": "max-consecutive-ones-iii",
+          "difficulty": "Medium"
+        }
+      ],
+      "starter": {
+        "java": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+      },
+      "budget": {
+        "size": {
+          "n": 100000,
+          "label": "10^5",
+          "line": "1 <= nums.length <= 10^5"
+        },
+        "fits": "O(n log n)",
+        "fits_steps": "1.7 x 10^6",
+        "too_slow": "O(n^2)",
+        "too_slow_steps": "10^10",
+        "usually": "sorting, a heap, binary search inside a loop",
+        "notes": [],
+        "assumed": [],
+        "ranges": [
+          {
+            "line": "1 <= nums.length <= 10^5",
+            "variable": "nums.length",
+            "kind": "size",
+            "low": 1.0,
+            "high": 100000.0,
+            "assumed": null
+          }
+        ]
+      }
+    }
+  },
+  "refused": {
+    "found": false,
+    "failure": {
+      "reason": "premium",
+      "message": "487. Max Consecutive Ones II is a premium problem, so I can't fetch it without your login.",
+      "ways": [
+        {
+          "way": "capture",
+          "text": "Open the problem in Chrome and press the capture button."
+        },
+        {
+          "way": "paste",
+          "text": "Paste the problem text here."
+        },
+        {
+          "way": "memory",
+          "text": "Start from the assistant's memory of the problem, once you confirm the title."
+        }
+      ],
+      "url": "https://leetcode.com/problems/max-consecutive-ones-ii/",
+      "memory": {
+        "number": 487,
+        "title": "Max Consecutive Ones II",
+        "slug": "max-consecutive-ones-ii"
+      },
+      "suggestions": []
+    }
+  },
+  "tutor": {
+    "id": "855a4630911e408f9fc7ec591813ed55",
+    "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+    "thread_id": "1b760a69373c4237b6eade4fa96bb3c2",
+    "problem": {
+      "id": "c4030a9039b748c0a05578dc7d479e4b",
+      "origin": "leetcode",
+      "number": 485,
+      "slug": "max-consecutive-ones",
+      "title": "Max Consecutive Ones",
+      "label": "485. Max Consecutive Ones",
+      "difficulty": "Easy",
+      "premium": false,
+      "url": "https://leetcode.com/problems/max-consecutive-ones/",
+      "brief_state": "pending",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "updated_at": "2026-10-24T04:30:00.000000+00:00",
+      "statement": "Given a binary array `nums`, return the maximum number of consecutive `1`'s in the array.",
+      "examples": [
+        {
+          "input": "nums = [1,1,0,1,1,1]",
+          "output": "3",
+          "explanation": "The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3."
+        },
+        {
+          "input": "nums = [1,0,1,1,0,1]",
+          "output": "2",
+          "explanation": ""
+        }
+      ],
+      "constraints": [
+        "1 <= nums.length <= 10^5",
+        "nums[i] is either 0 or 1."
+      ],
+      "tags": [
+        "Array"
+      ],
+      "hints": [
+        "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+      ],
+      "similar": [
+        {
+          "title": "Max Consecutive Ones II",
+          "slug": "max-consecutive-ones-ii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Max Consecutive Ones III",
+          "slug": "max-consecutive-ones-iii",
+          "difficulty": "Medium"
+        }
+      ],
+      "starter": {
+        "java": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+      },
+      "budget": {
+        "size": {
+          "n": 100000,
+          "label": "10^5",
+          "line": "1 <= nums.length <= 10^5"
+        },
+        "fits": "O(n log n)",
+        "fits_steps": "1.7 x 10^6",
+        "too_slow": "O(n^2)",
+        "too_slow_steps": "10^10",
+        "usually": "sorting, a heap, binary search inside a loop",
+        "notes": [],
+        "assumed": [],
+        "ranges": [
+          {
+            "line": "1 <= nums.length <= 10^5",
+            "variable": "nums.length",
+            "kind": "size",
+            "low": 1.0,
+            "high": 100000.0,
+            "assumed": null
+          }
+        ]
+      }
+    },
+    "mode": "tutor",
+    "style": null,
+    "guidance": "ask_first",
+    "pen_paper": true,
+    "language": "java",
+    "state": "active",
+    "step": 1,
+    "steps": [
+      {
+        "number": 1,
+        "key": "read",
+        "title": "Read",
+        "state": "current"
+      },
+      {
+        "number": 2,
+        "key": "key_points",
+        "title": "Key points",
+        "state": "open"
+      },
+      {
+        "number": 3,
+        "key": "constraints",
+        "title": "Constraints and ranges",
+        "state": "open"
+      },
+      {
+        "number": 4,
+        "key": "examples",
+        "title": "Examples and edge cases",
+        "state": "open"
+      },
+      {
+        "number": 5,
+        "key": "brute_force",
+        "title": "Brute force",
+        "state": "open"
+      },
+      {
+        "number": 6,
+        "key": "better",
+        "title": "Better approach",
+        "state": "open"
+      },
+      {
+        "number": 7,
+        "key": "code",
+        "title": "Plan, then write it out",
+        "state": "open"
+      },
+      {
+        "number": 8,
+        "key": "break_it",
+        "title": "Trace it and break it",
+        "state": "open"
+      },
+      {
+        "number": 9,
+        "key": "complexity",
+        "title": "Complexity, with reasons",
+        "state": "open"
+      },
+      {
+        "number": 10,
+        "key": "explain",
+        "title": "Explain it like an interview",
+        "state": "open"
+      },
+      {
+        "number": 11,
+        "key": "wrap_up",
+        "title": "Wrap up",
+        "state": "open"
+      }
+    ],
+    "events": [],
+    "cases": [],
+    "flags": [],
+    "brief_state": "pending",
+    "brief": null,
+    "interview_session_id": null,
+    "recap_state": "none",
+    "recap": null,
+    "created_at": "2026-10-24T04:30:00.000000+00:00",
+    "ended_at": null
+  },
+  "with_notes": {
+    "id": "855a4630911e408f9fc7ec591813ed55",
+    "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+    "thread_id": "1b760a69373c4237b6eade4fa96bb3c2",
+    "problem": {
+      "id": "c4030a9039b748c0a05578dc7d479e4b",
+      "origin": "leetcode",
+      "number": 485,
+      "slug": "max-consecutive-ones",
+      "title": "Max Consecutive Ones",
+      "label": "485. Max Consecutive Ones",
+      "difficulty": "Easy",
+      "premium": false,
+      "url": "https://leetcode.com/problems/max-consecutive-ones/",
+      "brief_state": "pending",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "updated_at": "2026-10-24T04:30:00.000000+00:00",
+      "statement": "Given a binary array `nums`, return the maximum number of consecutive `1`'s in the array.",
+      "examples": [
+        {
+          "input": "nums = [1,1,0,1,1,1]",
+          "output": "3",
+          "explanation": "The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3."
+        },
+        {
+          "input": "nums = [1,0,1,1,0,1]",
+          "output": "2",
+          "explanation": ""
+        }
+      ],
+      "constraints": [
+        "1 <= nums.length <= 10^5",
+        "nums[i] is either 0 or 1."
+      ],
+      "tags": [
+        "Array"
+      ],
+      "hints": [
+        "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+      ],
+      "similar": [
+        {
+          "title": "Max Consecutive Ones II",
+          "slug": "max-consecutive-ones-ii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Max Consecutive Ones III",
+          "slug": "max-consecutive-ones-iii",
+          "difficulty": "Medium"
+        }
+      ],
+      "starter": {
+        "java": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+      },
+      "budget": {
+        "size": {
+          "n": 100000,
+          "label": "10^5",
+          "line": "1 <= nums.length <= 10^5"
+        },
+        "fits": "O(n log n)",
+        "fits_steps": "1.7 x 10^6",
+        "too_slow": "O(n^2)",
+        "too_slow_steps": "10^10",
+        "usually": "sorting, a heap, binary search inside a loop",
+        "notes": [],
+        "assumed": [],
+        "ranges": [
+          {
+            "line": "1 <= nums.length <= 10^5",
+            "variable": "nums.length",
+            "kind": "size",
+            "low": 1.0,
+            "high": 100000.0,
+            "assumed": null
+          }
+        ]
+      }
+    },
+    "mode": "tutor",
+    "style": null,
+    "guidance": "ask_first",
+    "pen_paper": true,
+    "language": "java",
+    "state": "active",
+    "step": 1,
+    "steps": [
+      {
+        "number": 1,
+        "key": "read",
+        "title": "Read",
+        "state": "current"
+      },
+      {
+        "number": 2,
+        "key": "key_points",
+        "title": "Key points",
+        "state": "open"
+      },
+      {
+        "number": 3,
+        "key": "constraints",
+        "title": "Constraints and ranges",
+        "state": "open"
+      },
+      {
+        "number": 4,
+        "key": "examples",
+        "title": "Examples and edge cases",
+        "state": "open"
+      },
+      {
+        "number": 5,
+        "key": "brute_force",
+        "title": "Brute force",
+        "state": "open"
+      },
+      {
+        "number": 6,
+        "key": "better",
+        "title": "Better approach",
+        "state": "open"
+      },
+      {
+        "number": 7,
+        "key": "code",
+        "title": "Plan, then write it out",
+        "state": "open"
+      },
+      {
+        "number": 8,
+        "key": "break_it",
+        "title": "Trace it and break it",
+        "state": "open"
+      },
+      {
+        "number": 9,
+        "key": "complexity",
+        "title": "Complexity, with reasons",
+        "state": "open"
+      },
+      {
+        "number": 10,
+        "key": "explain",
+        "title": "Explain it like an interview",
+        "state": "open"
+      },
+      {
+        "number": 11,
+        "key": "wrap_up",
+        "title": "Wrap up",
+        "state": "open"
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "kind": "note",
+        "step": 1,
+        "category": null,
+        "detail": "Return a length, not the indices.",
+        "data": {},
+        "after_ordinal": 0,
+        "at": "2026-10-24T04:30:00.000000+00:00"
+      }
+    ],
+    "cases": [],
+    "flags": [],
+    "brief_state": "pending",
+    "brief": null,
+    "interview_session_id": null,
+    "recap_state": "none",
+    "recap": null,
+    "created_at": "2026-10-24T04:30:00.000000+00:00",
+    "ended_at": null
+  },
+  "turn_created": {
+    "turn_id": "63f49a98e26e4c8c8321f8cff601dba2",
+    "thread_id": "1b760a69373c4237b6eade4fa96bb3c2",
+    "user_message": {
+      "id": "c27a21c0483244719de37b7b16bf4ae9",
+      "role": "user",
+      "text": "The result is a length, not the indices.",
+      "created_at": "2026-10-24T04:30:00+00:00",
+      "turn_id": "63f49a98e26e4c8c8321f8cff601dba2",
+      "state": "complete",
+      "answered_as": null
+    },
+    "state": "running"
+  },
+  "messages": {
+    "items": [
+      {
+        "id": "c27a21c0483244719de37b7b16bf4ae9",
+        "role": "user",
+        "text": "The result is a length, not the indices.",
+        "created_at": "2026-10-24T04:30:00+00:00",
+        "turn_id": "63f49a98e26e4c8c8321f8cff601dba2",
+        "state": "complete",
+        "answered_as": null,
+        "actions": []
+      },
+      {
+        "id": "5cb405a4b61f4f68926f0629f4f773b9",
+        "role": "assistant",
+        "text": "Demo mode is on, so no model was called. You said: \"The result is a length, not the indices.\". Connect a model in settings to get real answers.",
+        "created_at": "2026-10-24T04:30:00+00:00",
+        "turn_id": "63f49a98e26e4c8c8321f8cff601dba2",
+        "state": "complete",
+        "answered_as": "dsa_tutor",
+        "actions": []
+      }
+    ],
+    "running_turn": null
+  },
+  "real_active": {
+    "id": "8da0b97dd69d45b7810f2f433b8dff46",
+    "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+    "thread_id": "282fed286e3b4e5685cfeb2a2e1c012e",
+    "problem": {
+      "id": "c4030a9039b748c0a05578dc7d479e4b",
+      "origin": "leetcode",
+      "number": 485,
+      "slug": "max-consecutive-ones",
+      "title": "Max Consecutive Ones",
+      "label": "485. Max Consecutive Ones",
+      "difficulty": "Easy",
+      "premium": false,
+      "url": "https://leetcode.com/problems/max-consecutive-ones/",
+      "brief_state": "pending",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "updated_at": "2026-10-24T04:30:00.000000+00:00",
+      "statement": "Given a binary array `nums`, return the maximum number of consecutive `1`'s in the array.",
+      "examples": [
+        {
+          "input": "nums = [1,1,0,1,1,1]",
+          "output": "3",
+          "explanation": "The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3."
+        },
+        {
+          "input": "nums = [1,0,1,1,0,1]",
+          "output": "2",
+          "explanation": ""
+        }
+      ],
+      "constraints": [
+        "1 <= nums.length <= 10^5",
+        "nums[i] is either 0 or 1."
+      ],
+      "tags": [
+        "Array"
+      ],
+      "hints": [
+        "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+      ],
+      "similar": [
+        {
+          "title": "Max Consecutive Ones II",
+          "slug": "max-consecutive-ones-ii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Max Consecutive Ones III",
+          "slug": "max-consecutive-ones-iii",
+          "difficulty": "Medium"
+        }
+      ],
+      "starter": {
+        "java": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+      },
+      "budget": {
+        "size": {
+          "n": 100000,
+          "label": "10^5",
+          "line": "1 <= nums.length <= 10^5"
+        },
+        "fits": "O(n log n)",
+        "fits_steps": "1.7 x 10^6",
+        "too_slow": "O(n^2)",
+        "too_slow_steps": "10^10",
+        "usually": "sorting, a heap, binary search inside a loop",
+        "notes": [],
+        "assumed": [],
+        "ranges": [
+          {
+            "line": "1 <= nums.length <= 10^5",
+            "variable": "nums.length",
+            "kind": "size",
+            "low": 1.0,
+            "high": 100000.0,
+            "assumed": null
+          }
+        ]
+      }
+    },
+    "mode": "interview",
+    "style": "real",
+    "guidance": "ask_first",
+    "pen_paper": false,
+    "language": "java",
+    "state": "active",
+    "step": null,
+    "steps": [],
+    "events": [],
+    "cases": [],
+    "flags": [],
+    "brief_state": "pending",
+    "brief": null,
+    "interview_session_id": "275b1625-9e3f-4c0d-a187-e5cad0db9c63",
+    "recap_state": "none",
+    "recap": null,
+    "created_at": "2026-10-24T04:30:00.000000+00:00",
+    "ended_at": null,
+    "interview": {
+      "id": "275b1625-9e3f-4c0d-a187-e5cad0db9c63",
+      "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+      "thread_id": "282fed286e3b4e5685cfeb2a2e1c012e",
+      "kind": "dsa",
+      "topic": null,
+      "level": "basic",
+      "mode": "interviewer",
+      "hint_policy": "on_request",
+      "timebox_minutes": 25,
+      "state": "running",
+      "deadline_at": "2026-10-24T04:55:00.000000+00:00",
+      "remaining_seconds": 1500,
+      "question_count": 1,
+      "question_number": 1,
+      "question": {
+        "id": "9bbbd338-0639-4345-b363-ee1c1f421269",
+        "text": "LeetCode 485. Max Consecutive Ones (Easy). The full statement is in the DSA practice notes."
+      },
+      "hints_used": 0,
+      "events": [
+        {
+          "kind": "question",
+          "question_id": "9bbbd338-0639-4345-b363-ee1c1f421269",
+          "detail": "",
+          "at": "2026-10-24T04:30:00.000000+00:00"
+        }
+      ],
+      "reviewed_session_id": null,
+      "end_reason": null,
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "ended_at": null
+    },
+    "interview_marks": null
+  },
+  "log_while_active": {
+    "items": [
+      {
+        "session_id": "8da0b97dd69d45b7810f2f433b8dff46",
+        "thread_id": "282fed286e3b4e5685cfeb2a2e1c012e",
+        "problem_id": "c4030a9039b748c0a05578dc7d479e4b",
+        "label": "485. Max Consecutive Ones",
+        "difficulty": "Easy",
+        "tags": [
+          "Array"
+        ],
+        "mode": "interview",
+        "style": "real",
+        "pen_paper": false,
+        "state": "active",
+        "steps_reached": null,
+        "hints": 0,
+        "strongest_hint": {},
+        "flags": 1,
+        "verdict": null,
+        "marks": {
+          "solution": "not_reached",
+          "reasoning": "not_reached",
+          "explanation": "not_reached"
+        },
+        "minutes": null,
+        "created_at": "2026-10-24T04:30:00.000000+00:00"
+      },
+      {
+        "session_id": "855a4630911e408f9fc7ec591813ed55",
+        "thread_id": "1b760a69373c4237b6eade4fa96bb3c2",
+        "problem_id": "c4030a9039b748c0a05578dc7d479e4b",
+        "label": "485. Max Consecutive Ones",
+        "difficulty": "Easy",
+        "tags": [
+          "Array"
+        ],
+        "mode": "tutor",
+        "style": null,
+        "pen_paper": true,
+        "state": "active",
+        "steps_reached": 0,
+        "hints": 0,
+        "strongest_hint": {},
+        "flags": 0,
+        "verdict": null,
+        "marks": {
+          "solution": "not_reached",
+          "reasoning": "not_reached",
+          "explanation": "not_reached"
+        },
+        "minutes": null,
+        "created_at": "2026-10-24T04:30:00.000000+00:00"
+      }
+    ]
+  },
+  "real_ended": {
+    "id": "8da0b97dd69d45b7810f2f433b8dff46",
+    "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+    "thread_id": "282fed286e3b4e5685cfeb2a2e1c012e",
+    "problem": {
+      "id": "c4030a9039b748c0a05578dc7d479e4b",
+      "origin": "leetcode",
+      "number": 485,
+      "slug": "max-consecutive-ones",
+      "title": "Max Consecutive Ones",
+      "label": "485. Max Consecutive Ones",
+      "difficulty": "Easy",
+      "premium": false,
+      "url": "https://leetcode.com/problems/max-consecutive-ones/",
+      "brief_state": "pending",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "updated_at": "2026-10-24T04:30:00.000000+00:00",
+      "statement": "Given a binary array `nums`, return the maximum number of consecutive `1`'s in the array.",
+      "examples": [
+        {
+          "input": "nums = [1,1,0,1,1,1]",
+          "output": "3",
+          "explanation": "The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3."
+        },
+        {
+          "input": "nums = [1,0,1,1,0,1]",
+          "output": "2",
+          "explanation": ""
+        }
+      ],
+      "constraints": [
+        "1 <= nums.length <= 10^5",
+        "nums[i] is either 0 or 1."
+      ],
+      "tags": [
+        "Array"
+      ],
+      "hints": [
+        "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+      ],
+      "similar": [
+        {
+          "title": "Max Consecutive Ones II",
+          "slug": "max-consecutive-ones-ii",
+          "difficulty": "Medium"
+        },
+        {
+          "title": "Max Consecutive Ones III",
+          "slug": "max-consecutive-ones-iii",
+          "difficulty": "Medium"
+        }
+      ],
+      "starter": {
+        "java": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+      },
+      "budget": {
+        "size": {
+          "n": 100000,
+          "label": "10^5",
+          "line": "1 <= nums.length <= 10^5"
+        },
+        "fits": "O(n log n)",
+        "fits_steps": "1.7 x 10^6",
+        "too_slow": "O(n^2)",
+        "too_slow_steps": "10^10",
+        "usually": "sorting, a heap, binary search inside a loop",
+        "notes": [],
+        "assumed": [],
+        "ranges": [
+          {
+            "line": "1 <= nums.length <= 10^5",
+            "variable": "nums.length",
+            "kind": "size",
+            "low": 1.0,
+            "high": 100000.0,
+            "assumed": null
+          }
+        ]
+      }
+    },
+    "mode": "interview",
+    "style": "real",
+    "guidance": "ask_first",
+    "pen_paper": false,
+    "language": "java",
+    "state": "ended",
+    "step": null,
+    "steps": [],
+    "events": [
+      {
+        "id": 2,
+        "kind": "flag",
+        "step": 1,
+        "category": "reasoning_gap",
+        "detail": "Explain why the work is linear.",
+        "data": {
+          "quote": "",
+          "shown": false
+        },
+        "after_ordinal": 0,
+        "at": "2026-10-24T04:30:00.000000+00:00"
+      },
+      {
+        "id": 3,
+        "kind": "end",
+        "step": 1,
+        "category": null,
+        "detail": "",
+        "data": {},
+        "after_ordinal": 0,
+        "at": "2026-10-24T04:30:00.000000+00:00"
+      }
+    ],
+    "cases": [],
+    "flags": [
+      {
+        "category": "reasoning_gap",
+        "note": "Explain why the work is linear.",
+        "at": "2026-10-24T04:30:00.000000+00:00",
+        "after_ordinal": 0
+      }
+    ],
+    "brief_state": "pending",
+    "brief": null,
+    "interview_session_id": "275b1625-9e3f-4c0d-a187-e5cad0db9c63",
+    "recap_state": "pending",
+    "recap": null,
+    "created_at": "2026-10-24T04:30:00.000000+00:00",
+    "ended_at": "2026-10-24T04:30:00.000000+00:00",
+    "interview": {
+      "id": "275b1625-9e3f-4c0d-a187-e5cad0db9c63",
+      "workspace_id": "afe5634d3aa348178ced9bad8cb12ee0",
+      "thread_id": "282fed286e3b4e5685cfeb2a2e1c012e",
+      "kind": "dsa",
+      "topic": null,
+      "level": "basic",
+      "mode": "interviewer",
+      "hint_policy": "on_request",
+      "timebox_minutes": 25,
+      "state": "ended",
+      "deadline_at": null,
+      "remaining_seconds": 0,
+      "question_count": 1,
+      "question_number": 1,
+      "question": null,
+      "hints_used": 0,
+      "events": [
+        {
+          "kind": "question",
+          "question_id": "9bbbd338-0639-4345-b363-ee1c1f421269",
+          "detail": "",
+          "at": "2026-10-24T04:30:00.000000+00:00"
+        },
+        {
+          "kind": "end",
+          "question_id": "9bbbd338-0639-4345-b363-ee1c1f421269",
+          "detail": "owner",
+          "at": "2026-10-24T04:30:00.000000+00:00"
+        }
+      ],
+      "reviewed_session_id": null,
+      "end_reason": "owner",
+      "created_at": "2026-10-24T04:30:00.000000+00:00",
+      "ended_at": "2026-10-24T04:30:00.000000+00:00"
+    },
+    "interview_marks": null
+  },
+  "problems": {
+    "items": [
+      {
+        "id": "c4030a9039b748c0a05578dc7d479e4b",
+        "origin": "leetcode",
+        "number": 485,
+        "slug": "max-consecutive-ones",
+        "title": "Max Consecutive Ones",
+        "label": "485. Max Consecutive Ones",
+        "difficulty": "Easy",
+        "premium": false,
+        "url": "https://leetcode.com/problems/max-consecutive-ones/",
+        "brief_state": "pending",
+        "created_at": "2026-10-24T04:30:00.000000+00:00",
+        "updated_at": "2026-10-24T04:30:00.000000+00:00"
+      }
+    ]
+  },
+  "revisits": {
+    "items": []
+  }
+}

@@ -72,3 +72,18 @@ it("ignores trailing speech after explicit cancellation", () => {
   expect(onText).not.toHaveBeenCalled();
   expect(hook.result.current.status).toBe("idle");
 });
+
+it("releases browser dictation when the page becomes hidden and ignores late speech", () => {
+  const onText = vi.fn();
+  const hook = renderHook(() => useSpeechInput(onText));
+  act(() => hook.result.current.toggle());
+  const lateResult = Speech.instances[0].onresult;
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(Speech.instances[0].abort).toHaveBeenCalledOnce();
+    act(() => lateResult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "Background speech" }], { isFinal: true })] }));
+    expect(onText).not.toHaveBeenCalled();
+    expect(hook.result.current.status).toBe("idle");
+  } finally { visibility.mockRestore(); }
+});

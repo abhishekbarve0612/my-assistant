@@ -1,0 +1,7 @@
+.speech-fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-4); }
+.speech-connection { margin-block: var(--space-4); padding: var(--space-4); border-left: 3px solid var(--primary); background: var(--selected); border-radius: 0 var(--radius-control) var(--radius-control) 0; font-size: 14px; line-height: 1.6; }
+.speech-connection .button { margin-top: var(--space-2); }
+.speech-toggle { display: flex; gap: var(--space-3); align-items: center; min-height: 44px; cursor: pointer; font-size: 14px; }
+.speech-toggle input { width: 18px; height: 18px; flex: none; accent-color: var(--focus); }
+.speech-fields > .muted { font-size: 13px; line-height: 1.7; }
+.speech-settings > h2 { scroll-margin-top: var(--space-5); }

@@ -9,7 +9,7 @@ const isPendingSend = (value: unknown): value is PendingSend => {
   if (!value || typeof value !== "object") return false;
   const pending = value as Record<string, unknown>;
   return typeof pending.text === "string" && typeof pending.requestId === "string" &&
-    ["tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role));
+    ["study", "tutor", "dsa_tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role));
 };
 
 export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "failed";
@@ -18,6 +18,7 @@ export interface ChatItem {
   key: string;
   /** The stored message, once there is one. */
   messageId: string | null;
+  ordinal?: number | null;
   role: "user" | "assistant";
   text: string;
   state: ItemState;
@@ -47,6 +48,7 @@ const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budge
 export const fromMessage = (message: Message): ChatItem => ({
   key: message.id,
   messageId: message.id,
+  ordinal: message.ordinal ?? null,
   role: message.role,
   text: message.text,
   state: message.state,
@@ -175,6 +177,16 @@ export function useTurns(threadId: string) {
     return () => { mounted.current = false; ++loadGeneration.current; controller.current?.abort(); };
   }, [load]);
 
+  /** Reconcile only persisted metadata; never replace a running reply or replay a turn. */
+  const syncOrdinals = useCallback(async () => {
+    try {
+      const page = await getMessages(threadId);
+      if (!mounted.current) return;
+      const ordinals = new Map(page.items.map((m) => [m.id, m.ordinal]));
+      setItems((previous) => previous?.map((item) => item.messageId && ordinals.has(item.messageId) ? { ...item, ordinal: ordinals.get(item.messageId) ?? null } : item) ?? null);
+    } catch { /* A later explicit/session refresh can retry; history stays readable. */ }
+  }, [threadId]);
+
   /** Returns true when the message was accepted, so the composer can clear its draft. */
   const send = useCallback(async (text: string, role: ThreadRole): Promise<boolean> => {
     const message = text.trim();
@@ -240,5 +252,5 @@ export function useTurns(threadId: string) {
     }
   }, [running]);
 
-  return { items, loadError, reload: load, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop };
+  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop };
 }

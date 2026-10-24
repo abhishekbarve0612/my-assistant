@@ -56,4 +56,31 @@ describe("Gmail settings", () => {
     renderApp("/settings", {}, (f) => { f.mail.configured = false; });
     expect(await screen.findByText(/Gmail isn't set up/)).toBeTruthy();
   });
+
+  it("rechecks after sign-in and preserves an unsaved label while refreshing suggestions", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/settings");
+    const input = await screen.findByLabelText("Gmail label to read");
+    await user.clear(input); await user.type(input, "My pending label");
+    fake.mail.state = "connected";
+    fake.mailItems = [{ ...bill }];
+    await user.click(screen.getByRole("button", { name: "Refresh Gmail" }));
+    expect(await screen.findByRole("button", { name: "Save label" })).toBeTruthy();
+    expect((screen.getByLabelText("Gmail label to read") as HTMLInputElement).value).toBe("My pending label");
+    expect(await screen.findByText(bill.quote)).toBeTruthy();
+  });
+
+  it("confirms disconnecting when the owner also requests dropping imported open to-dos", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/settings", {}, (f) => { f.mail.state = "connected"; });
+    await user.click(await screen.findByRole("checkbox", { name: "Keep to-dos I added from mail" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect Gmail" }));
+    const dialog = screen.getByRole("dialog", { name: "Disconnect Gmail and drop open to-dos?" });
+    expect(fake.requests("DELETE", "/mail")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(fake.mail.state).toBe("connected");
+    await user.click(screen.getByRole("button", { name: "Disconnect Gmail" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Disconnect and drop to-dos" }));
+    await waitFor(() => expect(fake.mail.state).toBe("disconnected"));
+  });
 });

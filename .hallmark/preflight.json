@@ -1,0 +1,12 @@
+{
+  "date": "2026-10-24",
+  "framework": "React 18 / Vite 8",
+  "reference": "Owner\u2019s DIY Projects guide",
+  "default": "Desk",
+  "fonts": "Roboto + eight self-hosted Latin faces; Georgia/system fallbacks",
+  "motion": "existing reduced-motion rules; no new motion",
+  "spacing": "4/8/12/16/24/32px",
+  "design_context": "DESIGN.md",
+  "preserved": "routes, domain state, component ownership, scroll boundaries",
+  "introduced": "preset tokens, light/dark/system persistence, layout-specific selectors"
+}

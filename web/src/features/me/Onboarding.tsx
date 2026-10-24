@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from "react";
-import { ApiError, putProfile } from "../../api/client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, newRequestId, putProfile } from "../../api/client";
 import type { Directness, Language, Profile, ProfileResponse, RoutineAnchor, Weekday } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { BrandMark } from "../../ui/Icon";
 import { ChoiceCards, Field } from "../../ui/Form";
 import { Notice, type NoticeState } from "../../ui/Notice";
+import { useStoredDraft } from "../../drafts";
+import "./onboarding-recovery.css";
 
 export const WEEKDAYS: { id: Weekday; label: string }[] = [
   { id: "mon", label: "Mon" }, { id: "tue", label: "Tue" }, { id: "wed", label: "Wed" }, { id: "thu", label: "Thu" },
@@ -90,20 +92,47 @@ function changesFrom(answers: Answers): Partial<Profile> {
 
 const STEPS = ["work", "routine", "time", "goals", "style"] as const;
 type Step = (typeof STEPS)[number];
+interface OnboardingDraft { baseRevision: string; answers: Answers; step: Step; requestId: string }
+function validDraft(value: unknown): value is OnboardingDraft | null {
+  if (value === null) return true;
+  if (!value || typeof value !== "object") return false;
+  const draft = value as Partial<OnboardingDraft>, answers = draft.answers;
+  return typeof draft.baseRevision === "string" && typeof draft.requestId === "string" && !!draft.requestId && STEPS.includes(draft.step as Step) && !!answers
+    && Array.isArray(answers.workdays) && answers.workdays.every((day) => WEEKDAYS.some((known) => known.id === day))
+    && [answers.workStart, answers.workEnd, answers.location, answers.weekdayMinutes, answers.weekendMinutes, answers.goals, answers.motivators, answers.avoid].every((field) => typeof field === "string")
+    && !!answers.routine && typeof answers.routine === "object" && Object.entries(answers.routine).every(([key, field]) => ROUTINE.some((anchor) => anchor.id === key) && typeof field === "string")
+    && DIRECTNESS.some((option) => option.id === answers.directness) && LANGUAGES.some((option) => option.id === answers.language);
+}
 
 /**
  * The first-run conversation that fills About me. Model-led onboarding arrives in wave 2; this
  * guided version asks the same questions and saves with one revision-checked write.
  */
 export function Onboarding({ about, firstRun = false, onDone }: { about: ProfileResponse; firstRun?: boolean; onDone: () => void }) {
-  const [answers, setAnswers] = useState(() => initialAnswers(about.profile));
+  const draft = useStoredDraft<OnboardingDraft | null>("onboarding:profile", null, validDraft);
+  const recovered = draft.value?.baseRevision === about.profile.revision ? draft.value : null;
+  const [answers, setAnswers] = useState(() => recovered?.answers ?? initialAnswers(about.profile));
   const [revision, setRevision] = useState(about.profile.revision);
-  const [step, setStep] = useState<Step>("work");
+  const [step, setStep] = useState<Step>(recovered?.step ?? "work");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<"finish" | "skip" | null>(null);
-  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [notice, setNotice] = useState<NoticeState | null>(draft.value && !recovered ? { message: "About me changed elsewhere. Your earlier setup draft was not applied." } : null);
+  const requestId = useRef(recovered?.requestId ?? newRequestId());
+  const writer = useRef<AbortController | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const [validationRun, setValidationRun] = useState(0);
+  useEffect(() => { if (draft.value && !recovered) draft.clear(); return () => writer.current?.abort(); }, []);
+  useEffect(() => { if (validationRun) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [validationRun]);
+  useEffect(() => { question.current?.focus(); }, [step]);
   const index = STEPS.indexOf(step);
-  const set = <K extends keyof Answers>(key: K, value: Answers[K]) => setAnswers((previous) => ({ ...previous, [key]: value }));
+  const set = <K extends keyof Answers>(key: K, value: Answers[K]) => {
+    if (writer.current) return;
+    const next = { ...answers, [key]: value }; requestId.current = newRequestId();
+    setAnswers(next); draft.setValue({ baseRevision: revision, answers: next, step, requestId: requestId.current });
+    setNotice(null); setErrors((current) => ({ ...current, [key]: "" }));
+  };
+  const move = (next: Step) => { setStep(next); draft.setValue({ baseRevision: revision, answers, step: next, requestId: requestId.current }); };
 
   const validate = (): boolean => {
     const next: Record<string, string> = {};
@@ -123,35 +152,43 @@ export function Onboarding({ about, firstRun = false, onDone }: { about: Profile
       }
     }
     setErrors(next);
+    if (Object.keys(next).length) setValidationRun((value) => value + 1);
     return Object.keys(next).length === 0;
   };
 
   const save = async (kind: "finish" | "skip") => {
+    if (writer.current) return;
+    const controller = new AbortController(); writer.current = controller;
     setBusy(kind); setNotice(null);
     try {
-      await putProfile(kind === "finish" ? changesFrom(answers) : {}, revision, { completeOnboarding: true });
+      const saved = await putProfile(kind === "finish" ? changesFrom(answers) : {}, revision, { completeOnboarding: true, requestId: kind === "finish" ? requestId.current : newRequestId(), signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (kind === "skip" && draft.value) draft.setValue({ baseRevision: saved.profile.revision, answers, step, requestId: newRequestId() });
+      else draft.clear();
       onDone();
     } catch (error) {
+      if (controller.signal.aborted) return;
       setBusy(null);
       if (error instanceof ApiError && error.code === "stale_revision") {
         setRevision(String(error.details.current_revision ?? revision));
+        requestId.current = newRequestId();
         setNotice({ message: "About me changed in another tab. Your answers are still here; save again to apply them." });
       } else {
         setNotice({ message: error instanceof ApiError ? error.message : "Couldn't save. Your answers are still here; try again." });
       }
-    }
+    } finally { writer.current = null; }
   };
 
   const next = (event: FormEvent) => {
     event.preventDefault();
     if (busy || !validate()) return;
     if (index === STEPS.length - 1) void save("finish");
-    else setStep(STEPS[index + 1]);
+    else move(STEPS[index + 1]);
   };
 
   const Wrapper = firstRun ? "main" : "div";
   return <Wrapper className={`onboarding${firstRun ? " is-first-run" : ""}`}>
-    <form className="onboarding-card" onSubmit={next} noValidate>
+    <form ref={form} className="onboarding-card" onSubmit={next} noValidate>
       <header className="onboarding-header">
         <BrandMark />
         <div>
@@ -162,8 +199,10 @@ export function Onboarding({ about, firstRun = false, onDone }: { about: Profile
       <ol className="onboarding-steps" aria-label="Steps">
         {STEPS.map((id, i) => <li key={id} aria-current={id === step ? "step" : undefined} className={i < index ? "is-done" : ""}>{stepTitle[id]}</li>)}
       </ol>
+      <fieldset className="onboarding-fields" disabled={busy !== null}>
+      <legend className="sr-only">Setup answers</legend>
       <section className="onboarding-question" aria-labelledby="onboarding-question">
-        <p className="assistant-line" id="onboarding-question">{stepQuestion[step]}</p>
+        <p className="assistant-line" id="onboarding-question" ref={question} tabIndex={-1}>{stepQuestion[step]}</p>
         {step === "work" && <>
           <fieldset className="choice-row">
             <legend>Work days</legend>
@@ -198,15 +237,19 @@ export function Onboarding({ about, firstRun = false, onDone }: { about: Profile
           <ChoiceCards legend="Language" name="language" options={LANGUAGES} value={answers.language} onChange={(value) => set("language", value)} />
         </>}
       </section>
+      </fieldset>
       <Notice notice={notice} />
       <footer className="onboarding-actions">
         {firstRun
           ? <Button type="button" onClick={() => void save("skip")} busy={busy === "skip"} disabled={busy !== null}>Skip for now</Button>
           : <Button type="button" onClick={onDone} disabled={busy !== null}>Cancel</Button>}
         <span className="spacer" />
-        {index > 0 && <Button type="button" variant="outline" onClick={() => { setErrors({}); setStep(STEPS[index - 1]); }} disabled={busy !== null}>Back</Button>}
+        {index > 0 && <Button type="button" variant="outline" onClick={() => { setErrors({}); move(STEPS[index - 1]); }} disabled={busy !== null}>Back</Button>}
         <Button type="submit" variant="primary" busy={busy === "finish"} disabled={busy !== null}>{index === STEPS.length - 1 ? "Finish" : "Next"}</Button>
       </footer>
+      <div className="form-actions">{draft.value && <Button disabled={busy !== null} onClick={() => { draft.clear(); setAnswers(initialAnswers(about.profile)); setStep("work"); setErrors({}); setNotice(null); requestId.current = newRequestId(); }}>Discard setup draft</Button>}
+        <p className="muted">{draft.status === "unavailable" ? "This browser could not store your setup draft. Keep this page open until saved." : draft.recovered && recovered ? "Recovered your unfinished setup. Nothing applies until you finish." : draft.status === "saved" ? "Setup draft saved on this device." : "Unfinished answers recover on this device until saved or discarded."}</p>
+      </div>
     </form>
   </Wrapper>;
 }

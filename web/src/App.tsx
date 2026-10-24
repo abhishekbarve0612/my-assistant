@@ -9,6 +9,8 @@ import { navigate } from "./router";
 import { Button } from "./ui/Button";
 import { Loading } from "./ui/Notice";
 import "./styles.css";
+import "./theme/themes.css";
+import { appearanceStore } from "./theme/appearance";
 
 type Boot =
   | { stage: "loading" }
@@ -22,6 +24,7 @@ type Boot =
  * otherwise the app shell.
  */
 export default function App() {
+  useEffect(() => appearanceStore.start(), []);
   // The bookmarklet's page stands alone: it uses a capture key, not the sign-in (V4 task K).
   return window.location.pathname === "/capture" ? <CapturePage /> : <Shell />;
 }

@@ -39,8 +39,13 @@ import { FakeFocus } from "./fakeFocus";
 import { FakeWorkshops } from "./fakeWorkshops";
 import { FakeLearning } from "./fakeLearning";
 import { FakeModels } from "./fakeModels";
+import { FakeVoice } from "./fakeVoice";
+import { FakeDsa } from "./fakeDsa";
+import { FakeDebrief } from "./fakeDebrief";
+import { FakeLabs } from "./fakeLabs";
 import { FakeOwnerControls } from "./fakeOwnerControls";
 import { TERMINAL_EVENTS } from "./contracts";
+import type { CostReport } from "./costs";
 
 interface FakeTurn {
   id: string;
@@ -105,7 +110,9 @@ export class FakeServer {
     ],
   };
   traces: UsageTraces = { days: 7, models: { conversation: "demo", background: "demo", light: "demo" }, estimated: true, overall: null, turns: null, by_kind: [], recent: [] };
+  costs: CostReport = { days: 30, total_usd: "0.00", by_model: [], lines: [] };
   readonly modelSettings = new FakeModels();
+  readonly voice = new FakeVoice();
   readonly ownerControls = new FakeOwnerControls(this);
   profile: Profile;
   proposals: ProfileProposal[] = [];
@@ -114,6 +121,9 @@ export class FakeServer {
   readonly learning: FakeLearning = new FakeLearning(this);
   /** The question bank, interview sessions, feedback, and readiness (V2 Phase B). */
   readonly interview: FakeInterview = new FakeInterview(this);
+  readonly dsa: FakeDsa = new FakeDsa(this);
+  readonly debrief: FakeDebrief = new FakeDebrief(this);
+  readonly labs: FakeLabs = new FakeLabs(this);
   /** Misconceptions and exercises (V3 Phase C). */
   readonly adaptive: FakeAdaptive = new FakeAdaptive(this);
   /** Intentions, tangents, preferences, decisions and answer repair (V3 Phase D). */
@@ -181,7 +191,7 @@ export class FakeServer {
   }
 
   addMessage(threadId: string, role: Message["role"], text: string, answeredAs: Thread["role"] | null = null): Message {
-    const message = { id: this.nextId("m"), thread_id: threadId, role, text, created_at: this.now(), turn_id: null, state: "complete" as const, answered_as: answeredAs };
+    const message = { id: this.nextId("m"), thread_id: threadId, ordinal: this.messages.filter((m) => m.thread_id === threadId).length + 1, role, text, created_at: this.now(), turn_id: null, state: "complete" as const, answered_as: answeredAs };
     this.messages.push(message);
     return message;
   }
@@ -241,6 +251,9 @@ export class FakeServer {
   };
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
+    if (path === "/labs" || path.startsWith("/labs/")) return this.labs.route(method, path, query, body);
+    if (path === "/evidence" || path === "/debriefs" || path.startsWith("/debriefs/")) return this.debrief.route(method, path, body);
+    if (path.startsWith("/dsa/")) return this.dsa.route(method, path, query, body);
     const m = (pattern: RegExp) => path.match(pattern);
     let match: RegExpMatchArray | null;
 
@@ -282,6 +295,8 @@ export class FakeServer {
 
     const modelResponse = this.modelSettings.route(method, path, body);
     if (modelResponse) return modelResponse;
+    const voiceResponse = this.voice.route(method, path, body);
+    if (voiceResponse) return voiceResponse;
     const ownerResponse = this.ownerControls.route(method, path, query, body);
     if (ownerResponse) return ownerResponse;
 
@@ -307,6 +322,15 @@ export class FakeServer {
       r.brave_ready = r.engines.find((e) => e.name === "brave")!.ready;
       r.search_ready = r.engines.some((e) => e.ready);
       return json({ ...r, engines: r.engines.map((e) => ({ ...e })) });
+    }
+    if (path === "/usage/costs") {
+      const report = { ...this.costs, days: Number(query.get("days") ?? 30) };
+      if (query.get("format") === "csv") {
+        const columns = ["day", "model", "tier", "calls", "failed_calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_usd", "unpriced_calls"] as const;
+        const cell = (value: unknown) => `"${String(value).replaceAll('"', '""')}"`;
+        return new Response([columns.join(","), ...report.lines.map((row) => columns.map((key) => cell(row[key])).join(","))].join("\r\n"), { headers: { "Content-Type": "text/csv" } });
+      }
+      return json(report);
     }
     if (path === "/usage/traces") return json({ ...this.traces, days: Number(query.get("days") ?? 7) });
     if (path === "/usage") {
@@ -393,7 +417,9 @@ export class FakeServer {
     if (path === "/mail") {
       if (method === "PATCH") this.mail.label = String(body?.label ?? this.mail.label);
       if (method === "DELETE") {
-        if (!body?.keep_todos) this.actions = this.actions.filter((a) => !this.mailItems.some((i) => i.action_id === a.id));
+        if (!body?.keep_todos) {
+          for (const action of this.actions) if (["accepted", "in_progress", "deferred"].includes(action.state) && this.mailItems.some((item) => item.action_id === action.id)) action.state = "dropped";
+        }
         this.mailItems = [];
         this.mail = { ...this.mail, state: "disconnected", last_scan_at: null };
       }

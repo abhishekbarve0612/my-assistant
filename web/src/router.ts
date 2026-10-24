@@ -26,6 +26,10 @@ export function useFragment(): string {
   return useSyncExternalStore(subscribe, () => window.location.hash);
 }
 
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, () => window.location.search);
+}
+
 export function navigate(path: string, { replace = false } = {}) {
   if (path === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (replace) window.history.replaceState(null, "", path);
@@ -43,6 +47,7 @@ export type Route =
   | { area: "inbox" }
   | { area: "interview"; view: "home" | "questions"; sessionId: null }
   | { area: "interview"; view: "session"; sessionId: string }
+  | { area: "dsa"; threadId: string | null }
   | { area: "settings" }
   | { area: "missing" };
 
@@ -66,6 +71,8 @@ export function parseRoute(path: string): Route {
       if (second === "questions") return { area: "interview", view: "questions", sessionId: null };
       if (second === "sessions" && third) return { area: "interview", view: "session", sessionId: third };
       return { area: "interview", view: "home", sessionId: null };
+    case "dsa":
+      return { area: "dsa", threadId: second === "threads" && third ? third : null };
     case "me":
     case "onboarding":
     case "inbox":
@@ -77,10 +84,15 @@ export function parseRoute(path: string): Route {
 }
 
 export const paths = {
+  lab: (workspaceId: string, labId: string, runId?: string) => `${paths.view(workspaceId, "practice")}?${new URLSearchParams({ lab: labId, ...(runId ? { run: runId } : {}) })}`,
+  dsa: "/dsa",
+  dsaThread: (threadId: string) => `/dsa/threads/${encodeURIComponent(threadId)}`,
+  dsaSetup: (workspaceId: string, problemId?: string) => `/dsa?${new URLSearchParams({ workspace: workspaceId, ...(problemId ? { problem: problemId } : {}) })}`,
   workspace: (id: string) => `/workspaces/${encodeURIComponent(id)}`,
   thread: (workspaceId: string, threadId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
   view: (workspaceId: string, view: "material" | "practice" | "decisions" | "workshops") => `/workspaces/${encodeURIComponent(workspaceId)}/${view}`,
   note: (id: string) => `/library/notes/${encodeURIComponent(id)}`,
+  noteReview: (noteId: string, reviewId: string, markId?: string) => `/library/notes/${encodeURIComponent(noteId)}?${new URLSearchParams({ review: reviewId, ...(markId ? { mark: markId } : {}) })}`,
   interview: "/interview",
   questions: "/interview/questions",
   interviewSession: (id: string) => `/interview/sessions/${encodeURIComponent(id)}`,

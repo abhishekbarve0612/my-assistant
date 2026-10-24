@@ -22,12 +22,16 @@ export function useReminderNotifications() {
     if (typeof Notification === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
+    const controller = new AbortController();
     const tick = async () => {
       try {
-        const settings = await getReminderSettings();
+        const settings = await getReminderSettings(controller.signal);
+        if (!live) return;
         if (settings.browser_notifications && Notification.permission === "granted") {
           const seen = shown();
-          for (const reminder of await listReminders("delivered")) {
+          const reminders = await listReminders("delivered", controller.signal);
+          if (!live || Notification.permission !== "granted") return;
+          for (const reminder of reminders) {
             if (!reminder.channel_refs.browser || seen.has(reminder.id)) continue;
             new Notification(reminder.title, { tag: reminder.id, body: reminder.is_action ? "Open Today to start, make it smaller, or move it." : undefined });
             seen.add(reminder.id);
@@ -38,6 +42,6 @@ export function useReminderNotifications() {
       if (live) timer = setTimeout(() => void tick(), POLL_MS);
     };
     void tick();
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; controller.abort(); clearTimeout(timer); };
   }, []);
 }

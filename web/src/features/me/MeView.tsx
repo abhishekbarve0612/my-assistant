@@ -30,8 +30,8 @@ export function MeView({ data }: { data: ShellData }) {
     <Wellbeing />
     <WeeklyCheckIn onGoalsChanged={() => setGoalsVersion((v) => v + 1)} />
     <LookBacks />
-    <div id="personal-reflections" className="anchor-section"><ReflectionView /></div>
-    <div id="personal-routine" className="me-routine-group anchor-section" role="group" aria-label="Routine settings">
+    <div id="personal-reflections" className="anchor-section" tabIndex={-1} role="group" aria-label="Reflections"><ReflectionView /></div>
+    <div id="personal-routine" className="me-routine-group anchor-section" tabIndex={-1} role="group" aria-label="Routine settings">
     <p className="me-group-title">Routine settings</p>
     <RoutineSettings />
     <ReminderSettingsSection />
@@ -69,7 +69,7 @@ function PersonalGoals({ workspaces }: { workspaces: Workspace[] | null }) {
   const replaceGoal = (goal: Goal) => setGoals((previous) => previous?.map((g) => (g.id === goal.id ? goal : g)) ?? null);
   const replacePractice = (practice: Practice) => setPractices((previous) => previous.some((p) => p.id === practice.id) ? previous.map((p) => (p.id === practice.id ? practice : p)) : [...previous, practice]);
 
-  return <section id="personal-goals" className="settings-section" aria-labelledby={headingId}>
+  return <section id="personal-goals" className="settings-section" tabIndex={-1} aria-labelledby={headingId}>
     <h2 id={headingId}>Personal goals</h2>
     <p className="section-intro">Goals for your own life, each with a small practice and a smaller version for harder days. Pause any of them any time.</p>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}

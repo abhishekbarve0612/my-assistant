@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getHealth, getInterview, interviewAction, newRequestId, type InterviewAction } from "../../api/client";
 import type { Health, InterviewSession, Thread } from "../../api/contracts";
 import { Link, paths } from "../../router";
@@ -9,6 +9,8 @@ import { ConversationView } from "../conversation/ConversationView";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { KIND_TITLES } from "./kinds";
 import { formatClock, useCountdown } from "./useCountdown";
+import { getDsaThreadSession } from "../../api/dsa";
+import { navigate } from "../../router";
 
 const LIVE = new Set<InterviewSession["state"]>(["running", "paused"]);
 
@@ -20,12 +22,29 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState<InterviewAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"end" | "switch" | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uncertain, setUncertain] = useState(false);
+  const reader = useRef<AbortController | null>(null);
+  const writer = useRef<AbortController | null>(null);
+  const locked = busy !== null || loading || uncertain;
 
   const load = useCallback(async () => {
-    try { setSession(await getInterview(sessionId)); setError(null); }
-    catch (failure) { setError(failure instanceof ApiError ? failure : new ApiError({ code: "offline", message: "Couldn't load the interview." })); }
+    reader.current?.abort(); const controller = new AbortController(); reader.current = controller;
+    setLoading(true); setError(null);
+    try {
+      const found = await getInterview(sessionId, controller.signal);
+      try {
+        const practice = await getDsaThreadSession(found.thread_id, controller.signal);
+        if (!controller.signal.aborted) { navigate(paths.thread(practice.workspace_id, practice.thread_id), { replace: true }); return; }
+      } catch (e) {
+        if (!(e instanceof ApiError && ["not_found", "route_missing"].includes(e.code))) throw e;
+      }
+      if (!controller.signal.aborted) { setSession(found); setUncertain(false); }
+    }
+    catch (failure) { if (!controller.signal.aborted) setError(failure instanceof ApiError ? failure : new ApiError({ code: "offline", message: "Couldn't load the interview." })); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
   }, [sessionId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { reader.current?.abort(); writer.current?.abort(); }; }, [load]);
   useEffect(() => { getHealth().then((h) => setMode(h.provider_mode)).catch(() => {}); }, []);
 
   // Coming back to the tab re-reads the server's clock.
@@ -46,12 +65,20 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   }
 
   const act = async (action: InterviewAction) => {
+    if (writer.current || locked) return;
+    reader.current?.abort();
+    const controller = new AbortController(); writer.current = controller;
     setBusy(action); setNotice(null); setConfirm(null);
-    try { setSession(await interviewAction(session.id, action, newRequestId())); }
+    try {
+      const updated = await interviewAction(session.id, action, newRequestId(), controller.signal);
+      if (controller.signal.aborted) return;
+      reader.current?.abort(); setLoading(false); setSession(updated);
+    }
     catch (failure) {
+      if (controller.signal.aborted) return;
       setNotice(failure instanceof ApiError ? failure.message : "That didn't go through. Try again.");
-      void load();
-    } finally { setBusy(null); }
+      setUncertain(true); await load();
+    } finally { writer.current = null; if (!controller.signal.aborted) setBusy(null); }
   };
 
   const live = LIVE.has(session.state);
@@ -74,22 +101,24 @@ export function SessionView({ sessionId }: { sessionId: string }) {
         {session.state === "paused" && <small>Paused</small>}
       </div>}
       {live && <div className="interview-controls">
-        {session.state === "running" && session.hint_policy !== "none" && <Button type="button" variant="outline" busy={busy === "hint"} onClick={() => void act("hint")}
+        {session.state === "running" && session.hint_policy !== "none" && <Button type="button" variant="outline" disabled={locked} busy={busy === "hint"} onClick={() => void act("hint")}
           aria-describedby="hint-note">Ask for a hint</Button>}
         {session.state === "running"
-          ? <Button type="button" busy={busy === "pause"} onClick={() => void act("pause")}>Pause</Button>
-          : <Button type="button" variant="primary" busy={busy === "resume"} onClick={() => void act("resume")}>Resume</Button>}
-        {session.state === "running" && <Button type="button" busy={busy === "next"} onClick={() => void act("next")}>
+          ? <Button type="button" disabled={locked} busy={busy === "pause"} onClick={() => void act("pause")}>Pause</Button>
+          : <Button type="button" disabled={locked} variant="primary" busy={busy === "resume"} onClick={() => void act("resume")}>Resume</Button>}
+        {session.state === "running" && <Button type="button" disabled={locked} busy={busy === "next"} onClick={() => void act("next")}>
           {session.question_number < session.question_count ? "Next question" : "Finish"}
         </Button>}
-        <Button type="button" onClick={() => setConfirm("switch")}>Switch to tutoring</Button>
-        <Button type="button" onClick={() => setConfirm("end")}>End interview</Button>
+        <Button type="button" disabled={locked} onClick={() => setConfirm("switch")}>Switch to tutoring</Button>
+        <Button type="button" disabled={locked} onClick={() => setConfirm("end")}>End interview</Button>
       </div>}
     </header>
     {live && <p id="hint-note" className="muted interview-hint-note">
       {session.hint_policy === "none" ? "Hints are off for this interview." : `Hints are counted in your feedback. Used on this question: ${hintsThisQuestion}.`}
     </p>}
     {notice && <Notice notice={{ message: notice }} />}
+    {error && <Notice notice={{ message: error.message, action: { label: "Retry interview", run: () => void load() } }} />}
+    {loading && <Loading label="Checking the interview clock…" />}
     {live && session.question && <article className="card interview-question" aria-label="Current question">
       <p className="eyebrow">Question {session.question_number}</p>
       <p>{session.question.text}</p>
@@ -99,7 +128,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     {(!live || session.mode === "practice") && <FeedbackPanel sessionId={session.id} live={live} />}
     <div className="interview-conversation">
       <ConversationView key={`${thread.id}:${thread.role}`} thread={thread} providerMode={mode}
-        closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : undefined} />
+        closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : session.state === "paused" ? "The interview is paused. Resume to continue your answer; your draft is kept." : undefined} />
     </div>
     {confirm && <Dialog title={confirm === "end" ? "End the interview?" : "Switch to tutoring?"} onClose={() => setConfirm(null)}>
       <p>{confirm === "end"

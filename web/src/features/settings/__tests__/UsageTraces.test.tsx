@@ -31,4 +31,12 @@ describe("Usage traces", () => {
     renderApp("/settings");
     expect(await screen.findByText("No model calls in the last 7 days.")).toBeTruthy();
   });
+
+  it("keeps microdollar charges visible in token statistics", async () => {
+    renderApp("/settings", {}, (fake) => {
+      fake.traces = { days: 7, models: {}, estimated: false, overall: { ...tutor, charged_microusd: 3 }, by_kind: [{ ...tutor, charged_microusd: 3 }], recent: [], turns: null };
+    });
+    const table = await screen.findByRole("table", { name: "By role or background job" });
+    expect(within(table).getByText("$0.000003")).toBeTruthy();
+  });
 });

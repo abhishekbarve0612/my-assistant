@@ -1,7 +1,7 @@
 ---
-version: v1
+version: v2
 name: Assistant
-description: A calm ivory and sage study desk for learning, coaching, and the owner's own routine.
+description: A personal study desk with DIY Projects theme presets and light, dark, or system appearance.
 colors:
   background: "#f7f7f0"
   surface: "#fffefa"
@@ -31,9 +31,32 @@ rounded:
 
 ## Direction
 
-The client is adapted from Chatty's approved ivory-and-sage notebook (Chatty `DESIGN.md`, 2026-10-16) and keeps its palette, type, Button/Icon/Dialog primitives, focus ring, and honest spending labels. Chatty's character portraits, fictional asides, stickers, and fading-transcript framing are dropped: this is a private working tool, so it reads as a quiet study desk rather than a scrapbook. No raster paper textures; surfaces are flat ivory with hairline sage rules.
+The client is adapted from Chatty's approved ivory-and-sage notebook (Chatty `DESIGN.md`, 2026-10-16) and keeps its palette, type, Button/Icon/Dialog primitives, focus ring, and honest spending labels. Chatty's character portraits, fictional asides, stickers, and fading-transcript framing are dropped: this is a private working tool, so it reads as a quiet study desk rather than a scrapbook. No raster paper textures. Desk retains flat ivory surfaces and hairline sage rules; the owner may choose another preset or dark mode.
 
 Two sides share one memory: **Learning** (Workspaces, Library, Practice) and **Me** (About me, routine, reflections). Today shows both together. Personal items never appear inside a workspace's learning views.
+
+## Appearance presets — 24 October 2026
+
+The owner requested the different themes from **DIY Projects**, correcting an earlier reference to Notes. The local reference is `diy-projects/guide/src/styles/skins/` and its Hallmark system. Appearance is independent of backend model/reply preferences and is saved on the current device under `assistant:appearance:v1`.
+
+| Preset | Typography | Structure |
+| --- | --- | --- |
+| Desk | Roboto / Georgia reading | Original quiet sidebar and cards |
+| Vellum | Georgia display / Roboto | Ruled notebook, unboxed sections, orange signal |
+| Cobalt | Space Grotesk / Roboto | Compact navigation, wider workspace, split page introductions |
+| Brutal | Archivo | Slab headings, square controls, heavy rules, red |
+| Grid | IBM Plex Sans | Inset, bordered workbench and separate cells, lime fill |
+| Studio | Instrument Serif / Roboto | Masthead navigation at ≥1200px wide and ≥700px tall; open centered headings |
+| Atelier | Cormorant Garamond / EB Garamond | Narrow centered pages, horizontal thread index, book-like reading |
+| Garden | Fraunces / Literata | Rounded writing surfaces and generous margins, leaf green |
+
+Every preset supports Light, Dark and System. System follows device changes while the app is open. The initial default is Desk + System. A small same-origin boot script restores validated choices before the application CSS paints. React uses the same preference key and allowlist, with parity tests. Cross-tab changes synchronize; blocked storage still applies the choice for this session and says so.
+
+Eight font faces are self-hosted Latin subsets with their SIL licenses in `web/public/fonts`; no Google request is made by the running application. Other scripts use the font stack’s system fallback. The original Roboto remains bundled. Preview swatches are actual scoped theme tokens, not screenshots or invented browser chrome.
+
+Appearance is the first Settings section, with keyboard-native radio groups and desktop/phone navigation shortcuts. Changes apply without a reload, component remount, model API write or dispatch of an unfinished message. Structural selectors are rooted on `html`, so preview cards never restructure the surrounding app. Mobile uses the existing menu and content order. Imported HTML stays in its sandboxed document with its own styling.
+
+Text/links/statuses meet 4.5:1 and focus rings 3:1 in token contrast checks across all sixteen theme/mode combinations. Garden’s light primary fill is slightly darker than the guide’s to meet small-button text contrast. Browser screenshots and the 320/375/414/768px visual pass remain outstanding because the browser runtime is unavailable; static rules and component tests do not replace that check.
 
 ## Information architecture
 
@@ -43,7 +66,7 @@ First run (About me `onboarded_at` is null) opens onboarding before anything els
 
 ## Token ownership
 
-`web/src/styles.css` owns runtime values; this file mirrors them. `--paper`, `--surface`, `--text`, `--muted`, `--line`, `--primary`, `--primary-hover`, `--selected`, `--danger`. Muted text is darkened from Chatty's `#626c56` to `#5c6650` so 12px captions keep 4.5:1 on ivory. Review-mark colours (Task 19) always pair with an icon and a text label.
+`web/src/theme/tokens.css` owns theme palette, typography, radii and semantic state tokens. `web/src/styles.css` owns the shared spacing and layout scale; `web/src/theme/themes.css` owns preset structure. The frontmatter records the original Desk preset in light mode. `--paper`, `--surface`, `--text`, `--muted`, `--line`, `--primary`, `--primary-hover`, `--selected`, `--danger`. Muted text is darkened from Chatty's `#626c56` to `#5c6650` so 12px captions keep 4.5:1 on ivory. Review-mark colours (Task 19) always pair with an icon and a text label.
 
 ## Layout and widths
 
@@ -51,7 +74,7 @@ First run (About me `onboarded_at` is null) opens onboarding before anything els
 - **768:** below 1100px the rail narrows to 216px and the thread list becomes a horizontal strip above the conversation, so the conversation keeps its width.
 - **360:** the rail becomes a top bar with a menu button that opens navigation in a modal sheet. Every control keeps a 44px target. Usable, not optimised (phone companion is V2).
 
-The conversation owns its own scroll; the composer stays outside it and grows to 160px.
+Preset layouts may adjust the rail, page measure and thread placement as listed above. The conversation owns its own scroll; the composer stays outside it and grows to 160px.
 
 ### Spacing and hierarchy refinement
 
@@ -69,7 +92,15 @@ Workshop setup spans the page above the workshop list, giving the project brief 
 
 ## States
 
-Model settings leads Settings with a saved-selection summary and a labeled native primary-model select. Save and Discard are explicit; an unsaved selection uses the shared draft recovery without applying itself to the server. Drafts with an obsolete saved-model base are not restored. The app confirms a save by reading the server setting back; uncertain saves require a reload before another mutation. Unavailable models remain visible but disabled, and missing readiness/pricing stays labeled as unreported. Demo mode stays visibly separate from the saved model override. The feature owns `features/settings/ModelSettings.tsx` and `model-settings.css`, reusing existing form, button, notice, draft, and spacing/color tokens. Backend assignment scope is grounded in `docs/build/2026-10-23-backend-reply-to-codex.md`; detailed catalog response compatibility remains to be verified after the backend sync.
+Models follows Appearance with a saved-selection summary and a labeled native primary-model select. Save and Discard are explicit; an unsaved selection uses the shared draft recovery without applying itself to the server. Drafts with an obsolete saved-model base are not restored. The app confirms a save by reading the server setting back; uncertain saves require a reload before another mutation. The synced nested model contract supplies the configured model, next serving model, fallback, stage assignments, provider reasons, prices and tool support. Unavailable models and unpriced paid choices are disabled; chat-only models explain their limitations. Unknown metadata stays unreported. Unavailable-provider reasons and server-controlled stage assignments are available in native disclosures. Demo mode stays visibly separate from the saved model override. The feature reuses existing form, button, notice, draft, and spacing/color tokens. Contract evidence is in the model/voice integration handoff and recorded responses from isolated FastAPI routes.
+
+Voice follows Models in Settings. A quiet connection summary distinguishes local speech from browser read-aloud. Voice choice, speed, language and automatic reading have an explicit Save/Discard flow; rechecking the server retains unsaved choices, and an uncertain save requires a reload. Unsaved choices recover across navigation only while their saved-settings base still matches the server. Failed local storage warns before leaving. Reply tone remains in Preferences under that name. Voice settings and usage details load in separate chunks while their section headings remain present for keyboard/deep-link focus.
+
+Spending includes a read-only Cost history with 7/30/90-day periods, recorded USD charges, per-model unpriced counts and an initially collapsed daily/token table. Amounts retain microdollar precision; unknown charges never imply free usage. Daily dates retain the server's owner-local calendar date. Model rows expand ten at a time and daily rows twenty-five at a time, with horizontal overflow owned by each focusable table region. Refresh/period failures retain an explicitly labeled last-loaded report and leave budget drafts alone. CSV export uses the selected period, has its own failure status and never navigates away on an error. Voice, mail, capture, research and usage bodies load separately beneath stable section headings.
+
+Gmail has an explicit Refresh Gmail action after OAuth or background scans; refreshing retains an unsaved label. Pending mutations lock related fields, errors use the shared error notice, and successful actions use a live status. Disconnecting with the option to drop open imported to-dos uses an object-named confirmation; keeping to-dos remains the default. Extension capture keys are masked initially with Show/Hide and Copy actions. Browser capture setup remembers its device ID beside the existing token so a confirmed revocation clears its local setup state. Research price fields lock during saves and retain refused values.
+
+Replies offer Read aloud only when voice features are enabled. The active reply has Stop read-aloud plus loading/playing feedback. Speech removes Markdown/code/URLs and splits long replies below the backend limit. Local speech failure can use the explicit browser fallback, with a status message. Automatic reading requires opt-in and a newly completed reply in the visible conversation; history never starts playing on load. Local recording opens the microphone only after a click, stops tracks when finished or canceled, and appends transcription to the latest draft. Changing tabs, sending, unmounting or hiding the page cancels native recording/playback and ignores late results. Browser dictation remains available when local recording is unavailable. These flows use the shared button/notice primitives and existing tokens; no backend voice implementation is duplicated.
 
 Every async view has explicit **loading**, **empty** (names a first useful action), **error** (says what still works, offers Retry), and for replies **streaming**, **stopped**, and **failed**. Copy is plain and neutral; no guilt, streaks, or scores.
 
@@ -91,7 +122,7 @@ A paused chat links directly to Models for configuration/provider/pricing issues
 
 ## Accessibility
 
-Keyboard reaches everything in DOM order; visible 2px focus ring. Landmarks: `nav` rail, `main` content, one `h1` per view. Streaming text lives in an `aria-live="polite"` region that announces completion, not every token. Reduced motion removes animation. Forced colours restores borders. Voice input uses the browser's speech recognition where available and is hidden otherwise. Review marks are focusable; each mark's message is its accessible description and shows on hover or focus.
+Keyboard reaches everything in DOM order; visible 2px focus ring. Landmarks: `nav` rail, `main` content, one `h1` per view. Streaming text lives in an `aria-live="polite"` region that announces completion, not every token. Reduced motion removes animation. Forced colours restores borders. Voice input uses local MediaRecorder transcription when enabled/available, with browser speech recognition as the existing fallback. Unsupported microphone controls are hidden; keyboard input stays available. Review marks are focusable; each mark's message is its accessible description and shows on hover or focus.
 
 Evidence labels say only what was observed: Self-reported, Work submitted · not run, Reviewed against a rubric. Nothing is called tested or mastered, completions are not evidence, and there are no streaks. Missed work is offered as smaller / not today / drop in neutral words. Personal goals, practices, to-dos, and reflections show only in Today and Me, never in a workspace's Practice or Material.
 
@@ -104,3 +135,41 @@ Stored HTML (study guides, imported notes, polished versions) is only ever shown
 - FastAPI's bare 404 (an address that isn't an API route) becomes `ApiError` code `route_missing`; readers treat it like `not_found`. Views no longer carry "not installed yet" states: every route the web app calls exists on main.
 - `web/src/features/`: `auth`, `workspaces` (shell and rail), `conversation` (`useTurns` owns send/stream/stop/reconnect), `settings`, `me` (onboarding), `inbox`, `today`, `library` (browser, reader, editor, studio), `review` (marks and review panel), `sources` (sources list and material references), `today` (plan per workspace, commission/recall/resume/catch-up cards, local-date and reminder-notification hooks), `practice` (attempts, feedback, repairs), `me` (About me, personal goals and practices, routine and reminder settings, reflections, weekly check-in).
 - `web/src/ui/`: Button, Icon, Dialog, Notice primitives. Button defaults to `type="button"`; intentional form submission requires `type="submit"`.
+
+## Recovery behavior checkpoint
+
+Reminder, budget, research-price, material, reflection, decision, workshop, practice and onboarding writing has explicit recovery and read/retry states. Confirmed saves clear only their own draft. Uncertain writes require a server read before another mutation. Workshop archive names the work in a confirmation; paused background checks offer a manual status refresh. Optional settings bodies load through DeferredPanel so a failed module leaves sibling settings and drafts usable. See `docs/build/2026-10-24-codex-ui-recovery.md` for precise ownership and verification.
+
+## DSA practice — 24 October 2026
+
+The owner approved the independently reviewed DSA UI proposal. DSA practice has a launch/history destination, while solving keeps the canonical workspace-thread URL and the existing conversation mount. A small context panel owns its bounded scroll above chat; problem, steps, notes, submissions and answer-key details use native disclosures. It uses the existing theme palette, type, spacing, buttons and fields across all presets, with no new token system. DSA setup and session controls are separately loaded modules.
+
+Session controls and chat lock each other during dispatch, running work and uncertain outcomes. A failed context refresh leaves the last confirmed record visible but closes chat and disables evidence writes until a successful read. Local drafts survive these transitions.
+
+Tutor progress comes from the server. Skip remains unavailable until the server supports an expected-step/revision check. Interview pause/expiry preserves local writing; explicit Finish practice queues the recap. The session role stays fixed. Real interview suppresses assessment activities and live flags until ending, including streamed tool labels and active history rows. Tags, hints and pattern suggestions are omitted while solving.
+
+Notes and chat share one microphone owner; late dictation is ignored after ownership changes. Notes, code and case-report drafts recover independently. Appended evidence is never automatically resent. An uncertain write re-reads the record, and unresolved results require explicit acknowledgement before another write. Code and predicted test cases are not described as executed; reported verdicts stay self-reported. Recap marks keep their quotes and distinguish Not assessed from Wrong.
+
+The API source arrived in the checked-out branch during verification; this frontend task performed no backend merge. The current message API lacks ordinal metadata, so live feedback uses a labeled fallback where exact message positioning is unavailable. Actual isolated API snapshots supplement the deterministic fake. Backend connection prerequisites and browser limitations are recorded in `docs/build/2026-10-24-codex-dsa-ui.md`.
+
+
+## Daily debrief — 24 October 2026
+
+The auditor is named Daily debrief in the approved product plan. Its source and handoff arrived at `e070107`, superseding the earlier source-unavailable checkpoint. A compact Today card reads existing practice feedback: strength, noticed patterns and one improvement, with text labels using the existing green/red/amber/blue review semantics. Narrow screens show the first strength and finding, with an explicit Show all disclosure. Clicking a line opens the shared evidence sheet; original quotes remain literal text.
+
+No debrief means no card. Writing uses quiet status and bounded read-only polling. Settings and history load independently so failures leave sibling sections usable. Focus suggestions already in the day plan remain there; shared commission cards offer acceptance, a smaller version and Not now for suggested items. Card-only tasks keep reason, effort and finish condition beside their destination.
+
+Correction explains its effect on future evidence. Non-replay writes retain recovery intent, and an uncertain sheet can be closed to reach the saved-record check. Tone feedback reports the server's resulting tone/task limit. Look over today so far appears after 17:00 in the owner's configured timezone; generation is explicit, has no tasks and never retries automatically. Me's dated history reads stored records without generating more work.
+
+Evidence without enough destination metadata remains inspectable in the sheet with an honest opening limitation. Do not infer note/session IDs or send lab work to the workshop page.
+
+## Scenario labs — debrief continuation
+
+Lab tasks open a separately loaded panel inside workspace Practice. Reuse the existing fields, native selects, buttons, disclosures and semantic tables. Preserve exact workspace/lab/run IDs in URLs; historical results are separate from editable parameters. Assumptions and prediction units precede the explicit run action. Server arithmetic determines outputs and feedback; the interface does not simulate the model or infer evidence of mastery.
+
+Drafts are scoped to workspace/lab. Uncertain runs retain a sealed receipt and lock input until resolved. Before any dispatch/retry, check for a newer persisted tab state; an older completion may clear only its own receipt. Presets never run automatically. Reading evidence/history never reruns a scenario. The lab panel uses natural page scrolling and bounded table overflow under the existing theme.
+
+
+## Cited note reviews — debrief continuation
+
+Evidence links open the exact note, saved review and mark. Reuse the note reader, mark legend, saved-review selector and existing focus treatment. The cited mark receives a text badge and keyboard focus after loading. Older reviews retain their quotes and earlier-version labels; unavailable citations never silently open a newer review. A sole saved review is selectable when an invalid citation needs explicit correction. Manual selection and explicit new requests update the URL, clearing obsolete mark identity.

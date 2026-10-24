@@ -266,7 +266,8 @@ def _review_marks(r: _Reader) -> list[dict]:
     out = []
     for row in r.conn.execute(
         "SELECT m.id, m.kind, m.quote, m.message, n.id AS review_id, n.workspace_id,"
-        " n.created_at, l.title FROM review_marks m JOIN note_reviews n ON n.id = m.review_id"
+        " n.note_id, n.created_at, l.title FROM review_marks m"
+        " JOIN note_reviews n ON n.id = m.review_id"
         " LEFT JOIN library_nodes l ON l.id = n.note_id"
         " WHERE m.owner_id = ? AND n.created_at >= ? AND n.created_at < ?"
         " AND m.kind IN ('mistake', 'missed', 'good')",
@@ -281,6 +282,8 @@ def _review_marks(r: _Reader) -> list[dict]:
                 at=row["created_at"],
                 workspace_id=row["workspace_id"],
                 source="note_review",
+                note_id=row["note_id"],
+                review_id=row["review_id"],
                 topic=topics.pick(r.workspace_title(row["workspace_id"])),
                 polarity="strength" if good else "mistake",
                 categories=[] if good else r.misconceptions_for("mark_id", row["id"]),

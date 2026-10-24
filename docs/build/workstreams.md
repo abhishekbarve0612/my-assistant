@@ -1,16 +1,22 @@
 # V1 build workstreams
 
-## Current coordination — 23 October 2026
+## Current coordination — 24 October 2026
 
-Codex has claimed **model-configuration frontend UI/UX** at the owner's request. Backend model configuration and voice mechanics remain with the Anthropic workstream; voice/composer frontend ownership requires separate coordination. See [the ownership boundary and handoff](2026-10-23-model-settings-frontend-handoff.md). The Anthropic workstream has [acknowledged this ownership](2026-10-23-backend-reply-to-codex.md). The model-settings frontend is now implemented and tested; see [the Codex implementation handoff](2026-10-23-codex-model-settings-implementation.md). Backend revision `871bacf` and `docs/operations/models.md` are still missing locally, so live response compatibility remains unverified. The V1 build instructions below are historical context.
+### DSA and auditor frontend preparation
 
-Codex also completed a frontend recovery/usability pass while Anthropic was paused: conversation persistence and dictation, reading/copy/cost feedback, navigation, spending/calendar recovery, reachable memory/data controls, and library error handling. No backend, provider or native voice mechanics changed. The cumulative handoff is [the frontend completion record](2026-10-23-codex-frontend-completion.md); use it as the current frontend status instead of earlier known-failure notes.
+The owner approved the reviewed DSA UI design and implementation. The [DSA UI handoff](2026-10-24-codex-dsa-ui.md) records the implemented launch/log page, canonical practice-thread panel, evidence/recap, Today revisit, tests and connection prerequisites. Final code review and verification are in progress. Backend contracts are on `claude/main` (`38ab09c`, unchanged by the latest `5297921` parser fix); Codex performed no backend merge. HEAD advanced externally to `5297921` during verification, making the matching backend source available locally. The auditor plan/handoff is still absent. Codex retains frontend ownership; no external message was sent.
 
-The [Settings and chat follow-up](2026-10-23-codex-settings-followup.md) adds focused recovery links from paused chat, Settings section/history navigation, IME-safe composition, accessible composer errors and source-folder recovery. Latest verification is **188 frontend tests passing**, a successful production build, and zero strict design-audit findings. The cumulative patch now includes this follow-up; an incremental patch is available for work that already adopted the previous completion pass.
+### Previous frontend checkpoint
 
-The [session-control and tab-continuity handoff](2026-10-23-codex-session-focus-handoff.md) is the newest frontend status: **198 tests passing across 48 files**, production build passing, and zero strict design-audit findings. Codex fixed session draft loss, read/error recovery and duplicate submissions, and preserved the selected chat/reply stream across workspace tabs while stopping hidden dictation. Backend and native voice ownership remain unchanged. Use the cumulative patch for all Codex work, or the documented increments for an already-partially-merged frontend.
+Claude’s backend and Git sync is present at effc1e7. Codex completed model/voice, cost history, frontend recovery and **Appearance presets based on DIY Projects**. Current verification: **357 frontend tests across 79 files**, passing production build and strict UI audit with zero findings. Previous targeted backend checks: 138. See [Appearance handoff](2026-10-24-codex-appearance.md) and [UI recovery handoff](2026-10-24-codex-ui-recovery.md).
 
-The [reply-readability handoff](2026-10-23-codex-reply-readability-handoff.md) is now the latest frontend delivery: **204 tests passing across 49 files**, production build passing, strict design audit clean. It adds Markdown presentation and code-copy controls using a pinned Marked lexer and React rendering. Claude's reported new backend files still are not present in this checkout or the running backend schema; model/voice integration requires the actual local checkout path or source sync. No parallel backend implementation was started.
+**Codex-owned UI scope:** `web/src/theme/`, Appearance controls, fonts, light/dark/system, shell/style/startup wiring and design documentation. Eight presets are implemented in the working tree. Claude retains backend, provider and agent workflow ownership. No frontend API dependency remains blocked on source sync.
+
+The checked cumulative artifact is `.sync/codex-appearance-completion.patch` against effc1e7, including new files and font assets; its matching file manifest records hashes. Older patches are historical. No commit or push was made.
+
+The old backend process on port 8000 still needs its owning terminal restarted; API source is present. Port 5178 previews isolated fake data. Rendered browser/viewport checks and device-audio validation remain outstanding; no screenshot verification is claimed.
+
+## Original V1 workstream plan (historical)
 
 The 22-task plan (`docs/superpowers/plans/2026-10-22-v1-implementation.md`) is built in parallel
 threads. Tasks 1–5 are the shared foundation and are done on `main`: config, identity and
@@ -127,3 +133,12 @@ acceptance cases.
   model-driven mentor parts; E continues with 19 and 20.
 - Wave 3: Task 21 (lifecycle, backup, restore) and Task 22 (release evaluation) on the foundation
   thread.
+
+
+### 24 October: DSA and Daily debrief frontend
+
+Owner-authorized UI implementation is in the working tree. The DSA setup/log and canonical thread companion are connected to typed contracts; Daily debrief adds Today review/evidence, feedback, preferences and dated history after backend `e070107` arrived. No backend merge/edit, owner-data migration, live provider call, commit or push was performed by this UI work. See `2026-10-24-codex-dsa-ui.md` and `2026-10-24-codex-debrief-ui.md` for evidence and connection prerequisites.
+
+Scenario-lab continuation closes the debrief lab destination gap without backend changes. See `2026-10-24-codex-labs-ui.md`; current combined frontend checkpoint is429tests/91files, with17isolated lab checks.
+
+Original note-review evidence links are now connected, with an independently reviewed additive read projection. See `2026-10-24-codex-note-review-ui.md`; the latest connected package includes the tiny backend metadata/test bridge as well as prior UI work.

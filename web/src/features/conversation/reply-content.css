@@ -10,12 +10,12 @@
 .reply-content li { margin-block: var(--space-1); padding-left: var(--space-1); }
 .reply-content li > p { margin-bottom: var(--space-2); }
 .reply-content li > ul, .reply-content li > ol { margin-block: var(--space-1); }
-.reply-content li > input[type="checkbox"] { margin-right: var(--space-2); accent-color: var(--primary); }
+.reply-content li > input[type="checkbox"] { margin-right: var(--space-2); accent-color: var(--focus); }
 .reply-content blockquote { margin: var(--space-4) 0; padding: var(--space-2) var(--space-4); border-left: 3px solid var(--line); color: var(--muted); }
 .reply-content blockquote > :last-child { margin-bottom: 0; }
 .reply-content hr { border: 0; border-top: 1px solid var(--line); margin-block: var(--space-5); }
 .reply-content a { text-underline-offset: 3px; }
-.reply-content code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+.reply-content code { font-family: var(--font-code); font-size: .88em; }
 .reply-content :not(pre) > code { padding: 2px 5px; background: var(--selected); border-radius: 4px; overflow-wrap: anywhere; }
 .reply-literal { white-space: pre-wrap; }
 .reply-code { min-width: 0; margin-block: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); overflow: hidden; }

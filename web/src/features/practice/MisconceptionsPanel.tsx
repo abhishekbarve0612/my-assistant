@@ -14,7 +14,7 @@ const LIVE = new Set(["open", "repairing"]);
  * answers, quoted; nothing is open until he says so. Two correct answers without hints, on
  * different days, mark it fixed.
  */
-export function MisconceptionsPanel({ workspaceId }: { workspaceId: string }) {
+export function MisconceptionsPanel({ workspaceId, targetId = null }: { workspaceId: string; targetId?: string | null }) {
   const [items, setItems] = useState<Misconception[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -22,9 +22,9 @@ export function MisconceptionsPanel({ workspaceId }: { workspaceId: string }) {
   const load = useCallback(async () => {
     try {
       const [found, made] = await Promise.all([listMisconceptions(workspaceId), listExercises(workspaceId)]);
-      setItems(found); setExercises(made.filter((e) => e.target.kind === "misconception")); setError(null);
+      setItems(targetId ? found.filter((i) => i.id === targetId) : found); setExercises(made.filter((e) => e.target.kind === "misconception")); setError(null);
     } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't load your mistakes."); }
-  }, [workspaceId]);
+  }, [workspaceId, targetId]);
   useEffect(() => { void load(); }, [load]);
 
   const replace = (next: Misconception) => setItems((current) => current?.map((i) => (i.id === next.id ? next : i)) ?? null);
@@ -34,6 +34,7 @@ export function MisconceptionsPanel({ workspaceId }: { workspaceId: string }) {
 
   return <section className="today-section" aria-label="Mistakes that keep coming back">
     <h3>Mistakes that keep coming back</h3>
+    {targetId && items?.length === 0 && <p role="status">The cited misconception isn't available in this workspace.</p>}
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {items && !proposed.length && !live.length && <p className="muted">Nothing repeating yet. When the same mistake shows up in two of your answers, it's suggested here for you to confirm.</p>}
     {proposed.length > 0 && <ul className="card-list single">{proposed.map((item) => <li key={item.id}>
@@ -44,7 +45,7 @@ export function MisconceptionsPanel({ workspaceId }: { workspaceId: string }) {
         exercise={exercises.find((e) => e.target.id === item.id && e.state !== "retired")}
         onChange={() => void load()} />
     </li>)}</ul>}
-    {fixed.length > 0 && <details>
+    {fixed.length > 0 && <details open={targetId ? true : undefined}>
       <summary>Fixed ({fixed.length})</summary>
       <ul className="plain-list">{fixed.map((item) => <li key={item.id}>{item.statement}</li>)}</ul>
     </details>}

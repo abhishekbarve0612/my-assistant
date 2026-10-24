@@ -1,0 +1,23 @@
+.debrief-card { margin-block: var(--space-5, 1.5rem); }
+.debrief-card h2 { margin-block: .3rem .8rem; }
+.debrief-card section { margin-block: 1rem; }
+.debrief-lines { display: grid; gap: .75rem; }
+.debrief-line { border-inline-start: 3px solid; padding: .85rem 1rem; border-radius: var(--radius-sm, .4rem); overflow-wrap: anywhere; }
+.debrief-kind { display: block; font-size: .8rem; font-weight: 600; margin-block-end: .35rem; }
+.debrief-evidence-button { display: block; width: 100%; text-align: start; color: var(--text); font: inherit; background: transparent; border: 0; padding: .25rem 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+.debrief-evidence-button:hover { background: var(--hover); }
+.debrief-show-all { display: none; }
+.debrief-task { border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
+.debrief-task.is-aside { color: var(--muted); }
+.debrief-provenance { font-size: .8rem; }
+.debrief-evidence-list { display: grid; gap: 1.5rem; }
+.debrief-evidence-list li { border-block-end: 1px solid var(--line); padding-block-end: 1rem; overflow-wrap: anywhere; }
+.debrief-evidence-list blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid var(--line); white-space: pre-wrap; }
+.debrief-correction { margin-block-start: 1.5rem; }
+.debrief-history .debrief-history-button { display: block; width: 100%; text-align: start; white-space: normal; }
+.debrief-history-button small { display: block; font-weight: normal; }
+@media (max-width: 640px) {
+  .debrief-lines:not(.is-expanded) > li:nth-child(n+2) { display: none; }
+  .debrief-show-all { display: inline-flex; }
+  .debrief-footer { gap: .4rem; }
+}

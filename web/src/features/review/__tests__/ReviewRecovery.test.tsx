@@ -6,7 +6,7 @@ import { FakeServer, markOf } from "../../../api/fake";
 import { ReviewPanel } from "../ReviewPanel";
 import { MaterialRefLink } from "../../sources/MaterialRefLink";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
 it("restores a completed disputed review after remount without requesting another review", async () => {
   const fake = new FakeServer();

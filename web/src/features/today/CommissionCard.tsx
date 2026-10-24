@@ -3,6 +3,7 @@ import { ApiError, shrinkAction, transitionAction } from "../../api/client";
 import type { Action } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { addDays, localDate } from "./useLocalDate";
+import { DebriefTaskDestination } from "../debrief/DebriefTaskDestination";
 
 const STATE_LABEL: Record<Action["state"], string> = {
   suggested: "Suggested",
@@ -38,23 +39,35 @@ export function CommissionCard({ action, onChange, onShrunk, compact = false }: 
     } catch (failure) {
       setError(failure instanceof ApiError && failure.code === "stale_revision"
         ? "This changed somewhere else. Refresh to see the latest."
-        : failure instanceof ApiError ? failure.message : "Couldn't save that. Try again.");
+        : failure instanceof Error ? failure.message : "Couldn't save that. Try again.");
     } finally { setBusy(null); }
   };
 
   const label = action.state === "deferred" && action.deferred_until ? `Moved to ${friendlyDate(action.deferred_until)}` : STATE_LABEL[action.state];
+  const acceptSmaller = async () => {
+    const accepted = await transitionAction(action, "accepted");
+    onChange(accepted);
+    try { return await shrinkAction(accepted); }
+    catch { throw new Error("The task was accepted at its original size, but the smaller version couldn't be saved. Refresh the plan before changing it again."); }
+  };
 
   return <article className={`card commission is-${action.state}`} aria-label={action.title}>
     <div className="commission-head">
       <h3>{action.title}</h3>
       <span className={`state-label state-${action.state}`}>{label}</span>
     </div>
-    {!compact && action.reason && <p className="card-reason">{action.reason}</p>}
+    {!compact && action.reason && <p className="card-reason"><strong>Why:</strong> {action.reason}</p>}
     <dl className="commission-facts">
       <div><dt>Effort</dt><dd>About {action.minutes} min</dd></div>
       {action.finish_condition && <div><dt>Done when</dt><dd>{action.finish_condition}</dd></div>}
-      {action.smaller_version && open && <div><dt>Smaller version</dt><dd>{action.smaller_version}{action.smaller_minutes ? ` (${action.smaller_minutes} min)` : ""}</dd></div>}
+      {action.smaller_version && (open || action.state === "suggested") && <div><dt>Smaller version</dt><dd>{action.smaller_version}{action.smaller_minutes ? ` (${action.smaller_minutes} min)` : ""}</dd></div>}
     </dl>
+    {action.refs.some((r) => !r.unavailable && ["dsa_problem", "interview_question", "misconception", "recall_item", "lab", "note"].includes(r.kind)) && <div className="card-actions"><DebriefTaskDestination task={{ workspace_id: action.workspace_id, refs: action.refs.filter((r) => !r.unavailable) }} /></div>}
+    {action.state === "suggested" && <div className="card-actions">
+      <Button variant="primary" busy={busy === "accept"} disabled={busy !== null} onClick={() => void run("accept", () => transitionAction(action, "accepted"))}>Accept</Button>
+      {action.smaller_version && <Button busy={busy === "shrink"} disabled={busy !== null} onClick={() => void run("shrink", acceptSmaller, onShrunk)}>Accept smaller version</Button>}
+      <Button busy={busy === "drop"} disabled={busy !== null} onClick={() => void run("drop", () => transitionAction(action, "dropped"))}>Not now</Button>
+    </div>}
     {open && <div className="card-actions">
       {action.state === "accepted" && <Button type="button" variant="outline" busy={busy === "start"} disabled={busy !== null} onClick={() => void run("start", () => transitionAction(action, "in_progress"))}>Start</Button>}
       <Button type="button" variant="primary" busy={busy === "done"} disabled={busy !== null} onClick={() => void run("done", () => transitionAction(action, "completed"))}>Done</Button>

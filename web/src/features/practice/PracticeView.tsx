@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   ApiError, askRewrite, decideRepair, disputeFeedback, getRewrite, listActions, listAttempts, listRecall, newRequestId, recordAttempt, reviseAttempt,
   sendUsefulness,
 } from "../../api/client";
 import type { Action, AnswerRewrite, Attempt, AttemptFeedback, EvidenceType, RecallItem, Repair } from "../../api/contracts";
+import { useStoredDraft } from "../../drafts";
+import { Link, paths, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
@@ -12,6 +14,11 @@ import { CommissionCard } from "../today/CommissionCard";
 import { RecallCard } from "../today/RecallCard";
 import { localDate } from "../today/useLocalDate";
 import { MisconceptionsPanel } from "./MisconceptionsPanel";
+import { DeferredPanel } from "../../ui/DeferredPanel";
+const loadLabs = () => import("../labs/LabsPanel");
+
+interface AttemptDraft { prompt: string; answer: string; hints: string; actionId: string; requestId: string }
+const validDraft = (value: unknown): value is AttemptDraft => !!value && typeof value === "object" && ["prompt", "answer", "hints", "actionId", "requestId"].every((key) => key in value && typeof (value as Record<string, unknown>)[key] === "string");
 
 /** Evidence labels say what was observed, never more. Nothing in V1 runs code. */
 export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
@@ -26,38 +33,51 @@ export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
  * Personal items never appear here; they belong to Today and Me.
  */
 export function PracticeView({ workspaceId }: { workspaceId: string }) {
+  const query = new URLSearchParams(useSearch()); const recallId = query.get("recall"); const misconceptionId = query.get("misconception");
+  const labRequested = query.has("lab"); const labId = query.get("lab"); const runId = query.get("run");
   const headingId = useId();
   const [actions, setActions] = useState<Action[] | null>(null);
   const [recall, setRecall] = useState<RecallItem[]>([]);
   const [attempts, setAttempts] = useState<Attempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const generation = useRef(0);
   const load = useCallback(async () => {
-    setError(null);
+    const token = ++generation.current; setError(null);
     try {
       const [all, items, made] = await Promise.all([listActions(workspaceId), listRecall(workspaceId), listAttempts(workspaceId)]);
+      if (token !== generation.current) return;
       setActions(all.filter((a) => !a.personal && ["accepted", "in_progress", "deferred"].includes(a.state)));
-      setRecall(items.filter((r) => r.state === "proposed" || (r.state === "active" && r.due_on !== null && r.due_on <= localDate())));
+      setRecall(items.filter((r) => recallId ? r.id === recallId : r.state === "proposed" || (r.state === "active" && r.due_on !== null && r.due_on <= localDate())));
       setAttempts(made);
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "Couldn't load practice.");
+      if (token === generation.current) setError(failure instanceof ApiError ? failure.message : "Couldn't load practice.");
     }
-  }, [workspaceId]);
-  useEffect(() => { void load(); }, [load]);
+  }, [workspaceId, recallId]);
+  useEffect(() => { void load(); return () => { ++generation.current; }; }, [load]);
 
-  const reloadAttempts = async () => setAttempts(await listAttempts(workspaceId));
+  const reloadAttempts = async () => {
+    const token = ++generation.current;
+    try { const found = await listAttempts(workspaceId); if (token === generation.current) { setAttempts(found); setError(null); } }
+    catch { if (token === generation.current) setError("Your work was saved, but the attempt list could not be refreshed. Retry to see the latest records."); }
+  };
   const repairs = (attempts ?? []).map((a) => a.repair).filter((r): r is Repair => r?.state === "suggested");
 
   return <section className="page practice" aria-labelledby={headingId}>
     <header className="page-header"><h2 id={headingId} className="sr-only">Practice</h2></header>
+    <p><Link to={paths.dsaSetup(workspaceId)}>Practise a DSA problem</Link></p>
+    <p><Link to={labRequested ? paths.view(workspaceId, "practice") : paths.lab(workspaceId, "")}>{labRequested ? "Close scenario labs" : "Open scenario labs"}</Link></p>
+    {labRequested && <DeferredPanel name="scenario labs" load={loadLabs}>{({ LabsPanel }) => <LabsPanel key={workspaceId} workspaceId={workspaceId} labId={labId} runId={runId} />}</DeferredPanel>}
+    {(recallId || misconceptionId) && <p>Opened from a specific practice reference. <Link to={paths.view(workspaceId, "practice")}>Show all practice</Link></p>}
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!actions && !error && <Loading />}
     {actions && <>
+      {recallId && recall.length === 0 && <p role="status">The cited recall question isn't available in this workspace.</p>}
       {recall.length > 0 && <section className="today-section" aria-label="Recall questions">
         <h3>Recall</h3>
         <div className="recall-stack">{recall.map((item) => <RecallCard key={item.id} item={item} />)}</div>
       </section>}
-      <MisconceptionsPanel workspaceId={workspaceId} />
+      <MisconceptionsPanel workspaceId={workspaceId} targetId={misconceptionId} />
       <section className="today-section" aria-label="Your work here">
         <h3>Your work here</h3>
         {actions.length === 0
@@ -85,49 +105,64 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
 
 /** Saving keeps the text until the server has it; a retry reuses the same request, so it saves once. */
 function AttemptForm({ workspaceId, actions, onSaved }: { workspaceId: string; actions: Action[]; onSaved: () => Promise<void> }) {
-  const [prompt, setPrompt] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [hints, setHints] = useState("0");
-  const [actionId, setActionId] = useState("");
-  const [requestId, setRequestId] = useState(newRequestId);
+  const initial = useRef<AttemptDraft>({ prompt: "", answer: "", hints: "0", actionId: "", requestId: newRequestId() });
+  const draft = useStoredDraft(`practice-attempt:${workspaceId}`, initial.current, validDraft);
+  const { prompt, answer, hints, actionId, requestId } = draft.value;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hintsError, setHintsError] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
   const [status, setStatus] = useState("");
-  const edit = (set: (value: string) => void) => (value: string) => { set(value); setRequestId(newRequestId()); };
+  const writer = useRef<AbortController | null>(null);
+  const hintsInput = useRef<HTMLInputElement>(null);
+  const actionInput = useRef<HTMLSelectElement>(null);
+  useEffect(() => () => writer.current?.abort(), []);
+  const edit = (key: "prompt" | "answer" | "hints" | "actionId") => (value: string) => {
+    if (writer.current) return;
+    draft.setValue((current) => ({ ...current, [key]: value, requestId: newRequestId() }));
+    setStatus(""); setError(null); setHintsError(undefined); setActionError(undefined);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!prompt.trim() || !answer.trim() || busy) return;
+    if (!prompt.trim() || !answer.trim() || writer.current) return;
+    if (hints && (!/^\d{1,2}$/.test(hints) || Number(hints) > 50)) { setHintsError("Use a whole number from 0 to 50."); hintsInput.current?.focus(); return; }
+    if (actionId && !actions.some((action) => action.id === actionId)) { setActionError("Choose an available task or Nothing in particular."); actionInput.current?.focus(); return; }
+    const controller = new AbortController(); writer.current = controller;
     setBusy(true); setError(null); setStatus("");
     try {
-      const result = await recordAttempt(workspaceId, { prompt: prompt.trim(), answer, hints_used: Number(hints) || 0, action_id: actionId || null }, requestId);
-      setPrompt(""); setAnswer(""); setHints("0"); setActionId(""); setRequestId(newRequestId());
+      const result = await recordAttempt(workspaceId, { prompt: prompt.trim(), answer, hints_used: Number(hints) || 0, action_id: actionId || null }, requestId, controller.signal);
+      if (controller.signal.aborted) return;
+      draft.clear();
       setStatus(`Saved. ${EVIDENCE_LABEL[result.evidence_type]}.`);
       void onSaved().catch(() => undefined);
     } catch (failure) {
-      setError(failure instanceof ApiError ? `${failure.message} Your answer is still here.` : "Couldn't save the attempt. Your answer is still here.");
-    } finally { setBusy(false); }
+      if (!controller.signal.aborted) setError(failure instanceof ApiError ? `${failure.message} Your answer is still here.` : "Couldn't confirm the attempt was saved. Your answer is still here.");
+    } finally { writer.current = null; if (!controller.signal.aborted) setBusy(false); }
   };
 
   return <section className="today-section" aria-label="New attempt">
     <h3>Try it yourself</h3>
-    <form className="card correct-form attempt-form" onSubmit={submit}>
-      <Field label="Question or task"><input value={prompt} maxLength={4000} onChange={(e) => edit(setPrompt)(e.target.value)} placeholder="What are you answering?" /></Field>
+    <form className="card correct-form attempt-form" noValidate onSubmit={submit}>
+      <Field label="Question or task"><input disabled={busy} value={prompt} maxLength={4000} onChange={(e) => edit("prompt")(e.target.value)} placeholder="What are you answering?" /></Field>
       <Field label="Your answer" hint="Code goes in ``` fences. It's kept as submitted work; nothing runs it.">
-        <textarea rows={6} value={answer} onChange={(e) => edit(setAnswer)(e.target.value)} />
+        <textarea rows={6} disabled={busy} value={answer} onChange={(e) => edit("answer")(e.target.value)} />
       </Field>
       <div className="field-row">
-        <Field label="Hints used"><input type="number" min={0} max={50} value={hints} onChange={(e) => edit(setHints)(e.target.value)} /></Field>
-        {actions.length > 0 && <Field label="For"><select value={actionId} onChange={(e) => edit(setActionId)(e.target.value)}>
+        <Field label="Hints used" error={hintsError}><input ref={hintsInput} disabled={busy} type="number" min={0} max={50} value={hints} onChange={(e) => edit("hints")(e.target.value)} /></Field>
+        {(actions.length > 0 || actionId) && <Field label="For" error={actionError}><select ref={actionInput} disabled={busy} value={actionId} onChange={(e) => edit("actionId")(e.target.value)}>
           <option value="">Nothing in particular</option>
+          {actionId && !actions.some((action) => action.id === actionId) && <option value={actionId} disabled>Task no longer available</option>}
           {actions.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
         </select></Field>}
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="form-actions">
         <Button type="submit" variant="primary" busy={busy} disabled={!prompt.trim() || !answer.trim()}>Save attempt</Button>
+        {(prompt || answer || actionId) && <Button disabled={busy} onClick={() => { draft.clear(); setError(null); setHintsError(undefined); setActionError(undefined); setStatus(""); }}>Discard attempt draft</Button>}
         <p className="save-status" role="status">{status}</p>
       </div>
+      <p className="muted">{draft.status === "unavailable" ? "Local recovery is unavailable. Keep this page open until saved." : draft.recovered && (prompt || answer) ? "Recovered your unfinished practice attempt." : draft.status === "saved" ? "Attempt draft saved on this device." : "Unfinished answers recover on this device until saved or discarded."}</p>
     </form>
   </section>;
 }
@@ -151,47 +186,67 @@ function AttemptCard({ attempt, actions, onChange, onRevised }: { attempt: Attem
 }
 
 const REWRITE_POLLS = 20;
+interface ImprovedDraft { base: string; answer: string; requestId: string }
+const validImproved = (value: unknown): value is ImprovedDraft => !!value && typeof value === "object" && "base" in value && typeof value.base === "string" && "answer" in value && typeof value.answer === "string" && "requestId" in value && typeof value.requestId === "string";
+function waitForRewrite(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); signal.removeEventListener("abort", done); resolve(); };
+    const timer = setTimeout(done, 1500);
+    signal.addEventListener("abort", done, { once: true });
+    if (signal.aborted) done();
+  });
+}
 
 /**
  * Repairing an answer: his own improved version first, saved as a new attempt; the
  * assistant's better version only after he has tried, or when he says he'd rather see it.
  */
 function RepairAnswer({ attempt, onRevised }: { attempt: Attempt; onRevised: () => void }) {
-  const [mode, setMode] = useState<"idle" | "improve" | "confirm">("idle");
-  const [answer, setAnswer] = useState(attempt.answer);
-  const [requestId, setRequestId] = useState(newRequestId);
+  const initial = useRef<ImprovedDraft>({ base: attempt.answer, answer: attempt.answer, requestId: newRequestId() });
+  const draft = useStoredDraft(`practice-improved:${attempt.id}`, initial.current, validImproved);
+  const matches = draft.value.base === attempt.answer;
+  const { answer, requestId } = matches ? draft.value : initial.current;
+  const [mode, setMode] = useState<"idle" | "improve" | "confirm">(draft.recovered && matches && answer !== attempt.answer ? "improve" : "idle");
   const [rewrite, setRewrite] = useState<AnswerRewrite | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const writer = useRef<AbortController | null>(null);
+  useEffect(() => () => writer.current?.abort(), []);
+  useEffect(() => { if (!matches) { draft.clear(); setError("The original answer changed. Your earlier revision draft was not applied."); } }, [attempt.answer]);
   const tried = Boolean(attempt.revised_by?.length);
 
   const improve = async (event: FormEvent) => {
     event.preventDefault();
-    if (!answer.trim() || answer === attempt.answer) return;
+    if (!answer.trim() || answer === attempt.answer || writer.current) return;
+    const controller = new AbortController(); writer.current = controller;
     setBusy(true); setError(null);
-    try { await reviseAttempt(attempt.id, answer, 0, requestId); setMode("idle"); setRequestId(newRequestId()); onRevised(); }
-    catch (failure) { setError(failure instanceof ApiError ? `${failure.message} Your answer is still here.` : "Couldn't save it. Your answer is still here."); }
-    finally { setBusy(false); }
+    try { await reviseAttempt(attempt.id, answer, 0, requestId, controller.signal); if (!controller.signal.aborted) { draft.clear(); setMode("idle"); onRevised(); } }
+    catch (failure) { if (!controller.signal.aborted) setError(failure instanceof ApiError ? `${failure.message} Your answer is still here.` : "Couldn't save it. Your answer is still here."); }
+    finally { writer.current = null; if (!controller.signal.aborted) setBusy(false); }
   };
 
   const show = async (asked: boolean) => {
+    if (writer.current) return;
+    const controller = new AbortController(); writer.current = controller;
     setBusy(true); setError(null); setMode("idle");
     try {
-      let current = await askRewrite(attempt.id, asked, newRequestId());
+      let current = await askRewrite(attempt.id, asked, newRequestId(), controller.signal);
+      if (controller.signal.aborted) return;
       for (let i = 0; current.state === "queued" && i < REWRITE_POLLS; i++) {
         setRewrite(current);
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        current = (await getRewrite(attempt.id)) ?? current;
+        await waitForRewrite(controller.signal);
+        if (controller.signal.aborted) return;
+        current = (await getRewrite(attempt.id, controller.signal)) ?? current;
       }
-      setRewrite(current);
-    } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't get a better version."); }
-    finally { setBusy(false); }
+      if (!controller.signal.aborted) setRewrite(current);
+    } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof ApiError ? failure.message : "Couldn't get a better version."); }
+    finally { writer.current = null; if (!controller.signal.aborted) setBusy(false); }
   };
 
   return <div className="repair-answer">
     {tried && <p className="muted">You've improved this answer; your new version is in the list.</p>}
     {mode === "idle" && <div className="card-actions">
-      <Button type="button" variant="outline" onClick={() => setMode("improve")}>Improve this answer</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => setMode("improve")}>Improve this answer</Button>
       <Button type="button" busy={busy} onClick={() => (tried ? void show(false) : setMode("confirm"))}>Show me a better version</Button>
     </div>}
     {mode === "confirm" && <div className="confirm-row" role="group" aria-label="Before you see it">
@@ -203,12 +258,14 @@ function RepairAnswer({ attempt, onRevised }: { attempt: Attempt; onRevised: () 
     </div>}
     {mode === "improve" && <form className="correct-form" onSubmit={improve}>
       <Field label="Your improved answer" hint="Saved as a new attempt and gets its own feedback. The original stays as it was.">
-        <textarea rows={6} value={answer} onChange={(e) => { setAnswer(e.target.value); setRequestId(newRequestId()); }} />
+        <textarea rows={6} disabled={busy} value={answer} onChange={(e) => { if (e.target.value === attempt.answer) draft.clear(); else draft.setValue({ base: attempt.answer, answer: e.target.value, requestId: newRequestId() }); setError(null); }} />
       </Field>
       <div className="card-actions">
         <Button type="submit" variant="primary" busy={busy} disabled={!answer.trim() || answer === attempt.answer}>Save improved answer</Button>
-        <Button type="button" onClick={() => setMode("idle")}>Cancel</Button>
+        <Button type="button" disabled={busy} onClick={() => setMode("idle")}>Cancel</Button>
+        {answer !== attempt.answer && <Button disabled={busy} onClick={() => { draft.clear(); setMode("idle"); setError(null); }}>Discard improved draft</Button>}
       </div>
+      <p className="muted">{draft.status === "unavailable" ? "Local recovery is unavailable. Keep this page open until saved." : draft.recovered && answer !== attempt.answer ? "Recovered your unfinished improved answer." : draft.status === "saved" ? "Improved answer draft saved on this device." : ""}</p>
     </form>}
     {rewrite && <RewriteView rewrite={rewrite} />}
     {error && <p className="field-error" role="alert">{error}</p>}

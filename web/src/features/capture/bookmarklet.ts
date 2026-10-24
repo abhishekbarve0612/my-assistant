@@ -1,6 +1,7 @@
 /** The capture bookmarklet and the device's capture token (V4 task K). */
 
 export const TOKEN_KEY = "assistant.captureToken";
+const DEVICE_KEY = "assistant.captureDevice";
 export const READY = "assistant-capture-ready";
 export const CAPTURE = "assistant-capture";
 
@@ -8,10 +9,17 @@ export function storedToken(): string | null {
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
 }
 
-export function storeToken(token: string | null) {
+export function storedDeviceId(): string | null {
+  try { return localStorage.getItem(DEVICE_KEY); } catch { return null; }
+}
+
+export function storeToken(token: string | null, deviceId?: string) {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+      if (deviceId) localStorage.setItem(DEVICE_KEY, deviceId);
+      else localStorage.removeItem(DEVICE_KEY);
+    } else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(DEVICE_KEY); }
   } catch { /* storage may be unavailable */ }
 }
 

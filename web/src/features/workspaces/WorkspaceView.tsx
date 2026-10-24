@@ -2,16 +2,18 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, createThread, createWorkspace, listThreads, newRequestId } from "../../api/client";
 import type { Thread, ThreadRole } from "../../api/contracts";
 import { Link, navigate, paths, type Route } from "../../router";
+import { DeferredPanel } from "../../ui/DeferredPanel";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
-import { ConversationView, ROLE_LABELS, ROLES } from "../conversation/ConversationView";
+import { ROLE_LABELS, ROLES } from "../conversation/ConversationView";
+import { DsaConversation } from "../dsa/DsaConversation";
 import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
-import { DecisionsView } from "../decisions/DecisionsView";
-import { WorkshopsView } from "../workshops/WorkshopsView";
 import { ReturnBrief } from "./ReturnBrief";
 import type { ShellData } from "./WorkspaceShell";
+const loadDecisions = () => import("../decisions/DecisionsView");
+const loadWorkshops = () => import("../workshops/WorkshopsView");
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
 export function WorkspacesIndex({ data }: { data: ShellData }) {
@@ -122,7 +124,7 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
         onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
       {threads === null && !error && <Loading />}
       {threads?.length === 0 && <EmptyState title="Start a thread">Ask a question about this subject, or name what you want to work on. Threads keep separate conversations in one workspace.</EmptyState>}
-      {conversationSeen && thread && <ConversationView key={thread.id} thread={thread} providerMode={data.providerMode} active={route.view === "conversation"} onThreadsChanged={() => void load()} />}
+      {conversationSeen && thread && <DsaConversation key={thread.id} thread={thread} providerMode={data.providerMode} active={route.view === "conversation"} onThreadsChanged={() => void load()} />}
       {threads && threads.length > 0 && route.threadId && !thread && <EmptyState title="Thread not found">Pick another thread from the list.</EmptyState>}
     </div>
     {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={route.view !== "material" && !(route.view === "conversation" && side)}>
@@ -130,8 +132,8 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     </div>}
     </div>
     {route.view === "practice" && <div className="practice-area"><PracticeView workspaceId={route.workspaceId} /></div>}
-    {route.view === "workshops" && <div className="practice-area"><WorkshopsView workspaceId={route.workspaceId} /></div>}
-    {route.view === "decisions" && <div className="practice-area"><DecisionsView workspaceId={route.workspaceId} /></div>}
+    {route.view === "workshops" && <div className="practice-area"><DeferredPanel name="workshops" load={loadWorkshops}>{({ WorkshopsView }) => <WorkshopsView workspaceId={route.workspaceId} />}</DeferredPanel></div>}
+    {route.view === "decisions" && <div className="practice-area"><DeferredPanel name="decision journal" load={loadDecisions}>{({ DecisionsView }) => <DecisionsView workspaceId={route.workspaceId} />}</DeferredPanel></div>}
   </section>;
 }
 

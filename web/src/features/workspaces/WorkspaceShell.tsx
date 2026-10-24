@@ -6,6 +6,8 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
 import { EmptyState } from "../../ui/Notice";
+import { DeferredPanel } from "../../ui/DeferredPanel";
+import { AppearanceLink } from "../../theme/AppearanceSettings";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
 import { InterviewView } from "../interview/InterviewView";
 import { LibraryView } from "../library/LibraryView";
@@ -80,11 +82,13 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
       <Button type="button" className="icon-button" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></Button>
       <span className="topbar-title">{areaTitle(route, workspaces)}</span>
       {health.provider_mode === "demo" && <span className="mode-chip">Demo</span>}
+      <AppearanceLink compact />
     </header>
     <aside className="rail">
       <div className="brand"><BrandMark /><span className="brand-name">Assistant</span></div>
       {nav}
       <div className="rail-bottom">
+        <AppearanceLink />
         {health.provider_mode === "demo" && <p className="mode-note"><span className="mode-chip">Demo</span> Replies are free placeholders until a live model is set up.</p>}
         {session.mode === "login" && <Button type="button" className="rail-link" onClick={() => void signOut()}><Icon name="logout" />Sign out</Button>}
       </div>
@@ -98,6 +102,8 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   </div>;
 }
 
+const loadDsa = () => import("../dsa/DsaView");
+
 function View({ route, data, onInboxChange }: { route: Route; data: ShellData; onInboxChange: () => void }) {
   switch (route.area) {
     case "today": return <TodayView data={data} />;
@@ -108,6 +114,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "onboarding": return <AboutMeRoute />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
     case "interview": return <InterviewView route={route} data={data} />;
+    case "dsa": return <DeferredPanel name="DSA practice" load={loadDsa}>{(module) => <module.DsaView data={data} threadId={route.threadId} />}</DeferredPanel>;
     case "settings": return <SettingsView providerMode={data.providerMode} onDataChanged={() => void data.reloadWorkspaces()} />;
     case "missing": return <section className="page"><EmptyState title="Nothing here" action={<Link className="button button-outline" to="/today">Go to Today</Link>}>This address doesn't match a page.</EmptyState></section>;
   }
@@ -118,6 +125,7 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/library", label: "Library", icon: "library", area: ["library"] },
   { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
+  { to: "/dsa", label: "DSA practice", icon: "workspace", area: ["dsa"] },
   { to: "/me", label: "Me", icon: "me", area: ["me", "onboarding"] },
 ];
 
@@ -150,5 +158,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", settings: "Settings", missing: "Assistant" }[route.area];
+  return { today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

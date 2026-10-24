@@ -1,0 +1,56 @@
+.dsa-home { max-width: 1000px; }
+.dsa-home > *, .dsa-context > *, .dsa-panel > * { min-width: 0; }
+.dsa-open { display: flex; align-items: end; gap: var(--space-3); }
+.dsa-open .field { flex: 1; min-width: 0; }
+.dsa-setup, .dsa-recovery, .dsa-paste, .dsa-panel, .dsa-recap { display: grid; gap: var(--space-4); margin-block: var(--space-5); }
+.dsa-setup form { display: grid; gap: var(--space-4); }
+.dsa-setup-grid, .dsa-filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.dsa-disclosure { border-block: 1px solid var(--line); padding-block: var(--space-2); }
+.dsa-disclosure > summary { min-height: 44px; display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-weight: 600; }
+.dsa-disclosure > summary::before { content: "+"; color: var(--muted); }
+.dsa-disclosure[open] > summary::before { content: "−"; }
+.dsa-disclosure > summary:hover { color: var(--primary); }
+.dsa-disclosure > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.dsa-problem { display: grid; gap: var(--space-4); padding-block: var(--space-3); line-height: 1.65; }
+.dsa-problem h4, .dsa-problem p { margin: 0; }
+.dsa-statement { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dsa-problem pre, .dsa-panel pre, .dsa-recap pre { max-width: 100%; overflow: auto; white-space: pre; padding: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control, 8px); font-size: .875rem; }
+.dsa-example dl { margin: 0; }
+.dsa-example dd { margin: 0; }
+.dsa-budget, .dsa-caution { padding: var(--space-3); border-inline-start: 3px solid var(--primary); background: var(--selected); overflow-wrap: anywhere; }
+.dsa-budget small { display: block; color: var(--muted); }
+.dsa-textarea { width: 100%; min-height: 160px; resize: none; }
+.dsa-code { font-family: ui-monospace, Menlo, monospace; min-height: 240px; }
+.dsa-heading-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.dsa-history { list-style: none; padding: 0; margin: 0; border-block-start: 1px solid var(--line); }
+.dsa-history-link { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-2); border-block-end: 1px solid var(--line); min-height: 44px; text-decoration: none; color: var(--text); overflow-wrap: anywhere; }
+.dsa-history-link:hover { background: var(--selected); }
+.dsa-history-link span, .dsa-history-link small { color: var(--muted); font-size: .875rem; }
+.dsa-context { padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--line); min-width: 0; }
+.dsa-context h3 { margin: 0; font-size: 1rem; }
+.dsa-context .dsa-panel { margin-block: var(--space-3); }
+.dsa-context-header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.dsa-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.dsa-steps li { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.dsa-steps li[aria-current="step"] { border-inline-start: 3px solid var(--primary); padding-inline-start: var(--space-3); }
+.dsa-steps small { color: var(--muted); }
+.dsa-flag { padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: 3px solid var(--primary); color: var(--text); background: var(--selected); font-size: .875rem; overflow-wrap: anywhere; }
+.dsa-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.dsa-mark { padding-block: var(--space-3); border-block-start: 2px solid var(--line); overflow-wrap: anywhere; }
+.dsa-mark h4 { margin: 0 0 var(--space-2); }
+.dsa-mark blockquote { margin: var(--space-3) 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--line); }
+.dsa-case { border: 1px solid var(--line); padding: var(--space-3); margin-block: var(--space-3); }
+.dsa-session-conversation { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.dsa-session-conversation > .conversation { flex: 1; min-height: 0; }
+.dsa-ordinary-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dsa-ordinary-conversation > .conversation { flex: 1; }
+/* Context owns its overflow. It must not force the composer below the viewport. */
+.dsa-session-conversation .dsa-context { max-height: min(45dvh, 480px); overflow: auto; }
+.dsa-session-conversation .dsa-context[hidden] { display: none; }
+@media (max-width: 760px) {
+  .dsa-open { flex-direction: column; align-items: stretch; }
+  .dsa-setup-grid, .dsa-filter-row, .dsa-marks { grid-template-columns: minmax(0, 1fr); }
+  .dsa-context { padding: var(--space-2) var(--space-3); }
+  .dsa-context-header { gap: var(--space-2); }
+  .dsa-heading-row { align-items: start; flex-wrap: wrap; }
+}

@@ -153,6 +153,39 @@ def test_note_marks_and_misconception_links_are_read(db, clock, owner):
     assert f"misconception:{m}" in by_ref[score]["categories"]
 
 
+def test_note_evidence_has_exact_owner_scoped_destinations(db, clock, owner, other_owner):
+    with db.write() as conn:
+        good, disputed = note_marks(conn, owner.owner_id, "workspace-a", at(1), [
+            ("good", "resize doubles the table", "Clear."),
+            ("mistake", "keys keep order", "No ordering guarantee."),
+        ])
+        note_marks(conn, other_owner.owner_id, "workspace-b", at(1), [
+            ("good", "another owner's quote", "Private."),
+        ])
+        conn.execute(
+            "INSERT INTO workspaces (id, owner_id, title, created_at, personal)"
+            " VALUES ('private-note-workspace', ?, 'Me', ?, 1)",
+            (owner.owner_id, at(30)),
+        )
+        note_marks(conn, owner.owner_id, "private-note-workspace", at(1), [
+            ("good", "personal quote", "Personal."),
+        ])
+        conn.execute(
+            "INSERT INTO disputes (id, owner_id, target_kind, target_id, reason, created_at)"
+            " VALUES ('note-dispute', ?, 'review_mark', ?, 'wrong', ?)",
+            (owner.owner_id, disputed, at(1)),
+        )
+        expected = conn.execute(
+            "SELECT n.id, n.note_id FROM note_reviews n JOIN review_marks m"
+            " ON m.review_id = n.id WHERE m.id = ?", (good,),
+        ).fetchone()
+    found = [e for e in entries(db, clock, owner) if e["source"] == "note_review"]
+    assert [e["ref"]["id"] for e in found] == [good]
+    assert found[0]["note_id"] == expected["note_id"]
+    assert found[0]["review_id"] == expected["id"]
+    assert found[0]["item"] == f"n:{expected['id']}"
+
+
 # The pattern rules
 
 

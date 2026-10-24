@@ -24,6 +24,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe("Model settings", () => {
+  it("explains the configured model, serving model and fallback separately", async () => {
+    vi.mocked(getModelSettings).mockResolvedValue({ primary: null, defaultPrimary: "offline", effective: catalog[2], serving: "daily-provider-model", fallback: catalog[0], stages: { background: catalog[0], light: catalog[0], policies: {} } });
+    render(<ModelSettings providerMode="live" />);
+    await screen.findByText("daily-provider-model");
+    expect(screen.getByText(/Configured model: Unavailable model/)).toBeTruthy();
+    expect(screen.getByText(/Fallback: Everyday/)).toBeTruthy();
+    expect(screen.getByText(/Background: Everyday/)).toBeTruthy();
+  });
+
+  it("shows chat-only limitations and refuses unpriced paid choices", async () => {
+    vi.mocked(getModelCatalog).mockResolvedValue([...catalog, { id: "unknown-price", label: "Price pending", provider: "Example", ready: true, costKind: "unpriced", tools: false }]);
+    vi.mocked(getModelSettings).mockResolvedValue({ primary: "unknown-price" });
+    render(<ModelSettings providerMode="live" />);
+    await screen.findByText(/Chat only: this model cannot use notes/);
+    expect(screen.getByText(/Paid replies are unavailable until a price is configured/)).toBeTruthy();
+    expect((screen.getByRole("option", { name: /Price pending/ }) as HTMLOptionElement).disabled).toBe(true);
+  });
+
   it("saves explicitly, confirms server state and announces the new saved model", async () => {
     const user = userEvent.setup();
     render(<ModelSettings providerMode="live" />);

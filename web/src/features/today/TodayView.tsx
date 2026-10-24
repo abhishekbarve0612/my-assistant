@@ -15,6 +15,9 @@ import { ReadinessTodayCard } from "./ReadinessTodayCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
 import { useLocalDate } from "./useLocalDate";
+import { DsaRevisit } from "../dsa/DsaRevisit";
+import { DeferredPanel } from "../../ui/DeferredPanel";
+const loadDebriefToday = () => import("../debrief/DebriefToday");
 
 /**
  * Today brings learning and personal items together: the catch-up card, where to resume, each
@@ -33,12 +36,14 @@ export function TodayView({ data }: { data: ShellData }) {
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <EveningSummaryCard key={`evening:${today}:${shown}`} />
+    <DeferredPanel name="daily debrief" load={loadDebriefToday}>{({ DebriefToday }) => <DebriefToday key={`debrief:${today}:${shown}`} onPlanChanged={refresh} />}</DeferredPanel>
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}
-    {!!data.workspaces?.length && <SuggestedSection key={`suggested:${shown}`} workspaces={data.workspaces} />}
+    {!!data.workspaces?.length && <SuggestedSection key={`suggested:${version}:${shown}`} workspaces={data.workspaces} />}
     <PersonalSection key={`${today}:${shown}`} />
     <ReadinessTodayCard key={`readiness:${shown}`} />
+    <DsaRevisit key={`dsa:${today}:${shown}`} />
   </section>;
 }
 
@@ -230,7 +235,7 @@ function SuggestedSection({ workspaces }: { workspaces: Workspace[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    listActions(undefined, "suggested").then((found) => setItems(found.filter((a) => !a.personal)), () => setItems([]));
+    listActions(undefined, "suggested").then((found) => setItems(found.filter((a) => !a.personal && !a.planned_on)), () => setItems([]));
   }, []);
   if (!items.length) return null;
 

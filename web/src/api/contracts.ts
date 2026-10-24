@@ -60,7 +60,7 @@ export interface Workspace {
   created_at: string;
 }
 
-export type ThreadRole = "tutor" | "coach" | "mentor" | "interviewer" | "thinking_partner";
+export type ThreadRole = "study" | "tutor" | "dsa_tutor" | "coach" | "mentor" | "interviewer" | "thinking_partner";
 
 export interface Thread {
   id: string;
@@ -230,6 +230,7 @@ export interface Job {
 
 export interface Message {
   id: string;
+  ordinal?: number;
   role: "user" | "assistant";
   text: string;
   created_at: string;

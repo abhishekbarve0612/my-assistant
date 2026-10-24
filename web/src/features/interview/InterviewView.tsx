@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, listInterviews, listQuestions, newRequestId, startInterview } from "../../api/client";
-import type { InterviewKind, InterviewLevel, InterviewSession } from "../../api/contracts";
-import { Link, navigate, paths, type Route } from "../../router";
+import type { InterviewKind, InterviewLevel, InterviewQuestion, InterviewSession } from "../../api/contracts";
+import { Link, navigate, paths, useSearch, type Route } from "../../router";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
@@ -58,6 +58,9 @@ function InterviewHome({ data }: { data: ShellData }) {
 }
 
 function SessionSetup({ data }: { data: ShellData }) {
+  const search = useSearch(); const query = new URLSearchParams(search);
+  const questionId = query.get("question"); const requestedWorkspace = query.get("workspace");
+  const [target, setTarget] = useState<InterviewQuestion | null>(null); const [targetError, setTargetError] = useState<string | null>(null);
   const workspaces = data.workspaces ?? [];
   const [workspaceId, setWorkspaceId] = useState("");
   const [kind, setKind] = useState<InterviewKind>("dsa");
@@ -70,7 +73,21 @@ function SessionSetup({ data }: { data: ShellData }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
-  const chosen = workspaceId || workspaces[0]?.id || "";
+  const chosen = workspaceId || requestedWorkspace || workspaces[0]?.id || "";
+  const validWorkspace = workspaces.some((w) => w.id === chosen);
+  const targetReady = !questionId || target?.id === questionId && !targetError;
+
+  useEffect(() => {
+    if (!questionId) { setTarget(null); setTargetError(null); return; }
+    let live = true; setTarget(null); setTargetError(null); setRequestId(newRequestId()); setWorkspaceId("");
+    listQuestions().then((items) => {
+      if (!live) return;
+      const q = items.find((q) => q.id === questionId && q.state !== "retired" && q.kind !== "unsorted");
+      if (!q || q.kind === "unsorted") { setTargetError("The cited question isn't available. Choose another question explicitly."); return; }
+      setTarget(q); setKind(q.kind); setLevel(q.level); setMode("practice"); setMinutes(TIMEBOX[q.kind]); setIncludePending(q.state === "pending");
+    }, () => { if (live) setTargetError("Couldn't read the cited question. Reopen this link to check it again."); });
+    return () => { live = false; };
+  }, [questionId, requestedWorkspace]);
 
   useEffect(() => {
     let live = true;
@@ -84,10 +101,10 @@ function SessionSetup({ data }: { data: ShellData }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!chosen || busy) return;
+    if (!validWorkspace || !targetReady || busy) return;
     setBusy(true); setError(null);
     try {
-      const session = await startInterview({ workspace_id: chosen, kind, level, mode, hint_policy: hints, timebox_minutes: minutes, include_pending: includePending }, requestId);
+      const session = await startInterview({ workspace_id: chosen, kind, level, mode, hint_policy: hints, timebox_minutes: minutes, include_pending: includePending, ...(questionId ? { question_ids: [questionId] } : {}) }, requestId);
       navigate(paths.interviewSession(session.id));
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Couldn't start the interview. Try again.");
@@ -96,11 +113,12 @@ function SessionSetup({ data }: { data: ShellData }) {
 
   return <section className="today-section" aria-labelledby="interview-setup-heading">
     <h2 id="interview-setup-heading">Start an interview</h2>
+    {questionId && <div className="card"><h3>Cited question</h3>{target?.id === questionId ? <p>{target.text}</p> : !targetError && <Loading label="Reading the cited question…" />}{targetError && <p role="alert">{targetError}</p>}{data.workspaces && !validWorkspace && <p role="alert">The linked learning workspace isn't available. Choose a workspace before starting.</p>}<Link to={paths.interview}>Choose another question</Link></div>}
     {!workspaces.length && <p className="muted">Create a workspace first; each interview keeps its conversation in one.</p>}
     <form className="interview-setup" onSubmit={submit}>
       <fieldset className="interview-field-group interview-focus"><legend>Topic and level</legend>
       <Field label="Kind">
-        <select value={kind} onChange={(e) => { const next = e.target.value as InterviewKind; change(setKind)(next); setMinutes(TIMEBOX[next]); }}>
+        <select value={kind} disabled={!!questionId} onChange={(e) => { const next = e.target.value as InterviewKind; change(setKind)(next); setMinutes(TIMEBOX[next]); }}>
           {KINDS.map((k) => <option key={k} value={k}>{KIND_TITLES[k]}</option>)}
         </select>
       </Field>
@@ -124,15 +142,16 @@ function SessionSetup({ data }: { data: ShellData }) {
       <Field label="Minutes">
         <input type="number" min={5} max={180} value={minutes} onChange={(e) => change(setMinutes)(Number(e.target.value))} />
       </Field>
-      {workspaces.length > 1 && <Field label="Workspace">
-        <select value={chosen} onChange={(e) => change(setWorkspaceId)(e.target.value)}>
+      {(workspaces.length > 1 || !!requestedWorkspace && !validWorkspace) && <Field label="Workspace">
+        <select value={validWorkspace ? chosen : ""} onChange={(e) => change(setWorkspaceId)(e.target.value)}>
+          {!validWorkspace && <option value="" disabled>Choose a learning workspace</option>}
           {workspaces.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}
         </select>
       </Field>}
       </fieldset>
       <label className="checkbox"><input type="checkbox" checked={includePending} onChange={(e) => change(setIncludePending)(e.target.checked)} /> Include questions still waiting for review</label>
       <div className="form-actions">
-        <Button type="submit" variant="primary" busy={busy} disabled={!chosen || available === 0 || minutes < 5 || minutes > 180}>Start interview</Button>
+        <Button type="submit" variant="primary" busy={busy} disabled={!validWorkspace || !targetReady || available === 0 || minutes < 5 || minutes > 180}>Start interview</Button>
         {available === 0 && <span className="muted">No {KIND_TITLES[kind]} questions yet. <Link to={paths.questions}>Add or import some</Link>.</span>}
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}

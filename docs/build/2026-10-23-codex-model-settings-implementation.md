@@ -4,6 +4,8 @@ Date: 2026-10-23. Owner: Codex. Frontend implemented locally at Abhishek's instr
 
 Follow-up status: [the frontend completion record](2026-10-23-codex-frontend-completion.md) supersedes this report’s known frontend failures and lists additional completed UI work.
 
+The backend sync and nested model/voice contract are now integrated; see [the current integration handoff](2026-10-23-codex-model-voice-integration.md). Provisional-adapter and missing-source statements below record the earlier delivery state.
+
 ## Delivered behavior
 
 Settings begins with Models: a saved-selection summary, labeled native primary-chat-model select, explicit Save model and Discard changes, and reset to Configured default (PUT primary=null). Provider readiness and pricing are shown only when recognized metadata exists. Unavailable options stay visible and disabled. Missing saved models remain visible rather than silently changing selection. Empty catalogs and missing API routes have useful recovery states and do not prevent using the rest of Settings.

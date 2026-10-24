@@ -129,13 +129,13 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return new ApiError({ code: "http_error", message: `The assistant server answered ${response.status}.`, retryable: response.status >= 500 }, response.status);
 }
 
-export async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal, options: { replay?: boolean } = {}): Promise<T> {
   let response: Response;
   try {
     response = await send(method, path, body, signal);
   } catch (error) {
     if (signal?.aborted) throw error;
-    const replayable = method !== "GET" && typeof body === "object" && body !== null && "request_id" in body;
+    const replayable = options.replay !== false && method !== "GET" && typeof body === "object" && body !== null && "request_id" in body;
     if (!replayable) throw offline();
     try { response = await send(method, path, body, signal); } catch { throw offline(); }
   }
@@ -150,6 +150,23 @@ export async function request<T>(method: Method, path: string, body?: unknown, s
 
 function offline(): ApiError {
   return new ApiError({ code: "offline", message: "Can't reach the assistant server.", retryable: true });
+}
+
+/** Explicit read-only downloads keep failures inside the app and share session handling. */
+export async function requestFile(path: string, accept: string, signal?: AbortSignal): Promise<Blob> {
+  let response: Response;
+  try { response = await fetch(`${BASE}${path}`, { method: "GET", credentials: "same-origin", headers: { Accept: accept }, signal }); }
+  catch (error) { if (signal?.aborted) throw error; throw offline(); }
+  if (!response.ok) {
+    const failure = await errorFrom(response);
+    if (failure.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED));
+    throw failure;
+  }
+  const blob = await response.blob();
+  if (!blob.size || !blob.type.toLowerCase().startsWith(accept)) {
+    throw new ApiError({ code: "invalid_download", message: "The server did not return the requested file. Try again." });
+  }
+  return blob;
 }
 
 /** Adds a fresh request ID unless the caller is replaying one. */
@@ -170,18 +187,18 @@ export const listThreads = (workspaceId: string) =>
 export const createThread = (workspaceId: string, title: string, role: ThreadRole, requestId?: string) =>
   request<Thread>("POST", `/workspaces/${enc(workspaceId)}/threads`, mutation({ title, role }, requestId));
 
-export const getSettings = () => request<DeliverySettings>("GET", "/settings");
-export const patchSettings = (changes: Partial<DeliverySettings>, requestId?: string) =>
-  request<DeliverySettings>("PATCH", "/settings", mutation(changes, requestId));
+export const getSettings = (signal?: AbortSignal) => request<DeliverySettings>("GET", "/settings", undefined, signal);
+export const patchSettings = (changes: Partial<DeliverySettings>, requestId?: string, signal?: AbortSignal) =>
+  request<DeliverySettings>("PATCH", "/settings", mutation(changes, requestId), signal);
 
-export const getBudgets = () => request<Budgets>("GET", "/budgets");
-export const patchBudgets = (limits: { session_limit_usd: string; day_limit_usd: string }, requestId?: string) =>
-  request<Budgets>("PATCH", "/budgets", mutation(limits, requestId));
+export const getBudgets = (signal?: AbortSignal) => request<Budgets>("GET", "/budgets", undefined, signal);
+export const patchBudgets = (limits: { session_limit_usd: string; day_limit_usd: string }, requestId?: string, signal?: AbortSignal) =>
+  request<Budgets>("PATCH", "/budgets", mutation(limits, requestId), signal);
 export const getUsage = () => request<UsageDay>("GET", "/usage");
 export const getUsageTraces = (days = 7) => request<UsageTraces>("GET", `/usage/traces?days=${days}`);
-export const getResearchSettings = () => request<ResearchSettings>("GET", "/research/settings");
-export const patchResearchSettings = (changes: Partial<Pick<ResearchSettings, "mode" | "brave_price_microusd" | "tavily_price_microusd">>) =>
-  request<ResearchSettings>("PATCH", "/research/settings", changes);
+export const getResearchSettings = (signal?: AbortSignal) => request<ResearchSettings>("GET", "/research/settings", undefined, signal);
+export const patchResearchSettings = (changes: Partial<Pick<ResearchSettings, "mode" | "brave_price_microusd" | "tavily_price_microusd">>, signal?: AbortSignal) =>
+  request<ResearchSettings>("PATCH", "/research/settings", changes, signal);
 
 export const getJob = (id: string) => request<Job>("GET", `/jobs/${enc(id)}`);
 export const cancelJob = (id: string) => request<Job>("POST", `/jobs/${enc(id)}/cancel`, mutation({}));
@@ -200,13 +217,13 @@ export const getProfile = () => request<ProfileResponse>("GET", "/profile");
 export const putProfile = (
   changes: Partial<Omit<Profile, "revision" | "onboarded_at">>,
   expectedRevision: string,
-  options: { completeOnboarding?: boolean; requestId?: string } = {},
+  options: { completeOnboarding?: boolean; requestId?: string; signal?: AbortSignal } = {},
 ) =>
   request<ProfileResponse>("PUT", "/profile", mutation({
     changes,
     expected_revision: expectedRevision,
     ...(options.completeOnboarding ? { complete_onboarding: true } : {}),
-  }, options.requestId));
+  }, options.requestId), options.signal);
 export const acceptProposal = (id: string, expectedRevision: string, value?: unknown) =>
   request<ProfileResponse>("POST", `/profile/proposals/${enc(id)}/accept`, mutation({
     expected_revision: expectedRevision,
@@ -261,20 +278,20 @@ export const decideCheckInProposal = (checkinId: string, proposalId: string, dec
 
 // Reminders (workstream C, Task 16).
 
-export const listReminders = (state?: Reminder["state"]) =>
-  request<{ items: Reminder[] }>("GET", `/reminders${state ? `?state=${state}` : ""}`).then((r) => r.items);
+export const listReminders = (state?: Reminder["state"], signal?: AbortSignal) =>
+  request<{ items: Reminder[] }>("GET", `/reminders${state ? `?state=${state}` : ""}`, undefined, signal).then((r) => r.items);
 export const getCatchUp = () => request<{ card: CatchUpCard | null }>("GET", "/reminders/catch-up").then((r) => r.card);
 export const dismissCatchUp = (cardId: string) => request<unknown>("POST", `/reminders/catch-up/${enc(cardId)}/dismiss`, mutation({}));
-export const getReminderSettings = () => request<ReminderSettings>("GET", "/reminders/settings");
-export const patchReminderSettings = (changes: Partial<ReminderSettings>) =>
-  request<ReminderSettings>("PATCH", "/reminders/settings", mutation(changes));
+export const getReminderSettings = (signal?: AbortSignal) => request<ReminderSettings>("GET", "/reminders/settings", undefined, signal);
+export const patchReminderSettings = (changes: Partial<ReminderSettings>, requestId?: string, signal?: AbortSignal) =>
+  request<ReminderSettings>("PATCH", "/reminders/settings", mutation(changes, requestId), signal);
 
 // Learning and continuity (workstream D, Tasks 11 and 15).
 
 export const listAttempts = (workspaceId: string) =>
   request<{ items: Attempt[] }>("GET", `/workspaces/${enc(workspaceId)}/attempts`).then((r) => r.items);
-export const recordAttempt = (workspaceId: string, input: { prompt: string; answer: string; hints_used: number; action_id?: string | null }, requestId: string) =>
-  request<AttemptResult>("POST", `/workspaces/${enc(workspaceId)}/attempts`, mutation(input, requestId));
+export const recordAttempt = (workspaceId: string, input: { prompt: string; answer: string; hints_used: number; action_id?: string | null }, requestId: string, signal?: AbortSignal) =>
+  request<AttemptResult>("POST", `/workspaces/${enc(workspaceId)}/attempts`, mutation(input, requestId), signal);
 export const disputeFeedback = (feedbackId: string, reason: string) =>
   request<unknown>("POST", `/attempt-feedback/${enc(feedbackId)}/dispute`, mutation({ reason }));
 export const decideRepair = (repairId: string, decision: "accept" | "dismiss") =>
@@ -324,9 +341,9 @@ export const getBookmark = (workspaceId: string) =>
 
 // Me (workstream D, Task 15).
 
-export const listRoutine = () => request<{ items: RoutineItem[] }>("GET", "/routine-items").then((r) => r.items);
-export const setRoutineEnabled = (itemId: string, enabled: boolean) =>
-  request<RoutineItem>("PATCH", `/routine-items/${enc(itemId)}`, mutation({ enabled }));
+export const listRoutine = (signal?: AbortSignal) => request<{ items: RoutineItem[] }>("GET", "/routine-items", undefined, signal).then((r) => r.items);
+export const setRoutineEnabled = (itemId: string, enabled: boolean, requestId?: string, signal?: AbortSignal) =>
+  request<RoutineItem>("PATCH", `/routine-items/${enc(itemId)}`, mutation({ enabled }, requestId), signal);
 export const listPractices = () => request<{ items: Practice[] }>("GET", "/me/practices").then((r) => r.items);
 export const addPractice = (input: Pick<Practice, "goal_id" | "title" | "minutes" | "smaller_version" | "smaller_minutes">) =>
   request<Practice>("POST", "/me/practices", mutation(input));
@@ -338,13 +355,13 @@ export const decideSuggestion = (id: string, decision: "accept" | "skip" | "done
   request<MentorSuggestion>("POST", `/me/suggestions/${enc(id)}/${decision}`, mutation({}));
 export const reportWellbeing = (kind: WellbeingSignal, goalId?: string | null) =>
   request<unknown>("POST", "/me/signals", mutation({ kind, ...(goalId ? { goal_id: goalId } : {}) }));
-export const listReflections = () => request<{ items: Reflection[] }>("GET", "/reflections").then((r) => r.items);
-export const addReflection = (message: string, nextStep?: string) =>
-  request<Reflection>("POST", "/reflections", mutation({ message, ...(nextStep ? { next_step: nextStep } : {}) }));
+export const listReflections = (signal?: AbortSignal) => request<{ items: Reflection[] }>("GET", "/reflections", undefined, signal).then((r) => r.items);
+export const addReflection = (message: string, nextStep?: string, requestId?: string, signal?: AbortSignal) =>
+  request<Reflection>("POST", "/reflections", mutation({ message, ...(nextStep ? { next_step: nextStep } : {}) }, requestId), signal);
 
 // Settings that belong to other modules: source folders (B) and calendar (C).
 
-export const listSourceFolders = () => request<{ items: SourceFolder[] }>("GET", "/source-folders").then((r) => r.items);
+export const listSourceFolders = (signal?: AbortSignal) => request<{ items: SourceFolder[] }>("GET", "/source-folders", undefined, signal).then((r) => r.items);
 export const addSourceFolder = (path: string, kind: SourceFolder["kind"]) =>
   request<SourceFolder>("POST", "/source-folders", mutation({ path, kind }));
 export const removeSourceFolder = (id: string) =>
@@ -407,14 +424,14 @@ export const noteDownloadUrl = (id: string, revision: string) => `${BASE}/notes/
 
 // Sources (workstream B).
 
-export const listSources = (workspaceId: string) =>
-  request<{ items: Source[] }>("GET", `/workspaces/${enc(workspaceId)}/sources`).then((r) => r.items);
-export const deleteSource = (id: string) => request<{ ok: true }>("DELETE", `/sources/${enc(id)}`, mutation({}));
+export const listSources = (workspaceId: string, signal?: AbortSignal) =>
+  request<{ items: Source[] }>("GET", `/workspaces/${enc(workspaceId)}/sources`, undefined, signal).then((r) => r.items);
+export const deleteSource = (id: string, requestId?: string, signal?: AbortSignal) => request<{ ok: true }>("DELETE", `/sources/${enc(id)}`, mutation({}, requestId), signal);
 export const getSourceLocation = (sourceId: string, locationId: string, revision?: string | null) =>
   request<SourceLocation>("GET", `/sources/${enc(sourceId)}/locations/${enc(locationId)}${revision ? `?revision=${enc(revision)}` : ""}`);
 
 /** Uploads a file or pasted text. Multipart, so it bypasses the JSON helper but keeps its rules. */
-export async function addSource(workspaceId: string, input: { file: File } | { text: string; name?: string }, requestId = newRequestId()): Promise<IngestionResult> {
+export async function addSource(workspaceId: string, input: { file: File } | { text: string; name?: string }, requestId = newRequestId(), signal?: AbortSignal): Promise<IngestionResult> {
   const form = new FormData();
   form.set("request_id", requestId);
   if ("file" in input) form.set("file", input.file);
@@ -425,10 +442,14 @@ export async function addSource(workspaceId: string, input: { file: File } | { t
   let response: Response;
   try {
     response = await fetch(`${BASE}/workspaces/${enc(workspaceId)}/sources`, {
-      method: "POST", body: form, credentials: "same-origin", headers: { "X-Assistant-Request": "1", Accept: "application/json" },
+      method: "POST", body: form, credentials: "same-origin", signal, headers: { "X-Assistant-Request": "1", Accept: "application/json" },
     });
-  } catch { throw offline(); }
-  if (!response.ok) throw await errorFrom(response);
+  } catch (error) { if (signal?.aborted) throw error; throw offline(); }
+  if (!response.ok) {
+    const failure = await errorFrom(response);
+    if (failure.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED));
+    throw failure;
+  }
   return (await response.json()) as IngestionResult;
 }
 
@@ -436,7 +457,7 @@ export async function addSource(workspaceId: string, input: { file: File } | { t
 
 export const requestReview = (noteId: string, against: MaterialRef[] = []) =>
   request<ReviewJob>("POST", `/notes/${enc(noteId)}/reviews`, mutation({ against }));
-export const getReview = (noteId: string, reviewId: string) => request<NoteReview>("GET", `/notes/${enc(noteId)}/reviews/${enc(reviewId)}`);
+export const getReview = (noteId: string, reviewId: string, signal?: AbortSignal) => request<NoteReview>("GET", `/notes/${enc(noteId)}/reviews/${enc(reviewId)}`, undefined, signal);
 export const acceptReview = (reviewId: string, expectedNoteRevision: string) =>
   request<LibraryResult>("POST", `/reviews/${enc(reviewId)}/accept`, mutation({ expected_note_revision: expectedNoteRevision }));
 export const disputeMark = (reviewId: string, markId: string, reason: string) =>
@@ -476,10 +497,10 @@ export const startInterview = (input: StartInterview, requestId?: string) =>
   request<InterviewSession>("POST", "/interview/sessions", mutation(input, requestId));
 export const listInterviews = (workspaceId?: string) =>
   request<{ items: InterviewSession[] }>("GET", `/interview/sessions${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
-export const getInterview = (id: string) => request<InterviewSession>("GET", `/interview/sessions/${enc(id)}`);
+export const getInterview = (id: string, signal?: AbortSignal) => request<InterviewSession>("GET", `/interview/sessions/${enc(id)}`, undefined, signal);
 export type InterviewAction = "pause" | "resume" | "next" | "hint" | "switch" | "end";
-export const interviewAction = (id: string, action: InterviewAction, requestId?: string) =>
-  request<InterviewSession>("POST", `/interview/sessions/${enc(id)}/${action}`, mutation({}, requestId));
+export const interviewAction = (id: string, action: InterviewAction, requestId?: string, signal?: AbortSignal) =>
+  request<InterviewSession>("POST", `/interview/sessions/${enc(id)}/${action}`, mutation({}, requestId), signal);
 export const getInterviewFeedback = (id: string) => request<InterviewFeedback>("GET", `/interview/sessions/${enc(id)}/feedback`);
 export const retryInterviewFeedback = (id: string, requestId?: string) =>
   request<InterviewFeedback>("POST", `/interview/sessions/${enc(id)}/feedback/retry`, mutation({}, requestId));
@@ -523,19 +544,19 @@ export interface NewDecision {
   review_on?: string | null;
   thread_id?: string | null;
 }
-export const listDecisions = (workspaceId: string) =>
-  request<{ items: Decision[] }>("GET", `/workspaces/${enc(workspaceId)}/decisions`).then((r) => r.items);
-export const saveDecision = (workspaceId: string, input: NewDecision, requestId?: string) =>
-  request<Decision>("POST", `/workspaces/${enc(workspaceId)}/decisions`, mutation(input, requestId));
-export const reviewDecision = (id: string, outcome: string, assumptionsHeld: boolean[], requestId?: string) =>
-  request<Decision>("POST", `/decisions/${enc(id)}/review`, mutation({ outcome, assumptions_held: assumptionsHeld }, requestId));
+export const listDecisions = (workspaceId: string, signal?: AbortSignal) =>
+  request<{ items: Decision[] }>("GET", `/workspaces/${enc(workspaceId)}/decisions`, undefined, signal).then((r) => r.items);
+export const saveDecision = (workspaceId: string, input: NewDecision, requestId?: string, signal?: AbortSignal) =>
+  request<Decision>("POST", `/workspaces/${enc(workspaceId)}/decisions`, mutation(input, requestId), signal);
+export const reviewDecision = (id: string, outcome: string, assumptionsHeld: boolean[], requestId?: string, signal?: AbortSignal) =>
+  request<Decision>("POST", `/decisions/${enc(id)}/review`, mutation({ outcome, assumptions_held: assumptionsHeld }, requestId), signal);
 
-export const reviseAttempt = (attemptId: string, answer: string, hintsUsed: number, requestId?: string) =>
-  request<Attempt>("POST", `/attempts/${enc(attemptId)}/revisions`, mutation({ answer, hints_used: hintsUsed }, requestId));
-export const askRewrite = (attemptId: string, asked: boolean, requestId?: string) =>
-  request<{ rewrite: AnswerRewrite }>("POST", `/attempts/${enc(attemptId)}/rewrite`, mutation({ asked }, requestId)).then((r) => r.rewrite);
-export const getRewrite = (attemptId: string) =>
-  request<{ rewrite: AnswerRewrite | null }>("GET", `/attempts/${enc(attemptId)}/rewrite`).then((r) => r.rewrite);
+export const reviseAttempt = (attemptId: string, answer: string, hintsUsed: number, requestId?: string, signal?: AbortSignal) =>
+  request<Attempt>("POST", `/attempts/${enc(attemptId)}/revisions`, mutation({ answer, hints_used: hintsUsed }, requestId), signal);
+export const askRewrite = (attemptId: string, asked: boolean, requestId?: string, signal?: AbortSignal) =>
+  request<{ rewrite: AnswerRewrite }>("POST", `/attempts/${enc(attemptId)}/rewrite`, mutation({ asked }, requestId), signal).then((r) => r.rewrite);
+export const getRewrite = (attemptId: string, signal?: AbortSignal) =>
+  request<{ rewrite: AnswerRewrite | null }>("GET", `/attempts/${enc(attemptId)}/rewrite`, undefined, signal).then((r) => r.rewrite);
 
 // Workshop Partner (V3 Phase E).
 
@@ -545,11 +566,11 @@ export interface NewWorkshop {
   /** His own steps; without them the assistant plans it. */
   steps?: { title: string; task: string; checks: string[] }[];
 }
-export const listWorkshops = (workspaceId: string) =>
-  request<{ items: Workshop[] }>("GET", `/workspaces/${enc(workspaceId)}/workshops`).then((r) => r.items);
-export const createWorkshop = (workspaceId: string, input: NewWorkshop, requestId?: string) =>
-  request<Workshop>("POST", `/workspaces/${enc(workspaceId)}/workshops`, mutation(input, requestId));
-export const getWorkshop = (id: string) => request<Workshop>("GET", `/workshops/${enc(id)}`);
+export const listWorkshops = (workspaceId: string, signal?: AbortSignal) =>
+  request<{ items: Workshop[] }>("GET", `/workspaces/${enc(workspaceId)}/workshops`, undefined, signal).then((r) => r.items);
+export const createWorkshop = (workspaceId: string, input: NewWorkshop, requestId?: string, signal?: AbortSignal) =>
+  request<Workshop>("POST", `/workspaces/${enc(workspaceId)}/workshops`, mutation(input, requestId), signal);
+export const getWorkshop = (id: string, signal?: AbortSignal) => request<Workshop>("GET", `/workshops/${enc(id)}`, undefined, signal);
 export const workshopAction = (id: string, action: "retry" | "archive", requestId?: string) =>
   request<Workshop>("POST", `/workshops/${enc(id)}/${action}`, mutation({}, requestId));
 export const workshopHint = (stepId: string, requestId?: string) =>
@@ -573,8 +594,8 @@ export const getReturnBrief = (workspaceId: string) =>
 
 // Evidence-based look-backs (V3 Phase F).
 
-export const getLookBackEvery = () => request<{ every_days: number }>("GET", "/lookbacks/settings").then((r) => r.every_days);
-export const setLookBackEvery = (everyDays: 0 | 7 | 14 | 30) =>
-  request<{ every_days: number }>("PUT", "/lookbacks/settings", { every_days: everyDays }).then((r) => r.every_days);
-export const listLookBacks = () => request<{ items: LookBack[] }>("GET", "/lookbacks").then((r) => r.items);
-export const createLookBack = (days?: 7 | 14 | 30) => request<LookBack>("POST", "/lookbacks", { days: days ?? null });
+export const getLookBackEvery = (signal?: AbortSignal) => request<{ every_days: number }>("GET", "/lookbacks/settings", undefined, signal).then((r) => r.every_days);
+export const setLookBackEvery = (everyDays: 0 | 7 | 14 | 30, signal?: AbortSignal) =>
+  request<{ every_days: number }>("PUT", "/lookbacks/settings", { every_days: everyDays }, signal).then((r) => r.every_days);
+export const listLookBacks = (signal?: AbortSignal) => request<{ items: LookBack[] }>("GET", "/lookbacks", undefined, signal).then((r) => r.items);
+export const createLookBack = (days?: 7 | 14 | 30, signal?: AbortSignal) => request<LookBack>("POST", "/lookbacks", { days: days ?? null }, signal);

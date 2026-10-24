@@ -1,0 +1,245 @@
+/* Hallmark · macrostructure: Workbench · tone: owner-selected DIY Projects presets
+ * Palette and typography reference: diy-projects/guide; layouts adapted to Assistant.
+ * Pre-emit critique: P4 H4 E4 S5 R4 V5. Rendered verification remains outstanding. */
+:root, [data-skin] {
+  --paper: #f7f7f0; --surface: #fffefa; --text: #273126; --muted: #5c6650;
+  --line: #dfe4d6; --rail-surface: #eef1e7; --primary: #687d3d;
+  --primary-hover: #52672e; --on-primary: #ffffff; --selected: #e7eddc; --focus: #52672e;
+  --font-body: "Roboto Variable", "Segoe UI", sans-serif;
+  --font-display: var(--font-body); --font-reading: Georgia, "Times New Roman", serif;
+  --font-code: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius-control: 12px; --radius-card: 14px; --radius-composer: 24px;
+  --heading-weight: 400; --heading-tracking: -.025em;
+  --control-line: color-mix(in srgb, var(--text) 55%, var(--surface));
+  --hover: color-mix(in srgb, var(--primary) 10%, var(--paper));
+  --subtle: color-mix(in srgb, var(--text) 4%, var(--surface));
+  --scroll-thumb: color-mix(in srgb, var(--text) 35%, var(--paper));
+  --scroll-thumb-hover: color-mix(in srgb, var(--text) 55%, var(--paper));
+  --danger: #9f4138; --danger-surface: #faf1ea; --danger-line: #c88a80;
+  --warning: #6a5124; --warning-surface: #f6f1df; --warning-line: #b8a46a;
+  --info: #2f5f99; --info-surface: #e4ecf6; --info-line: #88a6c8;
+  --success: #356331; --success-surface: #e3eedd; --success-line: #79a073;
+  --tooltip-surface: #273126; --tooltip-text: #fffefa;
+  --shadow: #00000024; --backdrop: #00000066; --document-paper: #ffffff;
+}
+:root[data-mode="dark"], [data-skin][data-mode="dark"] {
+  --paper: #181d17; --surface: #20271e; --text: #edf1e7; --muted: #bac5ae;
+  --line: #3d4936; --rail-surface: #1e241b; --primary: #b3c98d;
+  --primary-hover: #c9dda6; --on-primary: #172010; --selected: #2d3b24; --focus: #c9dda6;
+  --danger: #ffb5a8; --danger-surface: #3b2724; --danger-line: #bd746a;
+  --warning: #edcb88; --warning-surface: #352e20; --warning-line: #a18b5b;
+  --info: #aacdf5; --info-surface: #233141; --info-line: #799dc6;
+  --success: #b3dba5; --success-surface: #253421; --success-line: #6f9d63;
+  --tooltip-surface: #edf1e7; --tooltip-text: #181d17;
+  --shadow: #00000066; --backdrop: #00000099;
+}
+
+[data-skin="vellum"] {
+  --paper: #f8f5ee;
+  --surface: #fcfaf6;
+  --text: #121b27;
+  --muted: #3d4652;
+  --line: #d5d0c8;
+  --rail-surface: #f1ede4;
+  --primary: #e0570f;
+  --primary-hover: #ac3300;
+  --on-primary: #08121f;
+  --selected: #ffe8d7;
+  --focus: #c23f00;
+  --font-display: Georgia, "Times New Roman", serif; --font-body: "Roboto Variable", sans-serif; --font-reading: Georgia, serif;
+  --radius-control: 3px; --radius-card: 4px; --radius-composer: 8px; --heading-weight: 400;
+}
+
+[data-skin="vellum"][data-mode="dark"] {
+  --paper: #0c121a;
+  --surface: #161d28;
+  --text: #ede9e1;
+  --muted: #c2bdb4;
+  --line: #29313b;
+  --rail-surface: #131a24;
+  --primary: #f3813f;
+  --primary-hover: #fa995a;
+  --on-primary: #080e16;
+  --selected: #301e12;
+  --focus: #fa934e;
+}
+
+[data-skin="cobalt"] {
+  --paper: #f8fafd;
+  --surface: #fcfdfe;
+  --text: #192029;
+  --muted: #353b44;
+  --line: #dce0e5;
+  --rail-surface: #f0f3f7;
+  --primary: #0063e1;
+  --primary-hover: #005ccc;
+  --on-primary: #f8fafd;
+  --selected: #e3f0ff;
+  --focus: #0076ed;
+  --font-display: "Space Grotesk", sans-serif; --font-body: "Roboto Variable", sans-serif; --font-reading: "Roboto Variable", sans-serif;
+  --radius-control: 6px; --radius-card: 8px; --radius-composer: 10px; --heading-weight: 600;
+}
+
+[data-skin="cobalt"][data-mode="dark"] {
+  --paper: #0b1016;
+  --surface: #141920;
+  --text: #ebeff2;
+  --muted: #b9bec6;
+  --line: #262c34;
+  --rail-surface: #13171f;
+  --primary: #4998fe;
+  --primary-hover: #78b3ff;
+  --on-primary: #060b14;
+  --selected: #13243c;
+  --focus: #5ca6ff;
+}
+
+[data-skin="brutal"] {
+  --paper: #f4f2e9;
+  --surface: #fcfaf6;
+  --text: #110c09;
+  --muted: #2d2823;
+  --line: #15110d;
+  --rail-surface: #e9e6db;
+  --primary: #d40e14;
+  --primary-hover: #bb0000;
+  --on-primary: #faf8f1;
+  --selected: #ffd7c9;
+  --focus: #c20000;
+  --font-display: "Archivo", Impact, sans-serif; --font-body: "Archivo", sans-serif; --font-reading: "Archivo", sans-serif;
+  --radius-control: 0px; --radius-card: 0px; --radius-composer: 0px; --heading-weight: 800;
+}
+
+[data-skin="brutal"][data-mode="dark"] {
+  --paper: #0c0806;
+  --surface: #15110d;
+  --text: #f1efe6;
+  --muted: #d0cec7;
+  --line: #eae8df;
+  --rail-surface: #18130e;
+  --primary: #c91114;
+  --primary-hover: #fd765d;
+  --on-primary: #faf8f1;
+  --selected: #491511;
+  --focus: #fd765d;
+}
+
+[data-skin="grid"] {
+  --paper: #f4f6f8;
+  --surface: #fbfcfe;
+  --text: #0e1216;
+  --muted: #34383d;
+  --line: #d0d3d6;
+  --rail-surface: #eceef0;
+  --primary: #b8e948;
+  --primary-hover: #326402;
+  --on-primary: #0e1216;
+  --selected: #e6f7c3;
+  --focus: #3f7b04;
+  --font-display: "IBM Plex Sans", sans-serif; --font-body: "IBM Plex Sans", sans-serif; --font-reading: "IBM Plex Sans", sans-serif;
+  --radius-control: 2px; --radius-card: 3px; --radius-composer: 4px; --heading-weight: 600;
+}
+
+[data-skin="grid"][data-mode="dark"] {
+  --paper: #0b0c0e;
+  --surface: #111315;
+  --text: #eceff1;
+  --muted: #bbbec1;
+  --line: #26292d;
+  --rail-surface: #121416;
+  --primary: #b5e544;
+  --primary-hover: #b5e058;
+  --on-primary: #0a0e11;
+  --selected: #202b06;
+  --focus: #b5e058;
+}
+
+[data-skin="studio"] {
+  --paper: #f8f7f3;
+  --surface: #fcfcf9;
+  --text: #181611;
+  --muted: #42403a;
+  --line: #d9d7d3;
+  --rail-surface: #f1efea;
+  --primary: #1f6b41;
+  --primary-hover: #095c34;
+  --on-primary: #faf8f5;
+  --selected: #e0f2e6;
+  --focus: #1f6b41;
+  --font-display: "Instrument Serif", Georgia, serif; --font-body: "Roboto Variable", sans-serif; --font-reading: Georgia, serif;
+  --radius-control: 3px; --radius-card: 4px; --radius-composer: 8px; --heading-weight: 400;
+}
+
+[data-skin="studio"][data-mode="dark"] {
+  --paper: #0e0d0a;
+  --surface: #151410;
+  --text: #eeede8;
+  --muted: #c2c1bd;
+  --line: #2d2b27;
+  --rail-surface: #161511;
+  --primary: #68b986;
+  --primary-hover: #7bc495;
+  --on-primary: #080c09;
+  --selected: #13271a;
+  --focus: #6ebf8c;
+}
+
+[data-skin="atelier"] {
+  --paper: #faf3e8;
+  --surface: #fdf9f2;
+  --text: #251a15;
+  --muted: #483d36;
+  --line: #d8d0c4;
+  --rail-surface: #f2eadd;
+  --primary: #b97515;
+  --primary-hover: #914b00;
+  --on-primary: #1e130e;
+  --selected: #f9e7cc;
+  --focus: #9d5300;
+  --font-display: "Cormorant Garamond", Georgia, serif; --font-body: "EB Garamond", Georgia, serif; --font-reading: "EB Garamond", Georgia, serif;
+  --radius-control: 2px; --radius-card: 3px; --radius-composer: 5px; --heading-weight: 600;
+}
+
+[data-skin="atelier"][data-mode="dark"] {
+  --paper: #120d09;
+  --surface: #19140f;
+  --text: #ece7dd;
+  --muted: #c6c0b6;
+  --line: #342c26;
+  --rail-surface: #1b1510;
+  --primary: #daa24f;
+  --primary-hover: #e4b066;
+  --on-primary: #160d07;
+  --selected: #2f2110;
+  --focus: #e1ad63;
+}
+
+[data-skin="garden"] {
+  --paper: #f6f5e8;
+  --surface: #fbfaf3;
+  --text: #162316;
+  --muted: #364131;
+  --line: #d3d4c4;
+  --rail-surface: #eceddd;
+  --primary: #3e7d30;
+  --primary-hover: #1e6626;
+  --on-primary: #f9f9f1;
+  --selected: #dfeece;
+  --focus: #27762f;
+  --font-display: "Fraunces", Georgia, serif; --font-body: "Literata", Georgia, serif; --font-reading: "Literata", Georgia, serif;
+  --radius-control: 16px; --radius-card: 20px; --radius-composer: 24px; --heading-weight: 500;
+}
+
+[data-skin="garden"][data-mode="dark"] {
+  --paper: #09120b;
+  --surface: #0f1911;
+  --text: #edece0;
+  --muted: #c4c5b7;
+  --line: #253127;
+  --rail-surface: #101a12;
+  --primary: #86bd67;
+  --primary-hover: #99cc7c;
+  --on-primary: #071009;
+  --selected: #182914;
+  --focus: #96c979;
+}

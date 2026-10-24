@@ -28,6 +28,7 @@ describe("sources", () => {
     expect(folderItem.textContent).toContain("From /Users/a/notes/web");
     expect(within(folderItem as HTMLElement).queryByRole("button", { name: /Remove/ })).toBeNull();
     await user.click(within(uploadItem as HTMLElement).getByRole("button", { name: "Remove paxos.pdf" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Remove paxos.pdf?" })).getByRole("button", { name: "Remove source" }));
     await waitFor(() => expect(fake.sources.map((s) => s.id)).toEqual(["s1"]));
     expect(within(region).getByText(/12 added/)).toBeTruthy();
     expect(within(region).getByText(/1 skipped/)).toBeTruthy();

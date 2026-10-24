@@ -1,0 +1,219 @@
+{
+  "id": "parking",
+  "title": "Parking lot",
+  "summary": "Spots on levels, vehicles that fit some spot types, tickets in and receipts out, and two swappable strategies: which spot to give, and how to price a stay.",
+  "scope": [
+    "src/main/java/dev/citypass/parking/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/citypass/common/ManualClock.java",
+      "why": "a clock you move by hand, used in Main"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/citypass/parking/SpotType.java",
+    "src/main/java/dev/citypass/parking/VehicleType.java",
+    "src/main/java/dev/citypass/parking/Vehicle.java",
+    "src/main/java/dev/citypass/parking/Spot.java",
+    "src/main/java/dev/citypass/parking/Ticket.java",
+    "src/main/java/dev/citypass/parking/Receipt.java",
+    "src/main/java/dev/citypass/parking/SpotSelector.java",
+    "src/main/java/dev/citypass/parking/NearestSpotSelector.java",
+    "src/main/java/dev/citypass/parking/PricingPolicy.java",
+    "src/main/java/dev/citypass/parking/HourlyPricing.java",
+    "src/main/java/dev/citypass/parking/ParkingLot.java"
+  ],
+  "shows": [
+    "Strategy (selection and pricing)",
+    "enums with data",
+    "synchronized entry points"
+  ],
+  "left_out": [
+    "payment at the exit",
+    "monthly passes",
+    "a display board of free spots per level",
+    "lost tickets",
+    "several gates with their own clocks"
+  ],
+  "tasks": [
+    {
+      "id": "hourly",
+      "kind": "build",
+      "title": "Price a parking stay by the hour",
+      "brief": "Charge per started hour, with a rate per spot type and the first 15 minutes free.",
+      "minutes": 20,
+      "teaches": [
+        "Strategy",
+        "rounding up integer division",
+        "Duration"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/parking/HourlyPricing.java",
+          "method": "price",
+          "step": 1,
+          "todo": "Free up to and including 15 minutes. Otherwise rate x started hours\n(61 minutes is 2 hours). A spot type with no rate is a setup mistake: fail loudly."
+        }
+      ],
+      "steps": [
+        {
+          "title": "price",
+          "task": "Fill in HourlyPricing.price.",
+          "files": [
+            "src/main/java/dev/citypass/parking/HourlyPricing.java"
+          ],
+          "hints": [
+            "Think about 15, 16, 60 and 61 minutes.",
+            "Started hours is a ceiling division: (minutes + 59) / 60.",
+            "if (stayed.compareTo(GRACE) <= 0) return 0; ... return ((stayed.toMinutes() + 59) / 60) * rate;"
+          ],
+          "checks": [
+            "15 minutes is free, 16 is charged",
+            "61 minutes is two hours",
+            "A missing rate throws",
+            "Works in paise (long), no doubles"
+          ]
+        }
+      ],
+      "ask": [
+        "Where would a daily maximum go?"
+      ],
+      "written_for": "deb1a4522b1f"
+    },
+    {
+      "id": "selector",
+      "kind": "build",
+      "title": "Choose the best spot for a vehicle",
+      "brief": "Give each vehicle its best-fitting spot type first, then the lowest level, then the spot nearest the gate.",
+      "minutes": 25,
+      "teaches": [
+        "Strategy",
+        "Comparator chains",
+        "Optional"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/parking/NearestSpotSelector.java",
+          "method": "choose",
+          "step": 1,
+          "todo": "Among free spots that fit: best spot type for this vehicle first (its fits()\norder), then lowest level, then nearest the gate. Empty when there are none."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/parking/ParkingLot.java",
+          "method": "park",
+          "step": 2,
+          "todo": "Refuse a plate that's already inside. Collect free spots that fit, ask the selector,\noccupy the spot, open a ticket (T1, T2...) and return it; empty when nothing fits."
+        }
+      ],
+      "steps": [
+        {
+          "title": "choose",
+          "task": "Fill in NearestSpotSelector.choose.",
+          "files": [
+            "src/main/java/dev/citypass/parking/NearestSpotSelector.java"
+          ],
+          "hints": [
+            "A car should take a compact spot before a large one.",
+            "The index of a spot type in vehicle.type().fits() is its preference.",
+            "stream().min(Comparator.<Spot>comparingInt(s -> preference.indexOf(s.type())).thenComparingInt(Spot::level).thenComparingInt(Spot::distanceFromGate))"
+          ],
+          "checks": [
+            "Best fit wins over distance",
+            "Ties broken by level, then distance",
+            "Returns Optional.empty() when the list is empty"
+          ]
+        },
+        {
+          "title": "park",
+          "task": "Fill in ParkingLot.park.",
+          "files": [
+            "src/main/java/dev/citypass/parking/ParkingLot.java"
+          ],
+          "hints": [
+            "The lot decides which spots are candidates; the selector only picks.",
+            "park is synchronized, so check, choose and occupy happen together.",
+            "Spot spot = chosen.get(); spot.occupy(vehicle); Ticket t = new Ticket(\"T\" + ticketNumbers.incrementAndGet(), vehicle, spot.id(), spot.type(), clock.instant());"
+          ],
+          "checks": [
+            "Duplicate plates are refused",
+            "Only free spots that fit are offered",
+            "The ticket is remembered so leave() can find it"
+          ]
+        }
+      ],
+      "ask": [
+        "Why is the selector given only free spots that fit?"
+      ],
+      "written_for": "14766003916b"
+    },
+    {
+      "id": "ev",
+      "kind": "extend",
+      "title": "Add EV charging spots",
+      "brief": "Add EV spots and electric cars. An electric car prefers an EV spot but may use a compact or large one; nothing else may use an EV spot. Main.java already parks an EV, so it compiles once step 1 is done.",
+      "minutes": 25,
+      "teaches": [
+        "extending enums",
+        "open/closed"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/parking/SpotType.java",
+          "with": "parking.ev/SpotType.java",
+          "step": 1
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/parking/VehicleType.java",
+          "with": "parking.ev/VehicleType.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "EV spots and cars",
+          "task": "Add SpotType.EV and VehicleType.ELECTRIC_CAR.",
+          "files": [
+            "src/main/java/dev/citypass/parking/SpotType.java",
+            "src/main/java/dev/citypass/parking/VehicleType.java"
+          ],
+          "hints": [
+            "The fits list is the whole rule.",
+            "Order in fits() is preference.",
+            "ELECTRIC_CAR(SpotType.EV, SpotType.COMPACT, SpotType.LARGE)"
+          ],
+          "checks": [
+            "Only ELECTRIC_CAR lists EV",
+            "EV is its first preference"
+          ]
+        },
+        {
+          "title": "Charging fee",
+          "task": "Charge EV spots an extra flat charging fee on top of the hourly price, without changing HourlyPricing.",
+          "files": [
+            "src/main/java/dev/citypass/parking/ChargingFee.java"
+          ],
+          "hints": [
+            "Wrap the pricing policy you already have.",
+            "A decorator: a PricingPolicy holding a PricingPolicy.",
+            "return inner.price(type, stayed) + (type == SpotType.EV && inner.price(type, stayed) > 0 ? feePaise : 0);"
+          ],
+          "checks": [
+            "HourlyPricing is unchanged",
+            "Only EV spots pay the fee",
+            "Free stays stay free (or he says why not)"
+          ]
+        }
+      ],
+      "ask": [
+        "Did selection need any change? Why not?"
+      ],
+      "written_for": "cd922bf2c984"
+    }
+  ]
+}

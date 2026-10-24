@@ -1,0 +1,153 @@
+{
+  "id": "rooms",
+  "title": "Meeting rooms",
+  "summary": "One calendar per room, bookings kept sorted by start in a TreeMap so a clash check looks only at the two neighbours, and a scheduler that picks the smallest free room.",
+  "scope": [
+    "src/main/java/dev/citypass/rooms/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/citypass/rooms/MeetingRoom.java",
+    "src/main/java/dev/citypass/rooms/Slot.java",
+    "src/main/java/dev/citypass/rooms/RoomBooking.java",
+    "src/main/java/dev/citypass/rooms/RoomCalendar.java",
+    "src/main/java/dev/citypass/rooms/RoomScheduler.java"
+  ],
+  "shows": [
+    "half-open intervals",
+    "TreeMap floorEntry and ceilingEntry",
+    "best-fit choice"
+  ],
+  "left_out": [
+    "recurring meetings",
+    "time zones",
+    "moving a booking",
+    "equipment (screens, video)"
+  ],
+  "tasks": [
+    {
+      "id": "overlap",
+      "kind": "build",
+      "title": "Check a room is free in O(log n)",
+      "brief": "Write the overlap test for half-open slots, then the clash check that looks only at the bookings just before and just after.",
+      "minutes": 30,
+      "teaches": [
+        "intervals",
+        "TreeMap",
+        "O(log n) lookups"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/rooms/Slot.java",
+          "method": "overlaps",
+          "step": 1,
+          "todo": "Half-open [start, end): 9-10 and 10-11 don't overlap."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/rooms/RoomCalendar.java",
+          "method": "isFree",
+          "step": 2,
+          "todo": "Bookings never overlap each other, so only two can clash with the new slot:\nthe one starting at or before its start, and the one starting at or after it."
+        }
+      ],
+      "steps": [
+        {
+          "title": "overlaps",
+          "task": "Fill in Slot.overlaps.",
+          "files": [
+            "src/main/java/dev/citypass/rooms/Slot.java"
+          ],
+          "hints": [
+            "Draw the cases: before, after, touching, inside, around.",
+            "Two intervals overlap when each starts before the other ends.",
+            "return start.isBefore(other.end) && other.start.isBefore(end);"
+          ],
+          "checks": [
+            "Touching slots don't overlap",
+            "Containment counts as overlap"
+          ]
+        },
+        {
+          "title": "isFree",
+          "task": "Fill in RoomCalendar.isFree.",
+          "files": [
+            "src/main/java/dev/citypass/rooms/RoomCalendar.java"
+          ],
+          "hints": [
+            "Don't loop over every booking.",
+            "TreeMap has floorEntry and ceilingEntry.",
+            "var before = byStart.floorEntry(slot.start()); var after = byStart.ceilingEntry(slot.start()); check each with overlaps."
+          ],
+          "checks": [
+            "Looks at no more than two bookings",
+            "Handles no neighbour on either side"
+          ]
+        }
+      ],
+      "ask": [
+        "Why can only the two neighbours clash?"
+      ],
+      "written_for": "3f3d0b1163c3"
+    },
+    {
+      "id": "from-list",
+      "kind": "refactor",
+      "title": "Replace the booking list with a sorted map",
+      "brief": "RoomCalendar keeps bookings in a list and scans all of them on every check. Keep them sorted by start so a check and a day's list are cheap.",
+      "minutes": 30,
+      "teaches": [
+        "TreeMap",
+        "choosing a data structure",
+        "refactoring"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/rooms/RoomCalendar.java",
+          "with": "rooms.from-list/RoomCalendar.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "A sorted map",
+          "task": "Store bookings in a TreeMap by start time and rewrite isFree to check only the neighbours.",
+          "files": [
+            "src/main/java/dev/citypass/rooms/RoomCalendar.java"
+          ],
+          "hints": [
+            "Bookings in one room never overlap, so start times are unique.",
+            "floorEntry and ceilingEntry give the neighbours.",
+            "private final TreeMap<LocalDateTime, RoomBooking> byStart = new TreeMap<>();"
+          ],
+          "checks": [
+            "Keyed by start time",
+            "isFree checks at most two bookings"
+          ]
+        },
+        {
+          "title": "A day's bookings",
+          "task": "Rewrite bookingsOn with subMap instead of scanning and sorting.",
+          "files": [
+            "src/main/java/dev/citypass/rooms/RoomCalendar.java"
+          ],
+          "hints": [
+            "The map is already in order.",
+            "subMap(from, to) is a view of a range.",
+            "return new ArrayList<>(byStart.subMap(dayStart, dayStart.plusDays(1)).values());"
+          ],
+          "checks": [
+            "No sort",
+            "Returns a copy, not the view"
+          ]
+        }
+      ],
+      "ask": [
+        "What does cancel cost now, and could it be cheaper?"
+      ],
+      "written_for": "9745b41c5834"
+    }
+  ]
+}

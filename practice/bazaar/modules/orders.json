@@ -1,0 +1,349 @@
+{
+  "id": "orders",
+  "title": "Orders",
+  "summary": "An immutable-looking order built with a Builder, its life (placed, paid, shipped, delivered, cancelled) as State objects, and events published after each move.",
+  "scope": [
+    "src/main/java/dev/bazaar/orders/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/common/Money.java",
+      "why": "totals"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/orders/OrderLine.java",
+    "src/main/java/dev/bazaar/orders/OrderStatus.java",
+    "src/main/java/dev/bazaar/orders/state/OrderState.java",
+    "src/main/java/dev/bazaar/orders/state/BaseState.java",
+    "src/main/java/dev/bazaar/orders/state/PlacedState.java",
+    "src/main/java/dev/bazaar/orders/state/PaidState.java",
+    "src/main/java/dev/bazaar/orders/state/ShippedState.java",
+    "src/main/java/dev/bazaar/orders/Order.java",
+    "src/main/java/dev/bazaar/orders/OrderService.java",
+    "src/main/java/dev/bazaar/orders/events/OrderPlaced.java",
+    "src/main/java/dev/bazaar/orders/OrderController.java"
+  ],
+  "shows": [
+    "State",
+    "Builder",
+    "domain events",
+    "invariants in the constructor"
+  ],
+  "left_out": [
+    "returns and refunds",
+    "partial shipments",
+    "storing orders in a database",
+    "order history per customer",
+    "who may ship or cancel"
+  ],
+  "tasks": [
+    {
+      "id": "state",
+      "kind": "refactor",
+      "title": "Replace the status switch with State objects",
+      "brief": "Order keeps its status as an enum and every move switches on it. Move each state's rules into its own class so Order has no switch.",
+      "minutes": 50,
+      "teaches": [
+        "State pattern",
+        "polymorphism over conditionals"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/OrderState.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/BaseState.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/PlacedState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/PaidState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/ShippedState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/DeliveredState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/orders/state/CancelledState.java",
+          "step": 2
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "with": "orders.state/Order.java",
+          "step": 3
+        }
+      ],
+      "steps": [
+        {
+          "title": "The state interface",
+          "task": "Create OrderState (status, pay, ship, deliver, cancel, each returning the next state) and a BaseState that refuses every move.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/state/OrderState.java",
+            "src/main/java/dev/bazaar/orders/state/BaseState.java"
+          ],
+          "hints": [
+            "Each move returns the state you end up in.",
+            "BaseState throws IllegalOrderMove for everything; states override only what they allow.",
+            "public OrderState pay() { throw new IllegalOrderMove(status(), \"paid\"); }"
+          ],
+          "checks": [
+            "Each move returns an OrderState",
+            "BaseState refuses all moves by default"
+          ]
+        },
+        {
+          "title": "Five states",
+          "task": "Write PlacedState, PaidState, ShippedState, DeliveredState and CancelledState.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/state/PlacedState.java",
+            "src/main/java/dev/bazaar/orders/state/PaidState.java",
+            "src/main/java/dev/bazaar/orders/state/ShippedState.java",
+            "src/main/java/dev/bazaar/orders/state/DeliveredState.java",
+            "src/main/java/dev/bazaar/orders/state/CancelledState.java"
+          ],
+          "hints": [
+            "Read the switch cases in Order: each case becomes one class.",
+            "Placed can pay or cancel; paid can ship or cancel; shipped can deliver.",
+            "PaidState.ship() returns new ShippedState(); cancel() returns new CancelledState()."
+          ],
+          "checks": [
+            "Only allowed moves are overridden",
+            "Delivered and Cancelled allow nothing",
+            "Each status() returns its OrderStatus"
+          ]
+        },
+        {
+          "title": "Order delegates",
+          "task": "Make Order hold an OrderState and delegate each move to it.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/Order.java"
+          ],
+          "hints": [
+            "The switches go away entirely.",
+            "Start with new PlacedState(); status() asks the state.",
+            "public void ship() { state = state.ship(); }"
+          ],
+          "checks": [
+            "No switch on status left in Order",
+            "status() comes from the state"
+          ]
+        }
+      ],
+      "ask": [
+        "What do you touch to add a RETURN_REQUESTED state now, compared to before?"
+      ],
+      "written_for": "d88be6b21656"
+    },
+    {
+      "id": "builder",
+      "kind": "build",
+      "title": "Build orders with a Builder",
+      "brief": "Orders have many parts and must be valid once built. Write the Builder's setters, its build() checks, and use it from OrderService.place.",
+      "minutes": 35,
+      "teaches": [
+        "Builder",
+        "fluent interfaces",
+        "validating invariants"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "id",
+          "step": 1,
+          "todo": "Remember the id, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "customer",
+          "step": 1,
+          "todo": "Remember the customer id, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "line",
+          "step": 1,
+          "todo": "Add an OrderLine, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "discount",
+          "step": 1,
+          "todo": "Remember the discount, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "shipTo",
+          "step": 1,
+          "todo": "Remember the address, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "placedAt",
+          "step": 1,
+          "todo": "Remember the time, return this.",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/Order.java",
+          "method": "build",
+          "step": 2,
+          "todo": "Refuse a missing id, customer, address or time, and an order with no lines.\nThen return new Order(this).",
+          "class": "Builder"
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/orders/OrderService.java",
+          "method": "place",
+          "step": 3,
+          "todo": "Build the order (id \"ord-\" + a short UUID, the clock's instant), add every line,\nsave it, publish OrderPlaced, return it."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Setters that chain",
+          "task": "Fill in the six Builder methods.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/Order.java"
+          ],
+          "hints": [
+            "Each one sets a field and returns the builder.",
+            "line() creates an OrderLine and adds it to the list.",
+            "public Builder shipTo(String address) { this.shippingAddress = address; return this; }"
+          ],
+          "checks": [
+            "Every setter returns this",
+            "line() appends rather than replaces"
+          ]
+        },
+        {
+          "title": "build() checks",
+          "task": "Fill in Builder.build.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/Order.java"
+          ],
+          "hints": [
+            "An Order must be valid from the moment it exists.",
+            "Objects.requireNonNull for the parts, and a check that lines isn't empty.",
+            "if (lines.isEmpty()) throw new IllegalStateException(\"an order needs at least one line\"); return new Order(this);"
+          ],
+          "checks": [
+            "Missing parts are refused",
+            "An order with no lines is refused",
+            "It calls the private Order constructor"
+          ]
+        },
+        {
+          "title": "Use it",
+          "task": "Fill in OrderService.place.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/OrderService.java"
+          ],
+          "hints": [
+            "Read OrderService's comment about events.",
+            "Build, save, publish, return, in that order.",
+            "Order order = orders.save(builder.build()); events.publishEvent(new OrderPlaced(order.id(), customerId, order.total().amount()));"
+          ],
+          "checks": [
+            "Uses the builder",
+            "Saves before publishing",
+            "Publishes OrderPlaced"
+          ]
+        }
+      ],
+      "ask": [
+        "Why a builder and not a constructor with seven parameters?"
+      ],
+      "written_for": "b0c3a070dabd"
+    },
+    {
+      "id": "deliver",
+      "kind": "extend",
+      "title": "Add delivery and returns",
+      "brief": "Orders can be marked delivered by the state, but nothing calls it. Add the delivery flow end to end, then a return request after delivery.",
+      "minutes": 45,
+      "teaches": [
+        "State pattern",
+        "domain events",
+        "extending without breaking"
+      ],
+      "edits": [],
+      "steps": [
+        {
+          "title": "Deliver",
+          "task": "Add OrderService.deliver, an OrderDelivered event and POST /orders/{id}/deliver.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/OrderService.java",
+            "src/main/java/dev/bazaar/orders/OrderController.java",
+            "src/main/java/dev/bazaar/orders/events/OrderDelivered.java"
+          ],
+          "hints": [
+            "Copy the shape of ship().",
+            "The event is a record like OrderShipped.",
+            "Order order = get(orderId); order.deliver(); events.publishEvent(new OrderDelivered(order.id(), order.customerId()));"
+          ],
+          "checks": [
+            "deliver() goes through the order's state",
+            "An OrderDelivered event is published",
+            "The endpoint returns an OrderView"
+          ]
+        },
+        {
+          "title": "Returns",
+          "task": "Add RETURN_REQUESTED: only a delivered order can ask for a return.",
+          "files": [
+            "src/main/java/dev/bazaar/orders/OrderStatus.java",
+            "src/main/java/dev/bazaar/orders/state/OrderState.java",
+            "src/main/java/dev/bazaar/orders/state/BaseState.java",
+            "src/main/java/dev/bazaar/orders/state/DeliveredState.java",
+            "src/main/java/dev/bazaar/orders/state/ReturnRequestedState.java",
+            "src/main/java/dev/bazaar/orders/Order.java"
+          ],
+          "hints": [
+            "A new move means one new method on the interface, refused by default.",
+            "Add requestReturn() to OrderState and BaseState; only DeliveredState overrides it.",
+            "DeliveredState.requestReturn() returns new ReturnRequestedState(); Order.requestReturn() { state = state.requestReturn(); }"
+          ],
+          "checks": [
+            "Only DELIVERED allows a return",
+            "Every other state refuses through BaseState",
+            "No switch was added anywhere"
+          ]
+        }
+      ],
+      "ask": [
+        "How many existing classes did the return change touch, and why so few?"
+      ],
+      "written_for": "26b8cf744def"
+    }
+  ]
+}

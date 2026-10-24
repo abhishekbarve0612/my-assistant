@@ -1,0 +1,335 @@
+{
+  "id": "pricing",
+  "title": "Pricing",
+  "summary": "Discounts as a Chain of Responsibility (site sale, coupon, loyalty), coupons as Strategies, and a Decorator that caps any discount.",
+  "scope": [
+    "src/main/java/dev/bazaar/pricing/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/common/Money.java",
+      "why": "all the arithmetic"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/pricing/PricingContext.java",
+    "src/main/java/dev/bazaar/pricing/Quote.java",
+    "src/main/java/dev/bazaar/pricing/DiscountPolicy.java",
+    "src/main/java/dev/bazaar/pricing/PercentOffCoupon.java",
+    "src/main/java/dev/bazaar/pricing/FlatOffCoupon.java",
+    "src/main/java/dev/bazaar/pricing/CappedDiscount.java",
+    "src/main/java/dev/bazaar/pricing/CouponBook.java",
+    "src/main/java/dev/bazaar/pricing/PriceTally.java",
+    "src/main/java/dev/bazaar/pricing/DiscountStep.java",
+    "src/main/java/dev/bazaar/pricing/SiteSaleStep.java",
+    "src/main/java/dev/bazaar/pricing/CouponStep.java",
+    "src/main/java/dev/bazaar/pricing/LoyaltyStep.java",
+    "src/main/java/dev/bazaar/pricing/PricingService.java"
+  ],
+  "shows": [
+    "Strategy",
+    "Chain of Responsibility",
+    "Decorator",
+    "open/closed principle"
+  ],
+  "left_out": [
+    "coupon expiry and usage limits",
+    "per-product or per-category discounts",
+    "tax",
+    "coupons stored in a database",
+    "buy-one-get-one"
+  ],
+  "tasks": [
+    {
+      "id": "strategy",
+      "kind": "refactor",
+      "title": "Turn coupon ifs into strategies",
+      "brief": "CouponStep decides every coupon with an if/else on its code. Make each kind of coupon a DiscountPolicy and look coupons up in a CouponBook.",
+      "minutes": 50,
+      "teaches": [
+        "Strategy",
+        "open/closed",
+        "Decorator (light)"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/DiscountPolicy.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/NoDiscount.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/PercentOffCoupon.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/FlatOffCoupon.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/CappedDiscount.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/CouponBook.java",
+          "step": 3
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/pricing/CouponStep.java",
+          "with": "pricing.strategy/CouponStep.java",
+          "step": 4
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/pricing/PricingService.java",
+          "with": "pricing.strategy/PricingService.java",
+          "step": 4
+        }
+      ],
+      "steps": [
+        {
+          "title": "The strategy interface",
+          "task": "Create DiscountPolicy (discountFor(PricingContext), label()) and a NoDiscount (a single INSTANCE) that returns ZERO.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/DiscountPolicy.java",
+            "src/main/java/dev/bazaar/pricing/NoDiscount.java"
+          ],
+          "hints": [
+            "What does every branch of the if/else compute?",
+            "One method for the amount, one for the label shown to the shopper.",
+            "public interface DiscountPolicy { Money discountFor(PricingContext context); String label(); }"
+          ],
+          "checks": [
+            "DiscountPolicy has discountFor and label",
+            "NoDiscount returns Money.ZERO"
+          ]
+        },
+        {
+          "title": "Concrete coupons",
+          "task": "Write PercentOffCoupon, FlatOffCoupon and CappedDiscount (wraps another policy and caps it at a percent of the subtotal).",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/PercentOffCoupon.java",
+            "src/main/java/dev/bazaar/pricing/FlatOffCoupon.java",
+            "src/main/java/dev/bazaar/pricing/CappedDiscount.java"
+          ],
+          "hints": [
+            "Each branch of the old if becomes a class; records work well.",
+            "A flat coupon must not take more than the subtotal; CappedDiscount holds a DiscountPolicy.",
+            "CappedDiscount.discountFor: inner.discountFor(context).min(context.subtotal().percent(maxPercent))"
+          ],
+          "checks": [
+            "Percent and flat are separate classes",
+            "Flat off never exceeds the subtotal",
+            "CappedDiscount wraps any policy and keeps its label"
+          ]
+        },
+        {
+          "title": "The coupon book",
+          "task": "Create CouponBook: find(code) returns a DiscountPolicy (NoDiscount for an unknown or null code), isExclusive(code) for coupons that stop later discounts.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/CouponBook.java"
+          ],
+          "hints": [
+            "A map from code to policy.",
+            "Make it a @Component so CouponStep can get it injected; normalise the code's case.",
+            "Map.of(\"SAVE10\", new CappedDiscount(new PercentOffCoupon(\"SAVE10\", 10), 30), ...)"
+          ],
+          "checks": [
+            "Codes are matched case-insensitively",
+            "Unknown or null codes give NoDiscount, never null",
+            "Exclusive coupons are listed in one place"
+          ]
+        },
+        {
+          "title": "Use it",
+          "task": "Rewrite CouponStep to ask the book, and pass the book in from PricingService.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/CouponStep.java",
+            "src/main/java/dev/bazaar/pricing/PricingService.java"
+          ],
+          "hints": [
+            "CouponStep should no longer mention any coupon by name.",
+            "find the policy, apply it to what's left (a PricingContext with tally.total()), stop the chain if it's exclusive.",
+            "DiscountPolicy coupon = coupons.find(context.couponCode()); tally.take(coupon.label(), coupon.discountFor(onWhatsLeft)); if (coupons.isExclusive(...)) tally.stop();"
+          ],
+          "checks": [
+            "No coupon codes in CouponStep",
+            "Adding a coupon touches only CouponBook",
+            "Exclusive coupons still stop the chain"
+          ]
+        }
+      ],
+      "ask": [
+        "What does adding a 'free shipping' coupon touch now?",
+        "Why is the cap a decorator rather than an if inside each coupon?"
+      ],
+      "written_for": "a61d2899cedd"
+    },
+    {
+      "id": "chain",
+      "kind": "build",
+      "title": "Write the discount chain",
+      "brief": "Discounts run as a chain: site sale, then coupon, then loyalty. Each step can take a discount and decide whether the next one runs.",
+      "minutes": 45,
+      "teaches": [
+        "Chain of Responsibility",
+        "Template Method (handle)",
+        "abstract classes"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/DiscountStep.java",
+          "method": "then",
+          "step": 1,
+          "todo": "Remember the next step and return it, so steps chain: a.then(b).then(c)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/DiscountStep.java",
+          "method": "handle",
+          "step": 1,
+          "todo": "Apply this step; then pass the tally on to next, unless it was stopped."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/SiteSaleStep.java",
+          "method": "apply",
+          "step": 2,
+          "todo": "Take the site-wide sale percent off what's left, when a sale is on."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/CouponStep.java",
+          "method": "apply",
+          "step": 2,
+          "todo": "Find the coupon in the book, take its discount, stop the chain if it's exclusive."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/LoyaltyStep.java",
+          "method": "apply",
+          "step": 2,
+          "todo": "Take the tier's loyaltyPercent() off what's left."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/pricing/PricingService.java",
+          "method": "quote",
+          "step": 3,
+          "todo": "Build sale -> coupon -> loyalty, run it on a new PriceTally, return the Quote."
+        }
+      ],
+      "steps": [
+        {
+          "title": "The chain itself",
+          "task": "Fill in DiscountStep.then and handle.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/DiscountStep.java"
+          ],
+          "hints": [
+            "handle is final: subclasses only write apply.",
+            "then returns the step you pass in, which is what lets calls chain.",
+            "apply(context, tally); if (next != null && !tally.isStopped()) next.handle(context, tally);"
+          ],
+          "checks": [
+            "then returns the next step",
+            "handle calls apply then next",
+            "A stopped tally doesn't reach later steps"
+          ]
+        },
+        {
+          "title": "The three steps",
+          "task": "Fill in the three apply methods.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/SiteSaleStep.java",
+            "src/main/java/dev/bazaar/pricing/CouponStep.java",
+            "src/main/java/dev/bazaar/pricing/LoyaltyStep.java"
+          ],
+          "hints": [
+            "Each discount is taken off what's left, not the original subtotal.",
+            "PriceTally has total() (what's left), take(label, amount) and stop().",
+            "Loyalty: int p = context.tier().loyaltyPercent(); if (p > 0) tally.take(context.tier() + \" member\", tally.total().percent(p));"
+          ],
+          "checks": [
+            "Each step works on tally.total(), what's left",
+            "Zero discounts aren't recorded",
+            "An exclusive coupon calls stop()"
+          ]
+        },
+        {
+          "title": "Wire it",
+          "task": "Fill in PricingService.quote.",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/PricingService.java"
+          ],
+          "hints": [
+            "The order of the chain is a business decision; keep it in one place.",
+            "Build the first step and chain the rest with then.",
+            "DiscountStep first = new SiteSaleStep(siteSalePercent); first.then(new CouponStep(coupons)).then(new LoyaltyStep()); first.handle(context, tally); return tally.toQuote();"
+          ],
+          "checks": [
+            "Order is sale, coupon, loyalty",
+            "Returns tally.toQuote()"
+          ]
+        }
+      ],
+      "ask": [
+        "What changes if loyalty should come before coupons?",
+        "Why is handle final?"
+      ],
+      "written_for": "dfbf2e92d65c"
+    },
+    {
+      "id": "decorator",
+      "kind": "build",
+      "title": "Cap discounts with a decorator",
+      "brief": "Coupons are capped at 30% of the subtotal, but CappedDiscount is missing. Write it as a decorator around any DiscountPolicy.",
+      "minutes": 20,
+      "teaches": [
+        "Decorator",
+        "composition over inheritance"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/pricing/CappedDiscount.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "CappedDiscount",
+          "task": "Create CappedDiscount(DiscountPolicy inner, int maxPercent).",
+          "files": [
+            "src/main/java/dev/bazaar/pricing/CappedDiscount.java"
+          ],
+          "hints": [
+            "It is a DiscountPolicy and has a DiscountPolicy.",
+            "Ask the inner policy, then take the smaller of that and the cap.",
+            "public Money discountFor(PricingContext c) { return inner.discountFor(c).min(c.subtotal().percent(maxPercent)); } label() returns inner.label()"
+          ],
+          "checks": [
+            "Implements DiscountPolicy and wraps one",
+            "Never more than maxPercent of the subtotal",
+            "Keeps the inner label",
+            "CouponBook compiles unchanged"
+          ]
+        }
+      ],
+      "ask": [
+        "How would you add 'only on orders above ₹500' the same way?"
+      ],
+      "written_for": "3e857e3d622e"
+    }
+  ]
+}

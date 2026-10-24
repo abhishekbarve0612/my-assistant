@@ -1,0 +1,190 @@
+{
+  "id": "cart",
+  "title": "Cart",
+  "summary": "A cart that guards its own rules: quantities, a line limit, merging repeats. The service only loads the cart and calls it.",
+  "scope": [
+    "src/main/java/dev/bazaar/cart/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/catalog/CatalogService.java",
+      "why": "looks up the product's name and price"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/common/Money.java",
+      "why": "line totals"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/cart/CartLine.java",
+    "src/main/java/dev/bazaar/cart/Cart.java",
+    "src/main/java/dev/bazaar/cart/CartService.java",
+    "src/main/java/dev/bazaar/cart/CartView.java",
+    "src/main/java/dev/bazaar/cart/CartController.java"
+  ],
+  "shows": [
+    "encapsulation",
+    "rich domain model vs anemic",
+    "immutable value objects (CartLine)",
+    "defensive copies"
+  ],
+  "left_out": [
+    "saving carts in the database",
+    "guest carts and merging on login",
+    "price changes after adding",
+    "stock checks when adding"
+  ],
+  "tasks": [
+    {
+      "id": "encapsulate",
+      "kind": "refactor",
+      "title": "Move the cart rules into the cart",
+      "brief": "Today Cart is a bag of public fields and CartService enforces every rule (and gets one wrong). Make Cart guard itself so nobody can break it.",
+      "minutes": 45,
+      "teaches": [
+        "encapsulation",
+        "tell, don't ask",
+        "rich domain model"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/cart/Cart.java",
+          "with": "cart.encapsulate/Cart.java",
+          "step": 1
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/cart/CartService.java",
+          "with": "cart.encapsulate/CartService.java",
+          "step": 2
+        }
+      ],
+      "steps": [
+        {
+          "title": "A cart that guards itself",
+          "task": "Make the fields private and add add(), changeQuantity() and remove() that enforce the rules: 1-10 per line, at most 20 lines, repeats merge.",
+          "files": [
+            "src/main/java/dev/bazaar/cart/Cart.java"
+          ],
+          "hints": [
+            "Every rule in CartService today belongs on Cart.",
+            "Return a copy from lines() so callers can't change the cart through it.",
+            "A private static checkQuantity(int) shared by add and changeQuantity keeps the rule in one place."
+          ],
+          "checks": [
+            "No public mutable fields",
+            "Quantity 1-10 is checked in one place",
+            "At most 20 different products",
+            "lines() returns an unmodifiable copy"
+          ]
+        },
+        {
+          "title": "A thin service",
+          "task": "Rewrite CartService so it looks things up and calls the cart, with no rules of its own. Find the bug the old changeQuantity had.",
+          "files": [
+            "src/main/java/dev/bazaar/cart/CartService.java"
+          ],
+          "hints": [
+            "The service should read like: find the product, cart.add(...).",
+            "Compare the old changeQuantity's checks with the rule list in Cart's comment.",
+            "The old version let quantity 0 through as a line instead of removing it; Cart.changeQuantity now handles 0."
+          ],
+          "checks": [
+            "No quantity or line-count checks left in the service",
+            "Quantity 0 removes the line",
+            "Each method is a few lines"
+          ]
+        }
+      ],
+      "ask": [
+        "Where would a new rule (max ₹1 lakh per cart) go now?",
+        "What did the old design let a controller do that it shouldn't?"
+      ],
+      "written_for": "ceb0703ee85c"
+    },
+    {
+      "id": "rules",
+      "kind": "build",
+      "title": "Write the cart's rules",
+      "brief": "Cart's mutating methods and totals are blank. Write them so the cart keeps its invariants on its own.",
+      "minutes": 30,
+      "teaches": [
+        "encapsulation",
+        "invariants",
+        "streams"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cart/Cart.java",
+          "method": "add",
+          "step": 1,
+          "todo": "If the product is already in the cart, add to its quantity; check 1-10\non the new quantity; refuse a 21st different product (RuleViolation)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cart/Cart.java",
+          "method": "changeQuantity",
+          "step": 1,
+          "todo": "Refuse a product not in the cart; 0 removes the line; otherwise check 1-10."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cart/Cart.java",
+          "method": "subtotal",
+          "step": 2,
+          "todo": "Sum every line's total (Money.ZERO to start)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cart/Cart.java",
+          "method": "itemCount",
+          "step": 2,
+          "todo": "Total quantity across lines."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Add and change",
+          "task": "Fill in add and changeQuantity.",
+          "files": [
+            "src/main/java/dev/bazaar/cart/Cart.java"
+          ],
+          "hints": [
+            "CartLine is immutable; it has withQuantity.",
+            "Work out the new quantity first, check it, then check the line limit only for a new product.",
+            "int q = (existing == null ? 0 : existing.quantity()) + quantity; checkQuantity(q); if (existing == null && lines.size() >= MAX_LINES) throw ..."
+          ],
+          "checks": [
+            "Repeats merge into one line",
+            "The 1-10 rule uses checkQuantity",
+            "The line limit applies only to new products",
+            "0 in changeQuantity removes the line"
+          ]
+        },
+        {
+          "title": "Totals",
+          "task": "Fill in subtotal and itemCount.",
+          "files": [
+            "src/main/java/dev/bazaar/cart/Cart.java"
+          ],
+          "hints": [
+            "Each line knows its own total.",
+            "Stream the values; reduce for Money, mapToInt for counts.",
+            "lines.values().stream().map(CartLine::lineTotal).reduce(Money.ZERO, Money::plus)"
+          ],
+          "checks": [
+            "subtotal uses Money, not double",
+            "An empty cart is ZERO and 0"
+          ]
+        }
+      ],
+      "ask": [
+        "Why is CartLine immutable?",
+        "Why does lines() return a copy?"
+      ],
+      "written_for": "c263f71b95c3"
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "id": "cache",
+  "title": "Cache",
+  "summary": "An LRU cache (hash map plus doubly linked list) and a caching proxy in front of the product lookup, with hit and miss counts.",
+  "scope": [
+    "src/main/java/dev/bazaar/cache/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/catalog/ProductRepository.java",
+      "why": "where misses go"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/cache/ProductSummary.java",
+    "src/main/java/dev/bazaar/cache/ProductLookup.java",
+    "src/main/java/dev/bazaar/cache/DbProductLookup.java",
+    "src/main/java/dev/bazaar/cache/LruCache.java",
+    "src/main/java/dev/bazaar/cache/CachingProductLookup.java",
+    "src/main/java/dev/bazaar/cache/ProductSummaryController.java"
+  ],
+  "shows": [
+    "LRU eviction",
+    "doubly linked list with sentinels",
+    "Proxy",
+    "Spring @Primary"
+  ],
+  "left_out": [
+    "expiry (TTL)",
+    "invalidating on product change",
+    "a shared cache (Redis)",
+    "stopping a stampede on a cold key"
+  ],
+  "tasks": [
+    {
+      "id": "lru",
+      "kind": "build",
+      "title": "Write an LRU cache",
+      "brief": "O(1) get and put with a fixed capacity: a map finds a node, a linked list keeps use order, the tail is evicted.",
+      "minutes": 40,
+      "teaches": [
+        "LRU",
+        "doubly linked lists",
+        "sentinel nodes"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cache/LruCache.java",
+          "method": "linkAtFront",
+          "step": 1,
+          "todo": "Insert node right after head."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cache/LruCache.java",
+          "method": "unlink",
+          "step": 1,
+          "todo": "Join node's neighbours to each other."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cache/LruCache.java",
+          "method": "moveToFront",
+          "step": 1,
+          "todo": "Unlink, then link at front."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cache/LruCache.java",
+          "method": "get",
+          "step": 2,
+          "todo": "Missing: empty. Found: move it to the front and return its value."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/cache/LruCache.java",
+          "method": "put",
+          "step": 2,
+          "todo": "Existing key: update the value and move to front. New key at capacity:\nevict tail.prev (from list and map) first, then add the new node at the front."
+        }
+      ],
+      "steps": [
+        {
+          "title": "The list",
+          "task": "Fill in linkAtFront, unlink and moveToFront.",
+          "files": [
+            "src/main/java/dev/bazaar/cache/LruCache.java"
+          ],
+          "hints": [
+            "The sentinels mean you never check for null.",
+            "Four pointer writes to link, two to unlink.",
+            "node.prev = head; node.next = head.next; head.next.prev = node; head.next = node;"
+          ],
+          "checks": [
+            "linkAtFront sets four pointers",
+            "unlink joins the neighbours",
+            "No null checks needed"
+          ]
+        },
+        {
+          "title": "get and put",
+          "task": "Fill in get and put.",
+          "files": [
+            "src/main/java/dev/bazaar/cache/LruCache.java"
+          ],
+          "hints": [
+            "A get counts as a use.",
+            "The least recently used is tail.prev; remove it from the map too.",
+            "if (index.size() == capacity) { Node e = tail.prev; unlink(e); index.remove(e.key); }"
+          ],
+          "checks": [
+            "get moves the node to the front",
+            "put on an existing key doesn't grow the cache",
+            "Eviction removes from both the list and the map"
+          ]
+        }
+      ],
+      "ask": [
+        "Why does the node store its key?",
+        "Why not LinkedHashMap?"
+      ],
+      "written_for": "7da56c687f4b"
+    },
+    {
+      "id": "proxy",
+      "kind": "build",
+      "title": "Put a caching proxy in front of the database",
+      "brief": "Callers ask a ProductLookup. Write a proxy with the same interface that answers from the LRU cache and only goes to the database on a miss.",
+      "minutes": 25,
+      "teaches": [
+        "Proxy",
+        "@Primary",
+        "cache-aside"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/cache/CachingProductLookup.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "CachingProductLookup",
+          "task": "Create a @Primary @Component ProductLookup that wraps DbProductLookup with an LruCache and counts hits and misses.",
+          "files": [
+            "src/main/java/dev/bazaar/cache/CachingProductLookup.java"
+          ],
+          "hints": [
+            "Same interface as the real one, so callers don't change.",
+            "LruCache isn't thread-safe; synchronize around it, but not around the database call.",
+            "synchronized (cache) { var c = cache.get(id); if (c.isPresent()) { hits.incrementAndGet(); return c; } } misses.incrementAndGet(); var loaded = source.find(id); ..."
+          ],
+          "checks": [
+            "Implements ProductLookup and is @Primary",
+            "Hits never reach the database",
+            "Unknown ids aren't cached",
+            "hits() and misses() work for /cache/stats"
+          ]
+        }
+      ],
+      "ask": [
+        "What goes stale when a product's price changes?"
+      ],
+      "written_for": "8b74762ebec0"
+    }
+  ]
+}

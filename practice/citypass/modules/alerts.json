@@ -1,0 +1,226 @@
+{
+  "id": "alerts",
+  "title": "Alerts",
+  "summary": "An in-process event bus (publish/subscribe), undoable commands that mute topics, and a sender that retries with exponential backoff and jitter.",
+  "scope": [
+    "src/main/java/dev/citypass/alerts/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/citypass/alerts/Alert.java",
+    "src/main/java/dev/citypass/alerts/Subscriber.java",
+    "src/main/java/dev/citypass/alerts/EventBus.java",
+    "src/main/java/dev/citypass/alerts/AlertCommand.java",
+    "src/main/java/dev/citypass/alerts/MuteTopicCommand.java",
+    "src/main/java/dev/citypass/alerts/CommandHistory.java",
+    "src/main/java/dev/citypass/alerts/Sender.java",
+    "src/main/java/dev/citypass/alerts/SendFailed.java",
+    "src/main/java/dev/citypass/alerts/RetryingSender.java"
+  ],
+  "shows": [
+    "pub/sub",
+    "Command with undo",
+    "Decorator (retries)",
+    "exponential backoff with jitter"
+  ],
+  "left_out": [
+    "delivery across processes (a broker)",
+    "redo",
+    "a dead-letter queue",
+    "circuit breaker",
+    "ordering guarantees"
+  ],
+  "tasks": [
+    {
+      "id": "pubsub",
+      "kind": "build",
+      "title": "Write a publish/subscribe bus",
+      "brief": "Publishers name a topic, never a subscriber. One failing subscriber mustn't stop the rest.",
+      "minutes": 25,
+      "teaches": [
+        "pub/sub",
+        "CopyOnWriteArrayList",
+        "isolation of failures"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/EventBus.java",
+          "method": "subscribe",
+          "step": 1,
+          "todo": "Add the subscriber to the topic's list; return a Runnable that unsubscribes it."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/EventBus.java",
+          "method": "publish",
+          "step": 2,
+          "todo": "Muted topic: deliver nothing. Otherwise call every subscriber, catching a\nRuntimeException from one so the rest still get it. Return how many got it."
+        }
+      ],
+      "steps": [
+        {
+          "title": "subscribe",
+          "task": "Fill in EventBus.subscribe.",
+          "files": [
+            "src/main/java/dev/citypass/alerts/EventBus.java"
+          ],
+          "hints": [
+            "The list must cope with someone unsubscribing during a publish.",
+            "computeIfAbsent with a CopyOnWriteArrayList.",
+            "subscribers.computeIfAbsent(topic, t -> new CopyOnWriteArrayList<>()).add(subscriber); return () -> subscribers.getOrDefault(topic, List.of()).remove(subscriber);"
+          ],
+          "checks": [
+            "Returns a working unsubscribe",
+            "Safe to unsubscribe during a publish"
+          ]
+        },
+        {
+          "title": "publish",
+          "task": "Fill in EventBus.publish.",
+          "files": [
+            "src/main/java/dev/citypass/alerts/EventBus.java"
+          ],
+          "hints": [
+            "Count only successful deliveries.",
+            "try/catch around each subscriber, not around the loop.",
+            "for (Subscriber s : list) { try { s.receive(alert); delivered++; } catch (RuntimeException e) { log } }"
+          ],
+          "checks": [
+            "Muted topics deliver nothing",
+            "One failure doesn't stop the rest"
+          ]
+        }
+      ],
+      "ask": [
+        "Why return an unsubscribe Runnable instead of an unsubscribe(topic, s) method?"
+      ],
+      "written_for": "5ecb02283ecf"
+    },
+    {
+      "id": "command",
+      "kind": "build",
+      "title": "Make mute undoable",
+      "brief": "Run commands through a history so the last one can be undone, and make mute undo correctly even when the topic was already muted.",
+      "minutes": 25,
+      "teaches": [
+        "Command",
+        "undo",
+        "stacks (Deque)"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/MuteTopicCommand.java",
+          "method": "execute",
+          "step": 1,
+          "todo": "Remember whether it was muted already, then mute."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/MuteTopicCommand.java",
+          "method": "undo",
+          "step": 1,
+          "todo": "Unmute only if it wasn't muted before execute."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/CommandHistory.java",
+          "method": "run",
+          "step": 2,
+          "todo": "Execute, then remember it on top."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/CommandHistory.java",
+          "method": "undo",
+          "step": 2,
+          "todo": "Undo the newest command; empty when there's none, else its description."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Mute and unmute",
+          "task": "Fill in MuteTopicCommand.execute and undo.",
+          "files": [
+            "src/main/java/dev/citypass/alerts/MuteTopicCommand.java"
+          ],
+          "hints": [
+            "Undo should put things back as they were, not just reverse.",
+            "Store the previous state in execute.",
+            "wasMuted = bus.isMuted(topic); bus.mute(topic);  undo: if (!wasMuted) bus.unmute(topic);"
+          ],
+          "checks": [
+            "Undo restores the earlier state",
+            "Muting twice then undoing once leaves it muted"
+          ]
+        },
+        {
+          "title": "History",
+          "task": "Fill in CommandHistory.run and undo.",
+          "files": [
+            "src/main/java/dev/citypass/alerts/CommandHistory.java"
+          ],
+          "hints": [
+            "Newest first.",
+            "A Deque used as a stack: push and poll.",
+            "AlertCommand last = done.poll(); if (last == null) return Optional.empty(); last.undo(); return Optional.of(last.describe());"
+          ],
+          "checks": [
+            "Only executed commands are remembered",
+            "Undo with nothing to undo is safe"
+          ]
+        }
+      ],
+      "ask": [
+        "How would redo work?"
+      ],
+      "written_for": "f8d411afacd9"
+    },
+    {
+      "id": "retry",
+      "kind": "build",
+      "title": "Retry sends with backoff and jitter",
+      "brief": "Wrap a Sender so retryable failures are retried, waiting base, 2x, 4x... plus random jitter, up to a limit. Non-retryable failures pass straight through.",
+      "minutes": 30,
+      "teaches": [
+        "exponential backoff",
+        "jitter",
+        "Decorator"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/alerts/RetryingSender.java",
+          "method": "send",
+          "step": 1,
+          "todo": "Try the inner sender. On a retryable failure before the last attempt, sleep\nbase << (attempt - 1) plus up to 50% jitter, then try again. Otherwise rethrow.\nIf the sleep is interrupted, restore the flag and give up."
+        }
+      ],
+      "steps": [
+        {
+          "title": "send",
+          "task": "Fill in RetryingSender.send.",
+          "files": [
+            "src/main/java/dev/citypass/alerts/RetryingSender.java"
+          ],
+          "hints": [
+            "Count attempts, not retries.",
+            "Sleep through the Sleeper and Random you were given, so it's testable.",
+            "long delay = baseDelayMillis << (attempt - 1); long jitter = (long) (delay * 0.5 * random.nextDouble()); sleeper.sleep(delay + jitter);"
+          ],
+          "checks": [
+            "Non-retryable failures aren't retried",
+            "Stops at maxAttempts",
+            "Delays double each time, plus jitter",
+            "Interrupts restore the flag"
+          ]
+        }
+      ],
+      "ask": [
+        "Why does jitter matter when many clients fail at once?"
+      ],
+      "written_for": "b38880974228"
+    }
+  ]
+}

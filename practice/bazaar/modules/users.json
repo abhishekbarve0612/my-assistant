@@ -1,0 +1,269 @@
+{
+  "id": "users",
+  "title": "Users",
+  "summary": "Sign-up and lookup over JPA: a request record with bean validation, an entity that keeps its own invariants, a service that owns the rules, and one place that turns exceptions into HTTP problem responses.",
+  "scope": [
+    "src/main/java/dev/bazaar/users/",
+    "src/main/java/dev/bazaar/common/ApiErrors.java"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/common/NotFoundException.java",
+      "why": "thrown when an id doesn't exist"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/common/RuleViolation.java",
+      "why": "a broken business rule, answered with 422"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/users/RegisterUserRequest.java",
+    "src/main/java/dev/bazaar/users/User.java",
+    "src/main/java/dev/bazaar/users/UserRepository.java",
+    "src/main/java/dev/bazaar/users/PasswordHasher.java",
+    "src/main/java/dev/bazaar/users/UserService.java",
+    "src/main/java/dev/bazaar/users/UserController.java",
+    "src/main/java/dev/bazaar/common/ApiErrors.java"
+  ],
+  "shows": [
+    "layered controller/service/repository",
+    "DTOs vs entities",
+    "bean validation",
+    "dependency inversion (PasswordHasher)",
+    "ProblemDetail errors"
+  ],
+  "left_out": [
+    "login and sessions or JWT",
+    "email verification",
+    "password reset",
+    "updating or deleting a user",
+    "pagination of users"
+  ],
+  "tasks": [
+    {
+      "id": "register",
+      "kind": "build",
+      "title": "Write user sign-up",
+      "brief": "The controller and the entity are done. Write the service that registers a user and finds one by id, keeping the rules out of the controller.",
+      "minutes": 30,
+      "teaches": [
+        "layering",
+        "transactions",
+        "DTO mapping",
+        "dependency inversion"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/users/UserService.java",
+          "method": "register",
+          "step": 1,
+          "todo": "Normalise the email, refuse one that's taken (EmailTakenException),\nhash the password with the hasher, build the User with User.register,\nsave it and return a UserResponse (never the entity)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/users/UserService.java",
+          "method": "findById",
+          "step": 2,
+          "todo": "Look the user up, map it to a UserResponse, and throw\nNotFoundException(\"User\", id) when there's none."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Register a user",
+          "task": "Fill in UserService.register.",
+          "files": [
+            "src/main/java/dev/bazaar/users/UserService.java"
+          ],
+          "hints": [
+            "The entity already knows how to build itself; look for a static factory on User.",
+            "Order matters: normalise the email before you ask the repository whether it exists.",
+            "String email = User.normalise(request.email()); check users.existsByEmail(email), then User.register(email, name, hasher.hash(password), clock.instant())."
+          ],
+          "checks": [
+            "The email is normalised before the uniqueness check",
+            "A taken email throws EmailTakenException",
+            "The password is hashed through PasswordHasher, never stored raw",
+            "It returns UserResponse, not the User entity"
+          ]
+        },
+        {
+          "title": "Find a user by id",
+          "task": "Fill in UserService.findById.",
+          "files": [
+            "src/main/java/dev/bazaar/users/UserService.java"
+          ],
+          "hints": [
+            "The repository returns an Optional.",
+            "Map the Optional before you unwrap it.",
+            "users.findById(id).map(UserResponse::from).orElseThrow(() -> new NotFoundException(\"User\", id))"
+          ],
+          "checks": [
+            "A missing id throws NotFoundException",
+            "It maps to UserResponse"
+          ]
+        }
+      ],
+      "ask": [
+        "Why does register return a UserResponse instead of the User?",
+        "What would go wrong if two requests registered the same email at the same moment?"
+      ],
+      "written_for": "9a8cd30d3b7b"
+    },
+    {
+      "id": "errors",
+      "kind": "build",
+      "title": "Turn errors into HTTP answers",
+      "brief": "Every exception should come back as a clean ProblemDetail. Two handlers in ApiErrors are blank: the one for broken business rules and the one for invalid input.",
+      "minutes": 25,
+      "teaches": [
+        "@RestControllerAdvice",
+        "ProblemDetail",
+        "validation errors"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/common/ApiErrors.java",
+          "method": "ruleViolation",
+          "step": 1,
+          "todo": "Answer 409 Conflict with the exception's message as the detail and the title \"Not allowed\"."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/common/ApiErrors.java",
+          "method": "invalid",
+          "step": 2,
+          "todo": "Answer 400 with a short detail, and add a \"fields\" property mapping each\nrejected field to its message (from ex.getBindingResult().getFieldErrors())."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Broken rules",
+          "task": "Fill in ApiErrors.ruleViolation.",
+          "files": [
+            "src/main/java/dev/bazaar/common/ApiErrors.java"
+          ],
+          "hints": [
+            "Look at how notFound is written just above.",
+            "ProblemDetail has a static factory that takes a status and a detail.",
+            "ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()); problem.setTitle(\"Not allowed\");"
+          ],
+          "checks": [
+            "Status is 409 (or 422, if he can say why)",
+            "The detail is the exception's message"
+          ]
+        },
+        {
+          "title": "Invalid input",
+          "task": "Fill in ApiErrors.invalid.",
+          "files": [
+            "src/main/java/dev/bazaar/common/ApiErrors.java"
+          ],
+          "hints": [
+            "The binding result knows every field that failed.",
+            "Collect the field errors into a map, then attach it with setProperty.",
+            "e.getBindingResult().getFieldErrors().stream().collect(Collectors.toMap(f -> f.getField(), f -> String.valueOf(f.getDefaultMessage()), (first, second) -> first)), then problem.setProperty(\"fields\", fields);"
+          ],
+          "checks": [
+            "Status is 400",
+            "Each rejected field appears with its message",
+            "A field with two errors doesn't crash toMap (a merge function)"
+          ]
+        }
+      ],
+      "ask": [
+        "Why a different status for a broken rule than for bad input?",
+        "Why put the handlers in one advice class instead of each controller?"
+      ],
+      "written_for": "bbd0417fe84b"
+    },
+    {
+      "id": "roles",
+      "kind": "extend",
+      "title": "Add roles to users",
+      "brief": "Users have no roles yet. Add a Role enum (CUSTOMER, ADMIN), store it on the user, default new users to CUSTOMER, and show it in the response.",
+      "minutes": 35,
+      "teaches": [
+        "enums with behaviour",
+        "JPA @Enumerated",
+        "encapsulation"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/users/Role.java",
+          "step": 1
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/users/User.java",
+          "with": "users.roles/User.java",
+          "step": 2
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/users/UserResponse.java",
+          "with": "users.roles/UserResponse.java",
+          "step": 3
+        }
+      ],
+      "steps": [
+        {
+          "title": "The Role enum",
+          "task": "Create Role with CUSTOMER and ADMIN and a canManageCatalog() method that only ADMIN answers true to.",
+          "files": [
+            "src/main/java/dev/bazaar/users/Role.java"
+          ],
+          "hints": [
+            "An enum can have methods, like a class.",
+            "Either a field set by the constructor, or a method that compares this to ADMIN.",
+            "public enum Role { CUSTOMER, ADMIN; public boolean canManageCatalog() { return this == ADMIN; } }"
+          ],
+          "checks": [
+            "Role has CUSTOMER and ADMIN",
+            "canManageCatalog is true only for ADMIN"
+          ]
+        },
+        {
+          "title": "Store the role",
+          "task": "Add the role to User: a column, CUSTOMER for new users, a getter, and promoteToAdmin().",
+          "files": [
+            "src/main/java/dev/bazaar/users/User.java"
+          ],
+          "hints": [
+            "Look for the TODOs in User; the constructor and register both need it.",
+            "Store it as a string so reordering the enum can't corrupt the data.",
+            "@Enumerated(EnumType.STRING) @Column(nullable = false) private Role role; set it to Role.CUSTOMER in register."
+          ],
+          "checks": [
+            "The role is stored with EnumType.STRING",
+            "New users start as CUSTOMER",
+            "There's no public setter; promoteToAdmin changes it"
+          ]
+        },
+        {
+          "title": "Show it",
+          "task": "Add the role to UserResponse and its from() mapping.",
+          "files": [
+            "src/main/java/dev/bazaar/users/UserResponse.java"
+          ],
+          "hints": [
+            "A record component is all you need.",
+            "Add it to the record header and pass user.getRole() in from().",
+            "public record UserResponse(Long id, String email, String name, Role role, Instant createdAt)"
+          ],
+          "checks": [
+            "UserResponse includes the role",
+            "from() maps it from the entity"
+          ]
+        }
+      ],
+      "ask": [
+        "Why EnumType.STRING and not ORDINAL?",
+        "Why promoteToAdmin() rather than setRole()?"
+      ],
+      "written_for": "e9abdb6caa2c"
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "id": "gateway",
+  "title": "Gateway",
+  "summary": "A servlet filter in front of checkout that limits requests per user, with two limiter algorithms behind one interface.",
+  "scope": [
+    "src/main/java/dev/bazaar/gateway/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/bazaar/gateway/RateLimiter.java",
+    "src/main/java/dev/bazaar/gateway/TokenBucketLimiter.java",
+    "src/main/java/dev/bazaar/gateway/SlidingWindowLimiter.java",
+    "src/main/java/dev/bazaar/gateway/RateLimitConfig.java",
+    "src/main/java/dev/bazaar/gateway/RateLimitFilter.java"
+  ],
+  "shows": [
+    "token bucket",
+    "sliding window log",
+    "servlet filters",
+    "Strategy (limiters)"
+  ],
+  "left_out": [
+    "a shared limiter across servers (Redis)",
+    "per-plan limits",
+    "limits on other endpoints",
+    "fixed-window and sliding-window-counter variants"
+  ],
+  "tasks": [
+    {
+      "id": "token-bucket",
+      "kind": "build",
+      "title": "Write a token bucket rate limiter",
+      "brief": "Allow short bursts up to the capacity, but never more than the refill rate over time.",
+      "minutes": 30,
+      "teaches": [
+        "token bucket",
+        "time-based refill",
+        "per-key locking"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/gateway/TokenBucketLimiter.java",
+          "method": "tryAcquire",
+          "step": 1,
+          "todo": "Find or create this key's bucket (full), refill it for the time since the last\nrefill (never past capacity), then take one token if there is one."
+        }
+      ],
+      "steps": [
+        {
+          "title": "tryAcquire",
+          "task": "Fill in TokenBucketLimiter.tryAcquire.",
+          "files": [
+            "src/main/java/dev/bazaar/gateway/TokenBucketLimiter.java"
+          ],
+          "hints": [
+            "Refill lazily, when a request arrives, instead of on a timer.",
+            "Lock the one bucket, not the whole limiter; tokens are a double so slow refills add up.",
+            "bucket.tokens = Math.min(capacity, bucket.tokens + elapsedSeconds * refillPerSecond); if (bucket.tokens >= 1) { bucket.tokens -= 1; return true; } return false;"
+          ],
+          "checks": [
+            "New keys start with a full bucket",
+            "Refill is capped at capacity",
+            "Only one bucket is locked at a time",
+            "Time comes from the Clock"
+          ]
+        }
+      ],
+      "ask": [
+        "What burst does capacity 5, refill 1/s allow after a quiet minute?"
+      ],
+      "written_for": "8e27d5fa5527"
+    },
+    {
+      "id": "sliding-window",
+      "kind": "build",
+      "title": "Write a sliding window limiter and switch to it",
+      "brief": "Count requests in the last N seconds exactly, then make checkout use it.",
+      "minutes": 30,
+      "teaches": [
+        "sliding window log",
+        "deques",
+        "Strategy"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/gateway/SlidingWindowLimiter.java",
+          "method": "tryAcquire",
+          "step": 1,
+          "todo": "Drop timestamps older than the window from the front of this key's log;\nrefuse if the log is full, else record now and allow."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/gateway/RateLimitConfig.java",
+          "method": "checkoutLimiter",
+          "step": 2,
+          "todo": "Return a SlidingWindowLimiter: capacity requests per second."
+        }
+      ],
+      "steps": [
+        {
+          "title": "tryAcquire",
+          "task": "Fill in SlidingWindowLimiter.tryAcquire.",
+          "files": [
+            "src/main/java/dev/bazaar/gateway/SlidingWindowLimiter.java"
+          ],
+          "hints": [
+            "Oldest timestamps sit at the front of the deque.",
+            "Evict while the front is at or before now minus the window.",
+            "while (!log.isEmpty() && log.peekFirst() <= now - windowMillis) log.pollFirst(); if (log.size() >= limit) return false; log.addLast(now); return true;"
+          ],
+          "checks": [
+            "Old entries are evicted first",
+            "Exactly limit requests per window",
+            "The deque is locked per key"
+          ]
+        },
+        {
+          "title": "Switch",
+          "task": "Fill in RateLimitConfig.checkoutLimiter to return the sliding window.",
+          "files": [
+            "src/main/java/dev/bazaar/gateway/RateLimitConfig.java"
+          ],
+          "hints": [
+            "The filter only knows RateLimiter.",
+            "Use Duration.ofSeconds(1) and the capacity property as the limit.",
+            "return new SlidingWindowLimiter(capacity, Duration.ofSeconds(1), clock);"
+          ],
+          "checks": [
+            "Only the config changes",
+            "The filter is untouched"
+          ]
+        }
+      ],
+      "ask": [
+        "Compare the memory per user of the two limiters."
+      ],
+      "written_for": "22d918df5a61"
+    },
+    {
+      "id": "filter",
+      "kind": "build",
+      "title": "Put a rate limit in front of checkout",
+      "brief": "The limiters exist but nothing calls them. Write the filter that limits POST /checkout per user and answers 429.",
+      "minutes": 25,
+      "teaches": [
+        "servlet filters",
+        "HTTP 429",
+        "cross-cutting concerns"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/gateway/RateLimitFilter.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "RateLimitFilter",
+          "task": "Create a @Component OncePerRequestFilter that limits only POST /checkout, keyed by the X-User-Id header (or the IP).",
+          "files": [
+            "src/main/java/dev/bazaar/gateway/RateLimitFilter.java"
+          ],
+          "hints": [
+            "shouldNotFilter decides which requests skip the filter.",
+            "On refusal: status 429, a Retry-After header, a problem+json body; don't call the chain.",
+            "if (limiter.tryAcquire(key)) { chain.doFilter(request, response); return; } response.setStatus(429); ..."
+          ],
+          "checks": [
+            "Only POST /checkout is limited",
+            "Keyed per user, falling back to IP",
+            "A refused request gets 429 and never reaches the controller"
+          ]
+        }
+      ],
+      "ask": [
+        "Why a filter rather than a check in the checkout controller?"
+      ],
+      "written_for": "e6e41e9e7951"
+    }
+  ]
+}

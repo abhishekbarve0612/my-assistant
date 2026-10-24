@@ -1,0 +1,9 @@
+{
+  "id": "citypass",
+  "title": "CityPass",
+  "summary": "A city services app in plain Java, the classic design rounds in one place: a parking lot, show tickets, ride matching, meeting rooms, splitting expenses, lifts and alerts. No framework, so the design is all there is to read.",
+  "stack": "Java 21, Gradle",
+  "build": "./gradlew compileJava",
+  "run": "./gradlew run",
+  "modules": ["parking", "shows", "rides", "rooms", "split", "lifts", "alerts"]
+}

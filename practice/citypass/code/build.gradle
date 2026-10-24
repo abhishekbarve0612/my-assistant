@@ -1,0 +1,20 @@
+plugins {
+    id 'application'
+}
+
+group = 'dev.citypass'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+application {
+    mainClass = 'dev.citypass.Main'
+}

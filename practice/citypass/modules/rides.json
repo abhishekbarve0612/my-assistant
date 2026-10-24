@@ -1,0 +1,145 @@
+{
+  "id": "rides",
+  "title": "Rides",
+  "summary": "Match a rider with the nearest free drivers (top-k with a heap) and price the trip with a pluggable surge policy.",
+  "scope": [
+    "src/main/java/dev/citypass/rides/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/citypass/rides/Location.java",
+    "src/main/java/dev/citypass/rides/Driver.java",
+    "src/main/java/dev/citypass/rides/RideRequest.java",
+    "src/main/java/dev/citypass/rides/Ride.java",
+    "src/main/java/dev/citypass/rides/DriverMatcher.java",
+    "src/main/java/dev/citypass/rides/NearestDriverMatcher.java",
+    "src/main/java/dev/citypass/rides/SurgePolicy.java",
+    "src/main/java/dev/citypass/rides/DemandSurge.java",
+    "src/main/java/dev/citypass/rides/FareCalculator.java",
+    "src/main/java/dev/citypass/rides/RideService.java"
+  ],
+  "shows": [
+    "top-k with a heap",
+    "Strategy (matching and surge)",
+    "haversine distance"
+  ],
+  "left_out": [
+    "a geo index (grid or geohash) instead of scanning drivers",
+    "drivers accepting or declining",
+    "ETAs by road",
+    "ratings",
+    "cancellations"
+  ],
+  "tasks": [
+    {
+      "id": "matching",
+      "kind": "build",
+      "title": "Find the nearest free drivers",
+      "brief": "Return the k nearest available drivers within a radius, nearest first, without sorting every driver.",
+      "minutes": 30,
+      "teaches": [
+        "PriorityQueue",
+        "top-k in O(n log k)",
+        "Comparator"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/rides/NearestDriverMatcher.java",
+          "method": "candidates",
+          "step": 1,
+          "todo": "Skip busy drivers and those beyond maxKm. Keep the k nearest in a max-heap\n(farthest on top, poll when it grows past k), then return them nearest first."
+        }
+      ],
+      "steps": [
+        {
+          "title": "candidates",
+          "task": "Fill in NearestDriverMatcher.candidates.",
+          "files": [
+            "src/main/java/dev/citypass/rides/NearestDriverMatcher.java"
+          ],
+          "hints": [
+            "You only need k, not a full sort.",
+            "A heap ordered farthest-first lets you throw away the worst one cheaply.",
+            "PriorityQueue<Driver> farthestOnTop = new PriorityQueue<>(byDistance.reversed()); offer; if (size() > howMany) poll();"
+          ],
+          "checks": [
+            "Busy and far drivers are skipped",
+            "The heap never holds more than k",
+            "The result is sorted nearest first",
+            "O(n log k), not a full sort"
+          ]
+        }
+      ],
+      "ask": [
+        "When would a full sort be just as good?"
+      ],
+      "written_for": "02b7751a6ca2"
+    },
+    {
+      "id": "surge",
+      "kind": "build",
+      "title": "Price a ride with surge",
+      "brief": "Surge rises with waiting riders per free driver, capped. The fare multiplies by it.",
+      "minutes": 20,
+      "teaches": [
+        "Strategy",
+        "edge cases (division by zero)"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/rides/DemandSurge.java",
+          "method": "multiplier",
+          "step": 1,
+          "todo": "1.0 up to one rider per driver, then +0.25 for each extra rider per driver,\ncapped at 2.5. No drivers: 2.5, unless nobody is waiting."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/rides/FareCalculator.java",
+          "method": "fare",
+          "step": 2,
+          "todo": "(base + km x rate) x surge, rounded to whole rupees (fares are in paise)."
+        }
+      ],
+      "steps": [
+        {
+          "title": "multiplier",
+          "task": "Fill in DemandSurge.multiplier.",
+          "files": [
+            "src/main/java/dev/citypass/rides/DemandSurge.java"
+          ],
+          "hints": [
+            "Start with the zero-drivers case.",
+            "ratio = riders / drivers as a double.",
+            "return Math.min(CAP, 1.0 + (ratio - 1.0) * 0.25);"
+          ],
+          "checks": [
+            "No division by zero",
+            "Never below 1.0 or above 2.5"
+          ]
+        },
+        {
+          "title": "fare",
+          "task": "Fill in FareCalculator.fare.",
+          "files": [
+            "src/main/java/dev/citypass/rides/FareCalculator.java"
+          ],
+          "hints": [
+            "The surge comes from the policy, not from here.",
+            "Round to the nearest 100 paise.",
+            "Math.round(raw / 100.0) * 100"
+          ],
+          "checks": [
+            "Uses the SurgePolicy",
+            "Rounds to whole rupees"
+          ]
+        }
+      ],
+      "ask": [
+        "How would you test a surge policy without real riders?"
+      ],
+      "written_for": "97189422d411"
+    }
+  ]
+}

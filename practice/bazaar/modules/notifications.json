@@ -1,0 +1,170 @@
+{
+  "id": "notifications",
+  "title": "Notifications",
+  "summary": "Listens for order events (Observer) and sends email and SMS. Every message has the same shape, so the shape is fixed in a Template Method.",
+  "scope": [
+    "src/main/java/dev/bazaar/notifications/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/orders/events/OrderPlaced.java",
+      "why": "the events it listens for"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/orders/events/OrderShipped.java",
+      "why": ""
+    },
+    {
+      "path": "src/main/java/dev/bazaar/orders/events/OrderCancelled.java",
+      "why": ""
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/notifications/Channel.java",
+    "src/main/java/dev/bazaar/notifications/NotificationSender.java",
+    "src/main/java/dev/bazaar/notifications/EmailSender.java",
+    "src/main/java/dev/bazaar/notifications/MessageTemplate.java",
+    "src/main/java/dev/bazaar/notifications/OrderPlacedMessage.java",
+    "src/main/java/dev/bazaar/notifications/OrderShippedMessage.java",
+    "src/main/java/dev/bazaar/notifications/OrderEventsListener.java"
+  ],
+  "shows": [
+    "Observer (Spring events)",
+    "Template Method",
+    "decoupling modules"
+  ],
+  "left_out": [
+    "user preferences per channel",
+    "sending asynchronously",
+    "retries on failure",
+    "templates in files",
+    "push notifications"
+  ],
+  "tasks": [
+    {
+      "id": "observer",
+      "kind": "build",
+      "title": "Listen for order events",
+      "brief": "Orders publish events and don't know who listens. Write the listener that sends every channel a message when an order is placed or shipped.",
+      "minutes": 25,
+      "teaches": [
+        "Observer",
+        "Spring @EventListener",
+        "loose coupling"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/notifications/OrderEventsListener.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "The listener",
+          "task": "Create OrderEventsListener: one @EventListener method per event, sending through every NotificationSender.",
+          "files": [
+            "src/main/java/dev/bazaar/notifications/OrderEventsListener.java"
+          ],
+          "hints": [
+            "Spring gives you every sender if you ask for a List.",
+            "A method annotated @EventListener with the event as its parameter is called on publish.",
+            "@EventListener public void on(OrderPlaced e) { broadcast(e.customerId(), placed.subject(e), placed.render(e)); }"
+          ],
+          "checks": [
+            "Uses @EventListener, not a call from orders",
+            "Sends on every channel",
+            "Uses the message templates for subject and body"
+          ]
+        }
+      ],
+      "ask": [
+        "What would change in orders if you added push notifications?"
+      ],
+      "written_for": "66fa5fa992eb"
+    },
+    {
+      "id": "template",
+      "kind": "build",
+      "title": "Shape every message with a template method",
+      "brief": "Every message is greeting, details, sign-off. Write the fixed render() and the shipped message's details, then add a cancellation message.",
+      "minutes": 30,
+      "teaches": [
+        "Template Method",
+        "final methods",
+        "extending with a subclass"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/notifications/MessageTemplate.java",
+          "method": "render",
+          "step": 1,
+          "todo": "greeting, a blank line, details(event), a blank line, signOff()."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/notifications/OrderShippedMessage.java",
+          "method": "details",
+          "step": 2,
+          "todo": "Say which order shipped and the address it's going to."
+        }
+      ],
+      "steps": [
+        {
+          "title": "render",
+          "task": "Fill in MessageTemplate.render.",
+          "files": [
+            "src/main/java/dev/bazaar/notifications/MessageTemplate.java"
+          ],
+          "hints": [
+            "render is final: subclasses can't change the shape.",
+            "It calls the hook methods in order.",
+            "return greeting() + \"\\n\\n\" + details(event) + \"\\n\\n\" + signOff();"
+          ],
+          "checks": [
+            "render stays final",
+            "It uses details(), greeting() and signOff()"
+          ]
+        },
+        {
+          "title": "Shipped details",
+          "task": "Fill in OrderShippedMessage.details.",
+          "files": [
+            "src/main/java/dev/bazaar/notifications/OrderShippedMessage.java"
+          ],
+          "hints": [
+            "Look at OrderPlacedMessage.",
+            "The event has orderId() and shippingAddress().",
+            "return \"Your order \" + event.orderId() + \" has shipped to \" + event.shippingAddress() + \".\";"
+          ],
+          "checks": [
+            "Mentions the order and the address"
+          ]
+        },
+        {
+          "title": "Cancellations",
+          "task": "Add OrderCancelledMessage and listen for OrderCancelled. Mention a refund only when the order was paid.",
+          "files": [
+            "src/main/java/dev/bazaar/notifications/OrderCancelledMessage.java",
+            "src/main/java/dev/bazaar/notifications/OrderEventsListener.java"
+          ],
+          "hints": [
+            "A new subclass and one new listener method.",
+            "OrderCancelled has wasPaid().",
+            "details: \"Order \" + id + \" is cancelled.\" + (event.wasPaid() ? \" Your refund is on its way.\" : \"\")"
+          ],
+          "checks": [
+            "A new subclass of MessageTemplate",
+            "Refund wording only when paid",
+            "No change to orders"
+          ]
+        }
+      ],
+      "ask": [
+        "What would you override to give SMS a shorter greeting?"
+      ],
+      "written_for": "adac843c5720"
+    }
+  ]
+}

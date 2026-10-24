@@ -1,0 +1,162 @@
+{
+  "id": "inventory",
+  "title": "Inventory",
+  "summary": "Stock per product that stays right when many checkouts run at once: atomic check-and-take, all-or-nothing reservations, release and commit.",
+  "scope": [
+    "src/main/java/dev/bazaar/inventory/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/bazaar/inventory/Reservation.java",
+    "src/main/java/dev/bazaar/inventory/OutOfStockException.java",
+    "src/main/java/dev/bazaar/inventory/InventoryService.java",
+    "src/main/java/dev/bazaar/inventory/SampleStock.java"
+  ],
+  "shows": [
+    "atomic check-then-act",
+    "ConcurrentHashMap.compute",
+    "reservations",
+    "rollback on partial failure"
+  ],
+  "left_out": [
+    "reservations that expire",
+    "warehouses and locations",
+    "storing stock in a database",
+    "back-orders"
+  ],
+  "tasks": [
+    {
+      "id": "atomic",
+      "kind": "refactor",
+      "title": "Make stock safe under concurrent checkouts",
+      "brief": "InventoryService uses a HashMap and checks stock before taking it, so two shoppers can both buy the last item, and a failed reservation keeps what it took.",
+      "minutes": 40,
+      "teaches": [
+        "race conditions",
+        "atomic operations",
+        "ConcurrentHashMap"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/inventory/InventoryService.java",
+          "with": "inventory.atomic/InventoryService.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "Atomic take",
+          "task": "Make the check and the take one atomic step, on a concurrent map.",
+          "files": [
+            "src/main/java/dev/bazaar/inventory/InventoryService.java"
+          ],
+          "hints": [
+            "Find the gap between 'is there enough?' and 'take it'.",
+            "ConcurrentHashMap.compute runs its function atomically for one key; throwing inside it leaves the value unchanged.",
+            "stock.compute(id, (k, have) -> { int h = have == null ? 0 : have; if (h < q) throw new OutOfStockException(k, q, h); return h - q; });"
+          ],
+          "checks": [
+            "Uses a ConcurrentHashMap",
+            "Check and take happen inside one compute",
+            "restock uses merge, not get-then-put"
+          ]
+        },
+        {
+          "title": "All or nothing",
+          "task": "Make reserve put back what it took when a later line runs short.",
+          "files": [
+            "src/main/java/dev/bazaar/inventory/InventoryService.java"
+          ],
+          "hints": [
+            "Keep track of what this reservation already took.",
+            "Catch OutOfStockException, put each taken line back, rethrow.",
+            "try { for (...) { take(...); taken.put(...); } } catch (OutOfStockException e) { taken.forEach(this::putBack); throw e; }"
+          ],
+          "checks": [
+            "A failed reserve leaves stock as it was",
+            "The exception still reaches the caller"
+          ]
+        }
+      ],
+      "ask": [
+        "Show the interleaving that sold the last item twice before.",
+        "Why not just make every method synchronized?"
+      ],
+      "written_for": "c6aa146d2f5c"
+    },
+    {
+      "id": "release",
+      "kind": "build",
+      "title": "Write reserve, release and commit",
+      "brief": "Checkout holds stock before payment and then releases or commits it. Write those three methods on top of the atomic take() that's already there.",
+      "minutes": 30,
+      "teaches": [
+        "reservations",
+        "idempotent operations",
+        "rollback"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/inventory/InventoryService.java",
+          "method": "reserve",
+          "step": 1,
+          "todo": "Take every line or none: if one runs short, put back what this call took,\nthen rethrow. Store and return a Reservation with a new id."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/inventory/InventoryService.java",
+          "method": "release",
+          "step": 2,
+          "todo": "Put the reservation's stock back. Releasing twice must do nothing the second time."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/inventory/InventoryService.java",
+          "method": "commit",
+          "step": 2,
+          "todo": "The sale went through: forget the reservation, keep the stock taken."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Reserve",
+          "task": "Fill in reserve.",
+          "files": [
+            "src/main/java/dev/bazaar/inventory/InventoryService.java"
+          ],
+          "hints": [
+            "take() already throws when stock is short.",
+            "Remember what you took so you can undo it.",
+            "catch (OutOfStockException e) { taken.forEach(this::putBack); throw e; }"
+          ],
+          "checks": [
+            "All lines or none",
+            "The reservation is stored by id"
+          ]
+        },
+        {
+          "title": "Release and commit",
+          "task": "Fill in release and commit.",
+          "files": [
+            "src/main/java/dev/bazaar/inventory/InventoryService.java"
+          ],
+          "hints": [
+            "remove() on the map returns what was there.",
+            "If remove returns null the reservation is already gone; do nothing.",
+            "Reservation r = reservations.remove(id); if (r != null) r.quantities().forEach(this::putBack);"
+          ],
+          "checks": [
+            "Release twice is safe",
+            "Commit doesn't put stock back"
+          ]
+        }
+      ],
+      "ask": [
+        "What happens to stock if the app crashes between reserve and commit?"
+      ],
+      "written_for": "e3a7e105997d"
+    }
+  ]
+}

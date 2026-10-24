@@ -1,0 +1,229 @@
+{
+  "id": "shows",
+  "title": "Show tickets",
+  "summary": "Hold seats for a few minutes, then confirm, safely when many people grab seats on the same show at once. One lock per show.",
+  "scope": [
+    "src/main/java/dev/citypass/shows/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/citypass/common/ManualClock.java",
+      "why": "a clock you move by hand, used in Main"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/citypass/shows/Show.java",
+    "src/main/java/dev/citypass/shows/SeatHold.java",
+    "src/main/java/dev/citypass/shows/Booking.java",
+    "src/main/java/dev/citypass/shows/SeatsUnavailableException.java",
+    "src/main/java/dev/citypass/shows/BookingService.java"
+  ],
+  "shows": [
+    "per-key locking",
+    "all-or-nothing holds",
+    "expiry",
+    "ReentrantLock"
+  ],
+  "left_out": [
+    "payment",
+    "seat categories and prices",
+    "a waiting list",
+    "cancelling a booking",
+    "holds that survive a restart"
+  ],
+  "tasks": [
+    {
+      "id": "hold",
+      "kind": "build",
+      "title": "Hold and confirm seats",
+      "brief": "Hold all the seats or none, then turn a live hold into a booking.",
+      "minutes": 35,
+      "teaches": [
+        "locking",
+        "all-or-nothing",
+        "two-phase booking"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/shows/BookingService.java",
+          "method": "hold",
+          "step": 1,
+          "todo": "Under the show's lock: drop expired holds, find every seat that's unknown or\ntaken and refuse them all together; otherwise create and store the hold."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/shows/BookingService.java",
+          "method": "confirm",
+          "step": 2,
+          "todo": "Under the show's lock: remove the hold; refuse a missing or expired one\n(HoldExpiredException); add its seats to booked and return the Booking."
+        }
+      ],
+      "steps": [
+        {
+          "title": "hold",
+          "task": "Fill in BookingService.hold.",
+          "files": [
+            "src/main/java/dev/citypass/shows/BookingService.java"
+          ],
+          "hints": [
+            "Check every seat before changing anything.",
+            "withLock(showId, () -> ...) and taken(showId) are already there.",
+            "Set<String> unavailable = seats that aren't in show.seats() or are in taken(showId); if (!unavailable.isEmpty()) throw new SeatsUnavailableException(unavailable);"
+          ],
+          "checks": [
+            "Runs under the show's lock",
+            "Refuses all seats if any is taken",
+            "Expired holds are released first",
+            "The hold expires holdFor from now"
+          ]
+        },
+        {
+          "title": "confirm",
+          "task": "Fill in BookingService.confirm.",
+          "files": [
+            "src/main/java/dev/citypass/shows/BookingService.java"
+          ],
+          "hints": [
+            "Remove the hold whether or not it's still live.",
+            "SeatHold has isExpired(now).",
+            "SeatHold hold = holds.remove(holdId); if (hold == null || hold.isExpired(clock.instant())) throw new HoldExpiredException(holdId);"
+          ],
+          "checks": [
+            "Expired holds can't be confirmed",
+            "The hold is removed either way",
+            "Seats move into booked"
+          ]
+        }
+      ],
+      "ask": [
+        "Why one lock per show instead of one for the whole service?"
+      ],
+      "written_for": "0c97c9e9bda0"
+    },
+    {
+      "id": "expiry",
+      "kind": "build",
+      "title": "Free seats when holds expire",
+      "brief": "A hold lasts a few minutes. Make expired holds give their seats back.",
+      "minutes": 15,
+      "teaches": [
+        "expiry",
+        "lazy cleanup"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/shows/SeatHold.java",
+          "method": "isExpired",
+          "step": 1,
+          "todo": "Expired from expiresAt onwards (not just after it)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/shows/BookingService.java",
+          "method": "releaseExpired",
+          "step": 2,
+          "todo": "Drop this show's holds that have expired."
+        }
+      ],
+      "steps": [
+        {
+          "title": "isExpired",
+          "task": "Fill in SeatHold.isExpired.",
+          "files": [
+            "src/main/java/dev/citypass/shows/SeatHold.java"
+          ],
+          "hints": [
+            "Decide what happens at exactly expiresAt.",
+            "Instant has isBefore and isAfter.",
+            "return !now.isBefore(expiresAt);"
+          ],
+          "checks": [
+            "At expiresAt the hold is expired"
+          ]
+        },
+        {
+          "title": "releaseExpired",
+          "task": "Fill in BookingService.releaseExpired.",
+          "files": [
+            "src/main/java/dev/citypass/shows/BookingService.java"
+          ],
+          "hints": [
+            "It's called with the lock already held.",
+            "Only this show's holds.",
+            "holds.values().removeIf(h -> h.showId().equals(showId) && h.isExpired(clock.instant()));"
+          ],
+          "checks": [
+            "Only this show's expired holds go",
+            "No background thread needed"
+          ]
+        }
+      ],
+      "ask": [
+        "What does cleaning up lazily, on the next call, cost compared to a timer?"
+      ],
+      "written_for": "263fd975a797"
+    },
+    {
+      "id": "double-booking",
+      "kind": "refactor",
+      "title": "Stop seats being sold twice",
+      "brief": "BookingService works for one person at a time. With two on the same show it can sell a seat twice, a failed hold keeps the seats it grabbed, and holds never expire.",
+      "minutes": 45,
+      "teaches": [
+        "race conditions",
+        "per-key locks",
+        "all-or-nothing"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/shows/BookingService.java",
+          "with": "shows.double-booking/BookingService.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "One lock per show",
+          "task": "Give each show its own ReentrantLock and do every read and change of that show under it.",
+          "files": [
+            "src/main/java/dev/citypass/shows/BookingService.java"
+          ],
+          "hints": [
+            "Find two calls that can interleave between the check and the add.",
+            "A map of showId to lock, and a small withLock(showId, supplier) helper.",
+            "lock.lock(); try { return work.get(); } finally { lock.unlock(); }"
+          ],
+          "checks": [
+            "Check and change happen under the same lock",
+            "Different shows don't block each other",
+            "Maps shared across shows are concurrent"
+          ]
+        },
+        {
+          "title": "All or nothing, and expiry",
+          "task": "Make hold check every seat before taking any, and let expired holds free their seats.",
+          "files": [
+            "src/main/java/dev/citypass/shows/BookingService.java"
+          ],
+          "hints": [
+            "Today it adds seats as it checks them.",
+            "Collect the unavailable seats first; throw if any. Drop expired holds at the start of each call.",
+            "holds.values().removeIf(h -> h.showId().equals(showId) && h.isExpired(clock.instant()));"
+          ],
+          "checks": [
+            "A failed hold changes nothing",
+            "Expired holds can't be confirmed",
+            "Seats of expired holds are free again"
+          ]
+        }
+      ],
+      "ask": [
+        "Show the interleaving that sold one seat twice."
+      ],
+      "written_for": "97243b9262ad"
+    }
+  ]
+}

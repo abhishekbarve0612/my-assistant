@@ -1,0 +1,181 @@
+{
+  "id": "checkout",
+  "title": "Checkout",
+  "summary": "One call over five modules (Facade): price, hold stock, place the order, pay, then confirm or undo. Safe to retry with an Idempotency-Key.",
+  "scope": [
+    "src/main/java/dev/bazaar/checkout/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/cart/CartService.java",
+      "why": "the cart"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/pricing/PricingService.java",
+      "why": "the quote"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/inventory/InventoryService.java",
+      "why": "reserve, release, commit"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/orders/OrderService.java",
+      "why": "place, markPaid, cancel"
+    },
+    {
+      "path": "src/main/java/dev/bazaar/payments/PaymentService.java",
+      "why": "pay"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/checkout/CheckoutRequest.java",
+    "src/main/java/dev/bazaar/checkout/CheckoutResult.java",
+    "src/main/java/dev/bazaar/checkout/CheckoutFacade.java",
+    "src/main/java/dev/bazaar/checkout/IdempotencyStore.java",
+    "src/main/java/dev/bazaar/checkout/CheckoutController.java"
+  ],
+  "shows": [
+    "Facade",
+    "orchestration and compensation",
+    "idempotency keys"
+  ],
+  "left_out": [
+    "a saga with persisted steps",
+    "async payment confirmation",
+    "idempotency entries that expire",
+    "partial failure after payment"
+  ],
+  "tasks": [
+    {
+      "id": "facade",
+      "kind": "refactor",
+      "title": "Pull checkout out of the controller",
+      "brief": "CheckoutController does everything itself across five services. Move the flow into a CheckoutFacade so the controller only speaks HTTP.",
+      "minutes": 45,
+      "teaches": [
+        "Facade",
+        "single responsibility",
+        "thin controllers"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/checkout/CheckoutFacade.java",
+          "step": 1
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/checkout/CheckoutController.java",
+          "with": "checkout.facade/CheckoutController.java",
+          "step": 2
+        }
+      ],
+      "steps": [
+        {
+          "title": "The facade",
+          "task": "Create CheckoutFacade with checkout(userId, request, key) doing the whole flow: price, reserve, place, pay, then commit or undo.",
+          "files": [
+            "src/main/java/dev/bazaar/checkout/CheckoutFacade.java"
+          ],
+          "hints": [
+            "Lift the body of the controller method, then tidy it.",
+            "When payment fails, undo in reverse: release the stock, cancel the order.",
+            "if (!payment.approved()) { inventory.release(reservation.id()); orders.cancel(order.id()); return result(...); }"
+          ],
+          "checks": [
+            "A failed payment releases stock and cancels the order",
+            "A successful one commits stock, marks paid and clears the cart",
+            "Small private helpers instead of one long method"
+          ]
+        },
+        {
+          "title": "A thin controller",
+          "task": "Rewrite CheckoutController to call the facade only.",
+          "files": [
+            "src/main/java/dev/bazaar/checkout/CheckoutController.java"
+          ],
+          "hints": [
+            "The controller should know one service.",
+            "Read the headers, call checkout, return the result.",
+            "return facade.checkout(userId, request, idempotencyKey);"
+          ],
+          "checks": [
+            "The controller depends only on CheckoutFacade",
+            "No business logic left in it"
+          ]
+        }
+      ],
+      "ask": [
+        "Why undo in reverse order?",
+        "What still goes wrong if the app dies right after payment?"
+      ],
+      "written_for": "224fa7510b74"
+    },
+    {
+      "id": "idempotency",
+      "kind": "build",
+      "title": "Make checkout safe to retry",
+      "brief": "A phone on a bad network retries checkout. Write the store that makes the second call return the first result instead of charging twice.",
+      "minutes": 30,
+      "teaches": [
+        "idempotency",
+        "computeIfAbsent",
+        "request fingerprints"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/checkout/IdempotencyStore.java",
+          "step": 1
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/checkout/CheckoutFacade.java",
+          "method": "checkout",
+          "step": 2,
+          "todo": "No key: just run doCheckout. With a key: run it at most once per user and key,\nthrough the store, with a fingerprint of the request."
+        }
+      ],
+      "steps": [
+        {
+          "title": "The store",
+          "task": "Create IdempotencyStore with once(key, fingerprint, Supplier<CheckoutResult>).",
+          "files": [
+            "src/main/java/dev/bazaar/checkout/IdempotencyStore.java"
+          ],
+          "hints": [
+            "Remember the result by key, and what the request looked like.",
+            "computeIfAbsent runs the work once even if two calls arrive together.",
+            "Entry e = entries.computeIfAbsent(key, k -> new Entry(fingerprint, work.get())); if (!e.fingerprint().equals(fingerprint)) throw new RuleViolation(...); return e.result();"
+          ],
+          "checks": [
+            "A repeat returns the stored result without running the work",
+            "Two simultaneous calls can't both run it",
+            "The same key with a different request is refused"
+          ]
+        },
+        {
+          "title": "Use it",
+          "task": "Fill in CheckoutFacade.checkout.",
+          "files": [
+            "src/main/java/dev/bazaar/checkout/CheckoutFacade.java"
+          ],
+          "hints": [
+            "Scope the key to the user so two users can't collide.",
+            "The fingerprint can be userId + the request's toString (it's a record).",
+            "return idempotency.once(userId + \":\" + key, userId + \"|\" + request, () -> doCheckout(userId, request));"
+          ],
+          "checks": [
+            "Keys are scoped per user",
+            "No key means no idempotency, not an error"
+          ]
+        }
+      ],
+      "ask": [
+        "Why store the result and not just a 'seen' flag?",
+        "What's the cost of keeping entries forever?"
+      ],
+      "written_for": "327870d9430e"
+    }
+  ]
+}

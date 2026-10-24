@@ -1,0 +1,194 @@
+{
+  "id": "catalog",
+  "title": "Catalog",
+  "summary": "Product search with optional filters built from small composable JPA Specifications, paged results, and a read-only product response.",
+  "scope": [
+    "src/main/java/dev/bazaar/catalog/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/common/Money.java",
+      "why": "prices"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/catalog/Product.java",
+    "src/main/java/dev/bazaar/catalog/Category.java",
+    "src/main/java/dev/bazaar/catalog/ProductQuery.java",
+    "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+    "src/main/java/dev/bazaar/catalog/ProductRepository.java",
+    "src/main/java/dev/bazaar/catalog/CatalogService.java",
+    "src/main/java/dev/bazaar/catalog/ProductController.java"
+  ],
+  "shows": [
+    "Specification pattern",
+    "optional filters",
+    "paging with Pageable",
+    "query objects"
+  ],
+  "left_out": [
+    "full-text search",
+    "sorting by relevance",
+    "product admin (create, edit)",
+    "images and variants (size, colour)",
+    "caching search results"
+  ],
+  "tasks": [
+    {
+      "id": "specs",
+      "kind": "build",
+      "title": "Build search filters with Specifications",
+      "brief": "Search takes up to four optional filters. Write each filter as a Specification, then combine only the ones the query asks for.",
+      "minutes": 40,
+      "teaches": [
+        "Specification pattern",
+        "composition",
+        "JPA Criteria API"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+          "method": "nameContains",
+          "step": 1,
+          "todo": "Case-insensitive 'name contains text' (lower both sides, like %text%)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+          "method": "inCategory",
+          "step": 1,
+          "todo": "category equals the given one."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+          "method": "priceAtLeast",
+          "step": 1,
+          "todo": "price >= min (compare on the price field)."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+          "method": "priceAtMost",
+          "step": 1,
+          "todo": "price <= max."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/catalog/CatalogService.java",
+          "method": "search",
+          "step": 2,
+          "todo": "Start from Specification.unrestricted() and add each filter only when the\nquery has it, then products.findAll(spec, pageable).map(ProductResponse::from)."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Four filters",
+          "task": "Fill in the four ProductSpecs methods.",
+          "files": [
+            "src/main/java/dev/bazaar/catalog/ProductSpecs.java"
+          ],
+          "hints": [
+            "A Specification is a lambda (root, query, cb) -> Predicate.",
+            "root.get(\"name\") gives the column; cb has like, lower, equal, greaterThanOrEqualTo.",
+            "return (root, q, cb) -> cb.like(cb.lower(root.get(\"name\")), \"%\" + text.toLowerCase() + \"%\");"
+          ],
+          "checks": [
+            "Each method returns one small Specification",
+            "The name match ignores case",
+            "Price compares against the stored price field"
+          ]
+        },
+        {
+          "title": "Combine them",
+          "task": "Fill in CatalogService.search.",
+          "files": [
+            "src/main/java/dev/bazaar/catalog/CatalogService.java"
+          ],
+          "hints": [
+            "Only add a filter the query actually has.",
+            "Specifications combine with and(); start from one that matches everything.",
+            "Specification<Product> spec = Specification.unrestricted(); if (q.text() != null) spec = spec.and(ProductSpecs.nameContains(q.text())); ..."
+          ],
+          "checks": [
+            "Missing filters are skipped, not passed as null",
+            "It pages in the database (findAll(spec, pageable)), not in memory",
+            "It maps entities to ProductResponse"
+          ]
+        }
+      ],
+      "ask": [
+        "What does a new filter (in stock only) cost you here, compared to one big query method?",
+        "Why not load everything and filter in Java?"
+      ],
+      "written_for": "428a4e5a272b"
+    },
+    {
+      "id": "from-ifs",
+      "kind": "refactor",
+      "title": "Replace if-filtering with Specifications",
+      "brief": "Search works, but it loads every product and filters with ifs in Java, then pages in memory. Move the filtering into the database with Specifications.",
+      "minutes": 40,
+      "teaches": [
+        "Specification pattern",
+        "refactoring",
+        "query in the database"
+      ],
+      "edits": [
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/catalog/CatalogService.java",
+          "with": "catalog.from-ifs/CatalogService.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/catalog/ProductSpecs.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "The filters",
+          "task": "Create ProductSpecs with nameContains, inCategory, priceAtLeast, priceAtMost, each returning Specification<Product>.",
+          "files": [
+            "src/main/java/dev/bazaar/catalog/ProductSpecs.java"
+          ],
+          "hints": [
+            "Each if in today's search becomes one method.",
+            "A Specification is (root, query, cb) -> Predicate; make the class final with a private constructor.",
+            "static Specification<Product> inCategory(Category c) { return (root, q, cb) -> cb.equal(root.get(\"category\"), c); }"
+          ],
+          "checks": [
+            "One method per filter",
+            "Name match ignores case",
+            "ProductRepository extends JpaSpecificationExecutor (it already does)"
+          ]
+        },
+        {
+          "title": "Use them",
+          "task": "Rewrite CatalogService.search to build one Specification and let the repository page it.",
+          "files": [
+            "src/main/java/dev/bazaar/catalog/CatalogService.java"
+          ],
+          "hints": [
+            "Delete the loop and the PageImpl.",
+            "Specification.unrestricted() and then and() for each filter present.",
+            "return products.findAll(spec, pageable).map(ProductResponse::from);"
+          ],
+          "checks": [
+            "No more findAll() into memory",
+            "Paging happens in the query",
+            "The behaviour is the same for every combination of filters"
+          ]
+        }
+      ],
+      "ask": [
+        "What was slow about the old version with 100k products?",
+        "Where would sorting go now?"
+      ],
+      "written_for": "3c69efd4b170"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "bazaar",
+  "title": "Bazaar",
+  "summary": "A small online shop in Spring Boot: users, a searchable catalog, carts, discounts, payments, orders, stock, notifications, checkout, rate limiting and a cache. Each module is short and uses one or two standard patterns, so it reads well on its own.",
+  "stack": "Java 21, Spring Boot 4.1, Gradle",
+  "build": "./gradlew compileJava",
+  "run": "./gradlew bootRun",
+  "modules": ["users", "catalog", "cart", "pricing", "payments", "orders", "inventory", "notifications", "checkout", "gateway", "cache"]
+}

@@ -1,0 +1,216 @@
+{
+  "id": "split",
+  "title": "Split expenses",
+  "summary": "Share expenses equally, by exact amounts or by percent (one Strategy each), keep a net balance per person, and settle up with few transfers.",
+  "scope": [
+    "src/main/java/dev/citypass/split/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/citypass/split/Expense.java",
+    "src/main/java/dev/citypass/split/SplitKind.java",
+    "src/main/java/dev/citypass/split/SplitStrategy.java",
+    "src/main/java/dev/citypass/split/EqualSplit.java",
+    "src/main/java/dev/citypass/split/ExactSplit.java",
+    "src/main/java/dev/citypass/split/PercentSplit.java",
+    "src/main/java/dev/citypass/split/Ledger.java",
+    "src/main/java/dev/citypass/split/Transfer.java",
+    "src/main/java/dev/citypass/split/SettleUp.java"
+  ],
+  "shows": [
+    "Strategy",
+    "money in integer paise",
+    "greedy settle-up with heaps"
+  ],
+  "left_out": [
+    "groups",
+    "currencies",
+    "editing or deleting an expense",
+    "the exact minimum number of transfers"
+  ],
+  "tasks": [
+    {
+      "id": "percent",
+      "kind": "build",
+      "title": "Split an expense by percent",
+      "brief": "Each person pays a percent; the shares must still add up to the amount exactly.",
+      "minutes": 20,
+      "teaches": [
+        "Strategy",
+        "rounding with integers"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/split/PercentSplit.java",
+          "method": "shares",
+          "step": 1,
+          "todo": "One percent per person, adding up to 100. Share = amount x percent / 100;\nthe paise lost to rounding go to the payer, so shares add up exactly."
+        }
+      ],
+      "steps": [
+        {
+          "title": "shares",
+          "task": "Fill in PercentSplit.shares.",
+          "files": [
+            "src/main/java/dev/citypass/split/PercentSplit.java"
+          ],
+          "hints": [
+            "Try 100 paise split 33/33/34.",
+            "Integer division drops paise; count what you gave out.",
+            "long leftover = expense.amountPaise() - given; if (leftover != 0) shares.merge(expense.paidBy(), leftover, Long::sum);"
+          ],
+          "checks": [
+            "Refuses percents that don't add to 100",
+            "Shares add up to the amount exactly",
+            "No doubles"
+          ]
+        }
+      ],
+      "ask": [
+        "Why paise in a long and not rupees in a double?"
+      ],
+      "written_for": "e0653faa7f07"
+    },
+    {
+      "id": "settle",
+      "kind": "build",
+      "title": "Settle up in few transfers",
+      "brief": "Turn net balances into a short list of payments: the biggest debtor pays the biggest creditor, again and again.",
+      "minutes": 30,
+      "teaches": [
+        "greedy algorithms",
+        "two heaps"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/split/SettleUp.java",
+          "method": "simplify",
+          "step": 1,
+          "todo": "Two max-heaps, creditors and debtors. Pay min(top creditor, top debtor) from the\ndebtor to the creditor; whoever still has a balance goes back in."
+        }
+      ],
+      "steps": [
+        {
+          "title": "simplify",
+          "task": "Fill in SettleUp.simplify.",
+          "files": [
+            "src/main/java/dev/citypass/split/SettleUp.java"
+          ],
+          "hints": [
+            "Positive balance: owed money. Negative: owes.",
+            "Each round settles at least one person fully.",
+            "long paid = Math.min(creditor.amount(), debtor.amount()); transfers.add(new Transfer(debtor.name(), creditor.name(), paid)); push back remainders."
+          ],
+          "checks": [
+            "At most n - 1 transfers",
+            "Zero balances are skipped",
+            "Every balance ends at zero"
+          ]
+        }
+      ],
+      "ask": [
+        "Is this the minimum number of transfers? When isn't it?"
+      ],
+      "written_for": "e6be73b702d6"
+    },
+    {
+      "id": "strategy",
+      "kind": "refactor",
+      "title": "Turn the split switch into strategies",
+      "brief": "Ledger computes every kind of split in one switch. Give each kind its own class so a new kind doesn't touch the ledger. Main.java already builds the ledger from a list of strategies; it compiles again when you're done.",
+      "minutes": 40,
+      "teaches": [
+        "Strategy",
+        "open/closed",
+        "EnumMap lookup"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/split/SplitStrategy.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/split/EqualSplit.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/split/ExactSplit.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/split/PercentSplit.java",
+          "step": 2
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/split/Ledger.java",
+          "with": "split.strategy/Ledger.java",
+          "step": 3
+        }
+      ],
+      "steps": [
+        {
+          "title": "The interface",
+          "task": "Create SplitStrategy with kind() and shares(Expense).",
+          "files": [
+            "src/main/java/dev/citypass/split/SplitStrategy.java"
+          ],
+          "hints": [
+            "What does each case of the switch produce?",
+            "A map of person to share, and which kind it handles.",
+            "public interface SplitStrategy { SplitKind kind(); Map<String, Long> shares(Expense expense); }"
+          ],
+          "checks": [
+            "kind() and shares()",
+            "Shares add up to the amount (documented)"
+          ]
+        },
+        {
+          "title": "Three strategies",
+          "task": "Move each case into EqualSplit, ExactSplit and PercentSplit.",
+          "files": [
+            "src/main/java/dev/citypass/split/EqualSplit.java",
+            "src/main/java/dev/citypass/split/ExactSplit.java",
+            "src/main/java/dev/citypass/split/PercentSplit.java"
+          ],
+          "hints": [
+            "Cut and paste each case, then tidy.",
+            "Each class returns its own kind().",
+            "public final class EqualSplit implements SplitStrategy { ... }"
+          ],
+          "checks": [
+            "One class per kind",
+            "Behaviour unchanged, rounding included"
+          ]
+        },
+        {
+          "title": "A ledger without a switch",
+          "task": "Rewrite Ledger to take List<SplitStrategy> and look up the one for each expense.",
+          "files": [
+            "src/main/java/dev/citypass/split/Ledger.java"
+          ],
+          "hints": [
+            "Index the strategies by kind once.",
+            "An EnumMap<SplitKind, SplitStrategy> filled in the constructor.",
+            "SplitStrategy s = strategies.get(expense.kind()); if (s == null) throw ...; s.shares(expense).forEach(...)"
+          ],
+          "checks": [
+            "No switch left",
+            "An unknown kind fails clearly",
+            "Main compiles"
+          ]
+        }
+      ],
+      "ask": [
+        "What does a 'by shares' split (2:1:1) touch now?"
+      ],
+      "written_for": "da5e7d4f6290"
+    }
+  ]
+}

@@ -1,0 +1,197 @@
+{
+  "id": "lifts",
+  "title": "Lifts",
+  "summary": "Elevators that tick through states (idle, moving, doors open) and a dispatcher that picks which car answers a hall call.",
+  "scope": [
+    "src/main/java/dev/citypass/lifts/"
+  ],
+  "reads_from": [],
+  "reading": [
+    "src/main/java/dev/citypass/lifts/Direction.java",
+    "src/main/java/dev/citypass/lifts/HallCall.java",
+    "src/main/java/dev/citypass/lifts/ElevatorState.java",
+    "src/main/java/dev/citypass/lifts/IdleState.java",
+    "src/main/java/dev/citypass/lifts/MovingState.java",
+    "src/main/java/dev/citypass/lifts/DoorsOpenState.java",
+    "src/main/java/dev/citypass/lifts/Elevator.java",
+    "src/main/java/dev/citypass/lifts/DispatchStrategy.java",
+    "src/main/java/dev/citypass/lifts/NearestCarStrategy.java",
+    "src/main/java/dev/citypass/lifts/Building.java"
+  ],
+  "shows": [
+    "State",
+    "Strategy (dispatch)",
+    "the elevator (SCAN) algorithm",
+    "simulated time"
+  ],
+  "left_out": [
+    "capacity and weight",
+    "floor buttons inside the car",
+    "express lifts",
+    "rebalancing idle cars",
+    "fire mode"
+  ],
+  "tasks": [
+    {
+      "id": "nearest",
+      "kind": "build",
+      "title": "Send the best lift to a call",
+      "brief": "Pick the car that will get there soonest: idle or already heading that way costs its distance, anything else adds a turn-round penalty.",
+      "minutes": 25,
+      "teaches": [
+        "Strategy",
+        "cost functions"
+      ],
+      "edits": [
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/lifts/NearestCarStrategy.java",
+          "method": "cost",
+          "step": 1,
+          "todo": "Distance in floors. Idle: just that. Heading towards the call in the direction\nthe caller wants: just that. Otherwise add TURN_PENALTY."
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/citypass/lifts/NearestCarStrategy.java",
+          "method": "choose",
+          "step": 2,
+          "todo": "The car with the lowest cost."
+        }
+      ],
+      "steps": [
+        {
+          "title": "cost",
+          "task": "Fill in NearestCarStrategy.cost.",
+          "files": [
+            "src/main/java/dev/citypass/lifts/NearestCarStrategy.java"
+          ],
+          "hints": [
+            "A car going up at floor 3 is good for a call at 6 going up, bad for one at 2.",
+            "'Heading towards' depends on the car's direction and which side the call is.",
+            "boolean headingTowards = (dir == UP && call.floor() >= car.floor()) || (dir == DOWN && call.floor() <= car.floor());"
+          ],
+          "checks": [
+            "Idle cars cost their distance",
+            "Cars going the wrong way pay the penalty",
+            "The caller's wanted direction matters"
+          ]
+        },
+        {
+          "title": "choose",
+          "task": "Fill in NearestCarStrategy.choose.",
+          "files": [
+            "src/main/java/dev/citypass/lifts/NearestCarStrategy.java"
+          ],
+          "hints": [
+            "One line with a stream.",
+            "min with a comparator on cost.",
+            "return cars.stream().min(Comparator.comparingInt(car -> cost(car, call))).orElseThrow();"
+          ],
+          "checks": [
+            "Picks the lowest cost"
+          ]
+        }
+      ],
+      "ask": [
+        "Where would 'prefer the car with fewer stops' go?"
+      ],
+      "written_for": "6efb65e46ab1"
+    },
+    {
+      "id": "state",
+      "kind": "refactor",
+      "title": "Replace the lift's mode switch with states",
+      "brief": "Elevator keeps a mode enum and a direction field and switches on the mode every tick. Give each mode its own State class so Elevator has no switch.",
+      "minutes": 45,
+      "teaches": [
+        "State pattern",
+        "polymorphism over conditionals"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/lifts/ElevatorState.java",
+          "step": 1
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/lifts/IdleState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/lifts/MovingState.java",
+          "step": 2
+        },
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/citypass/lifts/DoorsOpenState.java",
+          "step": 2
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/citypass/lifts/Elevator.java",
+          "with": "lifts.state/Elevator.java",
+          "step": 3
+        }
+      ],
+      "steps": [
+        {
+          "title": "The interface",
+          "task": "Create ElevatorState with direction() and tick(Elevator) returning the next state.",
+          "files": [
+            "src/main/java/dev/citypass/lifts/ElevatorState.java"
+          ],
+          "hints": [
+            "Each tick, a state decides what happens and what comes next.",
+            "The direction belongs to the state now, not a separate field.",
+            "public interface ElevatorState { Direction direction(); ElevatorState tick(Elevator elevator); }"
+          ],
+          "checks": [
+            "tick returns the next state",
+            "direction comes from the state"
+          ]
+        },
+        {
+          "title": "Three states",
+          "task": "Write IdleState, MovingState(direction) and DoorsOpenState(wasGoing).",
+          "files": [
+            "src/main/java/dev/citypass/lifts/IdleState.java",
+            "src/main/java/dev/citypass/lifts/MovingState.java",
+            "src/main/java/dev/citypass/lifts/DoorsOpenState.java"
+          ],
+          "hints": [
+            "Each case of the switch becomes one class.",
+            "Moving and DoorsOpen carry a direction; Idle doesn't.",
+            "MovingState.tick: elevator.moveOneFloor(direction); return elevator.hasStopAt(elevator.floor()) ? new DoorsOpenState(direction) : this;"
+          ],
+          "checks": [
+            "Same behaviour as the switch",
+            "Moving keeps going while there are stops ahead"
+          ]
+        },
+        {
+          "title": "Elevator delegates",
+          "task": "Make Elevator hold an ElevatorState and call it on tick.",
+          "files": [
+            "src/main/java/dev/citypass/lifts/Elevator.java"
+          ],
+          "hints": [
+            "States need a few package-private helpers on Elevator.",
+            "hasStopAt, clearStop, hasStopsTowards, nearestStop, moveOneFloor.",
+            "public void tick() { state = state.tick(this); }"
+          ],
+          "checks": [
+            "No switch on a mode left",
+            "Helpers are package-private, not public",
+            "stateName still works for Main"
+          ]
+        }
+      ],
+      "ask": [
+        "What does adding a 'maintenance' state touch now?"
+      ],
+      "written_for": "6f6ca1fdc684"
+    }
+  ]
+}

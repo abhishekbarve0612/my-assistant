@@ -1,0 +1,213 @@
+{
+  "id": "payments",
+  "title": "Payments",
+  "summary": "One PaymentGateway interface, three providers behind it, a factory that picks one by payment method, and an adapter that makes a foreign UPI SDK fit.",
+  "scope": [
+    "src/main/java/dev/bazaar/payments/"
+  ],
+  "reads_from": [
+    {
+      "path": "src/main/java/dev/bazaar/common/Money.java",
+      "why": "amounts, and toPaise() for FastPay"
+    }
+  ],
+  "reading": [
+    "src/main/java/dev/bazaar/payments/PaymentMethod.java",
+    "src/main/java/dev/bazaar/payments/PaymentRequest.java",
+    "src/main/java/dev/bazaar/payments/PaymentResult.java",
+    "src/main/java/dev/bazaar/payments/PaymentGateway.java",
+    "src/main/java/dev/bazaar/payments/CardGateway.java",
+    "src/main/java/dev/bazaar/payments/WalletGateway.java",
+    "src/main/java/dev/bazaar/payments/fastpay/FastPayClient.java",
+    "src/main/java/dev/bazaar/payments/FastPayUpiGateway.java",
+    "src/main/java/dev/bazaar/payments/PaymentGatewayFactory.java",
+    "src/main/java/dev/bazaar/payments/PaymentService.java"
+  ],
+  "shows": [
+    "Factory",
+    "Adapter",
+    "program to an interface",
+    "Spring List injection"
+  ],
+  "left_out": [
+    "refunds",
+    "webhooks and async payment status",
+    "retries and timeouts",
+    "storing payments",
+    "currency other than rupees"
+  ],
+  "tasks": [
+    {
+      "id": "factory",
+      "kind": "build",
+      "title": "Pick a payment gateway with a factory",
+      "brief": "The service must never name a gateway class. Write a factory that knows every gateway Spring has, and use it to pay.",
+      "minutes": 30,
+      "teaches": [
+        "Factory",
+        "open/closed",
+        "dependency injection of a List"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/payments/PaymentGatewayFactory.java",
+          "step": 1
+        },
+        {
+          "op": "blank",
+          "path": "src/main/java/dev/bazaar/payments/PaymentService.java",
+          "method": "pay",
+          "step": 2,
+          "todo": "Refuse a negative amount, get the gateway for the method from the factory,\nand charge it with a PaymentRequest."
+        }
+      ],
+      "steps": [
+        {
+          "title": "The factory",
+          "task": "Create PaymentGatewayFactory, a @Component that takes List<PaymentGateway> and has forMethod(PaymentMethod).",
+          "files": [
+            "src/main/java/dev/bazaar/payments/PaymentGatewayFactory.java"
+          ],
+          "hints": [
+            "Spring will hand you every PaymentGateway bean if you ask for a List.",
+            "Index them by gateway.method() once, in the constructor; an EnumMap fits an enum key.",
+            "for (PaymentGateway g : all) gateways.put(g.method(), g); forMethod throws UnsupportedPaymentMethodException when missing."
+          ],
+          "checks": [
+            "Gateways are indexed once, not searched on every call",
+            "Two gateways for one method is caught",
+            "An unknown method throws UnsupportedPaymentMethodException",
+            "No concrete gateway class is named"
+          ]
+        },
+        {
+          "title": "Pay",
+          "task": "Fill in PaymentService.pay.",
+          "files": [
+            "src/main/java/dev/bazaar/payments/PaymentService.java"
+          ],
+          "hints": [
+            "Three lines: check, look up, charge.",
+            "Money has isNegative().",
+            "return gateways.forMethod(method).charge(new PaymentRequest(orderId, amount, payer));"
+          ],
+          "checks": [
+            "A negative amount is refused",
+            "It goes through the factory"
+          ]
+        }
+      ],
+      "ask": [
+        "What do you touch to add Net Banking?",
+        "Why a List and not three constructor parameters?"
+      ],
+      "written_for": "e0aac02b749d"
+    },
+    {
+      "id": "adapter",
+      "kind": "build",
+      "title": "Adapt a foreign UPI SDK",
+      "brief": "FastPayClient is a third-party SDK we can't change: paise, status codes, its own response class. Write the adapter that makes it a PaymentGateway.",
+      "minutes": 25,
+      "teaches": [
+        "Adapter",
+        "anti-corruption layer"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/payments/FastPayUpiGateway.java",
+          "step": 1
+        }
+      ],
+      "steps": [
+        {
+          "title": "FastPayUpiGateway",
+          "task": "Create a @Component PaymentGateway for UPI that calls FastPayClient.collect and translates the answer.",
+          "files": [
+            "src/main/java/dev/bazaar/payments/FastPayUpiGateway.java"
+          ],
+          "hints": [
+            "All the translating happens in this one class.",
+            "Rupees go in as paise (Money.toPaise()); \"S000\" means success and utr() is the reference.",
+            "FastPayResponse r = client.collect(request.payer(), request.amount().toPaise(), request.orderId()); return \"S000\".equals(r.statusCode()) ? PaymentResult.approved(r.utr()) : PaymentResult.declined(...);"
+          ],
+          "checks": [
+            "method() returns UPI",
+            "Amounts are converted to paise",
+            "Status codes become approved or declined",
+            "Nothing FastPay-specific leaks out"
+          ]
+        }
+      ],
+      "ask": [
+        "If FastPay changes its SDK, what else in Bazaar changes?"
+      ],
+      "written_for": "3dead44b9d6a"
+    },
+    {
+      "id": "from-switch",
+      "kind": "refactor",
+      "title": "Replace the payment switch with a factory",
+      "brief": "PaymentService switches on the method and holds every gateway itself. Move the choosing into a factory so adding a provider touches nothing here.",
+      "minutes": 30,
+      "teaches": [
+        "Factory",
+        "open/closed",
+        "refactoring"
+      ],
+      "edits": [
+        {
+          "op": "remove",
+          "path": "src/main/java/dev/bazaar/payments/PaymentGatewayFactory.java",
+          "step": 1
+        },
+        {
+          "op": "replace",
+          "path": "src/main/java/dev/bazaar/payments/PaymentService.java",
+          "with": "payments.from-switch/PaymentService.java",
+          "step": 2
+        }
+      ],
+      "steps": [
+        {
+          "title": "The factory",
+          "task": "Create PaymentGatewayFactory from List<PaymentGateway>, with forMethod(PaymentMethod).",
+          "files": [
+            "src/main/java/dev/bazaar/payments/PaymentGatewayFactory.java"
+          ],
+          "hints": [
+            "What does each case of the switch do? Only pick a gateway.",
+            "Each gateway already says which method it handles.",
+            "An EnumMap<PaymentMethod, PaymentGateway> filled in the constructor."
+          ],
+          "checks": [
+            "Indexed by gateway.method()",
+            "Unknown method throws UnsupportedPaymentMethodException"
+          ]
+        },
+        {
+          "title": "A service without a switch",
+          "task": "Rewrite PaymentService to take only the factory.",
+          "files": [
+            "src/main/java/dev/bazaar/payments/PaymentService.java"
+          ],
+          "hints": [
+            "The constructor shrinks to one parameter.",
+            "The switch becomes one call.",
+            "gateways.forMethod(method).charge(new PaymentRequest(orderId, amount, payer))"
+          ],
+          "checks": [
+            "No switch or concrete gateway left",
+            "Behaviour is unchanged"
+          ]
+        }
+      ],
+      "ask": [
+        "What did the switch version cost each time a provider was added?"
+      ],
+      "written_for": "599087705326"
+    }
+  ]
+}

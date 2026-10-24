@@ -115,44 +115,18 @@ class JobService:
         study_session_id: str | None = None,
         origin_turn_id: str | None = None,
     ) -> Job:
-        if not request_id:
-            raise DomainError("request_id_required", "A request ID is required for this change.")
-        now = stamp(self.clock.now())
-        payload_json = _canonical(payload)
         with self.db.write() as conn:
-            existing = conn.execute(
-                "SELECT * FROM jobs WHERE owner_id = ? AND request_id = ?",
-                (ctx.owner_id, request_id),
-            ).fetchone()
-            if existing is not None:
-                if existing["kind"] != kind or existing["payload_json"] != payload_json:
-                    raise DomainError(
-                        "request_id_conflict",
-                        "This request ID was already used for a different job.",
-                    )
-                return Job.from_row(existing)
-            if workspace_id is not None and not _workspace_live(conn, ctx.owner_id, workspace_id):
-                raise DomainError("not_found", "That workspace was not found.")
-            job_id = uuid.uuid4().hex
-            conn.execute(
-                "INSERT INTO jobs (id, owner_id, workspace_id, kind, payload_json, request_id,"
-                " input_revision, study_session_id, origin_turn_id, state, max_attempts,"
-                " created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)",
-                (
-                    job_id,
-                    ctx.owner_id,
-                    workspace_id,
-                    kind,
-                    payload_json,
-                    request_id,
-                    input_revision,
-                    study_session_id,
-                    origin_turn_id,
-                    MAX_ATTEMPTS,
-                    now,
-                    now,
-                ),
+            job_id = queue_in(
+                conn,
+                ctx,
+                stamp(self.clock.now()),
+                workspace_id,
+                kind,
+                payload,
+                request_id,
+                input_revision,
+                study_session_id=study_session_id,
+                origin_turn_id=origin_turn_id,
             )
             return self._load(conn, job_id)
 
@@ -356,3 +330,58 @@ def _workspace_live(conn: sqlite3.Connection, owner_id: str, workspace_id: str) 
         (workspace_id, owner_id),
     ).fetchone()
     return row is not None
+
+
+def queue_in(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    now: str,
+    workspace_id: str | None,
+    kind: str,
+    payload: dict,
+    request_id: str,
+    input_revision: str | None = None,
+    *,
+    study_session_id: str | None = None,
+    origin_turn_id: str | None = None,
+) -> str:
+    """Queue a job inside the caller's transaction (a job's publish step can queue the next
+    one this way). A request ID used before returns that job; its id is returned."""
+    if not request_id:
+        raise DomainError("request_id_required", "A request ID is required for this change.")
+    payload_json = _canonical(payload)
+    existing = conn.execute(
+        "SELECT * FROM jobs WHERE owner_id = ? AND request_id = ?",
+        (ctx.owner_id, request_id),
+    ).fetchone()
+    if existing is not None:
+        if existing["kind"] != kind or existing["payload_json"] != payload_json:
+            raise DomainError(
+                "request_id_conflict",
+                "This request ID was already used for a different job.",
+            )
+        return existing["id"]
+    if workspace_id is not None and not _workspace_live(conn, ctx.owner_id, workspace_id):
+        raise DomainError("not_found", "That workspace was not found.")
+    job_id = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO jobs (id, owner_id, workspace_id, kind, payload_json, request_id,"
+        " input_revision, study_session_id, origin_turn_id, state, max_attempts,"
+        " created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)",
+        (
+            job_id,
+            ctx.owner_id,
+            workspace_id,
+            kind,
+            payload_json,
+            request_id,
+            input_revision,
+            study_session_id,
+            origin_turn_id,
+            MAX_ATTEMPTS,
+            now,
+            now,
+        ),
+    )
+    return job_id

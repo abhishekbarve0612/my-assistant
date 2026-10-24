@@ -298,3 +298,34 @@ def test_chat_can_start_a_guide_in_the_background(db, clock, owner, setup):
     started = tool.handler(call, {"topic": "Mutexes"})
     job = jobs.get(owner, started["job_id"])
     assert job.kind == "prepare_study_guide" and job.payload["prompt"] == "Mutexes"
+
+
+async def test_a_new_guide_proposes_recall_questions_from_itself(db, clock, owner, setup):
+    research, jobs, library, source, tmp_path = setup
+    set_budget(db, clock, owner)
+    model = live(tmp_path, *sectioned(db, clock, owner))
+    job = research.prepare_study_guide(owner, "workspace-a", "Mutexes in Go", None, "g1")
+    assert await run_once(jobs, HANDLERS, "w1")
+    done = jobs.get(owner, job.id).result
+    recall = jobs.get(owner, done["recall_job_id"])
+    assert recall.payload["note"]["id"] == done["note_id"]
+    with db.read() as conn:
+        locations = [
+            r[0]
+            for r in conn.execute(
+                "SELECT location_id FROM note_chunks WHERE note_id = ?", (done["note_id"],)
+            )
+        ]
+    items = [
+        {"question": f"Q{i}?", "answer_hint": "One holder.", "location_id": locations[0]}
+        for i in range(3)
+    ]
+    model.calls.append([text(json.dumps({"items": items})), usage(), DONE])
+    assert await run_once(jobs, HANDLERS, "w1")
+    assert jobs.get(owner, recall.id).state == "succeeded", jobs.get(owner, recall.id).error
+    with db.read() as conn:
+        rows = conn.execute("SELECT state, origin_json FROM recall_items").fetchall()
+    assert [r["state"] for r in rows] == ["proposed"] * 3  # they wait for his OK
+    origin = json.loads(rows[0]["origin_json"])
+    assert origin["kind"] == "study_guide" and origin["id"] == done["note_id"]
+    assert "One goroutine holds it." in json.dumps(model.requests[-1].system_text("volatile"))

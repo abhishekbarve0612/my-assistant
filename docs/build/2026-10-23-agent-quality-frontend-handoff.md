@@ -139,3 +139,7 @@ stored), not on every drag step.
   minutes), so a "Writing your guide…" state on the job is worth showing.
 - Chat can start one with the new `start_study_guide` tool; the turn's `actions` line reads
   "Started a study guide: …" and the guide appears in the library when the job finishes.
+- A new guide then proposes three to five recall questions from itself (the finished job's
+  `result.recall_job_id` is that job). They are ordinary proposed recall items with origin
+  `{kind: "study_guide", id, revision, location_id}`, so the existing accept and dismiss flow
+  shows them; a "Questions from this guide" prompt on the guide page would fit.

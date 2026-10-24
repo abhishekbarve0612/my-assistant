@@ -16,9 +16,10 @@ from __future__ import annotations
 import html
 
 from assistant.agent import jobs as agent_jobs
+from assistant.core.clock import stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.jobs.handlers import Handler, JobRuntime, register
-from assistant.jobs.service import Job, JobService
+from assistant.jobs.service import Job, JobService, queue_in
 from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
 from assistant.research.fetch import PublicFetcher
@@ -197,7 +198,7 @@ def _stage(job: Job, runtime: JobRuntime, library, current, data: dict, chunks) 
     return {
         "citations": len(data["citations"]),
         **({"sections": data["sections"]} if "sections" in data else {}),
-        STAGED: (library.prepare(operation), library),
+        STAGED: (library.prepare(operation), library, stamp(runtime.service.clock.now())),
     }
 
 
@@ -255,7 +256,7 @@ async def _write_in_sections(job: Job, runtime: JobRuntime, chunks: list[dict]):
 
 
 def _publish_prepare(job: Job, result: dict):
-    staged, library = result.pop(STAGED, (None, None))
+    staged, library, now = result.pop(STAGED, (None, None, None))
 
     def publish(conn) -> None:
         if staged is None:
@@ -264,6 +265,19 @@ def _publish_prepare(job: Job, result: dict):
             conn, job.ctx, job.workspace_id, staged, f"job:{job.id}:guide", None, actor="assistant"
         )
         result.update(note_id=saved.id, note_revision=saved.note_revision, href=saved.href)
+        if job.payload["note_id"] is None:
+            # A new guide comes with recall questions from it, proposed for the owner's OK.
+            note = {"kind": "study_guide", "id": saved.id, "revision": saved.note_revision}
+            result["recall_job_id"] = queue_in(
+                conn,
+                job.ctx,
+                now,
+                job.workspace_id,
+                agent_jobs.RECALL_PROPOSALS,
+                {"note": note},
+                f"job:{job.id}:recall",
+                study_session_id=job.study_session_id,
+            )
 
     return publish
 

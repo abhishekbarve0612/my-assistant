@@ -233,7 +233,11 @@ async def _run_feedback(job: Job, runtime: JobRuntime) -> dict:
 async def _run_recall(job: Job, runtime: JobRuntime) -> dict:
     refs = job.payload.get("refs") or []
     query = job.payload.get("query", "")
-    chunks = _chunks(runtime, job.ctx, job.workspace_id, query, refs)
+    note = job.payload.get("note")
+    if note is not None:  # a finished study guide: questions across its sections
+        chunks = _guide_chunks(runtime.service.db, job.ctx, note)
+    else:
+        chunks = _chunks(runtime, job.ctx, job.workspace_id, query, refs)
     if not chunks:
         return {"skipped": "no_material"}
     by_location = {c["location_id"]: c for c in chunks}
@@ -255,7 +259,10 @@ async def _run_recall(job: Job, runtime: JobRuntime) -> dict:
                 "question": item["question"],
                 "answer_hint": item["answer_hint"],
                 "origin": {
-                    "kind": "source_location",
+                    # A question from a guide or note points at that note; else a source.
+                    "kind": chunk["kind"]
+                    if chunk.get("kind") not in {None, "source"}
+                    else "source_location",
                     "id": chunk["source_id"],
                     "revision": chunk["revision"],
                     "location_id": chunk["location_id"],
@@ -263,6 +270,39 @@ async def _run_recall(job: Job, runtime: JobRuntime) -> dict:
             }
         )
     return {"items": items, "created_at": stamp(runtime.service.clock.now())}
+
+
+# A guide's recall questions are drawn from at most this many of its chunks, spread
+# across its sections.
+GUIDE_RECALL_CHUNKS = 8
+
+
+def _guide_chunks(db, ctx: OwnerContext, note: dict) -> list[dict]:
+    """Chunks of one revision of a live study guide, evenly spaced through it."""
+    from assistant.library.service import note_ref_available
+
+    with db.read() as conn:
+        if not note_ref_available(conn, ctx, note):
+            return []
+        rows = conn.execute(
+            "SELECT location_id, heading, text FROM note_chunks"
+            " WHERE note_id = ? AND revision_id = ? ORDER BY rowid",
+            (note["id"], note["revision"]),
+        ).fetchall()
+    if len(rows) > GUIDE_RECALL_CHUNKS:
+        step = len(rows) / GUIDE_RECALL_CHUNKS
+        rows = [rows[int(i * step)] for i in range(GUIDE_RECALL_CHUNKS)]
+    return [
+        {
+            "kind": note["kind"],
+            "source_id": note["id"],
+            "revision": note["revision"],
+            "location_id": row["location_id"],
+            "heading": row["heading"],
+            "text": row["text"],
+        }
+        for row in rows
+    ]
 
 
 def _publish_recall(job: Job, result: dict):

@@ -90,3 +90,35 @@ No route was removed or renamed. Existing fields keep their meaning.
 - `POST /telegram/unlink` with `{request_id}`.
 - Suggested UI: a Telegram row in Settings showing linked or not, a "Link Telegram" button that
   shows the `/start` line to copy, and Unlink. Hidden or explained when `configured` is false.
+
+## 10. Scenario labs (added 2026-10-24)
+
+Interactive what-if pages for system design and DSA. Every number is computed by the backend
+from known formulas or a simulation (`src/assistant/labs/catalog.py`), never by a model.
+Six labs: `server-pool` (M/M/c queueing), `cache`, `quorum`, `kafka-partitions`, `hashmap`
+(Java's sizing rule), `token-bucket` (simulated request by request).
+
+- `GET /labs` returns `{items: [lab]}`; `GET /labs/{id}` returns one lab:
+  `{id, title, topic, summary, assumptions: [str], params: [{key, label, minimum, maximum,
+  default, step, unit, help, integer}], presets: {name: {key: value}}, predictable: [key]}`.
+  A preset lists only the settings it changes; apply it over the defaults.
+- `POST /labs/{id}/run` with `{params: {key: number}, workspace_id?, prediction?: {output,
+  value}, request_id}` returns the run: `{id, lab_id, title, workspace_id, params, outputs:
+  [{key, label, value, unit, note}], verdicts: [str], prediction, table, created_at}`.
+  An output `value` can be a number, `true`/`false`, or `null` (for example the wait in an
+  overloaded pool, with `note` "grows without limit"). Out-of-range settings return 422.
+- `prediction` is the owner's guess of one output before running (a number, or true/false for
+  yes/no outputs). The run's `prediction` is `{output, label, value, actual, verdict:
+  "right"|"close"|"off", attempt_id}`. With a `workspace_id` it is also kept as a practice
+  attempt with rule feedback, so it shows wherever attempts do.
+- `GET /labs/runs?lab_id=&limit=` lists past runs, newest first.
+- `table` is the plain-text version of a run (settings, results, verdicts): show it for a
+  static or copyable view.
+- Chat can run a lab too (`run_lab` tool, in Study, Tutor, Coach and Thinking partner); the
+  reply quotes its numbers. A link from such a reply to the lab page would fit.
+
+Suggested UI: a Labs page listing the six labs by topic; a lab page with one slider per
+param (min, max, step, unit), preset chips, the assumptions in a quiet note, an optional
+"Predict first" step (pick one of `predictable`, enter a guess, then run), the outputs as
+stat tiles, and the verdicts as sentences below. Run on release of a slider (each run is
+stored), not on every drag step.

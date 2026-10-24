@@ -1590,6 +1590,26 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # Scenario labs (labs/): each run's settings and results, and a prediction made
+        # before it (recorded as an attempt when it was made in a workspace).
+        1030,
+        """
+        CREATE TABLE lab_runs (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            lab_id TEXT NOT NULL,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            params_json TEXT NOT NULL,
+            outputs_json TEXT NOT NULL,
+            verdicts_json TEXT NOT NULL,
+            prediction_json TEXT,
+            attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX lab_runs_owner ON lab_runs(owner_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

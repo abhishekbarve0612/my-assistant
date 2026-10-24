@@ -56,6 +56,8 @@ from assistant.interview.readiness import InterviewReadiness
 from assistant.interview.sessions import InterviewSessions
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
+from assistant.labs import routes as lab_routes
+from assistant.labs.service import LabService
 from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
 from assistant.learning.exercises import Exercises
@@ -211,6 +213,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         db, clock, services.study_sessions, services.jobs, services.profiles
     )
     services.learning = LearningService(db, clock, services.continuity)
+    # Scenario labs: exact what-if models; a prediction before a run counts as practice.
+    services.labs = LabService(db, clock, services.learning)
     services.research = ResearchService(services.sources, services.jobs)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
     services.web_research = WebResearch(
@@ -343,6 +347,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(prep_routes.router)
     api.include_router(lookback_routes.router)
     api.include_router(telegram_routes.router)
+    api.include_router(lab_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

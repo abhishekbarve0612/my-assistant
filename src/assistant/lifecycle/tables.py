@@ -30,7 +30,7 @@ OWNER_TABLES = {
     "exercises", "thread_intentions", "parked_tangents", "explanation_preferences", "decisions",
     "attempt_rewrites", "workshops", "workshop_steps", "workshop_submissions", "preparations",
     "lookback_settings", "lookbacks", "mail_items", "mail_seen", "model_choices",
-    "voice_settings", "memory_proposals",
+    "voice_settings", "memory_proposals", "lab_runs",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).

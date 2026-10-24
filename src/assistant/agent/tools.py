@@ -76,6 +76,7 @@ _STUDY = frozenset(
         "park_tangent",
         "propose_preference",
         "search_conversations",
+        "run_lab",
     }
 )
 ROLE_TOOLS: dict[str, frozenset[str]] = {
@@ -97,6 +98,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
             "today",
             "search_web",
             "read_web_page",
+            "run_lab",
         }
     ),
 }
@@ -790,8 +792,9 @@ def preference_tools(preferences) -> list[Tool]:
 
 def default_registry(services) -> ToolRegistry:
     from assistant.agent.everyday import everyday_tools
+    from assistant.labs.tools import lab_tools
 
-    tools = workspace_tools(services.workspaces) + everyday_tools(services)
+    tools = workspace_tools(services.workspaces) + everyday_tools(services) + lab_tools()
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

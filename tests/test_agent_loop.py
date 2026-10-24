@@ -461,6 +461,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "propose_memory",
         "propose_about_me",
         "accept_suggestion",
+        "run_lab",
     }
 
 

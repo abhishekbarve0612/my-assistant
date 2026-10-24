@@ -64,6 +64,7 @@ _STUDY = frozenset(
         "list_library",
         "read_library_page",
         "write_study_guide",
+        "start_study_guide",
         "record_attempt",
         "quiz_me",
         "recall_result",
@@ -649,7 +650,28 @@ def retrieval_tools(retrieval) -> list[Tool]:
 
 
 def research_tools(research) -> list[Tool]:
-    """Save a public web page the owner asked for as a source in this workspace."""
+    """Save a public web page the owner asked for as a source in this workspace, and start a
+    full study guide that is written in the background."""
+
+    def start_guide(call: ToolCall, arguments: dict) -> dict:
+        from assistant.agent import jobs as agent_jobs
+
+        if agent_jobs.live_model("conversation", "guide_section") is None:
+            return {
+                "started": False,
+                "note": "Guides are written by a live model, and none is set up (demo mode)."
+                " Say so; you can still explain the topic here.",
+            }
+        job = research.prepare_study_guide(
+            call.ctx, call.workspace_id, arguments["topic"], None, call.request_id
+        )
+        return {
+            "started": True,
+            "job_id": job.id,
+            "note": "It is planned as an outline and written section by section from their"
+            " material; it appears in the library when done, usually within a few minutes."
+            " Do not write the guide in this reply.",
+        }
 
     async def save(call: ToolCall, arguments: dict) -> dict:
         saved = await research.save_url(
@@ -673,7 +695,32 @@ def research_tools(research) -> list[Tool]:
             handler=save,
             effect="write",
             summary=lambda args: f"Saved {args.get('url', 'a page')} as a source"[:120],
-        )
+        ),
+        Tool(
+            name="start_study_guide",
+            description=(
+                "Start a full study guide on a topic, written in the background from the"
+                " owner's material and saved to the library. Use it when they ask for a guide"
+                " or a thorough write-up to keep; say what it will cover. For a short note or"
+                " to revise a guide you wrote, use write_study_guide instead."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 2000,
+                        "description": "What the guide is about, with any focus they asked for",
+                    }
+                },
+                "required": ["topic"],
+                "additionalProperties": False,
+            },
+            handler=start_guide,
+            effect="write",
+            summary=lambda args: f"Started a study guide: {args.get('topic', '')}"[:120],
+        ),
     ]
 
 

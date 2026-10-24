@@ -44,6 +44,8 @@ REQUIRED = {
     "mail_extract",
     "day_note",
     "week_note",
+    "guide_outline",
+    "guide_section",
 }
 
 

@@ -188,6 +188,29 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    # A study guide written in sections (research/service.py): the outline first, then each
+    # section from the material that matches it.
+    "guide_outline": _object(
+        {
+            "title": _text(200),
+            "sections": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 8,
+                "items": _object({"heading": _text(120), "covers": _text(400)}),
+            },
+        }
+    ),
+    "guide_section": _object(
+        {
+            "html": _text(60_000),
+            "citations": {
+                "type": "array",
+                "maxItems": 30,
+                "items": _object({"source_id": _text(64), "location_id": _text(200)}),
+            },
+        }
+    ),
     "note_review": _object(
         {
             "marks": {
@@ -424,6 +447,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "day_note": ("day_note", "light", 400, "mentor", True),
     "week_note": ("week_note", "light", 600, "mentor", True),
     "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
+    "guide_outline": ("guide_outline", "conversation", 1_500, "tutor", False),
+    "guide_section": ("guide_section", "conversation", 4_000, "tutor", False),
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
     "suggestion": ("suggestion", "background", 300, "mentor", True),
@@ -540,8 +565,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     exercise_grade {answer} (squashed); answer_rewrite {answer} (squashed);
     workshop_plan {}; workshop_review {submission (squashed), checks (count)};
     feedback {answer}; recall {location_ids}; note_review {note_text,
-    location_ids?}; study_guide {citable: [(source_id, location_id)]}; daily_proposal
-    {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
+    location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
+    daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
     """
     problems: list[str] = []
     name = policy_.name
@@ -610,7 +635,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             quote = squash(mark["quote"])
             if not quote or quote not in inputs["answer"]:
                 problems.append(f"marks[{i}] quote is not in the owner's answer")
-    elif name == "study_guide":
+    elif name in {"study_guide", "guide_section"}:
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):
             if (citation["source_id"], citation["location_id"]) not in allowed:

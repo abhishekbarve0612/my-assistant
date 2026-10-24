@@ -71,29 +71,80 @@ def guide_reply(db, clock, owner, cite=True, title="Mutexes") -> list:
     return [text(json.dumps(data)), usage(500, 300), DONE]
 
 
+def outline_reply(title="Mutexes") -> list:
+    data = {
+        "title": title,
+        "sections": [
+            {"heading": "What a mutex is", "covers": "one holder at a time"},
+            {"heading": "Check yourself", "covers": "three questions"},
+        ],
+    }
+    return [text(json.dumps(data)), usage(300, 100), DONE]
+
+
+def section_reply(body: str, citations=()) -> list:
+    data = {"html": f"<p>{body}</p>", "citations": list(citations)}
+    return [text(json.dumps(data)), usage(500, 300), DONE]
+
+
+def sectioned(db, clock, owner, title="Mutexes") -> list[list]:
+    """A new guide's calls: the outline, then one call per section."""
+    chunk = RetrievalService(db, clock).context_chunks(owner, "workspace-a", "mutex")[0]
+    cite = {"source_id": chunk["source_id"], "location_id": chunk["location_id"]}
+    return [
+        outline_reply(title),
+        section_reply("One goroutine holds it.", [cite]),
+        section_reply("Who can hold a mutex?"),
+    ]
+
+
 async def test_a_study_guide_cites_only_resolved_sources(db, clock, owner, setup):
     research, jobs, library, source, tmp_path = setup
     set_budget(db, clock, owner)
-    live(tmp_path, guide_reply(db, clock, owner))
+    model = live(tmp_path, *sectioned(db, clock, owner))
     job = research.prepare_study_guide(owner, "workspace-a", "Mutexes in Go", None, "g1")
     assert await run_once(jobs, HANDLERS, "w1")
     done = jobs.get(owner, job.id)
     assert done.state == "succeeded", done.error
+    assert done.result["sections"] == 2 and model.dispatches == 3
     note = library.get_note(owner, done.result["note_id"])
     assert note["kind"] == "study_guide" and note["author"] == "assistant"
     assert "<h2>Sources</h2>" in note["content"] and "locks.md" in note["content"]
     assert "only the sources listed below" in note["content"]
 
 
+async def test_a_guide_is_written_section_by_section_from_matching_material(
+    db, clock, owner, setup
+):
+    research, jobs, library, source, tmp_path = setup
+    set_budget(db, clock, owner)
+    model = live(tmp_path, *sectioned(db, clock, owner))
+    job = research.prepare_study_guide(owner, "workspace-a", "Mutexes in Go", None, "g1")
+    assert await run_once(jobs, HANDLERS, "w1")
+    content = library.get_note(owner, jobs.get(owner, job.id).result["note_id"])["content"]
+    first, second = content.index("<h2>What a mutex is</h2>"), content.index("Check yourself")
+    assert first < content.index("One goroutine holds it.") < second
+    outline, *sections = model.requests
+    assert "Plan a study guide about: Mutexes in Go" in json.dumps(outline.messages[0].content)
+    asks = [json.dumps(r.messages[0].content) for r in sections]
+    assert "Write section 1: What a mutex is" in asks[0] and "2. Check yourself" in asks[0]
+    assert "Write section 2: Check yourself" in asks[1]
+
+
+async def test_a_no_rush_guide_is_one_call(db, clock, owner, setup):
+    research, jobs, library, source, tmp_path = setup
+    set_budget(db, clock, owner)
+    model = live(tmp_path, guide_reply(db, clock, owner))
+    research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1", no_rush=True)
+    await run_once(jobs, HANDLERS, "w1")
+    assert "Write a study guide about" in json.dumps(model.requests[0].messages[0].content)
+
+
 async def test_an_unresolvable_citation_is_rejected(db, clock, owner, setup):
     research, jobs, library, source, tmp_path = setup
     set_budget(db, clock, owner)
-    bad = {
-        "title": "T",
-        "html": "<p>x</p>",
-        "citations": [{"source_id": "nope", "location_id": "nope#1"}],
-    }
-    live(tmp_path, [text(json.dumps(bad)), usage(), DONE])
+    bad = [{"source_id": "nope", "location_id": "nope#1"}]
+    live(tmp_path, outline_reply(), section_reply("x", bad), section_reply("x", bad))
     job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
     assert await run_once(jobs, HANDLERS, "w1")
     assert jobs.get(owner, job.id).state == "needs_reconciliation"
@@ -155,8 +206,8 @@ async def test_a_cancelled_job_saves_nothing(db, clock, owner, setup):
     research, jobs, library, source, tmp_path = setup
     set_budget(db, clock, owner)
     gate = asyncio.Event()
-    reply = guide_reply(db, clock, owner)
-    live(tmp_path, [gate, *reply])
+    outline, *sections = sectioned(db, clock, owner)
+    live(tmp_path, [gate, *outline], *sections)
     job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
     worker = asyncio.create_task(run_once(jobs, HANDLERS, "w1"))
     for _ in range(100):
@@ -198,7 +249,7 @@ def test_a_prompt_is_required(setup, owner):
 async def test_a_cancel_after_writing_keeps_the_guide_out(db, clock, owner, setup):
     research, jobs, library, source, tmp_path = setup
     set_budget(db, clock, owner)
-    live(tmp_path, guide_reply(db, clock, owner))
+    live(tmp_path, *sectioned(db, clock, owner))
     job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
     real = HANDLERS[job.kind]
 
@@ -225,10 +276,25 @@ async def test_a_refused_publish_fails_the_job_not_the_worker(db, clock, owner, 
     }
     tree = library.tree(owner, "workspace-a")["revision"]
     library.apply(owner, "workspace-a", create, tree, "n1")
-    live(tmp_path, guide_reply(db, clock, owner))
+    live(tmp_path, *sectioned(db, clock, owner))
     job = research.prepare_study_guide(owner, "workspace-a", "Mutexes", None, "g1")
     assert await run_once(jobs, HANDLERS, "w1")
     done = jobs.get(owner, job.id)
     assert done.state in {"failed", "needs_reconciliation"}
     assert "already used" in done.error["message"]
     assert guides(db) == 1
+
+
+def test_chat_can_start_a_guide_in_the_background(db, clock, owner, setup):
+    from types import SimpleNamespace
+
+    from assistant.agent.tools import research_tools
+
+    research, jobs, library, source, tmp_path = setup
+    tool = next(t for t in research_tools(research) if t.name == "start_study_guide")
+    call = SimpleNamespace(ctx=owner, workspace_id="workspace-a", request_id="tool:c1")
+    assert tool.handler(call, {"topic": "Mutexes"})["started"] is False  # demo mode
+    live(tmp_path)
+    started = tool.handler(call, {"topic": "Mutexes"})
+    job = jobs.get(owner, started["job_id"])
+    assert job.kind == "prepare_study_guide" and job.payload["prompt"] == "Mutexes"

@@ -122,3 +122,14 @@ param (min, max, step, unit), preset chips, the assumptions in a quiet note, an 
 "Predict first" step (pick one of `predictable`, enter a guess, then run), the outputs as
 stat tiles, and the verdicts as sentences below. Run on release of a slider (each run is
 stored), not on every drag step.
+
+## 11. Study guides written in sections (added 2026-10-24)
+
+- `POST /workspaces/{id}/study-guides` is unchanged. A new guide is now planned as an outline
+  and written one section at a time, each from the material that matches it, so guides are
+  longer and better sourced. Revisions, research briefs and no-rush guides stay one call.
+- The finished job's `result` gains `sections` (how many) beside `note_id`, `href` and
+  `citations`. It takes longer than before (one model call per section, usually a few
+  minutes), so a "Writing your guide…" state on the job is worth showing.
+- Chat can start one with the new `start_study_guide` tool; the turn's `actions` line reads
+  "Started a study guide: …" and the guide appears in the library when the job finishes.

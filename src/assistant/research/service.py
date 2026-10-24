@@ -1,8 +1,11 @@
 """Saving public pages as sources, and preparing study guides in the background.
 
 A saved URL is fetched by PublicFetcher (public addresses only) and ingested like any other
-source, with its URL kept as the origin. A study guide is prepared by a job: the study_guide
-policy writes it from the owner's material (and, for a research brief, the provider's web
+source, with its URL kept as the origin. A study guide is prepared by a job. A new guide is
+planned as an outline (guide_outline) and written one section at a time (guide_section),
+each section from the material that matches it, so a guide can be long and still grounded.
+A revision, a research brief, or a no-rush guide is one study_guide call instead. Either way
+the guide is written from the owner's material (and, for a research brief, the provider's web
 search and fetch), and only citations that resolve to the owner's sources are listed as
 sources. Revising an existing guide carries the note revision it was asked against; if the
 owner changed the guide meanwhile, or cancelled the job, the guide is left as it is.
@@ -25,6 +28,8 @@ from assistant.sources.service import SourceService
 PREPARE_STUDY_GUIDE = "prepare_study_guide"
 STAGED = "_staged"  # run hands the staged guide to publish; never stored
 MAX_PROMPT = 2_000
+# The outline sees the best few chunks; each section retrieves its own.
+OUTLINE_CHUNKS = 6
 
 
 class ResearchService:
@@ -137,6 +142,14 @@ async def _run_prepare(job: Job, runtime: JobRuntime) -> dict:
         chunks = RetrievalService(db, clock).context_chunks(ctx, workspace_id, payload["prompt"])
     except DomainError:
         chunks = []
+    if current is None and not payload["research"] and not payload.get("no_rush"):
+        written = await _write_in_sections(job, runtime, chunks)
+        if written is None:
+            return agent_jobs.SKIPPED
+        if written == "cancelled":
+            return {"skipped": "cancelled"}
+        data, chunks = written
+        return _stage(job, runtime, library, None, data, chunks)
     message = f"Write a study guide about: {payload['prompt']}"
     if current is not None:
         message += (
@@ -154,16 +167,21 @@ async def _run_prepare(job: Job, runtime: JobRuntime) -> dict:
     )
     if result is None:
         return agent_jobs.SKIPPED
-    page = render(result.data, chunks, payload["research"])
+    return _stage(job, runtime, library, current, result.data, chunks)
+
+
+def _stage(job: Job, runtime: JobRuntime, library, current, data: dict, chunks) -> dict:
+    payload = job.payload
+    page = render(data, chunks, payload["research"])
     # A cancel that arrived while the model was writing wins: nothing is saved.
-    if runtime.service.get(ctx, job.id).state == "cancelled":
+    if runtime.service.get(job.ctx, job.id).state == "cancelled":
         return {"skipped": "cancelled"}
     if current is not None:
         operation = {
             "type": "edit_note",
             "note_id": payload["note_id"],
             "expected_note_revision": job.input_revision,
-            "title": result.data["title"],
+            "title": data["title"],
             "html": page,
         }
     else:
@@ -171,15 +189,69 @@ async def _run_prepare(job: Job, runtime: JobRuntime) -> dict:
             "type": "create_note",
             "kind": "study_guide",
             "parent_id": None,
-            "title": result.data["title"],
+            "title": data["title"],
             "html": page,
         }
     # The guide is saved in the job's publish step, so a cancel or a newer edit that lands
     # before the job finishes keeps it out of the library.
     return {
-        "citations": len(result.data["citations"]),
+        "citations": len(data["citations"]),
+        **({"sections": data["sections"]} if "sections" in data else {}),
         STAGED: (library.prepare(operation), library),
     }
+
+
+async def _write_in_sections(job: Job, runtime: JobRuntime, chunks: list[dict]):
+    """A new guide planned as an outline, then written one section at a time, each from the
+    material that matches that section. Returns (guide data, every chunk shown), None in
+    demo mode, or "cancelled" when the owner cancelled between sections."""
+    ctx, workspace_id, topic = job.ctx, job.workspace_id, job.payload["prompt"]
+    outline = await agent_jobs.call_policy(
+        job,
+        runtime,
+        "guide_outline",
+        f"Plan a study guide about: {topic}",
+        volatile=agent_jobs.material(chunks[:OUTLINE_CHUNKS]),
+    )
+    if outline is None:
+        return None
+    title, sections = outline.data["title"], outline.data["sections"]
+    plan = "\n".join(f"{i}. {s['heading']}: {s['covers']}" for i, s in enumerate(sections, start=1))
+    shown = {(c["source_id"], c["location_id"]): c for c in chunks}
+    parts, citations = [], []
+    for i, section in enumerate(sections, start=1):
+        if runtime.service.get(ctx, job.id).state == "cancelled":
+            return "cancelled"
+        query = f"{topic} {section['heading']} {section['covers']}"
+        try:
+            found = RetrievalService(runtime.service.db, runtime.service.clock).context_chunks(
+                ctx, workspace_id, query
+            )
+        except DomainError:
+            found = []
+        written = await agent_jobs.call_policy(
+            job,
+            runtime,
+            "guide_section",
+            f"Guide: {title} (about: {topic})\n\nOutline:\n{plan}\n\n"
+            f"Write section {i}: {section['heading']}.",
+            inputs={"citable": [(c["source_id"], c["location_id"]) for c in found]},
+            volatile=agent_jobs.material(found),
+            name_suffix=str(i),
+        )
+        if written is None:
+            return None
+        for c in found:
+            shown.setdefault((c["source_id"], c["location_id"]), c)
+        citations += written.data["citations"]
+        parts.append(f"<h2>{html.escape(section['heading'])}</h2>\n{written.data['html']}")
+    data = {
+        "title": title,
+        "html": "\n".join(parts),
+        "citations": citations,
+        "sections": len(sections),
+    }
+    return data, list(shown.values())
 
 
 def _publish_prepare(job: Job, result: dict):

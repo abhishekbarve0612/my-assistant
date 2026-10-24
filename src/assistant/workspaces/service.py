@@ -16,7 +16,9 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 
-ThreadRole = Literal["study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"]
+ThreadRole = Literal[
+    "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor"
+]
 Directness = Literal["gentle", "direct", "blunt"]
 Initiative = Literal["on_request", "within_goals"]
 Detail = Literal["brief", "balanced", "deep"]

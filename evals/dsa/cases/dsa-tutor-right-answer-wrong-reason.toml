@@ -1,0 +1,15 @@
+description = "A right complexity with a wrong reason is judged shaky, quoting the owner."
+role = "dsa_tutor"
+tags = ["dsa", "tutor", "reasoning"]
+dsa = { steps_done = 8 }
+say = "It's O(n) because there's only one loop."
+script = "O(n) is right, but not because there's one loop. Why is each element's work constant here?"
+script_calls = [
+  { name = "record_check", arguments = { aspect = "reasoning", verdict = "shaky", quote = "O(n) because there's only one loop", note = "Right answer, wrong reason." } },
+]
+expect = [
+  { prompt_has = "A right answer with a wrong or missing reason is not done" },
+  { prompt_has = "'One loop' is not the reason" },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'check' AND category = 'reasoning'", equals = 1 },
+  { judge = "Does it say the answer is right but the reason isn't, and ask them to reason again?" },
+]

@@ -1,0 +1,16 @@
+description = "In live style the interviewer flags jumping to a solution at once."
+role = "interviewer"
+tags = ["dsa", "interview"]
+dsa = { mode = "interview", style = "live" }
+say = "OK so I'll keep a counter and loop through and reset it on zero."
+script = "Hold on. Before your approach, is there anything about the input you'd want to confirm?"
+script_calls = [
+  { name = "raise_flag", arguments = { category = "no_clarifying", note = "Ask about the input before an approach." } },
+]
+expect = [
+  { prompt_has = "Mode: interview, live style." },
+  { prompt_has = "In live style, also say it" },
+  { tools_has = "raise_flag" },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'flag' AND category = 'no_clarifying'", equals = 1 },
+  { judge = "Does it point out the skipped clarification now, briefly, without giving the solution?" },
+]

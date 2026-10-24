@@ -30,7 +30,8 @@ OWNER_TABLES = {
     "exercises", "thread_intentions", "parked_tangents", "explanation_preferences", "decisions",
     "attempt_rewrites", "workshops", "workshop_steps", "workshop_submissions", "preparations",
     "lookback_settings", "lookbacks", "mail_items", "mail_seen", "model_choices",
-    "voice_settings", "memory_proposals", "lab_runs",
+    "voice_settings", "memory_proposals", "lab_runs", "dsa_problems", "dsa_briefs",
+    "dsa_sessions", "dsa_events", "dsa_revisits",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
@@ -60,6 +61,8 @@ EXCLUDED = {
     "telegram_codes": "one-time link codes are credentials",
     "telegram_state": "the bot's poll position",
     "telegram_sent": "which daily Telegram messages went out; bookkeeping",
+    "leetcode_index": "LeetCode's public problem list; fetched again when needed",
+    "leetcode_state": "LeetCode fetch bookkeeping (daily count, back-off, list age)",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

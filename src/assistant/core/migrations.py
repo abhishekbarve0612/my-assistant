@@ -1624,6 +1624,110 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # DSA practice partner (dsa/): problems opened by number, link, paste, capture or
+        # memory; the hidden answer key per problem; tutor and interview sessions and what
+        # happened in them; re-solve dates. LeetCode's public problem list and the fetch
+        # bookkeeping are shared, not owner data.
+        1050,
+        """
+        CREATE TABLE dsa_problems (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            origin TEXT NOT NULL CHECK (origin IN ('leetcode', 'capture', 'paste', 'memory')),
+            number INTEGER,
+            slug TEXT,
+            title TEXT NOT NULL,
+            difficulty TEXT,
+            statement TEXT NOT NULL,
+            examples_json TEXT NOT NULL DEFAULT '[]',
+            constraints_json TEXT NOT NULL DEFAULT '[]',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            hints_json TEXT NOT NULL DEFAULT '[]',
+            similar_json TEXT NOT NULL DEFAULT '[]',
+            starter_json TEXT NOT NULL DEFAULT '{}',
+            premium INTEGER NOT NULL DEFAULT 0,
+            url TEXT,
+            question_id TEXT REFERENCES interview_questions(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX dsa_problems_slug ON dsa_problems(owner_id, slug)
+            WHERE slug IS NOT NULL;
+        CREATE TABLE dsa_briefs (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            problem_id TEXT NOT NULL REFERENCES dsa_problems(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK (state IN ('ready', 'rejected', 'no_model')),
+            brief_json TEXT,
+            problem TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX dsa_briefs_problem ON dsa_briefs(problem_id, created_at);
+        CREATE TABLE dsa_sessions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+            problem_id TEXT NOT NULL REFERENCES dsa_problems(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL CHECK (mode IN ('tutor', 'interview')),
+            style TEXT CHECK (style IN ('live', 'real')),
+            guidance TEXT NOT NULL CHECK (guidance IN ('ask_first', 'direct')),
+            pen_paper INTEGER NOT NULL DEFAULT 0,
+            language TEXT NOT NULL,
+            step INTEGER NOT NULL DEFAULT 1,
+            state TEXT NOT NULL CHECK (state IN ('active', 'ended')),
+            interview_session_id TEXT REFERENCES interview_sessions(id) ON DELETE SET NULL,
+            source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,
+            recap_state TEXT NOT NULL DEFAULT 'none'
+                CHECK (recap_state IN ('none', 'pending', 'ready', 'no_model', 'rejected')),
+            recap_json TEXT,
+            created_at TEXT NOT NULL,
+            ended_at TEXT
+        );
+        CREATE INDEX dsa_sessions_owner ON dsa_sessions(owner_id, created_at);
+        CREATE TABLE dsa_events (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES dsa_sessions(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN (
+                'step', 'skip', 'back', 'hint', 'flag', 'check', 'note', 'code', 'verdict',
+                'case', 'case_result', 'end'
+            )),
+            step INTEGER,
+            category TEXT,
+            detail TEXT NOT NULL DEFAULT '',
+            data_json TEXT NOT NULL DEFAULT '{}',
+            after_ordinal INTEGER NOT NULL DEFAULT 0,
+            at TEXT NOT NULL
+        );
+        CREATE INDEX dsa_events_session ON dsa_events(session_id, id);
+        CREATE TABLE dsa_revisits (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            problem_id TEXT NOT NULL REFERENCES dsa_problems(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            stage INTEGER NOT NULL,
+            due_on TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active', 'done', 'dismissed')),
+            last_session_id TEXT REFERENCES dsa_sessions(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, problem_id)
+        );
+        CREATE TABLE leetcode_index (
+            number INTEGER PRIMARY KEY,
+            slug TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            difficulty TEXT NOT NULL,
+            premium INTEGER NOT NULL
+        );
+        CREATE TABLE leetcode_state (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

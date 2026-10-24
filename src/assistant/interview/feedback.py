@@ -55,6 +55,32 @@ RUBRIC = {
     "hr": ("star_structure", "specificity", "ownership", "communication"),
     "screening": ("star_structure", "specificity", "ownership", "communication"),
 }
+# Extra dimensions for a DSA interview run from a practice problem (dsa/): there, reasoning
+# is judged apart from the answer, since a right answer can rest on a wrong reason.
+PRACTICE_EXTRA = ("reasoning",)
+
+
+def dimensions(conn: sqlite3.Connection, session: sqlite3.Row) -> tuple[str, ...]:
+    linked = conn.execute(
+        "SELECT 1 FROM dsa_sessions WHERE interview_session_id = ?", (session["id"],)
+    ).fetchone()
+    return RUBRIC[session["kind"]] + (PRACTICE_EXTRA if linked else ())
+
+
+def practice_flags(conn: sqlite3.Connection, session: sqlite3.Row) -> str:
+    """Flags the interviewer raised during a DSA practice interview, for the feedback."""
+    rows = conn.execute(
+        "SELECT e.category, e.detail FROM dsa_events e JOIN dsa_sessions d ON d.id = e.session_id"
+        " WHERE d.interview_session_id = ? AND e.kind = 'flag' ORDER BY e.id",
+        (session["id"],),
+    ).fetchall()
+    if not rows:
+        return ""
+    return "Flags raised during the interview: " + "; ".join(
+        f"{r['category'].replace('_', ' ')} ({r['detail']})" for r in rows
+    )
+
+
 # The most transcript one question shows the model; longer answers are cut from the start.
 MAX_TRANSCRIPT = 20_000
 RETRYABLE = ("rejected", "no_model")
@@ -335,12 +361,15 @@ def _help_line(help_: dict) -> str:
     )
 
 
-def _message(session: sqlite3.Row, items: list[dict]) -> str:
-    dimensions = RUBRIC[session["kind"]]
+def _message(
+    session: sqlite3.Row, items: list[dict], dims: tuple[str, ...], flags: str = ""
+) -> str:
     parts = [
         f"Interview: {TITLES[session['kind']]} ({session['level']} level, {session['mode']} mode).",
-        "Dimensions to score for every question: " + ", ".join(dimensions) + ".",
+        "Dimensions to score for every question: " + ", ".join(dims) + ".",
     ]
+    if flags:
+        parts.append(flags)
     for number, item in enumerate(items, start=1):
         transcript = "\n".join(f"{who}: {text}" for who, text in item["transcript"])
         lines = [f'<question id="{item["question_id"]}" number="{number}">']
@@ -366,6 +395,8 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
         if session is None:
             return {"gone": True}
         items = _questions(conn, session, job.payload["question_ids"])
+        dims = dimensions(conn, session)
+        flags = practice_flags(conn, session)
     outcome = {
         "created_at": stamp(runtime.service.clock.now()),
         "session": {k: session[k] for k in ("id", "workspace_id", "kind", "topic")},
@@ -378,7 +409,7 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
     if not answered:
         return outcome
     inputs = {
-        "dimensions": list(RUBRIC[session["kind"]]),
+        "dimensions": list(dims),
         "questions": {
             item["question_id"]: {
                 "answer": squash(item["answer"]),
@@ -389,7 +420,11 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
     }
     try:
         result = await call_policy(
-            job, runtime, "interview_feedback", _message(session, answered), inputs=inputs
+            job,
+            runtime,
+            "interview_feedback",
+            _message(session, answered, dims, flags),
+            inputs=inputs,
         )
     except DomainError as refused:  # budget refused, or the answer was rejected
         problems = (refused.details or {}).get("problems", [])
@@ -467,7 +502,7 @@ def _store(
         ),
         "rubric_reviewed",
     )
-    order = {d: i for i, d in enumerate(RUBRIC[session["kind"]])}
+    order = {d: i for i, d in enumerate(RUBRIC[session["kind"]] + PRACTICE_EXTRA)}
     points = sorted(scored["scores"], key=lambda p: order[p["dimension"]])
     rubric = "; ".join(f"{p['dimension'].replace('_', ' ')} {p['score']}/4" for p in points)
     text = scored["summary"]

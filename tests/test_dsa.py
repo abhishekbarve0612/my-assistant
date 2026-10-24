@@ -1,0 +1,596 @@
+"""DSA practice partner: opening LeetCode problems (and every way that fails), the complexity
+budget, the answer key's checks, tutor steps and ladders, judgements that must quote the
+owner, interview flags, the recap, re-solve dates and habits."""
+
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from assistant.agent.policies import OutputRejected, check_output, policy, squash
+from assistant.agent.tools import ROLE_TOOLS
+from assistant.app import create_app
+from assistant.config import Settings
+from assistant.core.contracts import DomainError
+from assistant.dsa.budget import budget
+from assistant.dsa.leetcode import LeetCodeClient, html_to_text, parse_ref
+from assistant.dsa.sessions import habit_patterns, help_used
+
+FIXTURES = Path(__file__).parent / "fixtures" / "leetcode"
+HEADERS = {"X-Assistant-Request": "1"}
+
+
+def fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+class FakeLeetCode:
+    """Answers like leetcode.com, and counts what was asked."""
+
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+        self.mode = "ok"
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(f"{request.method} {request.url.path}")
+        if self.mode == "down":
+            raise httpx.ConnectError("no route", request=request)
+        if self.mode == "blocked":
+            return httpx.Response(403, html="<html>Just a moment...</html>")
+        if self.mode == "changed":
+            return httpx.Response(200, json={"data": {"problem": {}}})
+        if request.url.path == "/api/problems/all/":
+            return httpx.Response(200, content=fixture("index.json"), headers=_json())
+        body = json.loads(request.content)
+        slug = body["variables"]["titleSlug"]
+        if slug == "max-consecutive-ones":
+            return httpx.Response(
+                200, content=fixture("max-consecutive-ones.json"), headers=_json()
+            )
+        if slug == "two-sum":
+            data = json.loads(fixture("max-consecutive-ones.json"))
+            data["data"]["question"].update(
+                questionFrontendId="1", title="Two Sum", titleSlug="two-sum"
+            )
+            return httpx.Response(200, json=data)
+        if slug == "max-consecutive-ones-ii":
+            return httpx.Response(200, content=fixture("premium.json"), headers=_json())
+        return httpx.Response(200, json={"data": {"question": None}})
+
+
+def _json() -> dict:
+    return {"content-type": "application/json"}
+
+
+@pytest.fixture
+def leetcode():
+    return FakeLeetCode()
+
+
+@pytest.fixture
+def app(tmp_path, clock, leetcode):
+    made = create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]), clock=clock)
+    made.state.services.dsa.problems.client = LeetCodeClient(
+        transport=httpx.MockTransport(leetcode)
+    )
+    return made
+
+
+@pytest.fixture
+def services(app):
+    return app.state.services
+
+
+@pytest.fixture
+def ctx(services):
+    return services.identity.local_context()
+
+
+@pytest.fixture
+def workspace(services, ctx):
+    return services.workspaces.create(ctx, "DSA", "w1")["id"]
+
+
+def open_(services, ctx, ref):
+    return asyncio.run(services.dsa.problems.open(ctx, ref))
+
+
+def opened(services, ctx, ref="485"):
+    result = open_(services, ctx, ref)
+    assert result["found"], result
+    return result["problem"]
+
+
+BRIEF = {
+    "restatement": "Return the length of the longest run of 1s in a binary array.",
+    "key_points": [
+        {"id": "k1", "text": "Only 0s and 1s."},
+        {"id": "k2", "text": "Return a length, not indexes."},
+        {"id": "k3", "text": "An array with no 1s returns 0."},
+    ],
+    "constraints": [
+        {"quote": "1 <= nums.length <= 10^5", "meaning": "a double loop is about 10^10 steps"}
+    ],
+    "edge_cases": [{"input": "[1,1,0,1,1,1]", "why": "the longest run is at the end"}],
+    "brute_force": {"idea": "From each start, count 1s.", "time": "O(n^2)", "space": "O(1)"},
+    "approaches": [
+        {
+            "name": "One pass",
+            "idea": "Keep a running count, reset on 0, track the max.",
+            "time": "O(n)",
+            "space": "O(1)",
+            "insight": "A run ends at a 0 or at the end of the array.",
+        }
+    ],
+    "complexity_reasoning": "Each element is visited once and does constant work.",
+    "pattern": "single pass with a running counter",
+    "pitfalls": ["Updating the max only on a 0 misses a run at the end."],
+}
+
+
+def give_brief(services, ctx, problem_id, brief=BRIEF):
+    with services.workspaces.db.write() as conn:
+        conn.execute(
+            "INSERT INTO dsa_briefs (id, owner_id, problem_id, state, brief_json, created_at)"
+            " VALUES (?, ?, ?, 'ready', ?, '2026-10-22T04:30:00')",
+            ("b-" + problem_id, ctx.owner_id, problem_id, json.dumps(brief)),
+        )
+
+
+# Reading LeetCode
+
+
+def test_the_owner_can_name_a_problem_many_ways():
+    assert parse_ref("485").number == 485
+    assert parse_ref("LeetCode #485").number == 485
+    assert parse_ref("lc 485").number == 485
+    assert parse_ref("https://leetcode.com/problems/max-consecutive-ones/description/").slug == (
+        "max-consecutive-ones"
+    )
+    assert parse_ref("two sum").name == "two sum"
+    assert parse_ref("485. Max Consecutive Ones").number is None  # a title, read by name
+    assert parse_ref("485. Max Consecutive Ones").name == "Max Consecutive Ones"
+
+
+def test_statement_html_keeps_superscripts_examples_and_constraints(services, ctx):
+    problem = opened(services, ctx)
+    assert problem["label"] == "485. Max Consecutive Ones" and problem["difficulty"] == "Easy"
+    assert problem["statement"].startswith("Given a binary array `nums`")
+    assert problem["examples"][0] == {
+        "input": "nums = [1,1,0,1,1,1]",
+        "output": "3",
+        "explanation": "The first two digits or the last three digits are consecutive 1s."
+        " The maximum number of consecutive 1s is 3.",
+    }
+    assert problem["constraints"] == ["1 <= nums.length <= 10^5", "nums[i] is either 0 or 1."]
+    assert problem["tags"] == ["Array"] and problem["similar"][0]["slug"] == (
+        "max-consecutive-ones-ii"
+    )
+    assert list(problem["starter"]) == ["java"]
+    assert "10^5" in html_to_text("<code>1 &lt;= n &lt;= 10<sup>5</sup></code>")
+
+
+def test_the_budget_is_exact_arithmetic():
+    b = budget(["1 <= nums.length <= 10^5", "nums[i] is either 0 or 1."])
+    assert b["size"]["n"] == 100_000
+    assert (b["fits"], b["too_slow"], b["too_slow_steps"]) == ("O(n log n)", "O(n^2)", "10^10")
+    sums = budget(["1 <= nums.length <= 10^5", "-10^9 <= nums[i] <= 10^9"])
+    assert any("use long" in n for n in sums["notes"]) and any(
+        "negative" in n for n in sums["notes"]
+    )
+    small = budget(["1 <= n <= 20"])
+    assert small["fits"] == "O(2^n)" and small["too_slow"] == "O(n!)"
+    grid = budget(["m == grid.length", "1 <= m, n <= 300"])
+    assert grid["size"]["n"] == 90_000
+    assert budget(["s consists of lowercase letters"])["fits"] is None
+
+
+def test_a_problem_is_fetched_once_and_then_kept(services, ctx, leetcode):
+    first = open_(services, ctx, "485")
+    assert first["found"] and not first["cached"]
+    assert leetcode.requests == ["GET /api/problems/all/", "POST /graphql"]
+    again = open_(services, ctx, "max consecutive ones")
+    assert again["cached"] and again["problem"]["id"] == first["problem"]["id"]
+    assert open_(services, ctx, "https://leetcode.com/problems/max-consecutive-ones/")["cached"]
+    assert len(leetcode.requests) == 2
+    assert first["problem"]["brief_state"] == "pending"  # the answer key job is queued
+
+
+def test_premium_problems_point_to_capture_without_a_fetch(services, ctx, leetcode):
+    result = open_(services, ctx, "487")
+    assert not result["found"]
+    failure = result["failure"]
+    assert failure["reason"] == "premium" and "premium" in failure["message"]
+    assert [w["way"] for w in failure["ways"]] == ["capture", "paste", "memory"]
+    assert failure["url"] == "https://leetcode.com/problems/max-consecutive-ones-ii/"
+    assert failure["memory"]["title"] == "Max Consecutive Ones II"
+    assert "POST /graphql" not in leetcode.requests
+
+
+def test_a_premium_link_that_comes_back_empty_is_also_premium(services, ctx):
+    result = open_(services, ctx, "https://leetcode.com/problems/max-consecutive-ones-ii/")
+    assert result["failure"]["reason"] == "premium"
+
+
+def test_a_block_backs_off_for_an_hour(services, ctx, leetcode, clock):
+    leetcode.mode = "blocked"
+    result = open_(services, ctx, "485")
+    assert result["failure"]["reason"] == "blocked"
+    leetcode.mode = "ok"
+    sent = len(leetcode.requests)
+    assert open_(services, ctx, "485")["failure"]["reason"] == "blocked"
+    assert len(leetcode.requests) == sent  # no request while backing off
+
+
+def test_an_unreachable_leetcode_is_tried_twice_then_offers_retry(services, ctx, leetcode):
+    opened(services, ctx, "1")  # the list is saved now
+    leetcode.mode = "down"
+    result = open_(services, ctx, "485")
+    assert result["failure"]["reason"] == "unreachable"
+    assert result["failure"]["ways"][0]["way"] == "retry"
+    assert leetcode.requests[-2:] == ["POST /graphql", "POST /graphql"]
+
+
+def test_a_changed_format_fails_closed(services, ctx, leetcode):
+    opened(services, ctx, "1")
+    leetcode.mode = "changed"
+    result = open_(services, ctx, "485")
+    assert result["failure"]["reason"] == "changed"
+    assert services.dsa.problems.list(ctx)[0]["number"] == 1  # nothing half-read was kept
+
+
+def test_unknown_numbers_and_names(services, ctx):
+    opened(services, ctx, "1")
+    assert open_(services, ctx, "9999")["failure"]["reason"] == "not_found"
+    missing = open_(services, ctx, "max consecutive one")
+    assert missing["failure"]["reason"] == "not_found"
+    assert missing["failure"]["suggestions"][0]["number"] == 485
+
+
+def test_the_daily_limit_and_the_off_switch(services, ctx, leetcode):
+    services.dsa.problems.daily_limit = 1
+    result = open_(services, ctx, "485")  # the list uses the one request
+    assert result["failure"]["reason"] == "limit"
+    services.dsa.problems.enabled = False
+    assert open_(services, ctx, "1")["failure"]["reason"] == "off"
+
+
+def test_a_captured_page_becomes_a_problem_with_its_powers_restored(services, ctx, workspace):
+    opened(services, ctx, "1")  # the list knows 485's number and title
+    text = fixture("captured-485.txt").decode()
+    problem_id = services.dsa.problems.captured(
+        ctx,
+        "https://leetcode.com/problems/max-consecutive-ones/",
+        "Max Consecutive Ones - LeetCode",
+        text,
+    )
+    problem = services.dsa.problems.get(ctx, problem_id)
+    assert problem["origin"] == "capture" and problem["number"] == 485
+    assert problem["statement"].startswith("Given a binary array nums")
+    assert "Seen this question" not in problem["statement"]
+    assert problem["constraints"] == ["1 <= nums.length <= 105", "nums[i] is either 0 or 1."]
+    assert problem["budget"]["size"]["n"] == 100_000 and problem["budget"]["assumed"]
+    assert services.dsa.problems.captured(ctx, "https://example.com/x", "x", text) is None
+
+
+def test_memory_fallback_takes_the_title_from_the_saved_list(services, ctx):
+    opened(services, ctx, "1")
+    problem = services.dsa.problems.from_memory(ctx, title="whatever", number=485)
+    assert problem["origin"] == "memory" and problem["title"] == "Max Consecutive Ones"
+    assert "memory" in problem["statement"]
+    # A real fetch later turns the stand-in into the real problem.
+    fetched = open_(services, ctx, "485")["problem"]
+    assert fetched["origin"] == "leetcode" and fetched["id"] == problem["id"]
+
+
+# The answer key
+
+
+def test_the_answer_key_must_quote_constraints_from_the_problem():
+    p = policy("dsa_brief")
+    text = squash("Given a binary array ... 1 <= nums.length <= 10^5 nums[i] is either 0 or 1.")
+    assert check_output(p, BRIEF, {"text": text, "memory": False}) is BRIEF
+    made_up = {**BRIEF, "constraints": [{"quote": "1 <= n <= 10^9", "meaning": "big"}]}
+    with pytest.raises(OutputRejected):
+        check_output(p, made_up, {"text": text, "memory": False})
+    with pytest.raises(OutputRejected):
+        check_output(p, BRIEF, {"text": text, "memory": True})
+    renumbered = {**BRIEF, "key_points": [{"id": "k2", "text": "x"}]}
+    with pytest.raises(OutputRejected):
+        check_output(p, renumbered, {"text": text, "memory": False})
+
+
+def test_without_a_model_the_answer_key_job_records_no_model(services, ctx):
+    from v3_support import run_jobs
+
+    problem = opened(services, ctx)
+    run_jobs(services)
+    assert services.dsa.problems.get(ctx, problem["id"])["brief_state"] == "no_model"
+
+
+# Tutor sessions
+
+
+def tutor(services, ctx, workspace, **extra):
+    problem = opened(services, ctx)
+    give_brief(services, ctx, problem["id"])
+    return services.dsa.sessions.start(ctx, workspace, problem["id"], request_id="t1", **extra)
+
+
+def test_a_tutor_session_has_its_thread_steps_and_private_answer_key(services, ctx, workspace):
+    from assistant.agent.context import ContextPacker
+
+    session = tutor(services, ctx, workspace)
+    assert session["mode"] == "tutor" and session["step"] == 1
+    assert session["steps"][0]["state"] == "current" and len(session["steps"]) == 11
+    assert session["brief"] is None  # hidden until the end
+    with services.workspaces.db.read() as conn:
+        role = conn.execute(
+            "SELECT role FROM threads WHERE id = ?", (session["thread_id"],)
+        ).fetchone()["role"]
+    assert role == "dsa_tutor"
+    _, volatile = ContextPacker(services)(ctx, workspace, session["thread_id"], "dsa_tutor", "hi")
+    assert "DSA practice: 485. Max Consecutive Ones (Easy)" in volatile
+    assert "Too slow: O(n^2) (10^10 steps)" in volatile
+    assert "Current step: 1 of 11, Read." in volatile
+    assert "k3: An array with no 1s returns 0." in volatile and "private" in volatile
+    assert "Plan for today" not in volatile  # the day's plan stays out of practice
+
+
+def test_steps_move_in_order_and_missed_key_points_must_exist(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    t = session["thread_id"]
+    with pytest.raises(DomainError, match="current step is 1"):
+        s.mark_step(ctx, t, "constraints", "done", [])
+    s.mark_step(ctx, t, "read", "done", [])
+    with pytest.raises(DomainError, match="Unknown key point"):
+        s.mark_step(ctx, t, "key_points", "done", ["k9"])
+    s.mark_step(ctx, t, "key_points", "done", ["k3"])
+    s.mark_step(ctx, t, "constraints", "skipped", [])
+    states = {x["key"]: x["state"] for x in s.get(ctx, session["id"])["steps"]}
+    assert states["constraints"] == "skipped" and states["examples"] == "current"
+    s.mark_step(ctx, t, "constraints", "back", [])
+    states = {x["key"]: x["state"] for x in s.get(ctx, session["id"])["steps"]}
+    assert states["constraints"] == "current"
+
+
+def test_pen_and_paper_renames_the_code_steps(services, ctx, workspace):
+    session = tutor(services, ctx, workspace, pen_paper=True)
+    titles = [x["title"] for x in session["steps"]]
+    assert "Plan, then write it out" in titles and "Trace it and break it" in titles
+
+
+def test_hint_ladders_count_toward_needing_help(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    t = session["thread_id"]
+    with pytest.raises(DomainError):
+        s.record_hint(ctx, t, "approach", "case_where", "")
+    s.record_hint(ctx, t, "approach", "nudge", "")
+    s.record_hint(ctx, t, "break_it", "case_kind", "")
+    with services.workspaces.db.read() as conn:
+        from assistant.dsa.sessions import _events
+
+        used = help_used(_events(conn, session["id"]))
+    assert used["strongest"] == {"approach": "nudge", "break_it": "case_kind"}
+    assert used["needed_help"] is False
+    s.record_hint(ctx, t, "break_it", "case_where", "")
+    with services.workspaces.db.read() as conn:
+        assert help_used(_events(conn, session["id"]))["needed_help"] is True
+
+
+def test_judgements_must_quote_the_owner(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    with pytest.raises(DomainError, match="own words"):
+        s.record_check(ctx, session["thread_id"], "reasoning", "shaky", "each element once", "")
+    s.add_note(ctx, session["id"], "It's O(n) because there's one loop.")
+    s.record_check(
+        ctx, session["thread_id"], "reasoning", "shaky", "O(n) because there's one loop",
+        "Right answer, wrong reason.",
+    )  # fmt: skip
+    _, volatile = __import__("assistant.agent.context", fromlist=["ContextPacker"]).ContextPacker(
+        services
+    )(ctx, workspace, session["thread_id"], "dsa_tutor", "hi")
+    assert "Judged so far: reasoning shaky" in volatile
+    assert "It's O(n) because there's one loop." in volatile  # their notes are in view
+
+
+def test_suggested_cases_and_what_the_owner_found(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    made = s.suggest_case(
+        ctx, session["thread_id"], case_input="[1,0,1,1]", code_output="1", correct_output="2",
+        why="the run at the end",
+    )  # fmt: skip
+    assert made["case_id"] == "c1" and "custom testcase" in made["note"]
+    s.report_case(ctx, session["id"], "c1", "failed", "1")
+    case = s.get(ctx, session["id"])["cases"][0]
+    assert case["result"] == "failed" and case["correct_output"] == "2"
+    with pytest.raises(DomainError):
+        s.report_case(ctx, session["id"], "c9", "passed")
+
+
+def test_flags_are_for_interviews(services, ctx, workspace):
+    session = tutor(services, ctx, workspace)
+    with pytest.raises(DomainError, match="interview"):
+        services.dsa.sessions.raise_flag(ctx, session["thread_id"], "jumped_to_code", "x")
+
+
+def test_an_ended_session_refuses_messages_and_queues_the_recap(services, ctx, workspace):
+    from v3_support import run_jobs
+
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    s.add_note(ctx, session["id"], "Return a length.")
+    s.mark_step(ctx, session["thread_id"], "read", "done", [])
+    s.record_check(ctx, session["thread_id"], "solution", "sound", "Return a length", "ok")
+    ended = s.end(ctx, session["id"], "e1")
+    assert ended["state"] == "ended" and ended["recap_state"] == "pending"
+    assert ended["brief"]["pattern"] == "single pass with a running counter"  # shown now
+    with pytest.raises(DomainError):
+        s.before_turn(ctx, {"id": session["thread_id"], "role": "dsa_tutor"})
+    run_jobs(services)
+    recap = s.get(ctx, session["id"])
+    assert recap["recap_state"] == "no_model"
+    assert recap["recap"]["marks"]["solution"]["verdict"] == "good"
+    assert recap["recap"]["marks"]["reasoning"]["verdict"] == "not_reached"
+    log = s.log(ctx)[0]
+    assert log["label"] == "485. Max Consecutive Ones" and log["steps_reached"] == 1
+
+
+def test_needing_help_brings_the_problem_back_on_a_schedule(services, ctx, workspace, clock):
+    from datetime import timedelta
+
+    from assistant.dsa.sessions import revisits_due
+
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    s.record_hint(ctx, session["thread_id"], "approach", "pointer", "")
+    s.end(ctx, session["id"], "e1")
+    with services.workspaces.db.read() as conn:
+        assert revisits_due(conn, ctx, clock.now().date()) == []
+        due = revisits_due(conn, ctx, clock.now().date() + timedelta(days=3))
+    assert due[0]["label"] == "485. Max Consecutive Ones" and due[0]["interval_days"] == 3
+    again = s.start(ctx, workspace, session["problem"]["id"], request_id="t2")
+    s.end(ctx, again["id"], "e2")  # solved without help: the next interval
+    with services.workspaces.db.read() as conn:
+        row = conn.execute("SELECT stage, due_on FROM dsa_revisits").fetchone()
+    assert row["stage"] == 1 and row["due_on"] == "2026-11-01"
+
+
+def test_habits_show_after_two_sessions(services, ctx, workspace):
+    s = services.dsa.sessions
+    problem = opened(services, ctx)
+    give_brief(services, ctx, problem["id"])
+    for i in range(2):
+        session = s.start(ctx, workspace, problem["id"], request_id=f"h{i}")
+        for step in ("read", "key_points"):
+            s.mark_step(ctx, session["thread_id"], step, "done", [])
+        s.mark_step(ctx, session["thread_id"], "constraints", "skipped", [])
+        s.end(ctx, session["id"], f"he{i}")
+    with services.workspaces.db.read() as conn:
+        habits = habit_patterns(conn, ctx)
+    assert habits[0]["text"] == "skipped the constraints step in 2 of the last 2 sessions"
+
+
+# Interview sessions
+
+
+def interview(services, ctx, workspace, style="live"):
+    problem = opened(services, ctx)
+    give_brief(services, ctx, problem["id"])
+    return services.dsa.sessions.start(
+        ctx, workspace, problem["id"], mode="interview", style=style, request_id="i1"
+    )
+
+
+def test_an_interview_runs_on_the_existing_interview_session(services, ctx, workspace):
+    from assistant.agent.context import ContextPacker
+
+    session = interview(services, ctx, workspace)
+    assert session["interview"]["state"] == "running" and session["interview"]["kind"] == "dsa"
+    assert session["interview"]["timebox_minutes"] == 25  # Easy
+    _, volatile = ContextPacker(services)(ctx, workspace, session["thread_id"], "interviewer", "hi")
+    assert "Mode: interview, live style." in volatile and "LeetCode 485." in volatile
+    assert "Answer key" in volatile and "Current step" not in volatile
+    # The same problem reuses its bank question.
+    again = services.dsa.sessions.start(
+        ctx, workspace, session["problem"]["id"], mode="interview", request_id="i2"
+    )
+    assert again["interview"]["question"]["id"] == session["interview"]["question"]["id"]
+
+
+def test_live_flags_show_at_once_and_real_ones_wait(services, ctx, workspace):
+    s = services.dsa.sessions
+    live = interview(services, ctx, workspace)
+    s.raise_flag(ctx, live["thread_id"], "jumped_to_code", "State the approach first.")
+    assert [f["category"] for f in s.get(ctx, live["id"])["flags"]] == ["jumped_to_code"]
+    problem_id = live["problem"]["id"]
+    real = s.start(ctx, workspace, problem_id, mode="interview", style="real", request_id="r1")
+    said = s.raise_flag(ctx, real["thread_id"], "no_dry_run", "Didn't trace it.")
+    assert "Say nothing" in said["note"]
+    assert s.get(ctx, real["id"])["flags"] == []
+    assert [f["category"] for f in s.end(ctx, real["id"], "re")["flags"]] == ["no_dry_run"]
+    with pytest.raises(DomainError):
+        s.raise_flag(ctx, live["thread_id"], "made_up", "x")
+
+
+def test_practice_interviews_score_reasoning_too(services, ctx, workspace):
+    from assistant.interview.feedback import dimensions
+
+    session = interview(services, ctx, workspace)
+    with services.workspaces.db.read() as conn:
+        row = conn.execute(
+            "SELECT * FROM interview_sessions WHERE id = ?", (session["interview_session_id"],)
+        ).fetchone()
+        assert dimensions(conn, row)[-1] == "reasoning"
+
+
+# Tools and routes
+
+
+def test_role_tools():
+    assert {"mark_step", "record_hint", "record_check"} <= ROLE_TOOLS["dsa_tutor"]
+    assert "search_web" not in ROLE_TOOLS["dsa_tutor"]
+    assert {"raise_flag", "suggest_case"} <= ROLE_TOOLS["interviewer"]
+    assert {"open_problem", "start_practice"} <= ROLE_TOOLS["study"]
+
+
+def test_the_open_problem_tool_explains_a_failure(services, ctx, workspace):
+    from assistant.agent.tools import default_registry
+
+    registry = default_registry(services)
+    result = asyncio.run(
+        registry.execute(ctx, workspace, "c1", "open_problem", {"ref": "487"}, role="study")
+    )
+    assert result["ok"] and result["result"]["reason"] == "premium"
+    assert result["result"]["ways_forward"][0].startswith("Open the problem in Chrome")
+
+
+def test_routes_cover_a_session_end_to_end(app, services, ctx, workspace):
+    with TestClient(app) as client:
+        made = client.post("/api/v1/dsa/problems/open", json={"ref": "485"}, headers=HEADERS)
+        assert made.status_code == 200 and made.json()["found"]
+        problem_id = made.json()["problem"]["id"]
+        failed = client.post("/api/v1/dsa/problems/open", json={"ref": "487"}, headers=HEADERS)
+        assert failed.json()["failure"]["reason"] == "premium"
+        pasted = client.post(
+            "/api/v1/dsa/problems/paste",
+            json={"text": fixture("captured-485.txt").decode(), "title": "My copy"},
+            headers=HEADERS,
+        )
+        assert pasted.status_code == 201
+        start = client.post(
+            "/api/v1/dsa/sessions",
+            json={"workspace_id": workspace, "problem_id": problem_id, "request_id": "s1"},
+            headers=HEADERS,
+        )
+        assert start.status_code == 201
+        sid = start.json()["id"]
+        thread = start.json()["thread_id"]
+        assert client.get(f"/api/v1/dsa/threads/{thread}/session").json()["id"] == sid
+        client.post(f"/api/v1/dsa/sessions/{sid}/notes", json={"text": "binary"}, headers=HEADERS)
+        code = client.post(
+            f"/api/v1/dsa/sessions/{sid}/code",
+            json={"code": "class Solution {}", "verdict": "wrong_answer", "failing_input": "[1]"},
+            headers=HEADERS,
+        )
+        assert [e["kind"] for e in code.json()["events"]] == ["note", "code", "verdict"]
+        step = client.post(
+            f"/api/v1/dsa/sessions/{sid}/step", json={"action": "skip"}, headers=HEADERS
+        )
+        assert step.json()["step"] == 2
+        ended = client.post(
+            f"/api/v1/dsa/sessions/{sid}/end", json={"request_id": "e"}, headers=HEADERS
+        )
+        assert ended.json()["state"] == "ended"
+        assert client.get("/api/v1/dsa/log").json()["items"][0]["verdict"] == "wrong_answer"
+        assert client.get("/api/v1/dsa/habits").json() == {"items": []}
+        assert client.get("/api/v1/dsa/revisits").json() == {"items": []}
+        late = client.post(f"/api/v1/dsa/sessions/{sid}/notes", json={"text": "x"}, headers=HEADERS)
+        assert late.status_code == 409

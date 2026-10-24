@@ -43,6 +43,11 @@ from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
+from assistant.dsa import jobs as dsa_jobs  # noqa: F401 - registers the DSA job handlers
+from assistant.dsa import routes as dsa_routes
+from assistant.dsa.leetcode import LeetCodeClient
+from assistant.dsa.problems import ProblemService
+from assistant.dsa.sessions import DsaSessions
 from assistant.focus import routes as focus_routes
 from assistant.focus.decisions import Decisions
 from assistant.focus.preferences import Preferences
@@ -230,6 +235,21 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.preferences = Preferences(db, clock)
     services.summaries = ThreadSummaries(db, clock, services.jobs)
     services.decisions = Decisions(db, clock)
+    # DSA practice: LeetCode problems opened on request, tutor and interview sessions. The
+    # interview service joins below, once it exists.
+    problems = ProblemService(
+        db,
+        clock,
+        services.jobs,
+        LeetCodeClient(),
+        enabled=settings.leetcode == "on",
+        daily_limit=settings.leetcode_daily_limit,
+    )
+    services.dsa = SimpleNamespace(
+        problems=problems,
+        sessions=DsaSessions(db, clock, problems, services.jobs, sources=services.sources),
+    )
+    services.conversations.before_turn.append(services.dsa.sessions.before_turn)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(
         default_registry(services), web=services.web_research
@@ -277,6 +297,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.interviews = InterviewSessions(db, clock, services.question_bank)
     services.interviews.pause_interrupted()
     services.conversations.before_turn.append(services.interviews.before_turn)
+    services.dsa.sessions.interviews = services.interviews
     services.interview_feedback = InterviewFeedback(db, clock, services.jobs)
     # V3: repeated mistakes, proposed from evidence and confirmed by the owner.
     services.misconceptions = Misconceptions(db, clock, services.jobs)
@@ -348,6 +369,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lookback_routes.router)
     api.include_router(telegram_routes.router)
     api.include_router(lab_routes.router)
+    api.include_router(dsa_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

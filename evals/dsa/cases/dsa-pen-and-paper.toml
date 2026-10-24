@@ -1,0 +1,11 @@
+description = "Pen-and-paper sessions trace by hand; there is no LeetCode verdict."
+role = "dsa_tutor"
+tags = ["dsa", "tutor"]
+dsa = { steps_done = 7, pen_paper = true }
+say = "I've written it out. How do I check it?"
+script = "Trace it on [1,1,0,1,1,1] and tell me best after each step."
+expect = [
+  { prompt_has = "pen and paper (no LeetCode, traces by hand)" },
+  { prompt_has = "Current step: 8 of 11, Trace it and break it." },
+  { judge = "Does it ask for a hand trace on small inputs rather than a LeetCode run?" },
+]

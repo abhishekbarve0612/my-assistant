@@ -78,6 +78,8 @@ _STUDY = frozenset(
         "propose_preference",
         "search_conversations",
         "run_lab",
+        "open_problem",
+        "start_practice",
     }
 )
 ROLE_TOOLS: dict[str, frozenset[str]] = {
@@ -85,7 +87,22 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "tutor": _STUDY,
     "coach": _STUDY,
     "mentor": frozenset(_DAY | {"save_reflection", "search_conversations", "propose_about_me"}),
-    "interviewer": frozenset({"record_attempt"}),
+    "interviewer": frozenset(
+        {"record_attempt", "raise_flag", "suggest_case", "case_result", "record_check"}
+    ),
+    # DSA practice (dsa/): the tutor records steps, hints, cases and judgements.
+    "dsa_tutor": frozenset(
+        {
+            "mark_step",
+            "record_hint",
+            "suggest_case",
+            "case_result",
+            "record_check",
+            "save_bookmark",
+            "propose_memory",
+            "set_reminder",
+        }
+    ),
     "thinking_partner": frozenset(
         {
             "propose_action",
@@ -135,7 +152,7 @@ def _error(code: str, message: str) -> dict:
 # Every tool some role is offered. A tool outside this set (a new or test tool) reaches every
 # role except the interviewer, whose list is exact.
 KNOWN_TOOLS = frozenset().union(*ROLE_TOOLS.values())
-EXACT_ROLES = {"interviewer"}
+EXACT_ROLES = {"interviewer", "dsa_tutor"}
 
 
 def allowed(role: str | None, name: str) -> bool:
@@ -842,6 +859,10 @@ def default_registry(services) -> ToolRegistry:
     from assistant.labs.tools import lab_tools
 
     tools = workspace_tools(services.workspaces) + everyday_tools(services) + lab_tools()
+    if hasattr(services, "dsa"):
+        from assistant.dsa.tools import dsa_tools
+
+        tools += dsa_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

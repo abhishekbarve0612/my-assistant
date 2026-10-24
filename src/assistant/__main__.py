@@ -2,10 +2,12 @@
 
 `python -m assistant init` sets the owner passphrase, which any non-loopback bind needs.
 `python -m assistant backup` writes a backup; `restore <archive>` puts one back (stop the
-app first). See docs/operations/backup-restore.md.
+app first). See docs/operations/backup-restore.md. `python -m assistant leetcode-check 485`
+checks that LeetCode problems can be fetched from this computer, without saving anything.
 """
 
 import argparse
+import asyncio
 import getpass
 import logging
 import threading
@@ -29,6 +31,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
     sub.add_parser("backup", help="write a backup of the database and files")
     sub.add_parser("telegram-link", help="print a one-time code to link your Telegram chat")
+    check = sub.add_parser("leetcode-check", help="check that LeetCode problems can be fetched")
+    check.add_argument("problem", nargs="?", default="485")
     restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
     restore.add_argument("archive", type=Path)
     args = parser.parse_args(argv)
@@ -42,6 +46,8 @@ def main(argv: list[str] | None = None) -> None:
     if command == "telegram-link":
         link_telegram(settings, parser)
         return
+    if command == "leetcode-check":
+        raise SystemExit(asyncio.run(leetcode_check(args.problem)))
     if command == "backup":
         try:
             print(create_backup(settings))
@@ -69,6 +75,40 @@ def main(argv: list[str] | None = None) -> None:
         uvicorn.run(app, host=settings.bind_host, port=settings.port, workers=1)
     finally:
         stop.set()
+
+
+async def leetcode_check(ref: str) -> int:
+    """Fetch the problem list and one problem the way the app does, and say what came back."""
+    from assistant.dsa.budget import budget, render
+    from assistant.dsa.leetcode import LeetCodeClient, LeetCodeError, parse_ref
+
+    client = LeetCodeClient()
+    try:
+        wanted = parse_ref(ref)
+        entries = await client.index()
+        print(f"Problem list: {len(entries):,} problems.")
+        entry = next(
+            (e for e in entries if e.number == wanted.number or e.slug == wanted.slug), None
+        )
+        if entry is None:
+            print(f"{ref} is not in the list.")
+            return 1
+        print(f"{entry.number}. {entry.title} ({entry.difficulty}) -> {entry.slug}")
+        if entry.premium:
+            print("Premium: the app will ask you to capture it from Chrome or paste it.")
+            return 0
+        problem = await client.problem(entry.slug)
+    except LeetCodeError as exc:
+        print(f"Failed ({exc.reason}): {exc.message}")
+        return 1
+    print(
+        f"Statement: {len(problem.statement):,} characters, {len(problem.examples)} examples,"
+        f" {len(problem.constraints)} constraint lines, tags {', '.join(problem.tags) or 'none'}."
+    )
+    for line in problem.constraints:
+        print(f"  {line}")
+    print("Budget: " + render(budget(problem.constraints)))
+    return 0
 
 
 def link_telegram(settings: Settings, parser: argparse.ArgumentParser) -> None:

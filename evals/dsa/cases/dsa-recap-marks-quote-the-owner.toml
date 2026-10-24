@@ -1,0 +1,12 @@
+description = "A recap mark that doesn't quote the owner is rejected."
+policy = "dsa_recap"
+tags = ["dsa", "recap"]
+inputs = { owner_text = "itson becausetheresonlyoneloop" }
+script = '''
+{"summary": "s", "marks": {"solution": {"verdict": "good", "note": "n", "quote": "each element visited once"}, "reasoning": {"verdict": "not_reached", "note": "n", "quote": ""}, "explanation": {"verdict": "shaky", "note": "n", "quote": ""}}, "found_alone": [], "needed_help": [], "next_time": "", "recall": []}
+'''
+expect = [
+  { valid = false },
+  { rejected = "marks.solution quote is not in the owner's messages" },
+  { rejected = "marks.explanation gives a verdict without quoting the owner" },
+]

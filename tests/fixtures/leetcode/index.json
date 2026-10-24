@@ -1,0 +1,59 @@
+{
+ "user_name": "",
+ "num_solved": 0,
+ "num_total": 4,
+ "stat_status_pairs": [
+  {
+   "stat": {
+    "question_id": 1,
+    "question__title": "Two Sum",
+    "question__title_slug": "two-sum",
+    "frontend_question_id": 1
+   },
+   "status": null,
+   "difficulty": {
+    "level": 1
+   },
+   "paid_only": false
+  },
+  {
+   "stat": {
+    "question_id": 485,
+    "question__title": "Max Consecutive Ones",
+    "question__title_slug": "max-consecutive-ones",
+    "frontend_question_id": 485
+   },
+   "status": null,
+   "difficulty": {
+    "level": 1
+   },
+   "paid_only": false
+  },
+  {
+   "stat": {
+    "question_id": 487,
+    "question__title": "Max Consecutive Ones II",
+    "question__title_slug": "max-consecutive-ones-ii",
+    "frontend_question_id": 487
+   },
+   "status": null,
+   "difficulty": {
+    "level": 2
+   },
+   "paid_only": true
+  },
+  {
+   "stat": {
+    "question_id": 1004,
+    "question__title": "Max Consecutive Ones III",
+    "question__title_slug": "max-consecutive-ones-iii",
+    "frontend_question_id": 1004
+   },
+   "status": null,
+   "difficulty": {
+    "level": 2
+   },
+   "paid_only": false
+  }
+ ]
+}

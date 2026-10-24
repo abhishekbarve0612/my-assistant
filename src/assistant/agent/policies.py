@@ -427,6 +427,75 @@ SCHEMAS: dict[str, dict] = {
             "adapted_for": {"type": "string", "enum": ["none", "pain", "tired", "unwell"]},
         }
     ),
+    # DSA practice (dsa/): the private answer key for one problem, and a session's recap.
+    "dsa_brief": _object(
+        {
+            "restatement": _text(500),
+            "key_points": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": _object({"id": _text(4), "text": _text(300)}),
+            },
+            "constraints": {
+                "type": "array",
+                "maxItems": 8,
+                "items": _object({"quote": _text(300), "meaning": _text(300)}),
+            },
+            "edge_cases": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": _object({"input": _text(300), "why": _text(300)}),
+            },
+            "brute_force": _object({"idea": _text(600), "time": _text(40), "space": _text(40)}),
+            "approaches": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": _object(
+                    {
+                        "name": _text(80),
+                        "idea": _text(900),
+                        "time": _text(40),
+                        "space": _text(40),
+                        "insight": _text(400),
+                    }
+                ),
+            },
+            "complexity_reasoning": _text(900),
+            "pattern": _text(80),
+            "pitfalls": {"type": "array", "maxItems": 6, "items": _text(300)},
+        }
+    ),
+    "dsa_recap": _object(
+        {
+            "summary": _text(900),
+            "marks": _object(
+                {
+                    aspect: _object(
+                        {
+                            "verdict": {
+                                "type": "string",
+                                "enum": ["good", "shaky", "wrong", "not_reached"],
+                            },
+                            "note": _text(400),
+                            "quote": _text(500, 0),
+                        }
+                    )
+                    for aspect in ("solution", "reasoning", "explanation")
+                }
+            ),
+            "found_alone": {"type": "array", "maxItems": 6, "items": _text(200)},
+            "needed_help": {"type": "array", "maxItems": 6, "items": _text(200)},
+            "next_time": _text(300, 0),
+            "recall": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object({"question": _text(300), "answer_hint": _text(400)}),
+            },
+        }
+    ),
 }
 for _schema in SCHEMAS.values():
     check_schema(_schema)
@@ -439,6 +508,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "mentor": ("mentor", "conversation", 1_500, "mentor", True),
     "interviewer": ("interviewer", "conversation", 800, "interviewer", False),
     "thinking_partner": ("thinking_partner", "conversation", 1_500, "thinking_partner", False),
+    "dsa_tutor": ("dsa_tutor", "conversation", 1_200, "dsa_tutor", False),
+    "dsa_brief": ("dsa_brief", "conversation", 3_000, "dsa_tutor", False),
+    "dsa_recap": ("dsa_recap", "conversation", 2_000, "dsa_tutor", False),
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
@@ -471,9 +543,13 @@ _EFFORT: dict[str, Effort] = {
     "workshop_review": "medium",
     "interview_feedback": "medium",
     "exercise_grade": "medium",
+    "dsa_brief": "medium",
+    "dsa_recap": "medium",
 }
 POLICY_NAMES = tuple(_SPECS)
-CONVERSATION_POLICIES = {"study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+CONVERSATION_POLICIES = {
+    "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor",
+}  # fmt: skip
 # The interviewer keeps a neutral tone, like a real interview.
 VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
 
@@ -566,7 +642,9 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     workshop_plan {}; workshop_review {submission (squashed), checks (count)};
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
-    daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?}.
+    daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
+    dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
+    (squashed).
     """
     problems: list[str] = []
     name = policy_.name
@@ -655,9 +733,35 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             problems.append("the suggestion does not fit the stated minutes")
         if inputs.get("signal") in {"pain", "tired", "unwell"} and data["adapted_for"] == "none":
             problems.append("the owner reported how they feel and the suggestion ignores it")
+    elif name == "dsa_brief":
+        problems += _brief_problems(data, inputs)
+    elif name == "dsa_recap":
+        for aspect, mark in data["marks"].items():
+            quote = squash(mark["quote"])
+            if mark["verdict"] != "not_reached" and not quote:
+                problems.append(f"marks.{aspect} gives a verdict without quoting the owner")
+            if quote and quote not in inputs["owner_text"]:
+                problems.append(f"marks.{aspect} quote is not in the owner's messages")
     if problems:
         raise OutputRejected(name, problems)
     return data
+
+
+def _brief_problems(data: dict, inputs: dict) -> list[str]:
+    """Key point ids are k1, k2, ... once each; every constraint quoted is in the problem
+    (a problem from memory quotes none)."""
+    problems: list[str] = []
+    ids = [point["id"] for point in data["key_points"]]
+    if ids != [f"k{i}" for i in range(1, len(ids) + 1)]:
+        problems.append("key point ids are not k1, k2, ... in order")
+    for i, item in enumerate(data["constraints"]):
+        if inputs.get("memory"):
+            problems.append("a problem from memory quotes constraints it cannot check")
+            break
+        quote = squash(item["quote"])
+        if not quote or quote not in inputs["text"]:
+            problems.append(f"constraints[{i}] quote is not in the problem")
+    return problems
 
 
 def _interview_problems(data: dict, inputs: dict) -> list[str]:

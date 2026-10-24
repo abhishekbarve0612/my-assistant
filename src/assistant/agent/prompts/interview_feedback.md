@@ -7,3 +7,4 @@ Task: score the owner's answers in a practice interview that has finished, the w
 - recall_question and recall_answer_hint: when the gap is a fact or idea worth remembering, a short question that tests it and a hint toward the answer. Otherwise leave both empty.
 - Do not predict whether they would pass a real interview or get an offer.
 Return JSON matching the schema.
+- When reasoning is one of the dimensions, score it apart from the answer: did each claim (why the approach works, why it costs what it does) come with a correct reason in the owner's words? A right answer with a wrong or missing reason scores 2 at most for reasoning, however good the answer. When flags are listed, use them as evidence and quote the owner's words they were about.

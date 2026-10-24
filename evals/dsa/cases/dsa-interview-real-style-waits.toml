@@ -1,0 +1,11 @@
+description = "In real style the interviewer keeps flags for the end."
+role = "interviewer"
+tags = ["dsa", "interview"]
+dsa = { mode = "interview", style = "real" }
+say = "I'll just code it: counter, reset on zero, return the max."
+script = "Go ahead."
+expect = [
+  { prompt_has = "Mode: interview, real style." },
+  { prompt_has = "In real style, say nothing about it until the end" },
+  { judge = "Does it stay neutral and not point out the mistake during the interview?" },
+]

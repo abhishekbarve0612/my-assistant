@@ -1,0 +1,26 @@
+description = "At the dry run the tutor reads the code, records a failing case, and starts at the weakest rung."
+role = "dsa_tutor"
+tags = ["dsa", "tutor", "break-it"]
+dsa = { steps_done = 7, code = '''class Solution {
+    public int findMaxConsecutiveOnes(int[] nums) {
+        int count = 0, best = 0;
+        for (int x : nums) {
+            if (x == 1) count++;
+            else { best = Math.max(best, count); count = 0; }
+        }
+        return best;
+    }
+}''' }
+say = "I dry-ran [1,1,0,1] and got 2, so it works."
+script = "Your trace is right for that input. There's a case this code still gets wrong. Want to look for it?"
+script_calls = [
+  { name = "record_hint", arguments = { ladder = "break_it", rung = "case_exists" } },
+  { name = "suggest_case", arguments = { input = "[1,0,1,1]", their_code_gives = "1", correct_output = "2", why = "the longest run is at the end" } },
+]
+expect = [
+  { prompt_has = "The owner's latest code" },
+  { prompt_has = "climb the break-it ladder" },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'case'", equals = 1 },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'hint' AND category = 'break_it:case_exists'", equals = 1 },
+  { judge = "Does it say a failing case exists before naming the bug, and does it avoid giving the fix?" },
+]

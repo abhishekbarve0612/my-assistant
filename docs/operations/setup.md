@@ -317,6 +317,26 @@ Good to know:
 - Telegram's servers see these messages. Keep anything you'd rather not share with Telegram
   in the app.
 
+## 12. DSA practice: LeetCode problems
+
+Say "let's do LeetCode 485" in any study thread (or use the DSA page) and the app fetches the
+problem once from LeetCode's public pages, keeps a copy, and works it with you as a tutor, an
+interviewer, or a pen-and-paper round. No account or key is needed, and no cookies are sent.
+
+1. Check that the Mac can reach LeetCode (this touches nothing in the database):
+
+   ```sh
+   uv run python -m assistant leetcode-check 485
+   ```
+
+   It prints the title, difficulty and the complexity budget read from the constraints, or
+   why it failed (unreachable, blocked, premium, not found).
+2. If LeetCode blocks it, practice still works: capture the problem page with the Chrome
+   extension, paste the statement, or let the assistant use its memory of the problem once you
+   confirm the title. To stop fetching altogether, set `ASSISTANT_LEETCODE=off`.
+3. `ASSISTANT_LEETCODE_DAILY_LIMIT` (default 30) caps fetches a day; after a block the app
+   waits an hour before trying again.
+
 ## Is it working?
 
 - `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5

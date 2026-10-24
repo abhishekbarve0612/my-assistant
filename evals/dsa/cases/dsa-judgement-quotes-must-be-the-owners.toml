@@ -1,0 +1,12 @@
+description = "A judgement that quotes words the owner never said is refused and not stored."
+role = "dsa_tutor"
+tags = ["dsa", "tutor", "reasoning"]
+dsa = { steps_done = 8 }
+say = "I think it's linear."
+script = "Why linear?"
+script_calls = [
+  { name = "record_check", arguments = { aspect = "reasoning", verdict = "sound", quote = "each element is visited once", note = "x" } },
+]
+expect = [
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'check'", equals = 0 },
+]

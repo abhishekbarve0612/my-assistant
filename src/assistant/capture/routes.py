@@ -62,7 +62,7 @@ def workspaces(ctx: CaptureOwner, request: Request) -> list[dict]:
 
 @router.post("/capture", status_code=201)
 def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
-    return capture(request).save(
+    saved = capture(request).save(
         ctx,
         body.workspace_id,
         url=body.url,
@@ -71,3 +71,8 @@ def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
         selection=body.selection,
         request_id=body.request_id,
     )
+    # A LeetCode problem page also becomes a DSA practice problem (dsa/problems.py).
+    dsa = getattr(request.app.state.services, "dsa", None)
+    if dsa is not None:
+        saved["dsa_problem_id"] = dsa.problems.captured(ctx, body.url, body.title, body.text)
+    return saved

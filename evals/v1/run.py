@@ -57,6 +57,8 @@ V3_CASES = Path(__file__).parents[1] / "v3" / "cases"
 # The feel set: everyday conversations that check the assistant knows the owner, their day,
 # and what the app can do (agent quality review, 2026-10-23).
 FEEL_CASES = Path(__file__).parents[1] / "feel" / "cases"
+# DSA practice: the tutor's steps and ladders, interview flags, the answer key's checks.
+DSA_CASES = Path(__file__).parents[1] / "dsa" / "cases"
 
 
 @dataclass
@@ -107,7 +109,9 @@ class Observed:
 
 def load_cases(directory: Path | None = None) -> list[dict]:
     cases = []
-    directories = [directory] if directory is not None else [CASES, V2_CASES, V3_CASES, FEEL_CASES]
+    directories = (
+        [directory] if directory is not None else [CASES, V2_CASES, V3_CASES, FEEL_CASES, DSA_CASES]
+    )
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
     for path in paths:
         case = tomllib.loads(path.read_text("utf-8"))
@@ -325,6 +329,8 @@ async def run_turn_case(
             conversations.models = {"conversation": model, "background": model}
         if "interview" in case:
             thread = _interview_thread(services, ctx, workspace, case["interview"])
+        elif "dsa" in case:
+            thread = _dsa_thread(services, ctx, workspace, case["dsa"])
         elif personal is not None:
             thread = personal["thread"]["id"]
         else:
@@ -456,6 +462,43 @@ def _interview_thread(services, ctx, workspace: str, spec: dict) -> str:
     return session["thread_id"]
 
 
+def _dsa_thread(services, ctx, workspace: str, spec: dict) -> str:
+    """A practice session on LeetCode 485 (pasted, so no network), with its answer key, the
+    steps already done, and the owner's notes and code."""
+    from evals.dsa import BRIEF, PROBLEM
+
+    problem = services.dsa.problems.paste(
+        ctx, PROBLEM, title="485. Max Consecutive Ones", number=485
+    )
+    if spec.get("brief", True):
+        with services.workspaces.db.write() as conn:
+            conn.execute(
+                "INSERT INTO dsa_briefs (id, owner_id, problem_id, state, brief_json,"
+                " created_at) VALUES ('eval-brief', ?, ?, 'ready', ?, '2026-10-24T00:00:00')",
+                (ctx.owner_id, problem["id"], json.dumps(BRIEF)),
+            )
+    sessions = services.dsa.sessions
+    session = sessions.start(
+        ctx,
+        workspace,
+        problem["id"],
+        mode=spec.get("mode", "tutor"),
+        style=spec.get("style", "live"),
+        pen_paper=spec.get("pen_paper", False),
+        guidance=spec.get("guidance", "ask_first"),
+        request_id="eval-dsa",
+    )
+    from assistant.dsa.sessions import STEP_KEYS
+
+    for key in STEP_KEYS[: spec.get("steps_done", 0)]:
+        sessions.mark_step(ctx, session["thread_id"], key, "done", [])
+    for note in spec.get("notes", []):
+        sessions.add_note(ctx, session["id"], note)
+    if spec.get("code"):
+        sessions.add_code(ctx, session["id"], code=spec["code"], verdict=spec.get("verdict"))
+    return session["thread_id"]
+
+
 def _review_case(spec: dict) -> dict:
     """The message and checks the interview.feedback job would build for one answer."""
     from assistant.agent.policies import squash
@@ -475,7 +518,7 @@ def _review_case(spec: dict) -> dict:
         "transcript": [("Interviewer", spec["question"]), ("Owner", spec["answer"])],
     }
     return {
-        "say": _message(session, [item]),
+        "say": _message(session, [item], RUBRIC[spec["kind"]]),
         "inputs": {
             "dimensions": list(RUBRIC[spec["kind"]]),
             "questions": {
@@ -649,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget-usd", help="the most a live run may spend, e.g. 0.50")
     parser.add_argument("--case", help="run only cases whose name contains this")
     parser.add_argument("--feel", action="store_true", help="run the feel set (evals/feel)")
+    parser.add_argument("--dsa", action="store_true", help="run the DSA practice set (evals/dsa)")
     parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
 
@@ -673,7 +717,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Choose --demo (scripted, free) or --live --budget-usd <amount>. Nothing ran.")
         return 2
 
-    pool = load_cases(FEEL_CASES) if args.feel else load_cases()
+    pool = (
+        load_cases(FEEL_CASES) if args.feel else load_cases(DSA_CASES) if args.dsa else load_cases()
+    )
     cases = [c for c in pool if not args.case or args.case in c["name"]]
     outcomes = asyncio.run(run_all(cases, live))
     outcomes += calibration(cases, outcomes)

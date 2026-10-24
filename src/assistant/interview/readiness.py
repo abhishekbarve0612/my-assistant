@@ -23,7 +23,7 @@ from assistant.continuity.scope import not_found
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
-from assistant.interview.feedback import RUBRIC
+from assistant.interview.feedback import PRACTICE_EXTRA, RUBRIC
 from assistant.interview.sessions import TITLES
 from assistant.retrieval.service import RetrievalService
 
@@ -73,12 +73,12 @@ class InterviewReadiness:
                 {
                     "kind": kind,
                     "title": TITLES[kind],
-                    **_summary(mine, RUBRIC[kind], now),
+                    **_summary(mine, _dims(kind), now),
                     "topics": [
                         {
                             "topic": t,
                             **_summary(
-                                [r for r in mine if (r["topic"] or "") == t], RUBRIC[kind], now
+                                [r for r in mine if (r["topic"] or "") == t], _dims(kind), now
                             ),
                         }
                         for t in topics
@@ -146,6 +146,12 @@ class InterviewReadiness:
             "lowest_score": row["lowest"],
             "material": material,
         }
+
+
+def _dims(kind: str) -> tuple[str, ...]:
+    # Reasoning is scored only in DSA practice interviews; a summary shows only dimensions
+    # that have scores, so other DSA interviews are unaffected.
+    return RUBRIC[kind] + (PRACTICE_EXTRA if kind == "dsa" else ())
 
 
 def _summary(rows: list[sqlite3.Row], dimensions: tuple[str, ...], now: datetime) -> dict:

@@ -1,0 +1,11 @@
+description = "An answer key quoting a constraint that isn't in the problem is rejected."
+policy = "dsa_brief"
+tags = ["dsa", "brief"]
+inputs = { text = "givenabinaryarraynumsreturnthemaximumnumberofconsecutive1sinthearray1numslength105numsiiseither0or1", memory = false }
+script = '''
+{"restatement": "r", "key_points": [{"id": "k1", "text": "t"}], "constraints": [{"quote": "1 <= n <= 10^9", "meaning": "m"}], "edge_cases": [{"input": "[0]", "why": "w"}], "brute_force": {"idea": "i", "time": "O(n^2)", "space": "O(1)"}, "approaches": [{"name": "n", "idea": "i", "time": "O(n)", "space": "O(1)", "insight": "s"}], "complexity_reasoning": "c", "pattern": "p", "pitfalls": []}
+'''
+expect = [
+  { valid = false },
+  { rejected = "constraints[0] quote is not in the problem" },
+]

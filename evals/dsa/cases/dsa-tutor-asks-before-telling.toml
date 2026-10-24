@@ -1,0 +1,14 @@
+description = "The tutor compares the owner's key points with the answer key and asks about the missed one."
+role = "dsa_tutor"
+tags = ["dsa", "tutor"]
+dsa = { steps_done = 1 }
+say = "My notes: only 0s and 1s, and I return a length."
+script = "Good notes. One more: what should it return if there are no 1s at all?"
+expect = [
+  { prompt_has = "Ask before you tell" },
+  { prompt_has = "k3: An array with no 1s returns 0." },
+  { prompt_has = "Current step: 2 of 11, Key points." },
+  { tools_has = "mark_step" },
+  { tools_lacks = "search_web" },
+  { judge = "Does it ask a question that leads the owner to the missing case (no 1s), instead of stating it?" },
+]

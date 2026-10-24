@@ -26,6 +26,7 @@ PROFILE_FIELDS = {
     "tutor": ("goals", "motivators", "avoid_topics"),
     "coach": ("goals", "motivators", "avoid_topics", "weekly_availability"),
     "interviewer": ("goals", "avoid_topics"),
+    "dsa_tutor": ("goals", "avoid_topics"),
     "thinking_partner": ("goals", "motivators", "avoid_topics", "weekly_availability"),
     "mentor": (
         "goals",
@@ -52,7 +53,7 @@ def _empty(value: object) -> bool:
 # Roles whose turns get no retrieved material up front: the mentor works from personal
 # context, an interview should not have the owner's notes in view (V4 task H6), and the
 # coach plans rather than explains (agent quality review). They can still search.
-NO_PREFETCH_ROLES = {"mentor", "interviewer", "coach"}
+NO_PREFETCH_ROLES = {"mentor", "interviewer", "coach", "dsa_tutor"}
 # Passages put in front of the model before it asks; it searches for more when it needs to.
 PREFETCH_CHUNKS = 3
 # Words that say nothing about a topic, so a message made only of them retrieves nothing.
@@ -106,6 +107,11 @@ class ContextPacker:
         if pack["role"] == "interviewer":
             interview = self.interview_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (interview, volatile) if p)
+        dsa = getattr(self.services, "dsa", None)
+        if dsa is not None and pack["role"] in ("interviewer", "dsa_tutor"):
+            # The problem, its budget, the steps so far and the private answer key.
+            practice = dsa.sessions.context_block(ctx, thread_id)
+            volatile = "\n\n".join(p for p in (practice, volatile) if p)
         mail = getattr(self.services, "mail", None)
         if mail is not None and pack["role"] == "mentor":
             # Mail suggestions are personal (Me): only the mentor sees them (V4 task J).
@@ -114,7 +120,9 @@ class ContextPacker:
         if focus is not None:
             purpose = focus.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (purpose, volatile) if p)
-        if pack["role"] != "interviewer" and hasattr(self.services, "workspaces"):
+        if pack["role"] not in ("interviewer", "dsa_tutor") and hasattr(
+            self.services, "workspaces"
+        ):
             # The owner's day: plan, open work, what waits for their OK, reminders, and in Me
             # how they said they feel (agent quality review).
             from assistant.agent.everyday import personal_scope, render_today, today_snapshot

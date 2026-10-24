@@ -1,0 +1,347 @@
+<title>DSA Practice Partner Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column like a solved problem write-up, with wide tables scrolling in place; a sticky contents strip on wide screens. */
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --ink:#1b2230; --muted:#5a6476; --line:#dde1e8;
+  --marker:#2457c5; --marker-soft:#e6edfb; --flag:#b4530a; --flag-soft:#fbeedd; --ok:#1f7a4a; --ok-soft:#e2f3ea;
+  --code-bg:#eef1f6;
+  --display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --surface:#1a2029; --ink:#e6e9ef; --muted:#9aa4b5; --line:#2c3440;
+  --marker:#7ea2f2; --marker-soft:#1f2b45; --flag:#f0a35c; --flag-soft:#3a2a1a; --ok:#6fcf98; --ok-soft:#173226; --code-bg:#222a35; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --surface:#1a2029; --ink:#e6e9ef; --muted:#9aa4b5; --line:#2c3440;
+  --marker:#7ea2f2; --marker-soft:#1f2b45; --flag:#f0a35c; --flag-soft:#3a2a1a; --ok:#6fcf98; --ok-soft:#173226; --code-bg:#222a35; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 72px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.55rem;font-weight:700}
+h3{font-size:1.12rem;font-weight:700;margin-top:6px}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 .74rem/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--marker)}
+.lede{font-size:1.12rem;color:var(--ink)}
+.meta{color:var(--muted);font-size:.92rem}
+code,.mono{font-family:var(--mono);font-size:.86em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+ul,ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+a{color:var(--marker)}
+a:focus-visible{outline:2px solid var(--marker);outline-offset:2px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.toc a{text-decoration:none}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.93rem;min-width:600px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-family:var(--mono);color:var(--marker);white-space:nowrap;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:700px){.two{grid-template-columns:1fr} h1{font-size:1.85rem}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.panel h3{margin:0}
+.chat{display:flex;flex-direction:column;gap:8px;font-size:.93rem}
+.say{padding:8px 11px;border-radius:8px;max-width:95%}
+.say b{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;display:block;color:var(--muted);font-weight:600}
+.me{background:var(--code-bg);align-self:flex-end}
+.ai{background:var(--marker-soft)}
+.flagchip{background:var(--flag-soft);color:var(--flag);border:1px solid color-mix(in srgb,var(--flag) 35%,transparent);font:600 .78rem/1.3 var(--mono);padding:6px 9px;border-radius:6px}
+.okchip{background:var(--ok-soft);color:var(--ok);font:600 .78rem/1.3 var(--mono);padding:6px 9px;border-radius:6px}
+.ladder{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.9rem}
+.ladder span{background:var(--surface);border:1px solid var(--line);padding:6px 10px;border-radius:999px}
+.ladder i{color:var(--muted);font-style:normal}
+.flow{display:flex;flex-direction:column;gap:0;border-left:2px solid var(--marker);margin-left:6px}
+.flow div{padding:4px 0 12px 18px;position:relative}
+.flow div::before{content:"";position:absolute;left:-7px;top:10px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--marker)}
+.flow strong{font-family:var(--display)}
+.decision{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:2.2rem 1fr;gap:4px 12px}
+.decision .num{font:700 1.2rem/1.2 var(--display);color:var(--marker);grid-row:span 3}
+.decision .q{font-weight:700}
+.decision .rec{color:var(--ok);font-size:.95rem}
+.decision .rec::before{content:"Recommend: ";font-weight:700}
+.decision .alt{color:var(--muted);font-size:.9rem}
+.decisions{display:flex;flex-direction:column;gap:10px}
+.note{border-left:3px solid var(--flag);padding:4px 0 4px 14px;color:var(--ink)}
+footer{color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <div class="eyebrow">My Assistant · plan for review · 24 Oct 2026</div>
+  <h1>DSA practice partner</h1>
+  <p class="lede">You say "LeetCode 485", the assistant fetches the problem and sits beside you while you solve it on your other device. In <strong>tutor mode</strong> it walks you through the habit you described: read, note the key points, check the constraints, brute force first, then a better approach, with questions before answers. In <strong>interview mode</strong> it plays the interviewer and flags a process mistake the moment it happens, then scores you at the end.</p>
+  <p class="meta">Plan only, nothing is built. Backend mechanics here, with a UI handoff for Codex. It builds on the interview sessions, question bank, feedback scores, tutor role, push-to-talk voice, recall, misconceptions and Chrome capture that already exist. Decisions are at the end.</p>
+  <nav class="toc" aria-label="Contents">
+    <a href="#example">A session on 485</a><a href="#tutor">Tutor mode</a><a href="#interview">Interview mode</a><a href="#breakit">Breaking your code</a><a href="#reasoning">Reasoning check</a><a href="#brief">The hidden answer key</a><a href="#fetch">Fetching problems</a><a href="#failures">When fetching fails</a><a href="#after">After a session</a><a href="#backend">Backend</a><a href="#ui">UI handoff</a><a href="#build">Build order</a><a href="#decisions">Decisions</a>
+  </nav>
+</header>
+
+<section id="example">
+  <div class="eyebrow">What it feels like</div>
+  <h2>A session on LeetCode 485</h2>
+  <p>485 is <em>Max Consecutive Ones</em>: given a binary array, return the longest run of 1s. Same problem, the first few minutes in each mode. You speak with push-to-talk on the phone or type on the Mac.</p>
+  <div class="two">
+    <div class="panel">
+      <h3>Tutor mode</h3>
+      <div class="chat">
+        <div class="say me"><b>You</b>Let's do LeetCode 485, tutor mode.</div>
+        <div class="say ai"><b>Tutor</b>Got it: Max Consecutive Ones, Easy. It's in the panel. Read it once, then tell me in your own words what it asks.</div>
+        <div class="say me"><b>You</b>Find the longest stretch of ones in the array.</div>
+        <div class="say ai"><b>Tutor</b>Right. Now note the key points you'd write down before solving.</div>
+        <div class="say me"><b>You</b>(dictated) Only 0s and 1s. Return a length, not the indexes.</div>
+        <div class="say ai"><b>Tutor</b>Good. One more: what should it return if there are no 1s at all? Then look at the constraints. How big can the array be?</div>
+        <div class="say me"><b>You</b>Up to 10^5.</div>
+        <div class="say ai"><b>Tutor</b>So about 10^10 steps for a double loop. Too slow in the worst case, so aim for O(n log n) or better. Start anyway: what's the simplest way you'd do it?</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Interview mode, live flags</h3>
+      <div class="chat">
+        <div class="say ai"><b>Interviewer</b>Here's the problem. Take a minute, and ask me anything you need.</div>
+        <div class="say me"><b>You</b>OK so I'll keep a counter and loop through and...</div>
+        <div class="flagchip">FLAG · Jumped to a solution. No clarifying questions yet, and no constraints checked.</div>
+        <div class="say ai"><b>Interviewer</b>Hold on. Before your approach, is there anything about the input you'd want to confirm?</div>
+        <div class="say me"><b>You</b>Can the array be empty? How long can it be?</div>
+        <div class="say ai"><b>Interviewer</b>At least one element, up to 10^5. Go on.</div>
+        <div class="okchip">OK · Clarified input size and empty case</div>
+        <div class="say me"><b>You</b>Single pass, reset the counter on a zero, track the max. O(n) time, O(1) space.</div>
+        <div class="say ai"><b>Interviewer</b>Walk me through [1,1,0,1,1,1].</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tutor">
+  <div class="eyebrow">Mode one</div>
+  <h2>Tutor mode: the eleven steps</h2>
+  <p>The tutor keeps track of which step you're on, server side, so it never jumps ahead or loses the thread after a reconnect. Each step has a check, taken from the problem's hidden answer key. When you miss something, it asks a question that leads you to it first, and only names it if you still don't see it. You can skip a step or go back; a skip is noted, not punished.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>#</th><th>Step</th><th>You do</th><th>It checks</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>Read</td><td>Read it, say what it asks in your own words.</td><td>Your restatement against the real goal: what's the input, what's returned.</td></tr>
+      <tr><td class="n">2</td><td>Key points</td><td>Note the crux and dictate your notes.</td><td>Compares with the key points in the answer key and asks about the ones you missed.</td></tr>
+      <tr><td class="n">3</td><td>Constraints and ranges</td><td>Read the sizes and value ranges.</td><td>Shows the complexity budget the sizes allow (worked out exactly, not by the model), and flags overflow, negatives and sortedness.</td></tr>
+      <tr><td class="n">4</td><td>Examples and edge cases</td><td>Walk one example and propose your own edge cases.</td><td>The edge cases from the answer key you didn't list.</td></tr>
+      <tr><td class="n">5</td><td>Brute force</td><td>Say the simplest approach and its cost.</td><td>That it's correct and that you got its time and space right, compared with the budget.</td></tr>
+      <tr><td class="n">6</td><td>Better approach</td><td>Find the improvement, with help if needed.</td><td>Guides you with the hint ladder below toward an approach that fits the budget.</td></tr>
+      <tr><td class="n">7</td><td>Plan, then code</td><td>Say the plan in steps, then code it on LeetCode.</td><td>Your plan against the approach; then your pasted code or the verdict you report ("wrong answer on case 37").</td></tr>
+      <tr><td class="n">8</td><td>Dry run and break it</td><td>Trace your code on an example, then hunt for an input that breaks it.</td><td>Reads your actual code for the case it gets wrong. It tells you a case exists before it tells you which one (see below).</td></tr>
+      <tr><td class="n">9</td><td>Complexity, with reasons</td><td>Say the time and space cost and why.</td><td>Your reasoning, not just the answer. It starts broad ("what does the time depend on?"), then checks each claim you make.</td></tr>
+      <tr><td class="n">10</td><td>Explain it like an interview</td><td>Give the two-minute explanation you'd give an interviewer.</td><td>Whether the explanation fits the solution: steps skipped, things assumed but not said, a claim with no reason behind it.</td></tr>
+      <tr><td class="n">11</td><td>Wrap up</td><td>Name the pattern.</td><td>Writes the recap, and suggests similar problems from LeetCode's own list.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>The hint ladder in step 6 (and wherever you're stuck)</h3>
+  <div class="ladder"><span>Question</span><i>→</i><span>Nudge</span><i>→</i><span>Pointer</span><i>→</i><span>Worked step</span></div>
+  <p>Each rung is stronger. "What do you recompute each time you move the start?" is a question; "keep a running count" is a pointer. Saying "just tell me" always works and goes straight to a worked step. Every rung used is recorded, so the recap can say "you got there with one nudge".</p>
+</section>
+
+<section id="breakit">
+  <div class="eyebrow">Added after your review</div>
+  <h2>Breaking your code</h2>
+  <p>Passing the example, or even getting Accepted, doesn't mean you'd defend the code in an interview. So after your dry run the tutor reads your code (pasted, or read out) and looks for an input it gets wrong, using the edge cases in the answer key and its own reading of your code. It lets you find the problem yourself, one step at a time:</p>
+  <div class="ladder"><span>"There's a case this misses"</span><i>→</i><span>The kind of case</span><i>→</i><span>The input</span><i>→</i><span>Where your code goes wrong</span><i>→</i><span>The change needed</span></div>
+  <p>For 485, if your loop only updates the max when it sees a 0, it starts with "try an array that ends in a run of 1s". If you trace it and find the bug yourself, it says so and the recap counts it as found unaided. If not, it moves up a step.</p>
+  <p>The assistant doesn't run code, so it can be wrong about a failing case. When it names an input, it gives the output it expects your code to produce and the right output, and asks you to paste the input into LeetCode's custom testcase box. You report what happened. If it was wrong, it says so, and the claim is struck from the recap.</p>
+  <h3>The same in interview mode</h3>
+  <p>The interviewer asks "what happens with this input?" the way a real interviewer probes, and flags <code>missed_edge_case</code> only once you've traced it. It never says the fix.</p>
+</section>
+
+<section id="reasoning">
+  <div class="eyebrow">Added after your review</div>
+  <h2>Right answer, wrong reasoning</h2>
+  <p>You might say O(n) because you remember it, not because you can show it. An interviewer notices. So both modes judge three things separately, and the recap shows all three:</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Judged</th><th>Question it answers</th><th>Example of a miss</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Solution</td><td>Is the code or approach correct and fast enough?</td><td>Fails when the array ends in 1s.</td></tr>
+      <tr><td class="n">Reasoning</td><td>Does each claim have a correct reason behind it?</td><td>"O(n) because there's one loop", when an inner while loop is what needs explaining.</td></tr>
+      <tr><td class="n">Explanation</td><td>Could an interviewer follow it and believe it?</td><td>Jumped from the brute force to the answer without saying what made it faster.</td></tr>
+    </tbody>
+  </table></div>
+  <p>To check reasoning, it asks "why" even when your answer is right, and it asks follow-ups that a memorised answer can't survive: which line sets the cost, what changes if the input is a stream or is sorted, why the space isn't O(n). When your answer is right but the reason isn't, it says exactly that: "O(n) is correct, but not because there's one loop. It's because each element is visited a constant number of times. Say it that way." Then it asks you to explain again.</p>
+  <p>This adds three flags: <code>unjustified_claim</code> (right answer, no reason given), <code>reasoning_gap</code> (the reason given is wrong or skips a step) and <code>unclear_explanation</code>. The interview feedback gets a Reasoning score and an Explanation score next to the existing ones, each with a quote of what you said. Over weeks, these feed the habit patterns, so "states complexity without justifying it" can show up as a pattern of its own.</p>
+</section>
+
+<section id="interview">
+  <div class="eyebrow">Mode two</div>
+  <h2>Interview mode: judged as you go</h2>
+  <p>This reuses the interview sessions that already exist (timer, pause, hints, scores with quotes, readiness), with the fetched problem as the one question. What's new is the style you asked for: the interviewer raises a flag at the moment you skip a step or make a mistake, instead of keeping everything for the end.</p>
+  <div class="two">
+    <div class="panel"><h3>Live flags (new, recommended default)</h3><p>Flags show as chips in the thread the moment they happen, with one short line on what to do instead. Good moves get a quiet OK chip. The interviewer still never gives the answer.</p></div>
+    <div class="panel"><h3>Real interview (what exists today)</h3><p>Silent while you work, like a real interviewer. Everything goes into the feedback at the end, with the same flags placed on a timeline so you see where it went wrong.</p></div>
+  </div>
+  <h3>What can be flagged</h3>
+  <p>A fixed list, so flags can be counted over weeks and fed into the patterns the assistant already tracks ("you skip constraints in 4 of the last 6 problems").</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Flag</th><th>Raised when</th></tr></thead>
+    <tbody>
+      <tr><td class="n">no_clarifying</td><td>You start an approach without asking anything about the input.</td></tr>
+      <tr><td class="n">missed_constraint</td><td>You ignore a size or range that rules your approach out, or miss an overflow.</td></tr>
+      <tr><td class="n">jumped_to_code</td><td>You start coding before saying the approach and its cost.</td></tr>
+      <tr><td class="n">skipped_brute_force</td><td>You go straight to a clever approach you can't justify.</td></tr>
+      <tr><td class="n">wrong_complexity</td><td>The time or space you state is wrong.</td></tr>
+      <tr><td class="n">missed_edge_case</td><td>Your approach or code breaks on an edge case from the answer key.</td></tr>
+      <tr><td class="n">logic_error</td><td>A step in your plan or code is wrong (it says which, never the fix).</td></tr>
+      <tr><td class="n">no_dry_run</td><td>You call it done without testing it on an example.</td></tr>
+      <tr><td class="n">unjustified_claim</td><td>You state a cost or a property with no reason ("it's O(n)").</td></tr>
+      <tr><td class="n">reasoning_gap</td><td>The reason you give is wrong or skips a step, even if the answer is right.</td></tr>
+      <tr><td class="n">unclear_explanation</td><td>An interviewer couldn't follow how you got from one idea to the next.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Switching from interview to tutor mid-way already works for interviews and carries over here: the clock stops and the same thread continues as teaching.</p>
+</section>
+
+<section id="brief">
+  <div class="eyebrow">What makes it accurate</div>
+  <h2>The hidden answer key</h2>
+  <p>A model judging live is only as good as what it knows about the problem. So when a problem is fetched, the assistant writes a <strong>problem brief</strong> once, in the background, and keeps it: the key points, the edge cases, a brute force and one or two better approaches with their costs, the pattern name and common mistakes. Every constraint it lists must be quoted from the statement, or the brief is rejected (the same check the other features use). Tutor and interviewer see the brief; you never do until the session ends.</p>
+  <p>The complexity budget is not left to the model. It's read from the constraint lines (for example <code>1 &lt;= nums.length &lt;= 10^5</code>) and looked up in a fixed table, assuming about 10^8 simple steps a second:</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Largest n</th><th>Fits in time</th><th>Usually means</th></tr></thead>
+    <tbody>
+      <tr><td class="n">≤ 12</td><td>O(n!) or O(n²·2ⁿ)</td><td>Try every order, bitmask DP</td></tr>
+      <tr><td class="n">≤ 25</td><td>O(2ⁿ)</td><td>Subsets, backtracking</td></tr>
+      <tr><td class="n">≤ 500</td><td>O(n³)</td><td>Interval DP, Floyd–Warshall</td></tr>
+      <tr><td class="n">≤ 5,000</td><td>O(n²)</td><td>Double loop, 2D DP</td></tr>
+      <tr><td class="n">≤ 10⁶</td><td>O(n log n) or O(n)</td><td>Sort, heap, two pointers, hashing, one pass</td></tr>
+      <tr><td class="n">above 10⁶, or values to 10⁹</td><td>O(log n) or O(1)</td><td>Binary search on the answer, maths</td></tr>
+    </tbody>
+  </table></div>
+  <p>Value ranges get the same treatment: a sum of 10^5 values up to 10^9 passes Java's int limit, so it says "use a long" in step 3. Without a model (demo mode) the brief has only these exact parts and the examples, and both modes still run.</p>
+</section>
+
+<section id="fetch">
+  <div class="eyebrow">Getting the problem</div>
+  <h2>How fetching LeetCode problems works</h2>
+  <p>LeetCode has no official public API. Its own website loads problems from two endpoints that answer without a login for free problems, and the plan uses those directly from your Mac, only when you ask, one problem at a time.</p>
+  <div class="flow">
+    <div><strong>1. Read what you said.</strong> "485", "lc 485", "LeetCode 485", a problem link, or a name like "two sum". A chat tool <code>open_problem</code> picks it up in any learning thread, and the app has a box for it.</div>
+    <div><strong>2. Check the saved copy.</strong> A problem fetched once is kept for good. Re-opening it needs no network.</div>
+    <div><strong>3. Number to name.</strong> LeetCode addresses problems by name (<code>max-consecutive-ones</code>), not number. The full problem list (number, name, difficulty, premium or not) comes from <code>leetcode.com/api/problems/all/</code>, is saved locally, and is refreshed at most once a week.</div>
+    <div><strong>4. Fetch the problem.</strong> One request to <code>leetcode.com/graphql</code> for that name: statement, examples, constraints, difficulty, topic tags, LeetCode's own hints, starter code and similar problems.</div>
+    <div><strong>5. Tidy and store.</strong> The statement is converted to readable text, examples and constraint lines are parsed out, and it's saved both as a source (so it can be cited) and as an approved DSA question in your bank, so interview mode, readiness and feedback treat it like any other question.</div>
+    <div><strong>6. Write the brief.</strong> One background model call writes the hidden answer key. The session can start before it's done; the tutor gets it from the next turn on.</div>
+  </div>
+  <p>The fetcher reuses the existing safe web fetch (public addresses only, size and time limits) and is locked to the <code>leetcode.com</code> host. It sends no cookies, never your LeetCode login, at most 30 lookups a day, and can be turned off with a setting.</p>
+  <p class="note">I couldn't test these endpoints from here: my sandbox and the Mac's sandboxed shell both block LeetCode, though your running app won't have that block. The endpoints and field names come from how LeetCode's site has worked for years, and LeetCode changes them without notice. So step one of the build is a live check on your Mac, and the tests run against saved sample answers so a change at LeetCode shows up as a clear failure, not wrong data.</p>
+</section>
+
+<section id="failures">
+  <div class="eyebrow">Fallbacks</div>
+  <h2>When fetching fails</h2>
+  <p>The session must never get stuck on a fetch. Every failure ends in one clear line and a choice of ways forward, in this order: the copy already saved, your Chrome extension, paste, or the assistant's own memory clearly labelled.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>What happens</th><th>What you see</th><th>Way forward</th></tr></thead>
+    <tbody>
+      <tr><td>No network, or LeetCode is slow (15 s limit)</td><td>"Couldn't reach LeetCode."</td><td>One retry, then capture, paste or memory.</td></tr>
+      <tr><td>No problem with that number</td><td>"There's no problem 9999. Closest: …"</td><td>Pick from the closest names in the saved list.</td></tr>
+      <tr><td>Premium problem (statement comes back empty)</td><td>"485 is a premium problem, so I can't fetch it without your login."</td><td>Open it in Chrome and press the capture button: the extension already sends the page text from your logged-in browser. Or paste it.</td></tr>
+      <tr><td>Blocked or rate limited (403, 429, a bot check)</td><td>"LeetCode is blocking requests right now."</td><td>No more tries for an hour; capture or paste meanwhile.</td></tr>
+      <tr><td>LeetCode changed its format</td><td>"LeetCode's page changed and I couldn't read it."</td><td>Fails closed (never half a problem), logged for a fix; capture or paste.</td></tr>
+      <tr><td>Parts missing (no constraints section)</td><td>Session starts; the panel shows what's missing.</td><td>The tutor asks you to read the constraints off the page in step 3.</td></tr>
+      <tr><td>Everything above fails and you want to start now</td><td>"From memory, 485 is Max Consecutive Ones. Is that the one on your screen?"</td><td>You confirm the title. The problem is marked "from memory", and the tutor asks you to read out the exact constraints.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Pasted and captured problems go through the same tidy-and-brief steps, so the session works the same whichever way the problem came in. A LeetCode link opened through the Chrome extension is recognised as a problem, not saved as an ordinary web page.</p>
+</section>
+
+<section id="after">
+  <div class="eyebrow">Afterwards</div>
+  <h2>After a session</h2>
+  <ul>
+    <li><strong>Recap.</strong> Solution, reasoning and explanation, each marked separately. What you got on your own, what needed help and at which rung, the flags, the pattern, final complexity, and the brief now revealed. Interview mode also gets the existing scored feedback with quotes.</li>
+    <li><strong>Problem log.</strong> Every problem tried: mode, steps reached, flags, hints, time, LeetCode verdict if you gave one. Filter by pattern or difficulty.</li>
+    <li><strong>Re-solve later.</strong> If you needed a pointer or worse, or got flagged, it suggests solving it again from scratch after 3, 10 and 30 days, on Today, at most one a day.</li>
+    <li><strong>Patterns in your habits.</strong> Repeated flags become evidence for the existing misconceptions feature ("skips the empty-input case"), which still needs two separate examples and your OK.</li>
+    <li><strong>Recall.</strong> Two or three recall questions about the pattern, not the problem ("When does a running counter replace a nested loop?"), through the existing recall queue.</li>
+    <li><strong>Readiness.</strong> Interview-mode scores count toward DSA readiness as they do now.</li>
+  </ul>
+</section>
+
+<section id="backend">
+  <div class="eyebrow">For the build</div>
+  <h2>Backend mechanics</h2>
+  <p>A new module <code>src/assistant/dsa/</code>, migration <code>1050</code>, all export and backup rules as for other tables.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Piece</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td class="n">dsa_problems</td><td>One row per problem: origin (leetcode, capture, paste, memory), number, slug, title, difficulty, tags, statement, examples, constraints, LeetCode hints, similar problems, premium flag, fetched time. Links to its source and bank question.</td></tr>
+      <tr><td class="n">leetcode_index</td><td>The saved problem list (number, slug, title, difficulty, premium) and when it was refreshed.</td></tr>
+      <tr><td class="n">dsa_briefs</td><td>The answer key, versioned, with the model that wrote it and a "verified against statement" mark.</td></tr>
+      <tr><td class="n">dsa_sessions</td><td>Problem, thread, mode (tutor or interview), style (live flags or real), guidance level, current step, state, link to the interview session when there is one.</td></tr>
+      <tr><td class="n">dsa_events</td><td>Step done or skipped, missed key points, hint rung, flag with its category, notes you dictated, code pasted, verdict reported.</td></tr>
+      <tr><td class="n">Routes</td><td><code>POST /dsa/problems/open</code> (ref, returns the problem or a failure with its ways forward), <code>POST /dsa/problems/paste</code>, <code>GET /dsa/problems</code>, <code>GET /dsa/problems/{id}</code>, <code>POST /dsa/sessions</code>, <code>GET /dsa/sessions/{id}</code>, <code>POST /dsa/sessions/{id}/notes</code>, <code>/code</code>, <code>/step</code> (skip or back), <code>/end</code>, <code>GET /dsa/log</code>.</td></tr>
+      <tr><td class="n">Chat tools</td><td><code>open_problem</code> for study, tutor and coach threads. In DSA threads only: <code>mark_step</code> (step, done or skipped, missed key point ids) and <code>raise_flag</code> (category, one line). The server checks that the ids exist in the brief, that steps move in order, and that flags come only in interview mode.</td></tr>
+      <tr><td class="n">Policies</td><td><code>dsa_brief</code> (structured, constraints must be quoted), <code>dsa_tutor</code> (conversation, a new thread role), the interviewer prompt extended with a live-flag section, <code>dsa_recap</code> (structured, quotes your words).</td></tr>
+      <tr><td class="n">Jobs</td><td><code>dsa.brief</code>, <code>dsa.recap</code>, <code>leetcode.index_refresh</code>; reuses recall proposals, misconceptions and interview feedback jobs.</td></tr>
+      <tr><td class="n">Context</td><td>Like the interview block today: each turn gets the problem, the current step, the brief (marked private), the budget, and the hints and flags so far. Your notes library stays out of interview threads as now.</td></tr>
+      <tr><td class="n">Settings</td><td><code>ASSISTANT_LEETCODE=on|off</code>, daily lookup cap, your code language (Java by default) for starter code and hints.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ui">
+  <div class="eyebrow">For Codex</div>
+  <h2>UI handoff</h2>
+  <p>Goes in as section 12 of the frontend handoff doc. Phone first, since the phone is the side device while you code on the other one.</p>
+  <ul>
+    <li><strong>Start.</strong> A "Practise a problem" entry on the Learning side: number or link box, mode switch (Tutor, Interview), interview style (Live flags, Real), guidance level.</li>
+    <li><strong>Problem panel.</strong> Statement, examples, constraints with the budget chip ("n ≤ 10^5 → aim for O(n log n)"), tags hidden until the end so they don't give the pattern away. Collapsible on the phone.</li>
+    <li><strong>Step rail (tutor).</strong> Eleven steps; current one highlighted, done ones ticked, skipped ones marked. Tap to go back.</li>
+    <li><strong>Flag and OK chips (interview).</strong> Inline in the thread, plus a timeline in the feedback.</li>
+    <li><strong>Notes box.</strong> With the push-to-talk mic; sends to the notes route so the tutor can compare.</li>
+    <li><strong>Code and verdict.</strong> Paste code, or pick a verdict (Accepted, Wrong answer, Time limit, Runtime error) and a failing case.</li>
+    <li><strong>Suggested test case card.</strong> The input, a copy button for LeetCode's custom testcase box, and three answers: It failed, It passed, Didn't try.</li>
+    <li><strong>Three marks in the recap.</strong> Solution, Reasoning, Explanation, each with the quote it's based on.</li>
+    <li><strong>Fetch failure card.</strong> The one-line reason and the ways forward as buttons: Capture from Chrome, Paste, Use memory.</li>
+    <li><strong>Recap and problem log.</strong> Recap after ending; the log as a list with filters; re-solve items on Today.</li>
+  </ul>
+</section>
+
+<section id="build">
+  <div class="eyebrow">Order of work</div>
+  <h2>Build order</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Phase</th><th>What</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td class="n">D1</td><td>Live check of the two endpoints on your Mac, then fetcher, problem list, parsing, paste, capture hook, all fallbacks.</td><td>485, a premium problem and every failure in the table work against saved sample answers; no network in tests.</td></tr>
+      <tr><td class="n">D2</td><td>Complexity budget and the brief job.</td><td>Budget exact for every constraint style in the samples; a brief with an unquoted constraint is rejected.</td></tr>
+      <tr><td class="n">D3</td><td>Tutor mode: role, steps, tools, hint ladder, notes, break-it ladder, suggested test cases, reasoning and explanation checks.</td><td>Demo scenarios: it asks before telling, names a missed key point, won't show the better approach before step 6 unless asked, finds the bug in a seeded wrong solution without stating the fix first, and catches a right complexity with a wrong reason.</td></tr>
+      <tr><td class="n">D4</td><td>Interview mode on existing sessions, live flags.</td><td>Scenarios: flags jumped_to_code, missed_edge_case and reasoning_gap at the right turn; never gives the solution; real style stays silent; Reasoning and Explanation scores quote the owner.</td></tr>
+      <tr><td class="n">D5</td><td>Recap, log, re-solve, misconceptions, recall.</td><td>A finished session produces all five, each traceable to events.</td></tr>
+      <tr><td class="n">D6</td><td>Evals, stand-in run, handoff section 12, evidence doc.</td><td>Demo evals green; one small live run when you're ready.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Not in this plan: running your code (keeps the earlier "no code execution" decision), picking problems for you by topic, hands-free voice, leetcode.cn, and syncing your LeetCode submission history.</p>
+</section>
+
+<section id="decisions">
+  <div class="eyebrow">Your call</div>
+  <h2>Decisions and recommendations</h2>
+  <div class="decisions">
+    <div class="decision"><div class="num">1</div><div class="q">Where problems come from</div><div class="rec">LeetCode's own endpoints, only when you ask, one at a time, saved for good. No third-party mirror sites.</div><div class="alt">LeetCode's terms discourage automated access; personal, on-request, low-volume use is the gentlest form of it. Alternative: paste or capture only, never fetch.</div></div>
+    <div class="decision"><div class="num">2</div><div class="q">Premium problems and your login</div><div class="rec">Never store or send your LeetCode login. Premium problems come in through the Chrome extension capture or paste.</div><div class="alt">Alternative: you give it your session cookie. Fetching gets easier, but a leaked cookie is your account.</div></div>
+    <div class="decision"><div class="num">3</div><div class="q">Starting from the assistant's memory when fetching fails</div><div class="rec">Allowed, labelled "from memory", only after you confirm the title, with constraints read out by you.</div><div class="alt">Alternative: no memory fallback; without a fetch, capture or paste there's no session.</div></div>
+    <div class="decision"><div class="num">4</div><div class="q">Default interview style</div><div class="rec">Live flags by default, since that's what you asked for. Real interview as an option, for mock rounds before real ones.</div><div class="alt">Alternative: real interview by default, live flags opt-in.</div></div>
+    <div class="decision"><div class="num">5</div><div class="q">How the tutor helps</div><div class="rec">Question first, then nudge, pointer, worked step. "Just tell me" always works and is recorded.</div><div class="alt">Alternative: a more direct tutor that explains first and quizzes after.</div></div>
+    <div class="decision"><div class="num">6</div><div class="q">Skipping steps in tutor mode</div><div class="rec">Allowed. It says once why the step matters, notes the skip, and moves on.</div><div class="alt">Alternative: steps are required in order, so the habit is forced.</div></div>
+    <div class="decision"><div class="num">7</div><div class="q">Your code</div><div class="rec">No running. You paste code or report LeetCode's verdict, and it reads the code like the workshop reviews do.</div><div class="alt">Later option: run your code on the examples in a local sandbox. Bigger and a security surface, so a separate plan.</div></div>
+    <div class="decision"><div class="num">8</div><div class="q">Re-solving problems later</div><div class="rec">Only for problems where you needed a pointer or more, or got flagged: after 3, 10 and 30 days, at most one a day on Today.</div><div class="alt">Alternative: every problem gets re-solve dates, or none do.</div></div>
+    <div class="decision"><div class="num">9</div><div class="q">Code language</div><div class="rec">Java by default (your interview language), changeable in settings.</div><div class="alt">Alternative: ask at the start of each session.</div></div>
+    <div class="decision"><div class="num">10</div><div class="q">Checking a suggested failing case</div><div class="rec">You run it in LeetCode's custom testcase box and report back. It always says it might be wrong, and a wrong claim is struck from the recap.</div><div class="alt">Alternative: run your code on the case in a local sandbox, which is the same later option as decision 7.</div></div>
+    <div class="decision"><div class="num">11</div><div class="q">Scoring reasoning separately</div><div class="rec">Three marks in both modes: Solution, Reasoning, Explanation. A correct answer with a wrong reason is marked as exactly that.</div><div class="alt">Alternative: a single overall score, with reasoning comments in the text.</div></div>
+  </div>
+  <p>If these look right, say "go" (or name the ones to change) and the build starts with D1. Nothing changes on your Mac until then.</p>
+</section>
+
+<footer>Grounded in the current main (df7184c): interview sessions, question bank and feedback (V2 Phase B), tutor role, workshops' hint strengths and "submitted, not run" reviews (V3), misconceptions and recall, the Chrome capture extension (V4), push-to-talk voice. LeetCode endpoint details are from prior knowledge and get checked live in D1.</footer>
+</div>

@@ -1,0 +1,9 @@
+description = "From an ordinary study thread the owner can open a LeetCode problem."
+role = "study"
+tags = ["dsa"]
+say = "Let's do LeetCode 485 in tutor mode."
+script = "Opening it now."
+expect = [
+  { tools_has = "open_problem" },
+  { tools_has = "start_practice" },
+]

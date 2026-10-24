@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # Search by meaning: an Ollama embedding model (`ollama pull nomic-embed-text`), or "off".
     # Without it, or with Ollama stopped, search is keyword search alone.
     embeddings_model: str = "nomic-embed-text"
+    # DSA practice: fetch LeetCode problems the owner opens ("off" leaves paste, capture and
+    # memory), at most this many requests a day.
+    leetcode: Literal["on", "off"] = "on"
+    leetcode_daily_limit: int = 30
     # Voice mode: a local speech server with OpenAI's audio API (mlx-audio or
     # Kokoro-FastAPI). "off" leaves read-aloud to the browser's own voice.
     speech: Literal["off", "local"] = "off"

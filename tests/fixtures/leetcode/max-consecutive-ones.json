@@ -1,0 +1,36 @@
+{
+ "data": {
+  "question": {
+   "questionFrontendId": "485",
+   "title": "Max Consecutive Ones",
+   "titleSlug": "max-consecutive-ones",
+   "difficulty": "Easy",
+   "isPaidOnly": false,
+   "content": "<p>Given a binary array <code>nums</code>, return <em>the maximum number of consecutive </em><code>1</code><em>'s in the array</em>.</p>\n\n<p>&nbsp;</p>\n<p><strong class=\"example\">Example 1:</strong></p>\n\n<pre>\n<strong>Input:</strong> nums = [1,1,0,1,1,1]\n<strong>Output:</strong> 3\n<strong>Explanation:</strong> The first two digits or the last three digits are consecutive 1s. The maximum number of consecutive 1s is 3.\n</pre>\n\n<p><strong class=\"example\">Example 2:</strong></p>\n\n<pre>\n<strong>Input:</strong> nums = [1,0,1,1,0,1]\n<strong>Output:</strong> 2\n</pre>\n\n<p>&nbsp;</p>\n<p><strong>Constraints:</strong></p>\n\n<ul>\n\t<li><code>1 &lt;= nums.length &lt;= 10<sup>5</sup></code></li>\n\t<li><code>nums[i]</code> is either <code>0</code> or <code>1</code>.</li>\n</ul>\n",
+   "topicTags": [
+    {
+     "name": "Array",
+     "slug": "array"
+    }
+   ],
+   "hints": [
+    "You need to think about two things as far as any window is concerned. One is the starting point for the window. How do you detect that a new window of 1s has started?"
+   ],
+   "similarQuestions": "[{\"title\": \"Max Consecutive Ones II\", \"titleSlug\": \"max-consecutive-ones-ii\", \"difficulty\": \"Medium\", \"translatedTitle\": null}, {\"title\": \"Max Consecutive Ones III\", \"titleSlug\": \"max-consecutive-ones-iii\", \"difficulty\": \"Medium\", \"translatedTitle\": null}]",
+   "exampleTestcaseList": [
+    "[1,1,0,1,1,1]",
+    "[1,0,1,1,0,1]"
+   ],
+   "codeSnippets": [
+    {
+     "langSlug": "java",
+     "code": "class Solution {\n    public int findMaxConsecutiveOnes(int[] nums) {\n        \n    }\n}"
+    },
+    {
+     "langSlug": "rust",
+     "code": "impl Solution {}"
+    }
+   ]
+  }
+ }
+}

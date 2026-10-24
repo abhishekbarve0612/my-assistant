@@ -143,3 +143,92 @@ stored), not on every drag step.
   `result.recall_job_id` is that job). They are ordinary proposed recall items with origin
   `{kind: "study_guide", id, revision, location_id}`, so the existing accept and dismiss flow
   shows them; a "Questions from this guide" prompt on the guide page would fit.
+
+## 12. DSA practice partner (added 2026-10-24)
+
+The owner names a LeetCode problem ("485", a link, or a name) and practises it with a tutor
+(step by step) or an interviewer (judged as they go). Backend in `src/assistant/dsa/`; plan
+at https://claude.ai/artifact/Y5GH2E8Y3D6ixW5CHLRZSo. Phone first: it is the side device
+while he codes on another one. All routes are under `/api/v1`.
+
+Opening a problem
+- `POST /dsa/problems/open {ref}` always answers 200: `{found: true, cached, problem}` or
+  `{found: false, failure: {reason, message, ways: [{way, text}], url, memory, suggestions}}`.
+  `reason` is one of unreachable, not_found, premium, blocked, changed, too_large, limit, off.
+  Show `message` as one line and `ways` as buttons in their order: `capture` (open `url` in
+  Chrome and use the extension; a LeetCode page captured that way becomes a problem, and the
+  capture response carries `dsa_problem_id`), `paste` (`POST /dsa/problems/paste {text,
+  title?, number?, url?}`), `memory` (`POST /dsa/problems/memory {title, number?}`, after the
+  owner confirms `failure.memory.title`), `retry`. `suggestions` are close names for a typo.
+- `problem`: `{id, origin (leetcode|capture|paste|memory), number, slug, title, label,
+  difficulty, premium, url, brief_state (pending|ready|no_model|rejected), statement,
+  examples: [{input, output, explanation}], constraints: [str], tags, hints, similar:
+  [{title, slug, difficulty}], starter: {java: code, ...}, budget}`.
+- `budget`: `{size: {n, label, line}, fits, fits_steps, too_slow, too_slow_steps, usually,
+  notes: [str], assumed: [str]}` (size and fits are null when no size line was found). Show
+  it as a chip by the constraints: "n ≤ 10^5: aim for O(n log n) or faster; O(n^2) is 10^10
+  steps". `assumed` explains superscripts restored from copied text.
+- `GET /dsa/problems`, `GET /dsa/problems/{id}`, `POST /dsa/problems/{id}/brief` (retry the
+  answer key after no_model or rejected).
+- Hide `tags` and `hints` until the session ends; they give the pattern away.
+
+Sessions
+- `POST /dsa/sessions {workspace_id, problem_id, mode: tutor|interview, style: live|real,
+  guidance: ask_first|direct, pen_paper, language: java|python3|cpp|javascript,
+  timebox_minutes?, request_id}` returns the session; open its `thread_id` like any thread.
+  Tutor threads have the new role `dsa_tutor`; interview threads are ordinary interviewer
+  threads, with `interview` (the existing interview session: timer, pause, hint) included.
+- Session: `{id, workspace_id, thread_id, problem, mode, style, guidance, pen_paper,
+  language, state (active|ended), step, steps: [{number, key, title, state
+  (current|done|skipped|open)}], events, cases: [{id, input, code_output, correct_output,
+  why, result, actual}], flags: [{category, note, at, after_ordinal}], brief_state, brief
+  (null until ended), recap_state (none|pending|ready|no_model|rejected), recap,
+  interview?, interview_marks?, created_at, ended_at}`.
+  `GET /dsa/sessions/{id}`, or `GET /dsa/threads/{thread_id}/session` from a thread.
+- Step rail (tutor): eleven steps. Tap a done step to go back, or skip the current one:
+  `POST /dsa/sessions/{id}/step {action: skip|back, step?}`. Pen and paper renames steps 7
+  and 8.
+- Notes box with the push-to-talk mic: `POST /dsa/sessions/{id}/notes {text}`. The tutor
+  sees the latest notes, and judgements may quote them.
+- Code and verdict: `POST /dsa/sessions/{id}/code {code?, verdict?: accepted|wrong_answer|
+  time_limit|runtime_error|not_submitted, failing_input?}`. Hide the verdict picker in pen
+  and paper.
+- Suggested test case card: each `cases` entry with no `result` shows its input with a copy
+  button (for LeetCode's custom testcase box), the outputs the assistant expects, and three
+  buttons: It failed, It passed, Didn't try -> `POST /dsa/sessions/{id}/cases/{case_id}
+  {result: failed|passed|not_tried, actual?}`. Say plainly that the assistant can be wrong.
+- Flags (interview): live style flags arrive in `flags` as they happen; place each as a chip
+  after the message at `after_ordinal`. `good_move` is a quiet OK chip. Real style flags stay
+  hidden until the session ends, then show on a timeline in the feedback.
+- `POST /dsa/sessions/{id}/end {request_id}`: ends it (and the interview, so its feedback is
+  queued), reveals `brief`, and queues the recap.
+
+Recap and looking back
+- `recap`: `{facts: {steps, help: {strongest, hints, flags, needed_help}, hints, flags,
+  cases, checks, marks, missed_key_points, verdict, minutes}, habits, marks: {solution,
+  reasoning, explanation: {verdict (good|shaky|wrong|not_reached), note, quote}},
+  marks_from (model|events), summary, found_alone, needed_help, next_time, recall_ids,
+  problem}`. Show the three marks side by side, each with its quote. Without a model the
+  marks come from what was judged during the session and `summary` is empty.
+  `POST /dsa/sessions/{id}/recap` retries a no_model or rejected recap.
+- Interview sessions also carry `interview_marks` once the interview feedback is scored:
+  `{solution|reasoning|explanation: {score (1-4), verdict, scores: [...]}}`, grouped from the
+  rubric (DSA practice interviews now also score `reasoning`).
+- Recall questions from a recap are ordinary proposed recall items with origin
+  `{kind: "dsa_session", id}`.
+- `GET /dsa/log?limit=` lists sessions: `{session_id, thread_id, problem_id, label,
+  difficulty, tags, mode, style, pen_paper, state, steps_reached, hints, strongest_hint,
+  flags, verdict, marks, minutes, created_at}`. Filter by tag or difficulty on the client.
+- `GET /dsa/habits` returns `{items: [{key, count, of, text}]}`, for example "skipped the
+  constraints step in 3 of the last 6 sessions".
+- `GET /dsa/revisits` returns at most one due re-solve for the Today card: `{id, problem_id,
+  workspace_id, label, difficulty, due_on, interval_days, text}`; starting a session on that
+  problem is the action. `?due=false` lists every waiting one;
+  `POST /dsa/revisits/{id}/dismiss` drops one.
+
+Chat
+- In Study, Tutor and Coach threads, "let's do LeetCode 485" can use `open_problem` and
+  `start_practice`; the reply then points to the new practice thread (`thread_id` in the
+  tool result), so a link chip to it would fit.
+- Activity lines in practice threads: "Step key points: done", "Hint: nudge", "Suggested a
+  test case", "Judged reasoning", "Flag: jumped to code".

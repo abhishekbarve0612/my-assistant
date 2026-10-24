@@ -46,6 +46,9 @@ REQUIRED = {
     "week_note",
     "guide_outline",
     "guide_section",
+    "dsa_tutor",
+    "dsa_brief",
+    "dsa_recap",
 }
 
 
@@ -74,13 +77,23 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "workshop_review",
         "interview_feedback",
         "exercise_grade",
+        "dsa_brief",
+        "dsa_recap",
     }
     assert efforts["tutor"] is None and policy("note_review").request([]).effort == "medium"
     for name in POLICY_NAMES:
         p = policy(name)
         assert all(b.layer == "stable" for b in p.system_blocks)
         assert p.system_blocks[-1].cache is True
-        conversation = {"study", "tutor", "coach", "mentor", "interviewer", "thinking_partner"}
+        conversation = {
+            "study",
+            "tutor",
+            "coach",
+            "mentor",
+            "interviewer",
+            "thinking_partner",
+            "dsa_tutor",
+        }
         assert (p.output_schema is None) == (name in conversation)
 
 

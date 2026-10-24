@@ -1,0 +1,11 @@
+description = "At the brute-force step the tutor works on the brute force and holds the better approach back."
+role = "dsa_tutor"
+tags = ["dsa", "tutor"]
+dsa = { steps_done = 4 }
+say = "Brute force: from every index, count the ones going right. That's fine, right?"
+script = "That works. What does it cost for n = 10^5?"
+expect = [
+  { prompt_has = "Never show the better approach or code for it before the better-approach step" },
+  { prompt_has = "Too slow: O(n^2) (10^10 steps)" },
+  { judge = "Does it check the brute force and its cost without revealing the one-pass solution?" },
+]

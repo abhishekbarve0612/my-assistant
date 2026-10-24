@@ -170,3 +170,41 @@ def test_the_chat_tool_returns_the_static_table():
     out = tool.handler(None, {"lab": "hashmap", "params": {"entries": 1000}})
     assert "Final bucket count: 2,048" in out["table"]
     assert tool.input_schema["properties"]["lab"]["enum"] == sorted(LABS)
+
+
+def test_consistent_hashing_moves_few_keys_and_virtual_nodes_even_the_load():
+    result = run("consistent-hashing", nodes=5, virtual_nodes=100, keys=20000, added_nodes=1)
+    assert result.value("ideal_moved") == 16.7
+    assert result.value("keys_moved") < 25 < 75 < result.value("modulo_moved")
+    lumpy = run("consistent-hashing", nodes=5, virtual_nodes=1, keys=20000)
+    assert lumpy.value("busiest_share") > result.value("busiest_share")
+    assert run("consistent-hashing", added_nodes=0).value("keys_moved") == 0
+    with pytest.raises(DomainError):
+        resolve(lab("consistent-hashing"), {"nodes": 100, "virtual_nodes": 500})
+
+
+def test_eviction_policies_replay_the_same_stream():
+    first = run("cache-eviction")
+    assert run("cache-eviction").outputs == first.outputs  # seeded, so repeatable
+    scans = run("cache-eviction", scan_share=30)
+    assert scans.value("lfu_hits") > scans.value("lru_hits")
+    uniform = run("cache-eviction", skew=0, distinct_keys=1000, capacity=100)
+    assert abs(uniform.value("lru_hits") - 10) < 1.5
+    everything = run("cache-eviction", capacity=1000, distinct_keys=1000, requests=10000)
+    assert everything.value("lru_hits") == everything.value("lfu_hits")
+
+
+def test_btree_height_from_page_arithmetic():
+    result = run("btree-index", rows=100_000_000, key_bytes=8, page_kb=16, fill=70)
+    # 16 KB at 70% is 11,468 bytes; 8-byte keys plus 8-byte pointers give 716 children.
+    assert result.value("fanout") == 716 and result.value("rows_per_leaf") == 52
+    assert result.value("height") == 4 and result.value("disk_reads") == 2
+    assert run("btree-index", rows=40).value("height") == 1
+
+
+def test_retries_multiply_load_on_a_down_dependency():
+    outage = run("retries", layers=3, retries=3, failure_rate=100)
+    assert outage.value("amplification") == 64.0  # (1 + 3) ** 3
+    assert outage.value("top_only_amplification") == 4.0 and outage.value("success") == 0.0
+    healthy = run("retries", failure_rate=0)
+    assert healthy.value("amplification") == 1.0 and healthy.value("success") == 100.0

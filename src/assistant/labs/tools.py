@@ -30,7 +30,8 @@ def lab_tools() -> list:
             description=(
                 "Compute a what-if exactly instead of estimating it: queueing for a server pool,"
                 " a cache's latency and database load, quorum replication, Kafka partitions and"
-                " consumers, Java HashMap resizing, a token-bucket rate limiter. Settings left"
+                " consumers, Java HashMap resizing, a token-bucket rate limiter, consistent"
+                " hashing, LRU/LFU/FIFO eviction, B+tree index depth, retry storms. Settings left"
                 f" out use defaults. Labs and settings: {catalog}."
             ),
             input_schema={

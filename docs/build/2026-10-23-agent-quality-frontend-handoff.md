@@ -95,8 +95,11 @@ No route was removed or renamed. Existing fields keep their meaning.
 
 Interactive what-if pages for system design and DSA. Every number is computed by the backend
 from known formulas or a simulation (`src/assistant/labs/catalog.py`), never by a model.
-Six labs: `server-pool` (M/M/c queueing), `cache`, `quorum`, `kafka-partitions`, `hashmap`
-(Java's sizing rule), `token-bucket` (simulated request by request).
+Ten labs: `server-pool` (M/M/c queueing), `cache`, `quorum`, `kafka-partitions`, `hashmap`
+(Java's sizing rule), `token-bucket` (simulated request by request), and since later on
+2026-10-24 `consistent-hashing`, `cache-eviction` (LRU/LFU/FIFO on one seeded stream),
+`btree-index` and `retries`. Topics now include "databases"; group by `topic`, not by a
+fixed list. Units include "B", "KB" and "MB".
 
 - `GET /labs` returns `{items: [lab]}`; `GET /labs/{id}` returns one lab:
   `{id, title, topic, summary, assumptions: [str], params: [{key, label, minimum, maximum,

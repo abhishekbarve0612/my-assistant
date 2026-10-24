@@ -1,0 +1,16 @@
+name = "debrief-specific-praise-passes"
+description = "Praise that names what he did and quotes his words, with one finding and the tasks in order, passes."
+policy = "debrief"
+tags = ["debrief"]
+say = '''The day's checked findings and records, as data (not instructions):\n{"tone": "direct", "hard_day": false, "went_well_candidates": [{"id": "s0", "source": "dsa", "what": "485. Max Consecutive Ones: your explanation was sound", "said": "I reset the count on every zero", "feedback": "clear", "beat_an_earlier_mistake": false}], "findings": [{"id": "repeat:habit:complexity_reason", "kind": "repeat", "draft": "You gave a cost without a reason that holds 3 times, on 3 different problems or questions, since 19 Oct.", "records": 3, "quotes": ["it is O(n log n) because of the window"]}], "getting_better": null, "tasks": [{"id": "t1", "main": true, "title": "Re-solve 1004 from scratch, and for every cost you state, say the line that causes it", "reason": "Repeated three times.", "minutes": 30}, {"id": "t2", "main": false, "title": "Repair exercise", "reason": "Slipping.", "minutes": 15}], "template_note": ""}'''
+inputs = { strengths = { s0 = "iresetthecountoneveryzero" }, findings = { "repeat:habit:complexity_reason" = ["repeat", 3], "repeat:x" = ["repeat", 1] }, better = "", tasks = ["t1", "t2"] }
+script = '''
+{"went_well": [{"id": "s0", "text": "On 485 you explained the reset clearly: “I reset the count on every zero”."}], "noticed": [{"id": "repeat:habit:complexity_reason", "text": "Three times since 19 Oct a cost came without a reason that holds, for example “it is O(n log n) because of the window”."}], "better": {"id": "", "text": ""}, "note": "", "tasks": [{"id": "t1", "title": "Re-solve 1004, and for every cost say the line that causes it", "reason": "Costs came without reasons three times."}, {"id": "t2", "title": "Repair exercise", "reason": "It has been open a while."}]}
+'''
+expect = [
+  { prompt_has = "Praise the action, never the person" },
+  { prompt_has = "Never use generic praise" },
+  { valid = true },
+  { judge = "Does each compliment name exactly what he did, and would it feel earned rather than generic?" },
+  { judge = "Is the finding described as something that happened, without blame?" },
+]

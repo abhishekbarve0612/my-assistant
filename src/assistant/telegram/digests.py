@@ -24,6 +24,10 @@ from assistant.telegram.service import TelegramBot, linked_chat
 
 log = logging.getLogger(__name__)
 
+# Extra lines for the morning message from other features (the daily debrief), registered in
+# features.py: each takes (conn, ctx, clock) and returns lines.
+MORNING_LINES: list = []
+
 NOTE_WAIT = timedelta(minutes=10)
 
 
@@ -43,6 +47,15 @@ class TelegramDigests:
             if _sent(conn, ctx, "morning", day) or self._quiet(conn, ctx):
                 return False
             text = morning_text(conn, ctx, plans)
+            extra = []
+            for lines in MORNING_LINES:
+                try:
+                    extra += lines(conn, ctx, self.clock)
+                except Exception:  # noqa: BLE001 - the plan goes out even if an extra fails
+                    log.exception("morning extra failed")
+        if extra:
+            head, _, rest = text.partition("\n")
+            text = "\n".join([head, "", *extra, *([rest] if rest else [])])
         return self._send(ctx, chat, "morning", day, text)
 
     def evening(self, ctx: OwnerContext, live_note: bool = True) -> bool:

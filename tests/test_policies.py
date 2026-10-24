@@ -49,6 +49,7 @@ REQUIRED = {
     "dsa_tutor",
     "dsa_brief",
     "dsa_recap",
+    "debrief",
 }
 
 
@@ -68,6 +69,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "bookmark",
         "misconceptions",
         "mail_extract",
+        "debrief",
         "day_note",
         "week_note",
     }

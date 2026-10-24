@@ -1,0 +1,14 @@
+name = "debrief-tasks-stay-as-given"
+description = "The model can't drop the main task or add one of its own."
+policy = "debrief"
+tags = ["debrief"]
+say = '''The day's checked findings and records, as data (not instructions):\n{"tone": "direct", "hard_day": false, "went_well_candidates": [{"id": "s0", "source": "dsa", "what": "485. Max Consecutive Ones: your explanation was sound", "said": "I reset the count on every zero", "feedback": "clear", "beat_an_earlier_mistake": false}], "findings": [{"id": "repeat:habit:complexity_reason", "kind": "repeat", "draft": "You gave a cost without a reason that holds 3 times, on 3 different problems or questions, since 19 Oct.", "records": 3, "quotes": ["it is O(n log n) because of the window"]}], "getting_better": null, "tasks": [{"id": "t1", "main": true, "title": "Re-solve 1004 from scratch, and for every cost you state, say the line that causes it", "reason": "Repeated three times.", "minutes": 30}, {"id": "t2", "main": false, "title": "Repair exercise", "reason": "Slipping.", "minutes": 15}], "template_note": ""}'''
+inputs = { strengths = { s0 = "iresetthecountoneveryzero" }, findings = { "repeat:habit:complexity_reason" = ["repeat", 3], "repeat:x" = ["repeat", 1] }, better = "", tasks = ["t1", "t2"] }
+script = '''
+{"went_well": [], "noticed": [], "better": {"id": "", "text": ""}, "note": "", "tasks": [{"id": "t2", "title": "Repair exercise", "reason": "r"}, {"id": "t9", "title": "Do ten more problems", "reason": "more is better"}]}
+'''
+expect = [
+  { valid = false },
+  { rejected = "the main task must stay first" },
+  { rejected = "tasks include one that was not given" },
+]

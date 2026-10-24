@@ -232,3 +232,71 @@ Chat
   tool result), so a link chip to it would fit.
 - Activity lines in practice threads: "Step key points: done", "Hint: nudge", "Suggested a
   test case", "Judged reasoning", "Flag: jumped to code".
+
+## 13. Daily debrief (added 2026-10-24)
+
+Every morning the assistant reads yesterday's practice across every mode (interviews, DSA
+sessions, note reviews, exercises, recall, labs, workshops) and writes a short debrief: what
+went well, each line quoting the record it came from; up to three findings (repeats, weak
+topics, things slipping); one improvement; and today's focus tasks, which go into the day
+plan as suggestions. Backend in `src/assistant/debrief/`; plan at
+https://claude.ai/artifact/CyDDd2ZNWzWMXebM515MdF. All routes are under `/api/v1`.
+
+Today card (above the plan, mornings)
+- `GET /debriefs/today` -> `{debrief: null | Debrief}`. Show nothing for null, and nothing
+  while `state` is `writing` other than a quiet "Looking over yesterday…".
+- Debrief: `{id, local_date, covers_date, revision, origin (schedule|owner), state
+  (writing|ready|skipped|dismissed), wording (model|template), tone, counts: {records, items,
+  sources}, went_well: [{id, ref, text, quote}], noticed: [{id, key, kind
+  (repeat|weak|slipping), text, refs}], better: null | {key, text, refs}, tasks: [Task], note,
+  reason, created_at, updated_at}`.
+- Header: "Yesterday, looked over" with `counts.items` sessions and `counts.records` records
+  ("Today so far" for `origin: owner`).
+- Sections in this order, each a coloured mark like the note review marks: Went well (green,
+  `went_well`), What I noticed (red for `repeat`, amber for `weak`, amber for `slipping`),
+  Getting better (blue, `better`). `note` (a hard day) goes under the header in plain text.
+  On the phone show the first strength and the first finding, with "Show all".
+- Evidence drawer: tapping a line lists its `refs` (`went_well[].ref` is one ref; the others
+  carry `refs`). Kinds and where they open: `interview_score` (interview feedback),
+  `review_mark` (the note review), `dsa_event`/`dsa_session`/`dsa_recap` (the DSA recap; the
+  id before ":" for dsa_recap), `exercise`, `recall_review`/`recall_item`, `misconception`,
+  `workshop`, `lab_run`, `attempt_feedback`. For full rows use `GET /evidence` below.
+- "That's not right" on any line: `POST /debriefs/{id}/feedback {kind: "not_right", target:
+  <went_well id or finding key>}`. The line goes, and its records stop counting in later
+  debriefs.
+
+Tasks
+- Task: `{key, finding_key, kind (resolve|retry|repair|recall|recall_item|lab|practise|reread|
+  worked), main, title, reason, minutes, finish_condition, smaller_version, smaller_minutes,
+  refs, workspace_id, goal_id, state (planned|card_only|not_now), action_id, action_state}`.
+- `planned` tasks are ordinary suggested actions in that workspace's plan (`action_id`), so
+  the existing plan card shows them with accept, shrink and drop. Add the task's `reason` as
+  a "Why:" line. `card_only` tasks (no active goal in the workspace, no weekly minutes, or
+  they no longer fit) show on the debrief card only.
+- Refs on tasks open the right screen: `dsa_problem` (start a DSA session on it),
+  `interview_question` (practice mode), `misconception` (its repair exercise), `recall_item`,
+  `lab`.
+- "Not now": `POST /debriefs/{id}/feedback {kind: "not_now", target: task.key}` drops the
+  suggestion and greys the task.
+
+Footer and controls
+- Three quiet taps: Too much, Too soft, Too harsh -> `POST /debriefs/{id}/feedback {kind:
+  too_much|too_soft|too_harsh}`. They lower the task count or move the tone one step; show a
+  one-line "Got it: fewer tasks from tomorrow" style confirmation.
+- Dismiss: `POST /debriefs/{id}/dismiss`.
+- "Look over today so far" button on Today in the evening (after 17:00): `POST /debriefs/run`
+  (202, returns the new debrief in `writing`; poll `GET /debriefs/{id}`). Findings only, no
+  tasks. After two a day it answers 429 (`too_many_attempts`): show its message.
+- Settings: `GET/PUT /debriefs/settings` `{enabled, write_after ("04:00"), tone
+  (gentle|direct|blunt), max_tasks (1-3), telegram}`. PUT takes any subset.
+
+History and the log
+- `GET /debriefs?limit=30` -> `{items: [{id, local_date, covers_date, origin, state,
+  went_well, noticed, tasks (counts), first_line}]}`: a dated list under the look-backs.
+  `GET /debriefs/day/{local_date}` gives that day's full debriefs.
+- `GET /evidence?days=21&topic=&polarity=mistake|strength` -> `{items: [Entry]}`, newest
+  first. Entry: `{ref, at, day, workspace_id, source (interview|note_review|practice|exercise|
+  recall|misconception|workshop|lab|dsa), topic, topic_key, polarity, categories, item, label,
+  quote, note}`. Useful for a "What the debrief saw" page; not needed for the first version.
+
+Telegram needs nothing: the morning message gains "Went well: …" and "Today's focus: …".

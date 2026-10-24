@@ -43,6 +43,8 @@ from assistant.core.clock import Clock, SystemClock
 from assistant.core.contracts import DomainError
 from assistant.core.db import Database
 from assistant.core.migrations import migrate
+from assistant.debrief import routes as debrief_routes
+from assistant.debrief.service import Debriefs
 from assistant.dsa import jobs as dsa_jobs  # noqa: F401 - registers the DSA job handlers
 from assistant.dsa import routes as dsa_routes
 from assistant.dsa.leetcode import LeetCodeClient
@@ -306,6 +308,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.workshops = Workshops(db, clock, services.jobs)
     services.preparation = Preparation(db, clock, services.jobs)
     services.lookbacks = LookBacks(db, clock)
+    # The daily debrief: yesterday's practice read across every mode, tasks into today's plan.
+    services.debriefs = Debriefs(db, clock, services.jobs, services.daily_plans)
     services.return_brief = ReturnBrief(
         db, clock, services.continuity, services.focus, services.recall, services.preparation
     )
@@ -370,6 +374,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(telegram_routes.router)
     api.include_router(lab_routes.router)
     api.include_router(dsa_routes.router)
+    api.include_router(debrief_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

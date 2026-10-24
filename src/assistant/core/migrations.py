@@ -1728,6 +1728,57 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    # The daily debrief (debrief/): one record per morning (and per on-demand look), the
+    # owner's taps on it, and their settings.
+    (
+        1060,
+        """
+        CREATE TABLE debriefs (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            local_date TEXT NOT NULL,
+            covers_date TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('schedule', 'owner')),
+            state TEXT NOT NULL CHECK (state IN ('writing', 'ready', 'skipped', 'dismissed')),
+            wording TEXT CHECK (wording IN ('model', 'template')),
+            tone TEXT NOT NULL,
+            counts_json TEXT NOT NULL DEFAULT '{}',
+            went_well_json TEXT NOT NULL DEFAULT '[]',
+            noticed_json TEXT NOT NULL DEFAULT '[]',
+            better_json TEXT,
+            tasks_json TEXT NOT NULL DEFAULT '[]',
+            note TEXT,
+            reason TEXT,
+            job_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, local_date, revision)
+        );
+        CREATE INDEX debriefs_owner_day ON debriefs(owner_id, local_date);
+        CREATE TABLE debrief_feedback (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            debrief_id TEXT NOT NULL REFERENCES debriefs(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN (
+                'not_right', 'not_now', 'too_much', 'too_soft', 'too_harsh'
+            )),
+            target TEXT,
+            refs_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX debrief_feedback_owner ON debrief_feedback(owner_id, kind);
+        CREATE TABLE debrief_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            write_after TEXT NOT NULL DEFAULT '04:00',
+            tone TEXT NOT NULL DEFAULT 'direct' CHECK (tone IN ('gentle', 'direct', 'blunt')),
+            max_tasks INTEGER NOT NULL DEFAULT 3 CHECK (max_tasks BETWEEN 1 AND 3),
+            telegram INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

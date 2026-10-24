@@ -1,0 +1,369 @@
+<title>Daily Debrief Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column like a teacher's marked report, with the four review-mark colours (red mistake, amber missed, blue clearer, green good) used as the page's semantic ink. */
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --ink:#1c2420; --muted:#5b665f; --line:#d9dfd9;
+  --accent:#2f5d8a; --accent-soft:#e3ecf5;
+  --red:#b3332b; --red-soft:#f8e4e2; --amber:#a3620a; --amber-soft:#f8ecd8; --green:#21734a; --green-soft:#e0f1e7;
+  --code-bg:#eaeeea;
+  --display:"Familjen Grotesk","Avenir Next",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131815; --surface:#1b211d; --ink:#e4e9e5; --muted:#9ba69f; --line:#2d3530;
+  --accent:#86b2dc; --accent-soft:#1d2a38;
+  --red:#f08a80; --red-soft:#3a1f1c; --amber:#e6ad5c; --amber-soft:#382a17; --green:#74cf9c; --green-soft:#16301f;
+  --code-bg:#242b26; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131815; --surface:#1b211d; --ink:#e4e9e5; --muted:#9ba69f; --line:#2d3530;
+  --accent:#86b2dc; --accent-soft:#1d2a38;
+  --red:#f08a80; --red-soft:#3a1f1c; --amber:#e6ad5c; --amber-soft:#382a17; --green:#74cf9c; --green-soft:#16301f;
+  --code-bg:#242b26; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 72px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:46px}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.55rem;font-weight:700}
+h3{font-size:1.1rem;font-weight:700;margin-top:4px}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 .74rem/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.lede{font-size:1.12rem}
+.meta{color:var(--muted);font-size:.92rem}
+code{font-family:var(--mono);font-size:.84em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+ul,ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.toc a{text-decoration:none}
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.verdict strong{font-family:var(--display)}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:620px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-family:var(--mono);color:var(--accent);white-space:nowrap}
+.yes{color:var(--green);font-weight:600}.part{color:var(--amber);font-weight:600}.no{color:var(--red);font-weight:600}
+/* the sample debrief card */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;max-width:640px}
+.card .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.card .top b{font-family:var(--display);font-size:1.15rem}
+.card .top span{font:.8rem var(--mono);color:var(--muted)}
+.mark{border-left:3px solid var(--line);padding:2px 0 2px 12px;display:flex;flex-direction:column;gap:4px;font-size:.95rem}
+.mark .k{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.mark.g{border-color:var(--green)}.mark.g .k{color:var(--green)}
+.mark.r{border-color:var(--red)}.mark.r .k{color:var(--red)}
+.mark.a{border-color:var(--amber)}.mark.a .k{color:var(--amber)}
+.mark.b{border-color:var(--accent)}.mark.b .k{color:var(--accent)}
+.mark q{font-style:italic;color:var(--muted)}
+.ev{font:.76rem var(--mono);color:var(--muted)}
+.task{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.95rem}
+.task .min{font:600 .8rem var(--mono);color:var(--accent);padding-top:2px;white-space:nowrap}
+.task small{color:var(--muted);grid-column:2}
+/* pipeline */
+.flow{display:flex;flex-direction:column;border-left:2px solid var(--accent);margin-left:6px}
+.flow div{padding:4px 0 14px 18px;position:relative}
+.flow div::before{content:"";position:absolute;left:-7px;top:10px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.flow strong{font-family:var(--display)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:700px){.two{grid-template-columns:1fr} h1{font-size:1.85rem}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.panel h3{margin:0}
+.bad{color:var(--red)}.good{color:var(--green)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.pair div{padding:10px 12px;border-bottom:1px solid var(--line);font-size:.93rem;min-width:0}
+.pair div:nth-child(odd){border-right:1px solid var(--line)}
+.pair .h{font:600 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--bg)}
+.pair div:nth-last-child(-n+2){border-bottom:0}
+@media (max-width:560px){.pair{grid-template-columns:1fr}.pair div:nth-child(odd){border-right:0}.pair div:nth-last-child(2){border-bottom:1px solid var(--line)}}
+.decision{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:2.2rem 1fr;gap:4px 12px}
+.decision .num{font:700 1.2rem/1.2 var(--display);color:var(--accent);grid-row:span 3}
+.decision .q{font-weight:600}
+.decision .rec{color:var(--green);font-size:.95rem}
+.decision .rec::before{content:"Recommend: ";font-weight:700}
+.decision .alt{color:var(--muted);font-size:.9rem}
+.decisions{display:flex;flex-direction:column;gap:10px}
+.note{border-left:3px solid var(--amber);padding:4px 0 4px 14px}
+footer{color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <div class="eyebrow">My Assistant · plan for review · 24 Oct 2026</div>
+  <h1>Daily debrief: an expert reading your day</h1>
+  <p class="lede">Every evening the assistant reads what happened across all your practice: interviews, DSA problems, recall, note reviews, exercises, labs, workshops. In the morning you get a short debrief: what went well (with the exact thing you did), what keeps going wrong, which topics look weak, and one to three focus tasks for the day, each with the reason it was picked.</p>
+  <p class="meta">Plan only, nothing is built. Backend mechanics here, with a UI handoff for Codex. You called it an auditor; I've called it the debrief, since it reports to you rather than checks up on you. Decisions are at the end.</p>
+  <nav class="toc" aria-label="Contents">
+    <a href="#have">What already exists</a><a href="#verdict">My opinion</a><a href="#example">A morning debrief</a><a href="#how">How it works</a><a href="#log">The feedback log</a><a href="#patterns">Spotting patterns</a><a href="#writer">Writing the debrief</a><a href="#praise">Praise that's earned</a><a href="#not">What it must not do</a><a href="#tone">Tone</a><a href="#controls">Your controls</a><a href="#backend">Backend</a><a href="#ui">UI handoff</a><a href="#build">Build order</a><a href="#decisions">Decisions</a>
+  </nav>
+</header>
+
+<section id="have">
+  <div class="eyebrow">Checked against the code on main (df7184c)</div>
+  <h2>What already covers your idea</h2>
+  <p>A lot of the raw material already exists. Each mode already writes down how you did, in its own table, and several features already read some of it. What's missing is one place that reads all of it together, every day, and turns it into tomorrow's work.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Feature</th><th>What it already does with your performance</th><th>Where it stops</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Misconceptions</td><td><span class="yes">Repeated mistakes.</span> Every 10 minutes it scans attempt feedback, red and amber note marks, and interview scores of 1 or 2, and proposes a pattern only with two quoted pieces of evidence. You accept it; it's resolved after two unhinted right answers on different days.</td><td>Per workspace only, so a mistake in DSA and the same one in a mock interview don't meet. Only mistakes: nothing reads your green marks or high scores.</td></tr>
+      <tr><td class="n">Adaptive recall</td><td><span class="part">Partly.</span> Schedules review questions from 1 to 120 days by how you answer, and fills the short-review slot in your day plan.</td><td>Driven by the schedule, not by what went wrong elsewhere that day.</td></tr>
+      <tr><td class="n">Interview feedback and readiness</td><td><span class="yes">Strengths and gaps, quoted.</span> Every score of 1 to 4 per rubric dimension quotes your answer. Readiness turns weak reviews into up to three suggestions.</td><td>Interviews only. The 3s and 4s, which are your strengths, are stored but never shown back to you as praise.</td></tr>
+      <tr><td class="n">Daily plan</td><td><span class="part">The right container.</span> At most three items sized to your minutes, with a smaller version and no carried-over debt.</td><td>The job that lets the model draft the day (<code>daily_proposal</code>) exists and is tested, but nothing ever queues it. And when it runs, it sees only your goal titles and minutes, not how you've been doing.</td></tr>
+      <tr><td class="n">Evening summary and day note</td><td><span class="no">No.</span> What you finished, what moved, tomorrow's first step.</td><td>About tasks, not about how you performed.</td></tr>
+      <tr><td class="n">Weekly check-in</td><td><span class="no">No.</span> Goals and proposed goal changes.</td><td>Goals, not performance.</td></tr>
+      <tr><td class="n">Look-backs</td><td><span class="part">The closest thing.</span> Every week, two weeks or month: mistakes fixed and confirmed, recall results, interview averages next to the period before. Every number opens to its records.</td><td>Numbers only, on purpose: no interpretation, no praise, no tasks, and not daily.</td></tr>
+      <tr><td class="n">Background preparation</td><td><span class="part">Extra material.</span> Up to two a day: an exercise for an open misconception, or the best reference for upcoming work.</td><td>Picks the first goal with work coming up, not the thing your evidence says matters most.</td></tr>
+      <tr><td class="n">Telegram morning plan</td><td>Sends the day plan once a day.</td><td>Has nothing about yesterday to say.</td></tr>
+      <tr><td class="n">Coach and mentor roles</td><td>Talk with you about goals and motivation.</td><td>Don't read your practice records unless you bring them up.</td></tr>
+      <tr><td class="n">DSA partner (being built)</td><td>Plans flags, OK chips, hint rungs, three marks and a recap per problem.</td><td>Its events will need to reach the same place as everything else.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="verdict">
+  <div class="eyebrow">My opinion</div>
+  <h2>Worth building, small, and right after the DSA partner</h2>
+  <div class="verdict">
+    <p><strong>Yes, it's worth it.</strong> You described the real gap well. Each mode gives feedback in the moment, but nobody looks across them, so a habit like "states complexity without a reason" can show up in a DSA problem, a mock interview and a note review in one day and never get named. The positive side is missing entirely today: the app stores your good answers and never tells you about them.</p>
+    <p><strong>It's smaller than it sounds,</strong> because the modes don't need to start writing a new log. They already store their feedback with quotes. The debrief reads those records through one adapter per source, so nothing is stored twice and deleting or disputing a record removes it from the debrief automatically.</p>
+    <p><strong>Two honest limits.</strong> First, it can only be as good as the records under it, and you haven't used the app live yet; in demo mode most feedback isn't written at all. The first week or two of real use is when it starts to say useful things. Second, the DSA partner will be its richest source, so it should be built straight after the DSA partner's recap phase, with the DSA events designed to feed it from the start.</p>
+  </div>
+</section>
+
+<section id="example">
+  <div class="eyebrow">What it feels like</div>
+  <h2>A Saturday morning debrief</h2>
+  <p>Example after a Friday with two LeetCode problems in tutor mode, one Java mock interview, eight recall questions and a note review on HashMap. All wording and records here are made up for illustration.</p>
+  <div class="card" role="figure" aria-label="Example debrief card">
+    <div class="top"><b>Friday, looked over</b><span>4 sessions · 23 records read</span></div>
+    <div class="mark g"><span class="k">Went well</span>
+      <span>On 485 you found your own bug. The tutor only said "there's a case this misses", and you traced <code>[1,1,0,1,1,1]</code> and saw the max wasn't updated after the last run. That's exactly the habit interviewers look for.</span>
+      <span class="ev">DSA 485 · break-it found unaided at rung 1</span></div>
+    <div class="mark g"><span class="k">Went well</span>
+      <span>Your explanation of HashMap resizing scored 4 of 4 for clarity: <q>"when size passes capacity times 0.75 it doubles and rehashes every entry, which is why one put can be O(n)"</q>.</span>
+      <span class="ev">Mock interview · clarity 4/4</span></div>
+    <div class="mark r"><span class="k">Keeps happening</span>
+      <span>You gave a time complexity without saying why three times yesterday: on 485, on 1004, and in the interview ("it's O(n log n)"). Each answer was right. The reason was missing.</span>
+      <span class="ev">3 records on 2 days · also open as a misconception since Tuesday</span></div>
+    <div class="mark a"><span class="k">Looks weak</span>
+      <span>Sliding window: you needed a pointer or a worked step on both window problems this week, and missed the shrink condition both times.</span>
+      <span class="ev">2 of 2 window problems · 0 unaided</span></div>
+    <div class="mark b"><span class="k">Getting better</span>
+      <span>Clarifying questions: flagged on 4 of 6 problems last week, 1 of 5 this week.</span>
+      <span class="ev">no_clarifying flags, 7 days against the 7 before</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="eyebrow">Today's focus · 45 of your 60 minutes</div>
+      <div class="task"><span class="min">20 min</span><span>Re-solve 1004 from scratch, and for every cost you state, say the line that causes it.</span><small>Why: the missing reasons above. Smaller version: 10 min, just the complexity part out loud.</small></div>
+      <div class="task"><span class="min">15 min</span><span>Repair exercise: when does a sliding window shrink? Three short cases.</span><small>Why: the shrink condition was missed twice. Prepared overnight.</small></div>
+      <div class="task"><span class="min">10 min</span><span>Recall: the 5 questions due today.</span><small>Why: due today. 6 of 8 remembered yesterday.</small></div>
+    </div>
+  </div>
+  <p class="meta">Each line opens to the records it came from. The tasks arrive in your Today plan as suggestions; nothing is added until you accept.</p>
+</section>
+
+<section id="how">
+  <div class="eyebrow">The mechanics</div>
+  <h2>How it works</h2>
+  <div class="flow">
+    <div><strong>1. Feedback log.</strong> One read-only view over the feedback every mode already stores, in a single shape: when, which mode, which topic, mistake or strength or result, a quote, and a link to the original record.</div>
+    <div><strong>2. Pattern check, exact.</strong> Plain code, no model: counts repeats, weak topics, improvements and candidate strengths over yesterday and the last 21 days, each with the record ids behind it. Works in demo mode.</div>
+    <div><strong>3. Debrief writer.</strong> One background model call a day turns the checked patterns into the debrief and up to three tasks. Its output is rejected if a claim cites a record that doesn't exist, a "keeps happening" has fewer than two records, praise doesn't quote a real record, or it uses banned wording. Without a live model, a plain template writes the same parts.</div>
+    <div><strong>4. Delivery.</strong> The debrief card on Today; tasks into your day plan as suggestions; one or two lines in the Telegram morning message. No push notification of its own.</div>
+  </div>
+  <p>It runs once a day at the first tick after 04:00 your time, covering the previous day, and only if that day had practice. A "Look over today so far" button runs it on demand in the evening, at most twice a day.</p>
+</section>
+
+<section id="log">
+  <div class="eyebrow">Your idea of a shared log</div>
+  <h2>The feedback log</h2>
+  <p>You suggested every mode keeps a log the auditor reads. That's the right idea, and most of it already happens: each mode writes its feedback into its own table with quotes. Making them also write a second copy would mean two records that can disagree, and a deleted or disputed answer that lives on in the copy. So the log is a read-only view, built from adapters, one per source:</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Source</th><th>Counts as a mistake</th><th>Counts as a strength</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Interview scores</td><td>1 or 2 on a dimension, with its quote</td><td>4 on a dimension, with its quote</td></tr>
+      <tr><td class="n">Note reviews</td><td>Red mistake and amber missed marks</td><td>Green good marks</td></tr>
+      <tr><td class="n">Attempt and exercise feedback</td><td>A named gap in the feedback</td><td>Right without a hint</td></tr>
+      <tr><td class="n">Recall reviews</td><td>Forgotten, especially twice in a row</td><td>Remembered after a long gap (30 days or more), or after a lapse</td></tr>
+      <tr><td class="n">Misconceptions</td><td>Opened, or new evidence added</td><td>Resolved</td></tr>
+      <tr><td class="n">Workshops</td><td>Needed a worked step</td><td>Finished on a nudge or less</td></tr>
+      <tr><td class="n">Labs</td><td>Prediction off by more than 25%</td><td>Prediction within 10%</td></tr>
+      <tr><td class="n">DSA partner</td><td>Flags (by category), pointer or worked step needed, Reasoning or Explanation marked down</td><td>OK chips, bug found unaided, a step done with no hint, a full mark with its quote</td></tr>
+      <tr><td class="n">Teach-back and repair</td><td>The repaired point missed again</td><td>Explained back correctly</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every entry gets a <strong>topic</strong>. Where the source has one (a misconception's topic, an interview question's kind, a DSA pattern tag) it's used as is. Otherwise it falls back to the workspace name. A small fixed alias list joins obvious duplicates ("two pointers" and "two-pointer"); there is no model in this step.</p>
+  <p>Left out of the log: anything from the Me side (routines, goals, mood, personal notes), disputed records, and records older than 90 days. That keeps the existing rule that personal records stay out of learning.</p>
+  <p class="note">One thing the log can't see today is a plain tutor or study chat where nothing was submitted. If you explain something well in conversation, there's no record of it. That would need the tutor to save short notes during a chat. I'd leave it out at first and see whether it's missed (decision 7).</p>
+</section>
+
+<section id="patterns">
+  <div class="eyebrow">Step 2, plain code</div>
+  <h2>Spotting patterns</h2>
+  <p>The model doesn't decide what counts as a pattern. Fixed rules do, so a pattern means the same thing every day and every claim can be checked.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Finding</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Keeps happening</td><td>The same flag category, rubric dimension, or misconception, at least twice, on at least two different problems or questions, within 21 days. Across modes counts.</td></tr>
+      <tr><td class="n">Looks weak</td><td>A topic with at least 3 records in 21 days where at least half are mistakes or needed a pointer or more. Fewer than 3 records is "not enough practice to say", never "weak".</td></tr>
+      <tr><td class="n">Getting better</td><td>A repeated mistake or a topic whose mistake rate fell by half or more against the 21 days before, with at least 3 records in each period.</td></tr>
+      <tr><td class="n">Went well</td><td>A strength record from yesterday from the table above. If there are several, the ones that beat an earlier mistake come first ("this time you asked about the empty input").</td></tr>
+      <tr><td class="n">Slipping</td><td>An open misconception with no practice for 7 days, or recall overdue by a week or more.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Not practising a topic is never treated as being weak at it.</p>
+</section>
+
+<section id="writer">
+  <div class="eyebrow">Step 3</div>
+  <h2>Writing the debrief</h2>
+  <ul>
+    <li><strong>Went well:</strong> one or two items, each quoting a real record. Zero if nothing earned it.</li>
+    <li><strong>What I noticed:</strong> at most three findings, most important first, picked from step 2. Keeps happening comes before looks weak, which comes before slipping.</li>
+    <li><strong>Getting better:</strong> at most one, when step 2 found one.</li>
+    <li><strong>Today's focus:</strong> one main task and up to two small ones, together inside the minutes you said you have for that day. Each has a reason that points at a finding, a finish line and a smaller version, so it goes into the day plan you already have.</li>
+  </ul>
+  <h3>Task kinds it can choose</h3>
+  <p>Only things the app can already do, so every task opens straight into the right screen: re-solve a DSA problem, retry an interview question, a repair exercise for a misconception, a recall set, a teach-back, a lab with a prediction, or one section of a study guide or note to reread. It can ask background preparation to get one exercise or reference ready overnight, inside the existing limit of two a day.</p>
+  <h3>Fitting your day plan</h3>
+  <p>The debrief becomes the thing that drafts your day plan, using the existing <code>daily_proposal</code> step that nothing calls today. Work you already accepted keeps its place and is never replaced. On a day where you set zero minutes, you get the debrief but no tasks.</p>
+  <h3>Not repeating itself</h3>
+  <p>If the same finding has appeared in three debriefs with no new records, it's left out until something changes. If a weak topic gets the same kind of task three times without improving, the next task must be a different kind (a worked example instead of another retry, for instance).</p>
+</section>
+
+<section id="praise">
+  <div class="eyebrow">You asked for this specifically</div>
+  <h2>Praise that's earned</h2>
+  <p>You said good feedback keeps you going, and that a run of bad news can make it feel like this isn't for you. Both are true for most people, and generic praise doesn't help with either, because you can tell it's generic. So the rules are:</p>
+  <ul>
+    <li>Every compliment names the exact thing you did and quotes the record. "Great work today" with no record behind it is rejected.</li>
+    <li>It praises the action, not you as a person: "you traced the input yourself", not "you're a natural".</li>
+    <li>When there's a strength, the debrief opens with it. When there isn't one, it doesn't make one up. It says plainly that yesterday was hard and gives a lighter plan.</li>
+    <li>Progress counts as a strength. "Clarifying questions: 4 of 6 last week, 1 of 5 this week" is often more encouraging than any compliment, and it's checkable.</li>
+    <li>A mistake you used to make and didn't make this time is always worth mentioning.</li>
+  </ul>
+</section>
+
+<section id="not">
+  <div class="eyebrow">Guardrails</div>
+  <h2>What it must not do</h2>
+  <div class="two">
+    <div class="panel"><h3>No empty words</h3><p>No generic praise, no praise sandwich formula, no "you're on track", no predicting interview results, no scores for you as a person, no comparison with other people.</p></div>
+    <div class="panel"><h3>No overload</h3><p>At most three tasks, inside your minutes. Never more than three findings. No streaks, no missed-days count, no carrying yesterday's tasks over as debt.</p></div>
+    <div class="panel"><h3>No harsh tone</h3><p>No "always", "never", "careless", "lazy", "you should have". Mistakes are described as things that happened, with numbers, not as traits. It doesn't scold you for a quiet day.</p></div>
+    <div class="panel"><h3>No guessing</h3><p>No claim without records, no pattern from one record, no "weak" from too little practice, no disputed records. It can't invent records because every id it cites is checked.</p></div>
+    <div class="panel"><h3>No personal life</h3><p>Nothing from Me: routines, mood, personal goals. It isn't a therapist. If you write something worrying, the existing care rules handle it, not the debrief.</p></div>
+    <div class="panel"><h3>No nagging</h3><p>No push notification of its own, no messages at night, no repeating a finding that hasn't changed, no chasing you about tasks you didn't accept.</p></div>
+  </div>
+</section>
+
+<section id="tone">
+  <div class="eyebrow">How it sounds</div>
+  <h2>Tone: a direct, kind teacher</h2>
+  <div class="pair">
+    <div class="h bad">Not this</div><div class="h good">This</div>
+    <div>Great job today, keep it up!</div><div>You asked about the empty input before coding on 485. That was missing on 4 problems last week.</div>
+    <div>You keep making careless complexity mistakes.</div><div>Three times yesterday you gave a right complexity with no reason. Today's first task is about that.</div>
+    <div>You're weak at sliding window.</div><div>Sliding window needed a pointer both times this week. Two more tries will show whether it's the shrink step or the whole idea.</div>
+    <div>You didn't practise yesterday. Let's get back on track!</div><div>(Nothing. A day with no practice gets no debrief.)</div>
+    <div>Rough day, but don't worry, you've got this!</div><div>Yesterday was hard: both problems needed a worked step. Today is lighter: one re-solve, 20 minutes.</div>
+  </div>
+  <p>Default is direct and kind. A setting makes it gentler or blunter; the rules above apply at every setting.</p>
+</section>
+
+<section id="controls">
+  <div class="eyebrow">You stay in charge</div>
+  <h2>Your controls</h2>
+  <ul>
+    <li><strong>Open the evidence</strong> on any line to see the records it came from.</li>
+    <li><strong>"That's not right"</strong> on a finding uses the existing disputes, so the records behind it stop counting.</li>
+    <li><strong>"Not now"</strong> on a task removes it and keeps the finding.</li>
+    <li><strong>Too much / too soft / too harsh</strong> as one tap at the bottom. It changes the setting and is remembered.</li>
+    <li><strong>Settings:</strong> on or off, the time it's written, the tone, and whether it goes to Telegram.</li>
+  </ul>
+</section>
+
+<section id="backend">
+  <div class="eyebrow">For the build</div>
+  <h2>Backend mechanics</h2>
+  <p>A new module <code>src/assistant/debrief/</code>, migration <code>1060</code> (after the DSA partner's 1050), with the export, backup and delete rules every other table has.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Piece</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td class="n">evidence.py</td><td>The feedback log: one adapter per source returning <code>{ref, at, workspace_id, mode, topic, polarity (mistake, strength, result), category, quote, note}</code>. No table, read on demand. Uses the existing ref resolvers so a deleted record drops out. <code>GET /evidence?since=&amp;topic=&amp;polarity=</code>.</td></tr>
+      <tr><td class="n">topics.py</td><td>Topic per entry from the source, a fixed alias list, and the workspace as fallback.</td></tr>
+      <tr><td class="n">patterns.py</td><td>The exact rules from step 2. Pure functions over the log, each finding carrying its record refs. Fully tested without a model.</td></tr>
+      <tr><td class="n">debriefs</td><td>Table: owner, local date, state (writing, ready, dismissed, skipped), findings JSON (with refs), praise JSON (with refs and quotes), plan revision it created, tone used, model or template, created at. One per day; an on-demand run makes a new revision.</td></tr>
+      <tr><td class="n">debrief_feedback</td><td>Table: your "not now", "too much", "too soft", "too harsh" taps, so the next debrief can adjust.</td></tr>
+      <tr><td class="n">Job</td><td><code>debrief.write</code> on the background tier, inside the daily spending cap; a periodic tick queues it after 04:00 local. It runs the pattern check, calls the <code>debrief</code> policy, then hands tasks to <code>DailyPlanner.save</code> as suggestions. It queues one preparation through the existing prep service when a task needs material.</td></tr>
+      <tr><td class="n">Policy</td><td><code>debrief</code>, structured. <code>check_output</code> rejects: unknown refs, "keeps happening" with fewer than two refs, praise whose quote isn't found in its record, more than three tasks, minutes over the day's budget, and a fixed list of banned words and phrases.</td></tr>
+      <tr><td class="n">Daily proposal</td><td>The existing <code>daily_proposal</code> job gets the findings as input and is queued by the debrief, so there's one planner, not two.</td></tr>
+      <tr><td class="n">Routes</td><td><code>GET /debriefs/today</code>, <code>GET /debriefs/{date}</code>, <code>POST /debriefs/run</code> (on demand, twice a day at most), <code>POST /debriefs/{id}/dismiss</code>, <code>POST /debriefs/{id}/feedback</code>, <code>GET/PUT /debriefs/settings</code>. Disputes reuse the existing route with a new target kind.</td></tr>
+      <tr><td class="n">Delivery</td><td>Telegram morning text gets the first strength and the main task in two lines. Weekly check-ins and look-backs can link to the week's debriefs. The coach role gets the latest debrief in its context so you can talk it through.</td></tr>
+      <tr><td class="n">DSA partner</td><td>Reads <code>dsa_events</code> through its own adapter. It needs OK chips and "found unaided" stored with the quote and the pattern tag, which its plan already mostly does; I'll check that with the DSA thread before it reaches its recap phase.</td></tr>
+      <tr><td class="n">Demo mode</td><td>Template wording from the same findings, so Today shows a real debrief without a live model.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="meta">Cost: one background call a day over about 40 records, plus any preparation. A few cents a day at most, and inside your daily cap.</p>
+</section>
+
+<section id="ui">
+  <div class="eyebrow">For Codex</div>
+  <h2>UI handoff</h2>
+  <p>Goes in as section 13 of the frontend handoff doc.</p>
+  <ul>
+    <li><strong>Debrief card on Today,</strong> above the plan, in the morning: Went well, What I noticed, Getting better, using the review-mark colours (green, red, amber, blue) so it reads like your note reviews. Collapsed to two lines on the phone.</li>
+    <li><strong>Evidence drawer:</strong> tap any line to see its records, each opening the original (problem recap, interview feedback, note review).</li>
+    <li><strong>Focus tasks</strong> appear in the existing plan as suggestions, each with its "Why" line and the existing accept, shrink and not now buttons.</li>
+    <li><strong>"That's not right"</strong> on a finding opens the existing dispute sheet.</li>
+    <li><strong>Footer taps:</strong> Too much, Too soft, Too harsh.</li>
+    <li><strong>"Look over today so far"</strong> button on Today in the evening.</li>
+    <li><strong>Settings:</strong> on or off, time, tone, Telegram.</li>
+    <li><strong>History:</strong> past debriefs in a simple dated list under the look-backs.</li>
+  </ul>
+</section>
+
+<section id="build">
+  <div class="eyebrow">Order of work</div>
+  <h2>Build order</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Phase</th><th>What</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td class="n">R1</td><td>Feedback log: adapters for every existing source, topics, the evidence route.</td><td>Each source has a test that a deleted or disputed record drops out and Me records never appear.</td></tr>
+      <tr><td class="n">R2</td><td>Pattern check.</td><td>Seeded histories produce the exact findings, including "not enough practice to say" and nothing at all on a quiet day.</td></tr>
+      <tr><td class="n">R3</td><td>Debrief table, job, template wording, day plan hook, Telegram lines.</td><td>In demo mode a seeded day gives a debrief on Today and suggestions in the plan, without replacing accepted work.</td></tr>
+      <tr><td class="n">R4</td><td>The <code>debrief</code> policy and its checks; tone evals.</td><td>Evals: generic praise rejected, harsh wording rejected, a pattern from one record rejected, overloaded plans rejected, a hard day gets a lighter plan, and a stand-in run judges the wording specific and kind.</td></tr>
+      <tr><td class="n">R5</td><td>Controls: disputes, not now, tone taps, settings, repeat suppression.</td><td>A disputed finding disappears the next day; a finding repeated three times unchanged is dropped.</td></tr>
+      <tr><td class="n">R6</td><td>DSA adapter, handoff section 13, evidence doc.</td><td>A finished DSA session shows up in the next debrief with its flags and strengths.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Not in this plan: notes from plain chats (decision 7), anything from the Me side, predictions or a readiness score, and changing your goals (the weekly check-in still owns that).</p>
+</section>
+
+<section id="decisions">
+  <div class="eyebrow">Your call</div>
+  <h2>Decisions and recommendations</h2>
+  <div class="decisions">
+    <div class="decision"><div class="num">1</div><div class="q">When to build it</div><div class="rec">Straight after the DSA partner's recap phase (D5), so DSA feeds it from day one and the two builds don't collide.</div><div class="alt">Alternative: build R1 to R3 now in parallel, and add DSA in R6. Faster, with more merging.</div></div>
+    <div class="decision"><div class="num">2</div><div class="q">How the modes log feedback</div><div class="rec">Read what each mode already stores, through adapters. Nothing is stored twice.</div><div class="alt">Alternative: every mode writes to one new log table too. Simpler to read, but two copies that can disagree.</div></div>
+    <div class="decision"><div class="num">3</div><div class="q">When it's written</div><div class="rec">Overnight, after 04:00 your time, covering yesterday, plus an on-demand "look over today so far" in the evening.</div><div class="alt">Alternative: at your evening summary time, so you read it before bed.</div></div>
+    <div class="decision"><div class="num">4</div><div class="q">Where the tasks go</div><div class="rec">Into your existing day plan as suggestions, with the debrief drafting the plan. One planner.</div><div class="alt">Alternative: a separate list on the debrief card. Easier to build, but then you have two lists competing for the same minutes.</div></div>
+    <div class="decision"><div class="num">5</div><div class="q">How many tasks</div><div class="rec">One main task and up to two small ones, inside your minutes for that day.</div><div class="alt">Alternative: one task only, on the idea that one focus is easier to keep.</div></div>
+    <div class="decision"><div class="num">6</div><div class="q">Praise when nothing stood out</div><div class="rec">Only earned praise, so some days have none, and then it says plainly the day was hard and lightens the plan.</div><div class="alt">Alternative: always find one positive. Feels better, but it quickly becomes the generic praise you'd stop believing.</div></div>
+    <div class="decision"><div class="num">7</div><div class="q">Notes from plain chats</div><div class="rec">Leave out at first. Add a "tutor notes" tool later if good explanations in chat are being missed.</div><div class="alt">Alternative: the tutor saves short quoted notes during any study chat from the start.</div></div>
+    <div class="decision"><div class="num">8</div><div class="q">Default tone</div><div class="rec">Direct and kind, with a gentler and a blunter setting.</div><div class="alt">Alternative: gentle by default.</div></div>
+    <div class="decision"><div class="num">9</div><div class="q">Telegram</div><div class="rec">Two lines in the existing morning message: the first strength and the main task.</div><div class="alt">Alternative: the whole debrief in Telegram, or none of it.</div></div>
+    <div class="decision"><div class="num">10</div><div class="q">Scope</div><div class="rec">Learning side only. Me stays out.</div><div class="alt">Alternative: also look at routines and personal goals. I'd advise against it; it mixes coaching about your practice with your personal life.</div></div>
+  </div>
+  <p>If these look right, say "go" (or name the ones to change). Nothing is built until then.</p>
+</section>
+
+<footer>Grounded in main df7184c: misconceptions (V3 C1), adaptive recall, interview feedback and readiness (V2 B), daily plans and the unqueued <code>daily_proposal</code> job, evening summary and day note, weekly check-ins, look-backs and background preparation (V3 F), Telegram digests, and the DSA practice partner plan (not built yet).</footer>
+</div>

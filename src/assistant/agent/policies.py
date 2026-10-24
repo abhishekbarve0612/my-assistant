@@ -496,6 +496,28 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    # The daily debrief (debrief/): the model rewords checked findings, it doesn't make them.
+    "debrief": _object(
+        {
+            "went_well": {
+                "type": "array",
+                "maxItems": 2,
+                "items": _object({"id": _text(8), "text": _text(400)}),
+            },
+            "noticed": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object({"id": _text(200), "text": _text(400)}),
+            },
+            "better": _object({"id": _text(200, 0), "text": _text(300, 0)}),
+            "note": _text(300, 0),
+            "tasks": {
+                "type": "array",
+                "maxItems": 3,
+                "items": _object({"id": _text(300), "title": _text(200), "reason": _text(300)}),
+            },
+        }
+    ),
 }
 for _schema in SCHEMAS.values():
     check_schema(_schema)
@@ -536,6 +558,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "thread_summary": ("thread_summary", "background", 800, "tutor", False),
     # The owner's mail is personal; only extracted fields are kept (V4 task J).
     "mail_extract": ("mail_extract", "light", 800, "mentor", True),
+    # Learning records only: personal (Me) records never reach the debrief.
+    "debrief": ("debrief", "light", 1_200, "coach", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -644,11 +668,15 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
-    (squashed).
+    (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py).
     """
     problems: list[str] = []
     name = policy_.name
-    if name == "mail_extract":
+    if name == "debrief":
+        from assistant.debrief.writer import problems as debrief_problems
+
+        problems += debrief_problems(data, inputs)
+    elif name == "mail_extract":
         body = inputs["body"]
         for i, item in enumerate(data["items"]):
             if " ".join(item["quote"].split()) not in body:

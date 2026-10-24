@@ -22,6 +22,8 @@ from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
 from assistant.conversations import summaries as _summaries  # noqa: F401 - the summary job
 from assistant.core.contracts import OwnerContext
+from assistant.debrief import jobs as debrief_jobs
+from assistant.debrief import service as debrief
 from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews
@@ -52,6 +54,7 @@ from assistant.retrieval import embeddings
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
+from assistant.telegram import digests as telegram_digests
 from assistant.telegram.digests import TelegramDigests
 from assistant.telegram.service import TelegramChannel, build_bot
 from assistant.usage.service import StudySessions
@@ -232,6 +235,16 @@ def _lookbacks(ctx: WorkerContext) -> None:
 
 
 register_periodic("coaching.lookbacks", 60 * 60, _lookbacks)
+
+
+def _debriefs(ctx: WorkerContext) -> None:
+    """Write each owner's morning debrief once their write time has passed."""
+    debrief.tick_all(debrief_jobs.service(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock)))
+
+
+register_periodic("debrief.tick", 10 * 60, _debriefs)
+# The morning Telegram message carries the debrief's first strength and main task.
+telegram_digests.MORNING_LINES.append(debrief.telegram_lines)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

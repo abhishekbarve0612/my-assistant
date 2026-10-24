@@ -59,6 +59,8 @@ V3_CASES = Path(__file__).parents[1] / "v3" / "cases"
 FEEL_CASES = Path(__file__).parents[1] / "feel" / "cases"
 # DSA practice: the tutor's steps and ladders, interview flags, the answer key's checks.
 DSA_CASES = Path(__file__).parents[1] / "dsa" / "cases"
+# The daily debrief: its wording checks (generic praise, invented quotes, harsh words) and tone.
+DEBRIEF_CASES = Path(__file__).parents[1] / "debrief" / "cases"
 
 
 @dataclass
@@ -110,7 +112,9 @@ class Observed:
 def load_cases(directory: Path | None = None) -> list[dict]:
     cases = []
     directories = (
-        [directory] if directory is not None else [CASES, V2_CASES, V3_CASES, FEEL_CASES, DSA_CASES]
+        [directory]
+        if directory is not None
+        else [CASES, V2_CASES, V3_CASES, FEEL_CASES, DSA_CASES, DEBRIEF_CASES]
     )
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
     for path in paths:
@@ -693,6 +697,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="run only cases whose name contains this")
     parser.add_argument("--feel", action="store_true", help="run the feel set (evals/feel)")
     parser.add_argument("--dsa", action="store_true", help="run the DSA practice set (evals/dsa)")
+    parser.add_argument(
+        "--debrief", action="store_true", help="run the daily debrief set (evals/debrief)"
+    )
     parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
 
@@ -718,7 +725,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     pool = (
-        load_cases(FEEL_CASES) if args.feel else load_cases(DSA_CASES) if args.dsa else load_cases()
+        load_cases(FEEL_CASES)
+        if args.feel
+        else load_cases(DSA_CASES)
+        if args.dsa
+        else load_cases(DEBRIEF_CASES)
+        if args.debrief
+        else load_cases()
     )
     cases = [c for c in pool if not args.case or args.case in c["name"]]
     outcomes = asyncio.run(run_all(cases, live))

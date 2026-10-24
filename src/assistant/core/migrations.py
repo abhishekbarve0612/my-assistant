@@ -1610,6 +1610,20 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX lab_runs_owner ON lab_runs(owner_id, created_at)
         """,
     ),
+    (
+        # Telegram digests (telegram/digests.py): the morning plan and evening summary each
+        # go to the linked chat at most once a day.
+        1040,
+        """
+        CREATE TABLE telegram_sent (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('morning', 'evening')),
+            local_date TEXT NOT NULL,
+            sent_at TEXT NOT NULL,
+            PRIMARY KEY (owner_id, kind, local_date)
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

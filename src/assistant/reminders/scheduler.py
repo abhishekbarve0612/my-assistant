@@ -501,15 +501,24 @@ def tick_all(db: Database, clock: Clock, now: datetime, **wiring) -> None:
             log.exception("reminder tick failed for an owner")
 
 
-def morning_plans(workspaces, planner) -> Callable[[OwnerContext], None]:
-    """When the morning prompt fires, prepare today's plan in every workspace."""
+def morning_plans(
+    workspaces, planner, then: Callable[[OwnerContext, list], None] | None = None
+) -> Callable[[OwnerContext], None]:
+    """When the morning prompt fires, prepare today's plan in every workspace, then hand
+    the (workspace title, plan) pairs to `then` (the Telegram morning message)."""
 
     def prepare(ctx: OwnerContext) -> None:
+        plans = []
         for workspace in workspaces.list(ctx):
             try:
-                planner.open_today(ctx, workspace["id"])
+                plans.append((workspace["title"], planner.open_today(ctx, workspace["id"])))
             except DomainError as exc:  # no weekly availability yet: Today will ask
                 log.info("morning plan skipped: %s", exc.message)
+        if then is not None:
+            try:
+                then(ctx, plans)
+            except Exception:  # noqa: BLE001 - the plans are made; the message is extra
+                log.exception("morning message failed")
 
     return prepare
 

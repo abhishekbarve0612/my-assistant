@@ -311,6 +311,9 @@ Good to know:
 - Messages go to the same Me conversation the app shows, so you can continue either side.
 - Reminders arrive in the chat too, after quiet hours and the daily cap. Personal ones show no
   title, like the lock screen.
+- Each morning, after the morning prompt, the chat gets today's plan; each evening it gets the
+  evening summary with the assistant's note. Once a day each, never in quiet hours, and
+  personal (Me) work is not listed. The worker sends these, so keep it running.
 - Telegram's servers see these messages. Keep anything you'd rather not share with Telegram
   in the app.
 

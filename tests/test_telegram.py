@@ -219,3 +219,123 @@ def test_the_server_polls_while_it_runs(tmp_path, monkeypatch):
                 break
             time.sleep(0.01)
     assert calls
+
+
+def _linked(services, ctx):
+    with services.workspaces.db.write() as conn:
+        conn.execute(
+            "INSERT INTO telegram_links (owner_id, chat_id, linked_at) VALUES (?, 42, ?)",
+            (ctx.owner_id, NOW.isoformat()),
+        )
+
+
+def _action(services, ctx, workspace_id, title, request_id):
+    from assistant.coaching.models import ActionDraft
+
+    draft = ActionDraft(
+        kind="todo",
+        goal_id=None,
+        title=title,
+        reason="test",
+        minutes=25,
+        finish_condition="",
+        smaller_version=None,
+        origin_message_id=None,
+        due_at=None,
+    )
+    return services.coaching.create_on_request(ctx, workspace_id, draft, request_id)["id"]
+
+
+def _evening(services, ctx, clock, note=None):
+    workspace = services.workspaces.create(ctx, "Java", "w1")["id"]
+    done = _action(services, ctx, workspace, "Read about locks", "a1")
+    upcoming = _action(services, ctx, workspace, "Practise BFS", "a2")
+    with services.workspaces.db.write() as conn:
+        conn.execute(
+            "INSERT INTO evening_summaries (id, owner_id, workspace_id, local_date, done_json,"
+            " moved_json, next_action_id, created_at, note)"
+            " VALUES ('e1', ?, ?, ?, ?, '[]', ?, ?, ?)",
+            (
+                ctx.owner_id,
+                workspace,
+                clock.now().date().isoformat(),
+                json.dumps([done]),
+                upcoming,
+                clock.now().isoformat(),
+                note,
+            ),
+        )
+
+
+def test_the_evening_summary_waits_briefly_for_its_note_then_goes_once(services, ctx, clock):
+    from assistant.telegram.digests import NOTE_WAIT, TelegramDigests
+
+    _linked(services, ctx)
+    _evening(services, ctx, clock)
+    bot = FakeBot()
+    digests = TelegramDigests(services.workspaces.db, clock, bot)
+    assert digests.evening(ctx, live_note=True) is False  # the note may still come
+    clock.set(NOW + NOTE_WAIT)
+    assert digests.evening(ctx, live_note=True) is True
+    text = bot.sent[0][1]
+    assert "✓ Read about locks" in text and "Tomorrow first: Practise BFS" in text
+    assert digests.evening(ctx, live_note=True) is False and len(bot.sent) == 1
+
+
+def test_the_evening_note_goes_with_the_summary(services, ctx, clock):
+    from assistant.telegram.digests import TelegramDigests
+
+    _linked(services, ctx)
+    _evening(services, ctx, clock, note="A steady day.")
+    bot = FakeBot()
+    assert TelegramDigests(services.workspaces.db, clock, bot).evening(ctx)
+    assert "A steady day." in bot.sent[0][1]
+
+
+def test_nothing_is_sent_without_a_linked_chat_or_in_quiet_hours(services, ctx, clock):
+    from assistant.telegram.digests import TelegramDigests
+
+    _evening(services, ctx, clock)
+    bot = FakeBot()
+    digests = TelegramDigests(services.workspaces.db, clock, bot)
+    assert digests.evening(ctx, live_note=False) is False
+    _linked(services, ctx)
+    services.reminders.update_settings(ctx, {"quiet_start": "00:00", "quiet_end": "23:59"}, "quiet")
+    assert digests.evening(ctx, live_note=False) is False and bot.sent == []
+
+
+def test_the_morning_message_lists_todays_plans(services, ctx, clock):
+    from assistant.coaching.models import DailyPlan
+    from assistant.telegram.digests import TelegramDigests
+
+    _linked(services, ctx)
+    workspace = services.workspaces.create(ctx, "Java", "w1")["id"]
+    action = _action(services, ctx, workspace, "Revise heaps", "a1")
+    plan = DailyPlan(
+        "p1",
+        "2026-10-23",
+        "r1",
+        60,
+        [action],
+        [
+            {
+                "slot": "primary",
+                "action_id": action,
+                "recall_ids": [],
+                "minutes": 25,
+                "optional": False,
+            },
+            {
+                "slot": "review",
+                "action_id": None,
+                "recall_ids": ["x", "y"],
+                "minutes": 6,
+                "optional": False,
+            },
+        ],
+    )
+    bot = FakeBot()
+    digests = TelegramDigests(services.workspaces.db, clock, bot)
+    assert digests.morning(ctx, [("Java", plan)])
+    assert "• Revise heaps, 25 min" in bot.sent[0][1] and "2 recall questions" in bot.sent[0][1]
+    assert digests.morning(ctx, [("Java", plan)]) is False  # once a day

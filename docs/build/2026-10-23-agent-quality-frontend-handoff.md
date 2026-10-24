@@ -90,6 +90,9 @@ No route was removed or renamed. Existing fields keep their meaning.
 - `POST /telegram/unlink` with `{request_id}`.
 - Suggested UI: a Telegram row in Settings showing linked or not, a "Link Telegram" button that
   shows the `/start` line to copy, and Unlink. Hidden or explained when `configured` is false.
+- Since 2026-10-24 a linked chat also gets the morning plan (after the morning prompt) and the
+  evening summary with its note, once a day each, never in quiet hours. No new routes; a line
+  under the Telegram row ("Morning plan and evening summary arrive here too") is enough.
 
 ## 10. Scenario labs (added 2026-10-24)
 

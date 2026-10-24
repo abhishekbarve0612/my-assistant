@@ -59,6 +59,7 @@ EXCLUDED = {
     "telegram_links": "a chat link is like a sign-in; link the chat again after a restore",
     "telegram_codes": "one-time link codes are credentials",
     "telegram_state": "the bot's poll position",
+    "telegram_sent": "which daily Telegram messages went out; bookkeeping",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

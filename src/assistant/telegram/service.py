@@ -149,7 +149,7 @@ class TelegramLinks:
 
     def chat_of(self, owner_id: str) -> int | None:
         with self.db.read() as conn:
-            return _chat(conn, owner_id)
+            return linked_chat(conn, owner_id)
 
     def status(self, ctx: OwnerContext) -> dict:
         with self.db.read() as conn:
@@ -181,7 +181,7 @@ class TelegramLinks:
             )
 
 
-def _chat(conn: sqlite3.Connection, owner_id: str) -> int | None:
+def linked_chat(conn: sqlite3.Connection, owner_id: str) -> int | None:
     row = conn.execute(
         "SELECT chat_id FROM telegram_links WHERE owner_id = ?", (owner_id,)
     ).fetchone()
@@ -302,7 +302,7 @@ class TelegramChannel:
             ).fetchone()
             if row is None:
                 return {"sent": 0}
-            chat_id = _chat(conn, row["owner_id"])
+            chat_id = linked_chat(conn, row["owner_id"])
             personal = is_personal(conn, reminder)
         if chat_id is None:
             return {"sent": 0}

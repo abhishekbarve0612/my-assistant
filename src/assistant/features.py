@@ -6,6 +6,8 @@ on its own (`python -m assistant worker`) knows every job kind the API can queue
 Cross-module hooks live here rather than in either module, so features stay independent.
 """
 
+import logging
+
 from assistant.agent import jobs as agent_jobs
 from assistant.agent.providers import build_models
 from assistant.calendar.google import build_calendar
@@ -19,6 +21,7 @@ from assistant.continuity import refs
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
 from assistant.conversations import summaries as _summaries  # noqa: F401 - the summary job
+from assistant.core.contracts import OwnerContext
 from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews
@@ -49,10 +52,13 @@ from assistant.retrieval import embeddings
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources.service import source_ref_available
+from assistant.telegram.digests import TelegramDigests
 from assistant.telegram.service import TelegramChannel, build_bot
 from assistant.usage.service import StudySessions
 from assistant.usage.traces import wrap_models
 from assistant.workspaces.service import SettingsService, WorkspaceService
+
+log = logging.getLogger(__name__)
 
 # The bookmark fallback lists the workspace's open actions, which coaching owns.
 refs.register_open_actions(coaching.open_actions)
@@ -122,6 +128,32 @@ def _telegram_channels(ctx: WorkerContext) -> list:
     return [TelegramChannel(ctx.db, bot)] if bot is not None else []
 
 
+def _telegram_morning(ctx: WorkerContext):
+    bot = build_bot(ctx.settings)
+    return TelegramDigests(ctx.db, ctx.clock, bot).morning if bot is not None else None
+
+
+def _telegram_evening(ctx: WorkerContext) -> None:
+    """Send the evening summary to the linked chat, with its note once that is written."""
+    bot = build_bot(ctx.settings)
+    if bot is None:
+        return
+    digests = TelegramDigests(ctx.db, ctx.clock, bot)
+    live_note = agent_jobs.live_model("light", "day_note") is not None
+    with ctx.db.read() as conn:
+        owners = [row[0] for row in conn.execute("SELECT owner_id FROM telegram_links")]
+    for owner_id in owners:
+        try:
+            digests.evening(
+                OwnerContext(owner_id=owner_id, auth_session_id="worker:telegram"), live_note
+            )
+        except Exception:  # noqa: BLE001 - one owner's failure must not stop the others
+            log.exception("telegram evening message failed")
+
+
+register_periodic("telegram.evening", 60, _telegram_evening)
+
+
 def _tick_reminders(ctx: WorkerContext) -> None:
     """Deliver due reminders, collect missed ones into a catch-up card, and sync the calendar."""
     profiles = ProfileService(ctx.db, ctx.clock, SettingsService(ctx.db, ctx.clock))
@@ -139,7 +171,9 @@ def _tick_reminders(ctx: WorkerContext) -> None:
             *_telegram_channels(ctx),
         ],
         calendar=build_calendar(ctx.db, ctx.clock, ctx.settings),
-        on_morning=morning_plans(WorkspaceService(ctx.db, ctx.clock), planner),
+        on_morning=morning_plans(
+            WorkspaceService(ctx.db, ctx.clock), planner, then=_telegram_morning(ctx)
+        ),
         routine=MentorRoutine(ctx.db, MentorService(ctx.db, ctx.clock, profiles)),
     )
 

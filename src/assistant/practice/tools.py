@@ -1,7 +1,8 @@
 """Chat tools for project tasks.
 
 The assistant finds a task that fits, starts it (a starter folder, its workshop and a watched
-link), shows a module's reading order, and notes a wish when the catalogue has nothing close.
+link), shows a module's reading order and its place in the codebase map, writes a new task
+for a module when he wants it done another way, and notes a wish when no module fits.
 Reviews are not a tool: he checks a step from his editor or the app, and the workshop review
 reads the files the step names.
 """
@@ -11,7 +12,13 @@ from __future__ import annotations
 from assistant.practice.catalog import KINDS
 
 PRACTICE_TOOLS = frozenset(
-    {"find_project_task", "start_project_task", "tour_module", "save_practice_wish"}
+    {
+        "find_project_task",
+        "start_project_task",
+        "tour_module",
+        "save_practice_wish",
+        "draft_project_task",
+    }
 )
 
 
@@ -42,12 +49,18 @@ def practice_tools(services) -> list:
                         "minutes",
                         "brief",
                         "teaches",
+                        "written_by",
                         "done_recently",
                     )
                 }  # fmt: skip
                 for t in found
             ],
             "open_task": None if active is None else {"id": active["id"], "title": active["title"]},
+            "being_written": [
+                {"id": d["id"], "module_id": d["module_id"], "ask": d["ask"]}
+                for d in practice.drafts(call.ctx)
+                if d["state"] == "preparing"
+            ],
             "note": (
                 "Nothing fits; offer the closest kind of task and save_practice_wish."
                 if not found
@@ -74,6 +87,21 @@ def practice_tools(services) -> list:
     def tour_module(call: ToolCall, arguments: dict) -> dict:
         tour = practice.tour(arguments["module_id"])
         return {**tour, "note": "Walk him through it in reading order; don't paste whole files."}
+
+    def draft_project_task(call: ToolCall, arguments: dict) -> dict:
+        draft = practice.draft(
+            call.ctx, call.workspace_id, arguments["module_id"], arguments["ask"], call.request_id
+        )
+        return {
+            "draft_id": draft["id"],
+            "task_id": draft["task_id"],
+            "state": draft["state"],
+            "note": (
+                "Tell him you're writing it and it takes about a minute; it then shows up in"
+                " find_project_task (written_by: assistant) and on the Practice page. Don't"
+                " start it before it's ready."
+            ),
+        }
 
     def save_practice_wish(call: ToolCall, arguments: dict) -> dict:
         wish = practice.wish(call.ctx, arguments["text"], arguments.get("closest_task_id"))
@@ -145,5 +173,25 @@ def practice_tools(services) -> list:
             handler=save_practice_wish,
             effect="write",
             summary=lambda a: "Saved a practice wish",
+        ),
+        Tool(
+            name="draft_project_task",
+            description=(
+                "Write a new project task for one module, in the catalogue's format, from the"
+                " codebase map: the same module with another pattern, a naive version to"
+                " refactor, or a new case to add. `ask` says what it should practise, in his"
+                ' words ("payments with an adapter per provider instead of a strategy").'
+                " Stubs are fine in it; it's judged by reading. Costs a few cents."
+            ),
+            input_schema=schema(
+                {
+                    "module_id": {"type": "string", "maxLength": 120},
+                    "ask": {**text, "maxLength": 1000},
+                },
+                ["module_id", "ask"],
+            ),
+            handler=draft_project_task,
+            effect="write",
+            summary=lambda a: f"Started writing a task for {a.get('module_id', '')}",
         ),
     ]

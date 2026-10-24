@@ -48,6 +48,7 @@ from assistant.mail import jobs as mail_jobs
 from assistant.mail.service import build_mail
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
+from assistant.practice import drafts as _practice_drafts  # noqa: F401 - the draft job
 from assistant.prep import service as prep
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all

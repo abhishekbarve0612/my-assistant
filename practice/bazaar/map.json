@@ -1,0 +1,24 @@
+{
+  "about": "A small online shop as a Spring Boot app. Controllers speak HTTP, services own the rules, and modules talk through each other's services or through Spring events. Money is a value type in common/. Most logic is basic on purpose: the point is how the pieces connect.",
+  "flows": [
+    {"name": "Checkout", "steps": "CheckoutController -> CheckoutFacade.checkout (idempotency key) -> CartService.cartFor -> PricingService.quote (site sale -> coupon -> loyalty chain) -> InventoryService.reserve -> OrderService.place (Order.Builder, publishes OrderPlaced) -> PaymentService.pay (PaymentGatewayFactory picks Card, UPI via the FastPay adapter, or Wallet) -> on success InventoryService.commit, OrderService.markPaid, CartService.clear; on failure InventoryService.release, OrderService.cancel"},
+    {"name": "Order events", "steps": "OrderService publishes OrderPlaced / OrderShipped / OrderCancelled -> notifications.OrderEventsListener (@EventListener) -> MessageTemplate subclasses render the text -> every NotificationSender (email, SMS)"},
+    {"name": "Rate limiting", "steps": "Every request -> gateway.RateLimitFilter (only POST /checkout, keyed by X-User-Id) -> RateLimiter chosen in RateLimitConfig (token bucket today, sliding window available) -> 429 or on to the controller"},
+    {"name": "Search", "steps": "ProductController -> CatalogService.search(ProductQuery) -> ProductSpecs combined into one Specification -> ProductRepository.findAll(spec, page)"},
+    {"name": "Product summary", "steps": "ProductSummaryController -> ProductLookup (CachingProductLookup, @Primary proxy with an LruCache) -> on a miss DbProductLookup -> ProductRepository"},
+    {"name": "Sign-up", "steps": "UserController -> UserService.register (normalise email, check taken, PasswordHasher) -> UserRepository; errors become ProblemDetail in common.ApiErrors"}
+  ],
+  "seams": [
+    {"module": "payments", "now": "Factory over a List of PaymentGateway beans, an Adapter for the FastPay SDK", "could_be": ["Strategy chosen per request with a registry map", "Template Method for shared charge steps (validate, call provider, map result)", "Chain of Responsibility for fallback providers", "Decorator for retries or logging around a gateway", "a new provider (Razorpay, PayPal) as another adapter"]},
+    {"module": "pricing", "now": "Chain of Responsibility of discount steps, coupons as Strategy, a capping Decorator", "could_be": ["a list of rules with priorities instead of a chain", "Specification-style eligibility (min cart value, category) composed with and/or", "Composite discount made of discounts", "Builder for a Quote"]},
+    {"module": "orders", "now": "State objects for the life cycle, Builder for construction, events after each move", "could_be": ["an enum state machine with a transition table", "Command objects for each move with undo", "Memento for order history", "a returns/refund flow as new states"]},
+    {"module": "notifications", "now": "Observer via Spring events, Template Method for message shape", "could_be": ["Strategy per channel with user preferences", "Builder for messages", "a queue and retry (async sending)", "Abstract Factory for channel + template families"]},
+    {"module": "checkout", "now": "Facade over five services with compensation, idempotency store", "could_be": ["a saga with explicit steps and compensations", "Command per step", "Mediator between modules"]},
+    {"module": "gateway", "now": "Strategy of limiters (token bucket, sliding window) behind a filter", "could_be": ["fixed window or sliding window counter", "per-plan limits via a policy lookup", "Decorator that combines two limiters"]},
+    {"module": "cache", "now": "LRU cache, Proxy in front of the database lookup", "could_be": ["TTL expiry", "LFU eviction", "write-through or invalidation on change", "Decorator instead of Proxy naming"]},
+    {"module": "cart", "now": "a rich Cart that guards its own rules, immutable CartLine", "could_be": ["rule objects (max lines, max quantity) checked through one interface", "saved carts behind a repository"]},
+    {"module": "catalog", "now": "Specification pattern for optional filters", "could_be": ["a query Builder", "Strategy for sorting"]},
+    {"module": "inventory", "now": "atomic check-and-take in ConcurrentHashMap.compute, all-or-nothing reservations", "could_be": ["locks per product", "reservations that expire", "Observer for low-stock alerts"]},
+    {"module": "users", "now": "layered service with a PasswordHasher interface, roles as an enum", "could_be": ["permissions as Strategy per role", "Builder for users", "an audit Observer"]}
+  ]
+}

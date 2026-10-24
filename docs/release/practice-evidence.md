@@ -52,3 +52,45 @@ $0.10-0.20, well under the $1 ceiling. No model writes or plans a task.
   scope, need a live run (the three practice eval cases are ready for `--live`).
 - On the Mac: compiling a starter with his Java, and the watched folder picking up saves.
 - The Practice page: Codex builds it from handoff section 15.
+
+# Tasks the assistant writes, and the codebase map (2026-10-24, later)
+
+After the 45 were built he clarified the goal: a playground for the plumbing (how services
+connect, where classes are used), not code that must compile. Stubs are fine, reviews judge the
+design like an interviewer, and the assistant should be able to write further tasks itself from
+a description of the codebase. Built after his go:
+
+- Codebase map (`practice/<project>/map.json` + `src/assistant/practice/maps.py`): modules with
+  what each uses and who uses it (read from `import` lines), each file's role (the first
+  sentence of its class comment), the main flows and the seams where another design fits
+  (written by hand). Shown by `tour_module`, the tutor context ("Plumbing: ..."), and
+  `GET /practice/projects/{id}/map`.
+- Drafted tasks (`drafts.py`, policy `practice_draft`, migration 1090 `practice_drafts`, job
+  `practice.draft`, tool `draft_project_task`, routes `/practice/drafts`): one call gets the
+  map, the module's files, the closest catalogue task as a format example, the module's
+  existing task titles and his ask. The card is checked structurally only: every path inside
+  the module, real methods to blank, cut text that exists, replace content present, three
+  different hints, no checks that need code run, and the edits applied to a copy. A refused
+  card gets the structured call's one repair round with its problems; then it's rejected. A
+  ready draft starts like any task and shows in search as `written_by: assistant`.
+- `original_is_answer: false` (another pattern than the code has): the original stays the
+  step's private material but reviews and the tutor are told it's context, not the answer.
+- One judging rule for every project task's review and tutor chat: judge whether the pattern
+  fits and connects; nothing is compiled, run or tested; stubs and missing details aren't
+  marked down; flaws are talking points; fail a check only when the design doesn't do it.
+  TASK.md gained a "How it's judged" section.
+
+Checks run
+- `uv run pytest`: 947 passed (14 new in `tests/test_practice_drafts.py`: map, card checks,
+  the job ready / repaired / rejected / no model, start, drop, another-design reviews, the
+  judging rule on catalogue reviews, the three-at-once limit, tools and routes).
+- `uv run python -m evals.v1.run --demo`: 114/114 (3 new: a valid card kept, an out-of-scope
+  card with a "run it" check refused, a stub gateway that plugs into the factory is met).
+- `ruff check` and `ruff format` on src and tests: clean.
+
+Cost: the draft prompt is about 3,200-6,800 tokens (median 4,500) and a card about 1,500-3,000
+tokens out, so about $0.03 a task on Sonnet, up to about $0.08 when the repair round runs.
+Saved drafts are reused, never rewritten.
+
+Not verified here: a live draft (how good the tasks it writes are), and the Practice page
+pieces for drafts (Codex, handoff section 15).

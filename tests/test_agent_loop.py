@@ -469,6 +469,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "start_project_task",
         "tour_module",
         "save_practice_wish",
+        "draft_project_task",
         "mark_step",
         "record_hint",
         "suggest_case",

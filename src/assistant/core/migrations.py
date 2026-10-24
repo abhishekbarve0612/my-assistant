@@ -1898,6 +1898,34 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # Project tasks the assistant writes itself from the codebase map (practice/drafts.py).
+        1090,
+        """
+        CREATE TABLE practice_drafts (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            module_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            ask TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN (
+                'preparing', 'ready', 'rejected', 'no_model', 'dropped'
+            )),
+            card_json TEXT,
+            original_is_answer INTEGER NOT NULL DEFAULT 1,
+            written_for TEXT,
+            problem TEXT,
+            job_id TEXT,
+            request_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, request_id),
+            UNIQUE (owner_id, task_id)
+        );
+        CREATE INDEX practice_drafts_owner ON practice_drafts(owner_id, state, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

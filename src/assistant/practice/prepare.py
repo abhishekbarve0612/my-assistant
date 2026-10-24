@@ -79,14 +79,18 @@ def apply_edits(project: Project, task: Task) -> Starter:
             files[edit.path] = source.replace(edit.text, comment.lstrip(), 1)
             taken.setdefault(edit.step, []).append(_fenced(edit.path, _dedent(edit.text)))
         elif edit.op == "replace":
-            if not edit.with_file:
-                raise CatalogError(f"replace needs a `with` file ({edit.path})")
-            variant = project.root / "variants" / _safe(edit.with_file)
-            if not variant.is_file():
-                raise FileNotFoundError(f"variant {edit.with_file} is missing")
+            if edit.content is not None:
+                text = edit.content
+            elif edit.with_file:
+                variant = project.root / "variants" / _safe(edit.with_file)
+                if not variant.is_file():
+                    raise FileNotFoundError(f"variant {edit.with_file} is missing")
+                text = variant.read_text(encoding="utf-8")
+            else:
+                raise CatalogError(f"replace needs a `with` file or its content ({edit.path})")
             if project.has(edit.path) and edit.path not in files:
                 taken.setdefault(edit.step, []).append(_fenced(edit.path, project.read(edit.path)))
-            files[edit.path] = variant.read_text(encoding="utf-8")
+            files[edit.path] = text
     references = {step: "\n\n".join(parts) for step, parts in taken.items()}
     removed = tuple(path for path, text in files.items() if text is None)
     return Starter(files, references, removed)
@@ -167,15 +171,21 @@ def task_markdown(project: Project, module: Module, task: Task, starter: Starter
         lines += [f"- {item}" for item in module.left_out]
         lines.append("")
     lines += [
+        "## How it's judged",
+        "",
+        "By reading, like an interviewer would: does the design make sense, and does it connect"
+        " to the classes around it? Nothing is run or tested, and it needn't compile. A stub is"
+        ' fine where the detail isn\'t the point (`return "charged via Razorpay";`). There'
+        " are many right answers.",
+        "",
         "## When you're stuck",
         "",
         "Ask the assistant for a hint: a nudge first, then a pointer, then a worked step.",
-        "It reviews each step by reading the files above; nothing is run for you.",
         "",
     ]
     if project.build:
         lines += [
-            f"To compile: `{project.build}`"
+            f"To compile, if you want to: `{project.build}`"
             + (f" · to run: `{project.run}`" if project.run else ""),
             "",
         ]

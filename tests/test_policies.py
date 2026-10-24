@@ -51,6 +51,7 @@ REQUIRED = {
     "dsa_recap",
     "debrief",
     "ide_nudge",
+    "practice_draft",
 }
 
 
@@ -83,6 +84,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "exercise_grade",
         "dsa_brief",
         "dsa_recap",
+        "practice_draft",
     }
     assert efforts["tutor"] is None and policy("note_review").request([]).effort == "medium"
     for name in POLICY_NAMES:

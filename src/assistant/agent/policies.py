@@ -408,6 +408,65 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
+    # A project task the assistant writes for a practice module (practice/drafts.py).
+    "practice_draft": _object(
+        {
+            "title": _text(120),
+            "kind": {"type": "string", "enum": ["build", "refactor", "extend"]},
+            "brief": _text(600),
+            "minutes": {"type": "integer", "minimum": 10, "maximum": 120},
+            "teaches": {"type": "array", "minItems": 1, "maxItems": 6, "items": _text(80)},
+            # False when he is to build a different design than the original's.
+            "original_is_answer": {"type": "boolean"},
+            "edits": {
+                "type": "array",
+                "maxItems": 12,
+                "items": _object(
+                    {
+                        "op": {"type": "string", "enum": ["blank", "remove", "cut", "replace"]},
+                        "path": _text(200),
+                        "step": {"type": "integer", "minimum": 1, "maximum": 8},
+                        "method": _text(80),
+                        "class": _text(80),
+                        "todo": _text(600),
+                        "text": _text(4_000),
+                        "content": _text(12_000),
+                    },
+                    required=["op", "path", "step"],
+                ),
+            },
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": _object(
+                    {
+                        "title": _text(120),
+                        "task": _text(1_500),
+                        "files": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 8,
+                            "items": _text(200),
+                        },
+                        "hints": {
+                            "type": "array",
+                            "minItems": 3,
+                            "maxItems": 3,
+                            "items": _text(800),
+                        },
+                        "checks": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 6,
+                            "items": _text(300),
+                        },
+                    }
+                ),
+            },
+            "ask": {"type": "array", "maxItems": 3, "items": _text(300)},
+        }
+    ),
     "ide_nudge": _object(
         {
             "question": _text(400),
@@ -569,6 +628,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
     # A question for him when he seems stuck in his editor; never code (ide/nudges.py).
     "ide_nudge": ("ide_nudge", "light", 300, "tutor", False),
+    # Writes one project task from the codebase map and the module's files (practice/).
+    "practice_draft": ("practice_draft", "conversation", 6_000, "tutor", False),
     # Sees only the thread's own messages, never other records.
     "thread_summary": ("thread_summary", "background", 800, "tutor", False),
     # The owner's mail is personal; only extracted fields are kept (V4 task J).
@@ -580,6 +641,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
 _EFFORT: dict[str, Effort] = {
     "note_review": "medium",
     "workshop_review": "medium",
+    "practice_draft": "medium",
     "interview_feedback": "medium",
     "exercise_grade": "medium",
     "dsa_brief": "medium",
@@ -679,6 +741,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     misconceptions {evidence: {label: squashed text}}; exercise {format, citable};
     exercise_grade {answer} (squashed); answer_rewrite {answer} (squashed);
     workshop_plan {}; workshop_review {submission (squashed), checks (count)}; ide_nudge {};
+    practice_draft {scope, files, methods: {path: [Class.method]}} (see practice/drafts.py);
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
@@ -744,6 +807,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         problems += _workshop_plan_problems(data)
     elif name == "workshop_review":
         problems += _workshop_review_problems(data, inputs)
+    elif name == "practice_draft":
+        from assistant.practice.drafts import draft_problems
+
+        problems += draft_problems(data, inputs)
     elif name == "ide_nudge":
         problems += _ide_nudge_problems(data)
     elif name == "answer_rewrite":

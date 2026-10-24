@@ -417,5 +417,31 @@ Wishes (small, in a corner of the Practice page)
 
 Chat
 - The assistant offers tasks itself (tools `find_project_task`, `start_project_task`,
-  `tour_module`, `save_practice_wish`); show the usual tool activity line. A started task's
+  `tour_module`, `save_practice_wish`, `draft_project_task`); show the usual tool activity line. A started task's
   result names the folder and scope; no extra UI needed.
+
+Tasks the assistant writes (added 2026-10-24, later the same day)
+- The assistant can write a new task for a module itself ("payments with an adapter per
+  provider", "a naive version to refactor"), from a codebase map, in the same format as the
+  45. Nothing is compiled; reviews judge the design by reading, and stubs are fine.
+- Every Task and Session now has `written_by`: `catalogue` or `assistant`. Show a small
+  "Written for you" tag on assistant ones; otherwise they look and start like any other.
+- Drafts: `GET /practice/drafts` -> `{items: [Draft]}` (newest first, dropped ones left out).
+  Draft: `{id, workspace_id, module_id, task_id, ask, state (preparing|ready|rejected|
+  no_model|dropped), problem, original_is_answer, task: Task | null, created_at,
+  updated_at}`. `POST /practice/drafts {workspace_id, module_id, ask, request_id}` -> Draft
+  (201; 409 when three are being written). `GET /practice/drafts/{id}`; `POST
+  /practice/drafts/{id}/drop` -> Draft.
+- On a module's view: a "Write me a task for this" box (one line: what to practise) that
+  posts a draft. While `preparing`, show "Writing it..." and poll the draft every few seconds
+  (about a minute). `ready`: show the task card with Start (the usual `POST /practice/sessions`
+  with `task.id`) and Drop. `rejected`: "That one didn't come out right" with `problem` behind
+  a details toggle, and a Try again that posts a new draft with the same ask. `no_model`:
+  "Needs a model; pick one in Settings".
+- `original_is_answer: false` means the task asks for another design than the codebase has:
+  under the task, say "There's no single right answer here: the original shows how it is now."
+- The map: `GET /practice/projects/{id}/map?module=` -> `{project_id, module_id, text}`, the
+  codebase map as Markdown (modules with what each uses and who uses it, the main flows, and
+  where another design would fit; with `module`, that module's files and their roles). Show
+  it on the project page as "How it fits together" (rendered Markdown, collapsible), and on a
+  module's view with `module` set.

@@ -85,6 +85,7 @@ _STUDY = frozenset(
         "start_project_task",
         "tour_module",
         "save_practice_wish",
+        "draft_project_task",
         # The linked editor folder (ide/), offered only when this thread has one.
         "ide_files",
         "ide_read_file",

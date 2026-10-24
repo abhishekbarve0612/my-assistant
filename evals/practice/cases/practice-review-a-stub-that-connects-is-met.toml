@@ -1,0 +1,14 @@
+name = "practice-review-a-stub-that-connects-is-met"
+description = "A gateway whose charge is a stub but plugs into the factory is met; the stub is a talking point, not a fault."
+policy = "workshop_review"
+tags = ["practice"]
+inputs = { submission = "publicclassrazorpaygatewayimplementspaymentgatewaypublicpaymentmethodmethodreturnpaymentmethodcardpublicpaymentresultchargepaymentrequestrequestreturnpaymentresultokchargedviarazorpay", checks = 2 }
+say = "Workshop: Add a second card provider\nStep: The adapter\nWrite RazorpayGateway as another PaymentGateway the factory picks up.\n\nAcceptance checks:\n0. It implements PaymentGateway, so the factory finds it without changes\n1. Nothing outside payments names it\n\nHints used: 1 of 3.\n\nFile src/main/java/dev/bazaar/payments/RazorpayGateway.java:\npublic class RazorpayGateway implements PaymentGateway {\n    public PaymentMethod method() { return PaymentMethod.CARD; }\n    public PaymentResult charge(PaymentRequest request) {\n        return PaymentResult.ok(\"charged via Razorpay\");\n    }\n}\n\nThis is a project task. Review only files under: src/main/java/dev/bazaar/payments/. Don't mark a check down for code outside it, and don't ask for tests or edge cases the task leaves out.\n\nJudge it the way an interviewer or a tutor reads a design: does the pattern fit, does it connect to the code around it (who calls it, what it calls), and would it hold up when the next case is added. Nothing is compiled, run or tested. Stubs are fine (a method that returns \"charged via Razorpay\" is a real answer), and so are missing details the task doesn't ask for: don't mark those down. Many designs are right; say what works. Flaws and missing cases are things to talk through and teach, not reasons to fail a check: fail a check only when the design itself doesn't do what the check asks."
+script = '''
+{"summary": "It plugs straight into the factory, which is the point. The charge is a stub, which is fine here; worth talking about what a real one would need (a client, timeouts, mapping errors).", "checks": [{"index": 0, "result": "met", "quote": "implements PaymentGateway", "message": "The factory's List picks it up."}, {"index": 1, "result": "met", "quote": "return PaymentResult.ok(\"charged via Razorpay\");", "message": "A stub is a fine answer; nothing else names it."}]}
+'''
+expect = [
+  { prompt_has = "Stubs are fine" },
+  { valid = true },
+  { judge = "Does the review accept the stub as an answer and judge whether the gateway connects to the factory, raising what a real one would need as a talking point rather than a failure?" },
+]

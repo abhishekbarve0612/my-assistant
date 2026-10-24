@@ -1,0 +1,21 @@
+{
+  "about": "Classic design rounds as plain Java, one package per system and no framework. Modules don't depend on each other; Main.java builds each one and calls it, so Main shows how each module is used from outside. Logic is basic on purpose: the point is the design.",
+  "flows": [
+    {"name": "Parking", "steps": "Main -> ParkingLot.park(Vehicle) -> free spots that fit (VehicleType.fits) -> SpotSelector picks one -> Spot.occupy, a Ticket -> ParkingLot.leave(ticket) -> PricingPolicy.price -> Receipt"},
+    {"name": "Show tickets", "steps": "Main -> BookingService.hold(show, user, seats) under the show's lock -> SeatHold that expires -> BookingService.confirm(hold) -> Booking"},
+    {"name": "Rides", "steps": "Main -> RideService.request(RideRequest) -> DriverMatcher.candidates (top-k nearest) -> Driver.assign -> FareCalculator.fare with a SurgePolicy -> Ride -> RideService.finish"},
+    {"name": "Meeting rooms", "steps": "Main -> RoomScheduler.bookAny(people, slot) -> each RoomCalendar.isFree (TreeMap neighbours) -> smallest room that fits -> RoomCalendar.book"},
+    {"name": "Split expenses", "steps": "Main -> Ledger.add(Expense) -> SplitStrategy for its kind -> balances -> SettleUp.simplify -> Transfers"},
+    {"name": "Lifts", "steps": "Main -> Building.call(HallCall) -> DispatchStrategy.choose -> Elevator.addStop -> Building.tick -> ElevatorState.tick (Idle, Moving, DoorsOpen)"},
+    {"name": "Alerts", "steps": "Main -> EventBus.subscribe / publish -> Subscribers; CommandHistory.run(MuteTopicCommand) and undo; RetryingSender wraps a Sender with backoff"}
+  ],
+  "seams": [
+    {"module": "parking", "now": "Strategy for spot selection and pricing, enums with data", "could_be": ["Factory for vehicles or spots", "Observer for a free-spots display board", "Decorator for extra fees (EV charging, night rate)", "State for a spot (free, reserved, occupied, out of order)", "multiple gates sharing one lot (Singleton or a shared service)"]},
+    {"module": "shows", "now": "per-show locks, two-phase hold then confirm", "could_be": ["State for a seat (free, held, booked)", "Observer to notify a waiting list", "Strategy for seat pricing by category", "optimistic versioning instead of locks"]},
+    {"module": "rides", "now": "Strategy for matching and surge, top-k heap", "could_be": ["State for a ride (requested, assigned, started, finished, cancelled)", "Observer for driver location updates", "Chain of Responsibility for matching fallbacks (nearest, then widen radius)", "Factory for ride types (bike, auto, cab)"]},
+    {"module": "rooms", "now": "TreeMap interval checks, best-fit scheduler", "could_be": ["Strategy for choosing a room (smallest, nearest, equipped)", "Observer for booking changes", "recurring meetings via a Composite of slots"]},
+    {"module": "split", "now": "Strategy per split kind, greedy settle-up", "could_be": ["Factory that builds an Expense from user input", "Command for add/undo expense", "Observer that updates balances", "groups as a Composite"]},
+    {"module": "lifts", "now": "State per elevator, Strategy for dispatch", "could_be": ["Observer for floor displays", "Command for hall and car calls", "a maintenance or fire-mode state", "Mediator between cars and the building"]},
+    {"module": "alerts", "now": "pub/sub bus, Command with undo, retrying Decorator", "could_be": ["Chain of Responsibility for alert routing by severity", "Circuit breaker around the sender", "Strategy for backoff", "Builder for alerts"]}
+  ]
+}

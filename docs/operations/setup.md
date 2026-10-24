@@ -363,13 +363,14 @@ For practice, turn off Copilot or Cursor Tab completions in the linked folder.
 
 ## 14. Project tasks: practice codebases
 
-Nothing to install beyond Java to compile your work. The assistant hands you a copy of a
-practice project with one module's code taken out (Bazaar, a Spring Boot shop; CityPass, plain
-Java design rounds) and reviews each step by reading the module's files.
+Nothing to install. The assistant hands you a copy of a practice project with one module's
+code taken out (Bazaar, a Spring Boot shop; CityPass, plain Java design rounds) and reviews
+each step by reading the module's files, the way an interviewer reads a design: stubs are
+fine, and nothing has to compile or run.
 
-1. Java 21 (`brew install openjdk@21`) if you want to compile: each folder has a Gradle
-   wrapper, so `./gradlew compileJava` is all it takes. Nothing is run for you, and some
-   starters won't compile until you write the missing class (TASK.md says which).
+1. Java 21 (`brew install openjdk@21`) only if you want to compile anyway: each folder has a
+   Gradle wrapper, so `./gradlew compileJava` is all it takes. Some starters won't compile
+   until you write the missing class (TASK.md says which).
 2. Starter folders go in `~/practice` by default. To use another place, set
    `ASSISTANT_PRACTICE_DIR=/Users/you/somewhere` in `.env`.
 3. The folder is watched by the worker (keep `python -m assistant run` going), so the editor
@@ -378,6 +379,9 @@ Java design rounds) and reviews each step by reading the module's files.
 4. After changing the originals under `practice/*/code`, run
    `uv run python -m assistant practice-check`. It lists tasks that no longer fit; read them,
    then `practice-stamp` records the new version.
+5. Ask in chat for a module done another way ("payments with an adapter per provider") and
+   the assistant writes a new task for it from the codebase map, in about a minute, for a few
+   cents on the primary model. It then shows up beside the 45 as "written for you".
 
 ## Is it working?
 

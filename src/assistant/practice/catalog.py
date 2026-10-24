@@ -45,6 +45,7 @@ class Edit:
     todo: str = ""
     text: str | None = None  # for cut: the exact snippet
     with_file: str | None = None  # for replace: a path under the project's variants/
+    content: str | None = None  # for replace: the file's text, in a task the assistant wrote
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,9 @@ class Project:
     run: str
     root: Path
     modules: tuple[Module, ...] = field(default=())
+    # map.json: what the code is about, its flows across modules, and the seams where
+    # another design would fit (see maps.py).
+    map: dict = field(default_factory=dict, hash=False, compare=False)
 
     @property
     def code(self) -> Path:
@@ -186,7 +190,9 @@ def _project(folder: Path) -> Project:
     for key in meta["modules"]:
         card = json.loads((folder / "modules" / f"{key}.json").read_text(encoding="utf-8"))
         modules.append(_module(shell, key, card))
-    return Project(**{**shell.__dict__, "modules": tuple(modules)})
+    mapped = folder / "map.json"
+    extra = json.loads(mapped.read_text(encoding="utf-8")) if mapped.is_file() else {}
+    return Project(**{**shell.__dict__, "modules": tuple(modules), "map": extra})
 
 
 def _module(project: Project, key: str, card: dict) -> Module:
@@ -231,6 +237,7 @@ def _task(project: Project, module_key: str, raw: dict) -> Task:
                 todo=e.get("todo", ""),
                 text=e.get("text"),
                 with_file=e.get("with"),
+                content=e.get("content"),
             )
         )
     steps = []
@@ -279,6 +286,8 @@ def version(project: Project, task: Task) -> str:
     for edit in task.edits:
         if edit.with_file:
             digest.update((project.root / "variants" / _safe(edit.with_file)).read_bytes())
+        elif edit.content is not None:
+            digest.update(edit.content.encode())
     return digest.hexdigest()[:12]
 
 
@@ -334,3 +343,13 @@ def stamp(root: Path = DEFAULT_ROOT) -> list[str]:
                 card_path.write_text(text, encoding="utf-8")
     load.cache_clear()
     return changed
+
+
+def task_from_card(project: Project, module_key: str, raw: dict) -> Task:
+    """A task from a card entry, such as one the assistant drafted. Raises CatalogError."""
+    try:
+        return _task(project, module_key, raw)
+    except (KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, CatalogError):
+            raise
+        raise CatalogError(f"not a task card: {exc}") from exc

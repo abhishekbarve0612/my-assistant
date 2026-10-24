@@ -40,10 +40,18 @@ class FakeLeetCode:
             raise httpx.ConnectError("no route", request=request)
         if self.mode == "blocked":
             return httpx.Response(403, html="<html>Just a moment...</html>")
+        if self.mode == "challenge":
+            return httpx.Response(200, html="<!DOCTYPE html><html>Just a moment...</html>")
         if self.mode == "changed":
             return httpx.Response(200, json={"data": {"problem": {}}})
         if request.url.path == "/api/problems/all/":
-            return httpx.Response(200, content=fixture("index.json"), headers=_json())
+            # The live list is JSON labelled as a web page.
+            kind = (
+                {"content-type": "text/html; charset=utf-8"}
+                if self.mode == "html_label"
+                else _json()
+            )
+            return httpx.Response(200, content=fixture("index.json"), headers=kind)
         body = json.loads(request.content)
         slug = body["variables"]["titleSlug"]
         if slug == "max-consecutive-ones":
@@ -223,6 +231,15 @@ def test_a_block_backs_off_for_an_hour(services, ctx, leetcode, clock):
     sent = len(leetcode.requests)
     assert open_(services, ctx, "485")["failure"]["reason"] == "blocked"
     assert len(leetcode.requests) == sent  # no request while backing off
+
+
+def test_json_is_read_whatever_its_label_and_a_bot_page_is_a_block(services, ctx, leetcode):
+    leetcode.mode = "html_label"
+    assert open_(services, ctx, "485")["found"]
+    leetcode.mode = "challenge"
+    failure = open_(services, ctx, "1")["failure"]
+    assert failure["reason"] == "blocked"
+    assert "text/html" in failure["message"]
 
 
 def test_an_unreachable_leetcode_is_tried_twice_then_offers_retry(services, ctx, leetcode):

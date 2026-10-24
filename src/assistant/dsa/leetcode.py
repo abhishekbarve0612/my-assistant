@@ -185,13 +185,17 @@ class LeetCodeClient:
         except (httpx.HTTPError, DomainError, BlockedAddress, OSError):
             # No network, DNS failing, or an answer that isn't a public address.
             raise LeetCodeError("unreachable", "Couldn't reach LeetCode.") from None
-        if kind != "application/json":
-            # A bot check answers with a web page instead of data.
-            raise LeetCodeError("blocked", "LeetCode answered with a page instead of data.")
+        # Judge by the body, not the label: LeetCode's list answers with JSON under other
+        # content types, while a bot check answers with a web page.
         try:
             return json.loads(bytes(data))
         except ValueError:
-            raise LeetCodeError("changed", "LeetCode's answer couldn't be read.") from None
+            pass
+        if bytes(data[:512]).lstrip().startswith(b"<"):
+            raise LeetCodeError(
+                "blocked", f"LeetCode answered with a page instead of data ({kind or 'no type'})."
+            )
+        raise LeetCodeError("changed", f"LeetCode's answer couldn't be read ({kind or 'no type'}).")
 
     async def index(self) -> list[IndexEntry]:
         data = await self._json("GET", INDEX_URL, MAX_INDEX_BYTES)

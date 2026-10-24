@@ -177,4 +177,11 @@ def blank(source: str, method: Method, todo_lines: list[str], tag: str) -> str:
     lines = [f"{inner}// {line}" if line else f"{inner}//" for line in todo_lines]
     if method.returns_value:
         lines.append(f'{inner}throw new UnsupportedOperationException("{tag}");')
-    return source[: method.open_brace + 1] + "\n" + "\n".join(lines) + "\n" + indent + source[method.close_brace :]
+    return (
+        source[: method.open_brace + 1]
+        + "\n"
+        + "\n".join(lines)
+        + "\n"
+        + indent
+        + source[method.close_brace :]
+    )

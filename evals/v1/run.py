@@ -63,6 +63,7 @@ DSA_CASES = Path(__file__).parents[1] / "dsa" / "cases"
 DEBRIEF_CASES = Path(__file__).parents[1] / "debrief" / "cases"
 # The IDE link: nudges in his editor ask a question and never carry code.
 IDE_CASES = Path(__file__).parents[1] / "ide" / "cases"
+PRACTICE_CASES = Path(__file__).parents[1] / "practice" / "cases"
 
 
 @dataclass
@@ -116,7 +117,16 @@ def load_cases(directory: Path | None = None) -> list[dict]:
     directories = (
         [directory]
         if directory is not None
-        else [CASES, V2_CASES, V3_CASES, FEEL_CASES, DSA_CASES, DEBRIEF_CASES, IDE_CASES]
+        else [
+            CASES,
+            V2_CASES,
+            V3_CASES,
+            FEEL_CASES,
+            DSA_CASES,
+            DEBRIEF_CASES,
+            IDE_CASES,
+            PRACTICE_CASES,
+        ]
     )
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
     for path in paths:
@@ -703,6 +713,9 @@ def main(argv: list[str] | None = None) -> int:
         "--debrief", action="store_true", help="run the daily debrief set (evals/debrief)"
     )
     parser.add_argument("--ide", action="store_true", help="run the IDE link set (evals/ide)")
+    parser.add_argument(
+        "--practice", action="store_true", help="run the project task set (evals/practice)"
+    )
     parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
 
@@ -736,6 +749,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.debrief
         else load_cases(IDE_CASES)
         if args.ide
+        else load_cases(PRACTICE_CASES)
+        if args.practice
         else load_cases()
     )
     cases = [c for c in pool if not args.case or args.case in c["name"]]

@@ -1859,6 +1859,45 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE workshop_steps ADD COLUMN files_json TEXT NOT NULL DEFAULT '[]'
         """,
     ),
+    (
+        # Project tasks (practice/): a copy of a practice codebase with parts taken out,
+        # worked through as a workshop in a watched folder. One open at a time.
+        1080,
+        """
+        CREATE TABLE practice_sessions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            workshop_id TEXT REFERENCES workshops(id) ON DELETE SET NULL,
+            link_id TEXT REFERENCES ide_links(id) ON DELETE SET NULL,
+            thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+            project_id TEXT NOT NULL,
+            module_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            folder TEXT NOT NULL,
+            written_for TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active', 'finished', 'ended')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            ended_at TEXT,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX practice_sessions_owner ON practice_sessions(owner_id, state, created_at);
+        CREATE INDEX practice_sessions_task ON practice_sessions(owner_id, task_id, created_at);
+        CREATE TABLE practice_wishes (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            text TEXT NOT NULL,
+            closest_task_id TEXT,
+            state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'done', 'dropped')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

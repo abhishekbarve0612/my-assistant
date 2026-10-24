@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     push_contact: str | None = None
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
+    # Project tasks (practice/): where starter folders are made, one per task he takes. The
+    # catalogue of practice codebases ships in the repo; another folder can replace it.
+    practice_dir: Path = Path("~/practice")
+    practice_catalog: Path | None = None
     # Models (agent/catalog.py): each names a catalog id ("claude-sonnet",
     # "ollama-qwen3-8b") or a raw "provider:model" spec. Three tiers: conversation (chat,
     # tutoring, coaching, study guides, reviews), background (preparation, exercises,

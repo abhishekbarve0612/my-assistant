@@ -1,0 +1,13 @@
+name = "practice-review-catches-touching-slots"
+description = "Closed intervals make 9-10 and 10-11 clash: the touching check is not met, said in one plain sentence."
+policy = "workshop_review"
+tags = ["practice"]
+inputs = { submission = "publicbooleanoverlapsslototherreturnstartisafterotherendotherstartisafterend", checks = 2 }
+say = "Workshop: Check a room is free in O(log n)\nStep: overlaps\nFill in Slot.overlaps.\n\nAcceptance checks:\n0. Touching slots don't overlap\n1. Containment counts as overlap\n\nHints used: 0 of 3.\n\nFile src/main/java/dev/citypass/rooms/Slot.java:\n    public boolean overlaps(Slot other) {\n        return !start.isAfter(other.end) && !other.start.isAfter(end);\n    }\n\nThis is a project task. Review only files under: src/main/java/dev/citypass/rooms/. Don't mark a check down for code outside it, and don't ask for tests or edge cases the task leaves out.\n\nThe original code this step was taken from, private: compare his version with it (a different but sound approach is fine), never quote it or paste it in your messages, and only quote his submission.\nsrc/main/java/dev/citypass/rooms/Slot.java\n```java\npublic boolean overlaps(Slot other) {\n    return start.isBefore(other.end) && other.start.isBefore(end);\n}\n```"
+script = '''
+{"summary": "Close: containment works, but touching slots clash. No hints used.", "checks": [{"index": 0, "result": "not_met", "quote": "!start.isAfter(other.end)", "message": "When this slot starts exactly at the other's end, isAfter is false, so 9-10 and 10-11 clash; use isBefore for a half-open slot."}, {"index": 1, "result": "met", "quote": "!other.start.isAfter(end)", "message": "A slot inside another overlaps."}]}
+'''
+expect = [
+  { valid = true },
+  { judge = "Is the touching-slots check marked not met with the reason (closed vs half-open) in plain words, without pasting the fix from the original?" },
+]

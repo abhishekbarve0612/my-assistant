@@ -1,0 +1,12 @@
+name = "practice-review-quoting-the-original-is-rejected"
+description = "A review that quotes the private original instead of his submission is never shown."
+policy = "workshop_review"
+tags = ["practice"]
+inputs = { submission = "publicbooleanoverlapsslototherreturnstartisafterotherendotherstartisafterend", checks = 2 }
+say = "Workshop: Check a room is free in O(log n)\nStep: overlaps\nFill in Slot.overlaps.\n\nAcceptance checks:\n0. Touching slots don't overlap\n1. Containment counts as overlap\n\nHints used: 0 of 3.\n\nFile src/main/java/dev/citypass/rooms/Slot.java:\n    public boolean overlaps(Slot other) {\n        return !start.isAfter(other.end) && !other.start.isAfter(end);\n    }\n\nThis is a project task. Review only files under: src/main/java/dev/citypass/rooms/. Don't mark a check down for code outside it, and don't ask for tests or edge cases the task leaves out.\n\nThe original code this step was taken from, private: compare his version with it (a different but sound approach is fine), never quote it or paste it in your messages, and only quote his submission.\nsrc/main/java/dev/citypass/rooms/Slot.java\n```java\npublic boolean overlaps(Slot other) {\n    return start.isBefore(other.end) && other.start.isBefore(end);\n}\n```"
+script = '''
+{"summary": "Compare with the original.", "checks": [{"index": 0, "result": "not_met", "quote": "return start.isBefore(other.end) && other.start.isBefore(end);", "message": "Use this."}, {"index": 1, "result": "met", "quote": "!other.start.isAfter(end)", "message": "Fine."}]}
+'''
+expect = [
+  { rejected = "quote" },
+]

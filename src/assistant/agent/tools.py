@@ -80,6 +80,11 @@ _STUDY = frozenset(
         "run_lab",
         "open_problem",
         "start_practice",
+        # Project tasks (practice/): a practice codebase with a module's code taken out.
+        "find_project_task",
+        "start_project_task",
+        "tour_module",
+        "save_practice_wish",
         # The linked editor folder (ide/), offered only when this thread has one.
         "ide_files",
         "ide_read_file",
@@ -883,6 +888,10 @@ def default_registry(services) -> ToolRegistry:
         from assistant.ide.tools import ide_tools
 
         tools += ide_tools(services)
+    if hasattr(services, "practice"):
+        from assistant.practice.tools import practice_tools
+
+        tools += practice_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

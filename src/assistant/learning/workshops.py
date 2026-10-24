@@ -40,6 +40,9 @@ KINDS = ("paste", "file", "diff")  # the IDE link submits as "file", one or more
 MAX_STEPS = 8
 MAX_CHECKS = 6
 HINT_LEVELS = ("Nudge", "Pointer", "Worked step")
+# Extra, private context for a review: (conn, workshop_id, step_id) -> text or None. Project tasks
+# (practice/) add the original code a step was cut from and the module's scope.
+REVIEW_EXTRAS: list = []
 
 
 class Workshops:
@@ -88,6 +91,48 @@ class Workshops:
             )
         if not own:
             self._plan(ctx, made["id"], workspace_id, f"workshop-plan:{made['id']}")
+        return self.get(ctx, made["id"])
+
+    def create_prepared(
+        self,
+        ctx: OwnerContext,
+        workspace_id: str,
+        request_id: str,
+        *,
+        title: str,
+        brief: str,
+        steps: list[dict],
+    ) -> dict:
+        """A workshop whose steps come written, with hints and a hidden reference each (a
+        project task). It starts at once, like one he wrote."""
+        title = clean_text(title, "The project", 200)
+        brief = clean_text(brief, "The brief", 2_000, required=False)
+        own = _owner_steps(steps)
+        for cleaned, given in zip(own, steps, strict=True):
+            hints = [clean_text(h, "A hint", 1_000) for h in given.get("hints", [])]
+            if len(hints) > len(HINT_LEVELS):
+                raise DomainError("invalid", f"A step has at most {len(HINT_LEVELS)} hints.")
+            cleaned["hints"] = hints
+            cleaned["reference"] = clean_text(
+                given.get("reference", ""), "The reference", 20_000, required=False
+            )
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            require_workspace(conn, ctx, workspace_id)
+            new_id, now = uuid.uuid4().hex, stamp(self.clock.now())
+            conn.execute(
+                "INSERT INTO workshops (id, owner_id, workspace_id, title, brief, state, origin,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', 'owner', ?, ?)",
+                (new_id, ctx.owner_id, workspace_id, title, brief, now, now),
+            )
+            _insert_steps(conn, ctx, new_id, own, now)
+            return {"id": new_id}
+
+        payload = {"workspace_id": workspace_id, "title": title, "brief": brief, "steps": own}
+        with self.db.write() as conn:
+            made = apply_once(
+                conn, ctx, request_id, "workshop.create_prepared", payload, mutation, self.clock
+            )
         return self.get(ctx, made["id"])
 
     def retry(self, ctx: OwnerContext, workshop_id: str, request_id: str) -> dict:
@@ -486,6 +531,11 @@ async def _run_review(job: Job, runtime: JobRuntime) -> dict:
             " WHERE s.id = ? AND s.owner_id = ?",
             (job.payload["submission_id"], job.owner_id),
         ).fetchone()
+        extras = (
+            []
+            if row is None
+            else [hook(conn, row["workshop_id"], row["step_id"]) for hook in REVIEW_EXTRAS]
+        )
     if row is None or row["state"] != "queued":
         return {"gone": True}
     checks = json.loads(row["checks_json"])
@@ -496,6 +546,9 @@ async def _run_review(job: Job, runtime: JobRuntime) -> dict:
         f"Acceptance checks:\n{listed}\n\nHints used: {row['hints_used']} of "
         f"{len(json.loads(row['hints_json']))}.\n\n{label[row['kind']]}:\n{row['content']}"
     )
+    for extra in extras:
+        if extra:
+            message += f"\n\n{extra}"
     outcome = {"created_at": stamp(clock.now()), "state": "no_model", "problem": None}
     inputs = {"submission": squash(row["content"]), "checks": len(checks)}
     try:

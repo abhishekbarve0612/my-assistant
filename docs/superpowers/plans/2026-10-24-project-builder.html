@@ -1,0 +1,241 @@
+<title>Fill-in-the-Blanks Builder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column with a workbench strip of code panels; tables scroll inside their own boxes. */
+:root{
+  --bg:#f5f7f8; --panel:#ffffff; --fg:#17212b; --muted:#56636f; --line:#d7dee3;
+  --accent:#1f4fb8; --accent-soft:#e3ebfb; --todo:#9a5b00; --todo-soft:#fdf0d9;
+  --good:#1d6b45; --good-soft:#e2f3ea; --code-bg:#eef2f5;
+  --display:"Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body:"Literata", Georgia, "Times New Roman", serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161b; --panel:#182027; --fg:#e4eaef; --muted:#9aa8b4; --line:#2b3640;
+  --accent:#8fb0ff; --accent-soft:#1d2a45; --todo:#f2b860; --todo-soft:#3a2b12;
+  --good:#7fd3a6; --good-soft:#163326; --code-bg:#0d1216; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161b; --panel:#182027; --fg:#e4eaef; --muted:#9aa8b4; --line:#2b3640;
+  --accent:#8fb0ff; --accent-soft:#1d2a45; --todo:#f2b860; --todo-soft:#3a2b12;
+  --good:#7fd3a6; --good-soft:#163326; --code-bg:#0d1216; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:17px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:860px;margin:0 auto;padding-block:40px 80px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.15;margin:0}
+h1{font-size:clamp(30px,5vw,44px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:26px;font-weight:700}
+h3{font-size:18px;font-weight:700}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px}
+.eyebrow{font-family:var(--display);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.lede{font-size:19px;color:var(--fg)}
+.verdict{background:var(--good-soft);border:1px solid var(--good);border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.verdict strong{font-family:var(--display);color:var(--good);font-size:15px;letter-spacing:.04em;text-transform:uppercase}
+code,pre{font-family:var(--mono);font-size:13.5px}
+code{background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0;overflow-x:auto;line-height:1.5}
+pre .todo{color:var(--todo);font-weight:600}
+pre .gone{color:var(--muted)}
+.bench{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.bench>div{min-width:0;display:flex;flex-direction:column;gap:6px}
+.bench .cap{font-family:var(--display);font-size:13px;font-weight:700;color:var(--muted)}
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.flow>div{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:4px;font-size:14.5px;line-height:1.45}
+.flow b{font-family:var(--display);font-size:14px}
+.tag{display:inline-block;font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:999px;width:max-content}
+.tag.model{background:var(--accent-soft);color:var(--accent)}
+.tag.free{background:var(--good-soft);color:var(--good)}
+.tag.you{background:var(--todo-soft);color:var(--todo)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--display);font-size:13px;color:var(--muted);font-weight:700;background:var(--code-bg)}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--mono);font-size:13.5px}
+ul,ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-width:68ch}
+.decisions{display:flex;flex-direction:column;gap:12px}
+.dec{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;grid-template-columns:44px 1fr;gap:4px 12px}
+.dec .n{font-family:var(--display);font-weight:800;color:var(--accent);font-size:18px;grid-row:span 3}
+.dec .q{font-family:var(--display);font-weight:700}
+.dec .rec{color:var(--fg)}
+.dec .rec::before{content:"Recommended: ";font-weight:600;color:var(--good)}
+.dec .alt{color:var(--muted);font-size:15px}
+.note{color:var(--muted);font-size:15px}
+a{color:var(--accent)}
+@media (max-width:720px){.flow{grid-template-columns:1fr 1fr}.bench{grid-template-columns:1fr}}
+@media (max-width:420px){.flow{grid-template-columns:1fr}.dec{grid-template-columns:1fr}.dec .n{grid-row:auto}}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <span class="eyebrow">MY Assistant · plan for review · version 4 · 24 Oct 2026</span>
+  <h1>Fill-in-the-blanks project builder</h1>
+  <p class="lede">Two practice projects are written once, ahead of time. Each is a set of small, readable modules (payments, cart, users, rate limiting, seat booking…) that fit together the way a real system does. When a hands-on session would help, the assistant copies a project into a fresh folder, blanks out one part of one module, tells you "you're working in <code>payments/</code> only, read these four files first", and walks you through the steps. It reviews by reading just those files through the editor link. There are no tests to pass and no CLI.</p>
+  <div class="verdict">
+    <strong>Possible, and close to free per task</strong>
+    <p>The code, the steps, the hints and the notes on what a good answer looks like are all written ahead of time in these project threads. Preparing a task is file copying, so it costs <b>$0</b>. Reviewing a step means reading a handful of files, about <b>$0.02 to $0.03</b> on Sonnet 5.5, so a session is roughly <b>$0.05 to $0.10</b>.</p>
+  </div>
+</header>
+
+<section>
+  <span class="eyebrow">What changed in this version</span>
+  <h2>Your points, folded in</h2>
+  <ul>
+    <li><b>Every task stays inside one module.</b> Each module lists the files and folders it covers. The assistant names that scope when the task starts, reads only those files when reviewing, and points elsewhere only when a module calls out to another one ("payments asks <code>orders/</code> for the total; you don't need to change it").</li>
+    <li><b>The projects are reading material too.</b> Each module is a small, clear example of a pattern or concept in use. You can open any module and read it, or ask the assistant to walk you through one ("show me how the cart keeps its rules").</li>
+    <li><b>No tests and no edge-case polish.</b> The code only has to make sense and hang together. The cases a module leaves out on purpose are listed, so the assistant can suggest one as a next step.</li>
+    <li><b>Reviews by reading.</b> Each task comes with short review notes (what a good answer does, common mistakes, what to ask you about). The assistant reads your files in scope through the editor link, compares them with the notes and the original code, and talks it through with you.</li>
+    <li><b>Dropped from version 3:</b> behaviour tests, ArchUnit structure tests and the starter check. That means much less to write up front, and nothing for you to run.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">The projects</span>
+  <h2>Two projects, many small modules</h2>
+  <p>Both are Java 21. Between them they cover the usual LLD interview problems, the common design patterns, OOP and SOLID basics, a bit of concurrency, and Spring Boot. They're picked so each standard problem has a natural home rather than being bolted on.</p>
+
+  <h3>1. Bazaar: an online shop (Spring Boot 4)</h3>
+  <p>A normal layered Spring app (controller, service, repository, DTOs), so the Spring basics are everywhere you look. Each module is a package.</p>
+  <div class="tbl"><table>
+    <tr><th>Module</th><th>Shows</th><th>Example tasks</th></tr>
+    <tr><td><code>users</code></td><td>layers, DTO records, validation, password hashing behind an interface</td><td>add a users service; add roles; turn errors into ProblemDetail</td></tr>
+    <tr><td><code>catalog</code></td><td>Repository, Specification filters, paging</td><td>add combinable search filters; add keyset paging</td></tr>
+    <tr><td><code>cart</code></td><td>encapsulation and invariants, value objects (<code>Money</code>)</td><td>make an anemic cart properly encapsulated; add quantity limits</td></tr>
+    <tr><td><code>pricing</code></td><td>Strategy, Chain of Responsibility, Decorator</td><td>replace the discount <code>if/else</code> with a Strategy; stack coupons</td></tr>
+    <tr><td><code>payments</code></td><td>Factory, Abstract Factory, Adapter</td><td>add providers with a Factory; wrap a "third-party" SDK with an Adapter</td></tr>
+    <tr><td><code>orders</code></td><td>State, Builder, immutability</td><td>order lifecycle with the State pattern; build orders with a Builder</td></tr>
+    <tr><td><code>inventory</code></td><td>concurrency, optimistic locking</td><td>stop two checkouts overselling the last item</td></tr>
+    <tr><td><code>notifications</code></td><td>Observer, application events, Template Method</td><td>send an email and an SMS when an order ships, without checkout knowing</td></tr>
+    <tr><td><code>checkout</code></td><td>Facade, transactions, idempotency</td><td>split a god method into a Facade; make "pay" safe to retry</td></tr>
+    <tr><td><code>gateway</code></td><td>rate limiting (token bucket, sliding window), a filter chain</td><td>add a per-user rate limit to checkout</td></tr>
+    <tr><td><code>cache</code></td><td>LRU cache, Proxy</td><td>put an LRU cache in front of product lookups</td></tr>
+  </table></div>
+
+  <h3>2. CityPass: a city booking platform (plain Java)</h3>
+  <p>Plain Java with no framework, so the LLD reads like an interview whiteboard. Many classic interview problems live here as modules of one app.</p>
+  <div class="tbl"><table>
+    <tr><th>Module</th><th>Shows</th><th>Example tasks</th></tr>
+    <tr><td><code>parking</code></td><td>parking lot: spot selection Strategy, vehicle Factory, pricing</td><td>add hourly pricing; add an EV spot type</td></tr>
+    <tr><td><code>shows</code></td><td>movie or event booking: seat holds, locks, expiry</td><td>hold seats for 5 minutes; stop double booking</td></tr>
+    <tr><td><code>rides</code></td><td>driver matching with a <code>PriorityQueue</code>, surge pricing as a Strategy</td><td>match the nearest free driver; add surge pricing</td></tr>
+    <tr><td><code>rooms</code></td><td>meeting room scheduler: interval overlaps, <code>TreeMap</code></td><td>find a free room for a slot</td></tr>
+    <tr><td><code>split</code></td><td>expense splitting: equal, exact and percent as a Strategy, settling up</td><td>add percent splits; simplify who owes whom</td></tr>
+    <tr><td><code>lifts</code></td><td>elevator: State, a scheduling Strategy</td><td>switch from first-come to the nearest-car rule</td></tr>
+    <tr><td><code>alerts</code></td><td>pub/sub, Command, retry with back-off</td><td>add an undoable Command; retry failed sends</td></tr>
+  </table></div>
+  <p class="note">I'd hold a third project back until these two have been used for a while. If one gets added later, it would most likely be a chat or notification system for concurrency and messaging at the HLD level.</p>
+</section>
+
+<section>
+  <span class="eyebrow">How a module is written down</span>
+  <h2>Each module has a short card</h2>
+<pre><span class="gone">bazaar/modules/payments/module.json  (written once, by hand)</span>
+scope        src/main/java/dev/bazaar/payments/**     ← the only files reviews read
+reads-from   orders.OrderTotal (read only)
+reading      PaymentGateway → CardGateway → PaymentService → PaymentController
+shows        Factory Method, Adapter, dependency inversion
+left-out     refunds, retries, idempotency keys, currency conversion   ← next-step ideas
+tasks
+  <span class="todo">payments.factory</span>   build   "Add UPI and wallet providers through a factory"
+               blank: PaymentGatewayFactory (whole class), PaymentService.pay (body)
+               steps: 1 read the interface · 2 write the factory · 3 use it in the service
+               hints: 3 levels per step
+               review: caller never names a concrete gateway; unknown method is handled;
+                       ask: "what changes when a fourth provider arrives?"
+  <span class="todo">payments.adapter</span>   build   "Wrap the FastPay SDK, whose method names differ"
+  <span class="todo">payments.from-switch</span> refactor "Here is the switch version; turn it into a factory"</pre>
+  <p>Blanking is plain code: replace the listed method bodies with a numbered <code>// TODO(step n)</code>, remove listed files, or swap in a naive version for a refactor task. Naive versions are written only where a refactor task needs one. The original stays hidden inside the app as the reference for reviews and the last hint.</p>
+</section>
+
+<section>
+  <span class="eyebrow">How a session goes</span>
+  <h2>The assistant leads, you build</h2>
+  <div class="flow">
+    <div><span class="tag model">chat turn</span><b>It suggests</b>A repeated misconception, a finished study guide on a pattern, or interview prep leads it to suggest a session. You can also just ask.</div>
+    <div><span class="tag free">plain code</span><b>It prepares</b>Copies the project to <code>~/practice/&lt;date&gt;-&lt;task&gt;</code>, blanks the task, writes <code>TASK.md</code> and makes a git commit so your changes show as a diff.</div>
+    <div><span class="tag model">chat turn</span><b>It sets the scope</b>Links the folder to your editor and says which module you're in, which files to read and in what order, and what you can ignore.</div>
+    <div><span class="tag you">you</span><b>You build</b>In your editor, step by step, asking for hints when stuck. It watches only the in-scope files and can nudge, as the IDE link already does.</div>
+    <div><span class="tag model">review</span><b>It reviews</b>Reads your diff in scope against the review notes, discusses it, and records the attempt for recall and your debrief.</div>
+  </div>
+  <p>There's also an <b>explore</b> mode with no blanks: the assistant gives you a read-only tour of a module as reference material ("here's how pricing chains its rules"), then asks you to explain it back. The app gets a Practice page listing the projects, modules, the current task and past sessions. Codex builds it from a handoff section.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Keeping it fresh</span>
+  <h2>Why tasks won't feel the same</h2>
+  <p>This was the third risk. These are the things that keep sessions varied:</p>
+  <ul>
+    <li><b>Five kinds of task on the same module:</b> build it with a pattern, refactor the naive version, extend it with a left-out case, explain it back, or answer a requirement change that arrives once you're done ("now support partial refunds").</li>
+    <li><b>Left-out cases are the next tasks.</b> Each module's "left-out" list (refunds, retries, seat-hold expiry…) gives the assistant natural next steps, so a module can be revisited at a harder level.</li>
+    <li><b>Connections between modules.</b> Later tasks can cross one boundary on purpose ("make checkout publish an event that notifications listens to"), with both modules named in the scope.</li>
+    <li><b>Same pattern, different module.</b> Strategy shows up in pricing, parking, rides and split. The assistant rotates between them so a pattern is practised in a new setting, not repeated.</li>
+    <li><b>Session history.</b> It won't suggest the same module and pattern again within two weeks unless you ask, and it reads your past reviews to pick the level.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Cost</span>
+  <h2>What a session costs</h2>
+  <p>List prices from the app's price table (16 Oct 2026): Sonnet 5.5 is $2 in and $10 out per million tokens, Haiku 5.5 is $0.10 and $0.50. Token counts are my estimates.</p>
+  <div class="tbl"><table>
+    <tr><th>Step</th><th>Tokens in / out</th><th>Sonnet 5.5</th><th>Haiku 5.5</th></tr>
+    <tr><td>Suggesting and introducing the task (part of normal chat)</td><td class="num">+2k / 0.4k</td><td class="num">~$0.008</td><td class="num">~$0.0004</td></tr>
+    <tr><td>Preparing the folder, blanking, hints</td><td class="num">none</td><td class="num">$0</td><td class="num">$0</td></tr>
+    <tr><td>Reviewing one step (in-scope files + notes)</td><td class="num">6k / 1.2k</td><td class="num">~$0.024</td><td class="num">~$0.001</td></tr>
+    <tr><td>A module tour in explore mode</td><td class="num">8k / 1.5k</td><td class="num">~$0.031</td><td class="num">~$0.002</td></tr>
+    <tr><td><b>A session with three reviewed steps</b></td><td></td><td class="num"><b>~$0.08</b></td><td class="num"><b>~$0.004</b></td></tr>
+  </table></div>
+  <p class="note">Keeping reviews inside the module scope is what keeps them cheap: a review reads a few files instead of the whole project.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Where it lives</span>
+  <h2>Inside the assistant</h2>
+  <ul>
+    <li>Projects live in the repo under <code>practice/bazaar</code> and <code>practice/citypass</code>, each module with its <code>module.json</code> card.</li>
+    <li>New module <code>src/assistant/practice/</code>: the card reader, the blanker (adapted from workbench's level and hollowing code), the folder preparer and the scope rules for the IDE link.</li>
+    <li>A session is a Workshop with origin <code>practice</code>. Steps, hints, submissions and reviews use the existing tables, and the in-scope files fill each step's <code>files_json</code>, so the editor link knows exactly what to read.</li>
+    <li>Chat tools <code>suggest_practice</code>, <code>start_practice</code> and <code>tour_module</code>. Attempts feed misconception records, recall and the daily debrief.</li>
+    <li>Workbench is retired. Its repo stays as it is.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Your call</span>
+  <h2>Decisions</h2>
+  <div class="decisions">
+    <div class="dec"><span class="n">D1</span><span class="q">Which projects?</span><span class="rec">Bazaar (shop, Spring Boot) and CityPass (booking platform, plain Java), with a third held back.</span><span class="alt">Or Bazaar only to start, or swap CityPass for a food-delivery app.</span></div>
+    <div class="dec"><span class="n">D2</span><span class="q">How finished should the code be?</span><span class="rec">It compiles and reads cleanly. No tests, no edge-case handling, and nothing has to run end to end. Compiling keeps your editor free of red errors in files you aren't touching.</span><span class="alt">Or not even compiling, which is a bit faster to write but noisier to work in.</span></div>
+    <div class="dec"><span class="n">D3</span><span class="q">Which kinds of task first?</span><span class="rec">Build, refactor, extend and explore. Requirement changes come after a few sessions.</span><span class="alt">Or build and explore only.</span></div>
+    <div class="dec"><span class="n">D4</span><span class="q">When should it suggest a session?</span><span class="rec">From learning signals (a repeated misconception, a finished study guide on a pattern, interview prep), at most one open session at a time, plus whenever you ask.</span><span class="alt">Or only when you ask.</span></div>
+    <div class="dec"><span class="n">D5</span><span class="q">How strict is the scope?</span><span class="rec">Reviews read only in-scope files; if you edit outside the scope, it mentions it once and doesn't review those edits.</span><span class="alt">Or review anything you changed.</span></div>
+    <div class="dec"><span class="n">D6</span><span class="q">What happens to requests outside the catalogue?</span><span class="rec">Offer the closest task and save the wish, so a thread can add that module or task later.</span><span class="alt">Or let the assistant write a one-off task text over an existing module (a few cents, no new code).</span></div>
+    <div class="dec"><span class="n">D7</span><span class="q">How many tasks to start with?</span><span class="rec">Every module above with two or three tasks each, about 45 tasks.</span><span class="alt">Or five modules of Bazaar first, then grow.</span></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Build order</span>
+  <h2>If you say go</h2>
+  <ol>
+    <li><b>Practice module.</b> The card format, the blanker, the preparer, scope rules for the editor link, and tests for all of it on the assistant side.</li>
+    <li><b>Bazaar.</b> The eleven modules, their cards, tasks, hints and review notes.</li>
+    <li><b>CityPass.</b> The seven modules, the same way.</li>
+    <li><b>Assistant link-up.</b> Workshop origin, chat tools, explore tours, suggestion rules, attempts into recall and the debrief.</li>
+    <li><b>Evidence and handoff.</b> Demo evals (the right scope gets named, reviews stay in scope, hints rise in strength), a check that every task prepares cleanly, docs, and the Codex section for the Practice page.</li>
+  </ol>
+  <p class="note">If the cloud container can't fetch the Gradle dependencies, the compile check runs on your Mac instead.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Risks</span>
+  <h2>What could go wrong</h2>
+  <ul>
+    <li><b>A review misses a bug, since nothing runs.</b> Same stance as the DSA partner: the assistant says what it read and what it thinks, and asks you to try a case when it isn't sure.</li>
+    <li><b>Modules drift as tasks get added.</b> Every task points at its module's original files, and a catalogue check makes sure each blank still matches the code.</li>
+    <li><b>Same-looking tasks.</b> Covered by the section above.</li>
+  </ul>
+</section>
+</main>

@@ -141,7 +141,11 @@ def task_markdown(project: Project, module: Module, task: Task, starter: Starter
     ]
     lines += [f"- `{p}`" for p in module.scope]
     if module.reads_from:
-        lines += ["", "It uses these from other modules (read them if you like, don't change them):", ""]
+        lines += [
+            "",
+            "It uses these from other modules (read them if you like, don't change them):",
+            "",
+        ]
         lines += [f"- `{r['path']}`: {r.get('why', '')}".rstrip(": ") for r in module.reads_from]
     lines += ["", "## Read first, in this order", ""]
     lines += [f"{i}. `{p}`" for i, p in enumerate(module.reading, 1)]
@@ -170,7 +174,11 @@ def task_markdown(project: Project, module: Module, task: Task, starter: Starter
         "",
     ]
     if project.build:
-        lines += [f"To compile: `{project.build}`" + (f" · to run: `{project.run}`" if project.run else ""), ""]
+        lines += [
+            f"To compile: `{project.build}`"
+            + (f" · to run: `{project.run}`" if project.run else ""),
+            "",
+        ]
     return "\n".join(lines)
 
 

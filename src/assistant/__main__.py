@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("telegram-link", help="print a one-time code to link your Telegram chat")
     check = sub.add_parser("leetcode-check", help="check that LeetCode problems can be fetched")
     check.add_argument("problem", nargs="?", default="485")
+    sub.add_parser("practice-check", help="check every project task still fits its code")
+    sub.add_parser("practice-stamp", help="record that project tasks fit their code as it is now")
     restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
     restore.add_argument("archive", type=Path)
     args = parser.parse_args(argv)
@@ -46,6 +48,8 @@ def main(argv: list[str] | None = None) -> None:
     if command == "telegram-link":
         link_telegram(settings, parser)
         return
+    if command in ("practice-check", "practice-stamp"):
+        raise SystemExit(practice_catalog(settings, stamp=command == "practice-stamp"))
     if command == "leetcode-check":
         raise SystemExit(asyncio.run(leetcode_check(args.problem)))
     if command == "backup":
@@ -75,6 +79,24 @@ def main(argv: list[str] | None = None) -> None:
         uvicorn.run(app, host=settings.bind_host, port=settings.port, workers=1)
     finally:
         stop.set()
+
+
+def practice_catalog(settings: Settings, stamp: bool) -> int:
+    """practice-check lists every task that no longer applies or was written for older code;
+    after reading those tasks again, practice-stamp records the code they now fit."""
+    from assistant.practice import catalog
+
+    root = settings.practice_catalog or catalog.DEFAULT_ROOT
+    if stamp:
+        changed = catalog.stamp(root)
+        print(f"Stamped {len(changed)} task(s)." + "".join(f"\n  {t}" for t in changed))
+    problems = catalog.check(catalog.load(root))
+    tasks = len(catalog.load(root).tasks())
+    if not problems:
+        print(f"All {tasks} project tasks fit their code.")
+        return 0
+    print("\n".join(problems))
+    return 1
 
 
 async def leetcode_check(ref: str) -> int:

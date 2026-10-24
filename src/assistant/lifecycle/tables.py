@@ -32,7 +32,8 @@ OWNER_TABLES = {
     "lookback_settings", "lookbacks", "mail_items", "mail_seen", "model_choices",
     "voice_settings", "memory_proposals", "lab_runs", "dsa_problems", "dsa_briefs",
     "dsa_sessions", "dsa_events", "dsa_revisits", "debriefs", "debrief_feedback",
-    "debrief_settings", "ide_links", "ide_events", "ide_settings",
+    "debrief_settings", "ide_links", "ide_events", "ide_settings", "practice_sessions",
+    "practice_wishes",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).

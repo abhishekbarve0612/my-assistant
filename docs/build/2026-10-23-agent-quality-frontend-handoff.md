@@ -365,3 +365,57 @@ Interview setup (LLD and coding rounds)
   through the editor later; for now show it read-only.
 - Long pastes in an interview are noted for the interviewer as facts (`ide_events` kind
   `paste`); nothing to show yet.
+
+## 15. Project tasks (added 2026-10-24)
+
+Hands-on tasks in two practice codebases written once and never changed by a task: Bazaar (a
+Spring Boot shop, 11 modules) and CityPass (plain Java design rounds, 7 modules), 45 tasks.
+A task copies the original into his practice folder (`ASSISTANT_PRACTICE_DIR`, default
+`~/practice`) with one module's code taken out, as a workshop whose folder is watched, so the
+existing workshop and IDE screens (section 14) do most of the work. Backend in
+`src/assistant/practice/`; plan at https://claude.ai/artifact/DLLWMq6RrwBaJJNTcRLgzs. Routes
+under `/api/v1/practice`, signed in as usual.
+
+Practice page (new, under Learn)
+- Projects: `GET /practice/projects` -> `{items: [{id, title, summary, stack, build, run,
+  modules, tasks}]}`. One card each.
+- A project: `GET /practice/projects/{id}` -> project plus `modules: [Module]`.
+  Module: `{id ("bazaar.payments"), title, summary, scope: [path prefix], reads_from: [{path,
+  why}], reading: [path], shows: [pattern], left_out: [idea]}`. Show the module list with
+  `shows` as small tags.
+- A module: `GET /practice/modules/{id}` -> Module plus `tasks: [Task]`. Task: `{id, kind
+  (build|refactor|extend), title, brief, minutes, teaches: [..], steps: [{title, task,
+  files}], project, module}`. This is also the "read it" view: list `reading` in order, each
+  opening the original file read-only via `GET /practice/projects/{id}/file?path=` ->
+  `{path, text}` (show with line numbers; Java highlighting if easy). `GET
+  /practice/projects/{id}/files` lists every file. Show `left_out` as "Left out on purpose".
+- Search: `GET /practice/tasks?about=&kind=&project=&limit=` -> `{items: [Task +
+  done_recently]}`. A task he did in the last two weeks shows "done recently" and sorts last.
+
+Starting and the open task
+- Start: `POST /practice/sessions {workspace_id, task_id, request_id}` -> Session (201).
+  Session: `{id, workspace_id, task_id, project_id, module_id, kind, title, folder, state
+  (active|finished|ended), thread_id, link_id, workshop: {id, state, steps: [{ordinal,
+  title, state}]}, scope, reading, stale, created_at, ended_at}`. 409 when one is already open
+  (`details.session_id` names it; offer "Go to it"), or when the task needs a check after the
+  code changed (rare; say "This task is being updated").
+- After starting, show: the folder path with a copy button, "Open it in your editor", the
+  scope ("You're working in payments/ only"), the first file to read, and "TASK.md in the
+  folder has the steps". Then the usual workshop view for `workshop.id` (steps, hints,
+  "Check my step", the reference once a step is done) and "Open the task chat" (`thread_id`).
+  The link is a watched folder, so section 14's watch-mode "Check my step" applies as is.
+- Open task banner (Learn home or Practice page): `GET /practice/sessions` -> `{items:
+  [Session], active: Session | null}`. "Working on: Write the discount chain · step 2 of 3".
+- End: `POST /practice/sessions/{id}/end` -> Session. Copy: "Stop this task? Your folder stays
+  where it is." A finished workshop finishes the session by itself.
+- History: the same list, newest first; finished and ended ones with dates.
+
+Wishes (small, in a corner of the Practice page)
+- `GET /practice/wishes` -> `{items: [{id, text, closest_task_id, state, created_at}]}`;
+  `POST /practice/wishes {text, closest_task_id?}`; `PUT /practice/wishes/{id} {state:
+  open|done|dropped}`. These are things he asked to practise that no task covers yet.
+
+Chat
+- The assistant offers tasks itself (tools `find_project_task`, `start_project_task`,
+  `tour_module`, `save_practice_wish`); show the usual tool activity line. A started task's
+  result names the folder and scope; no extra UI needed.

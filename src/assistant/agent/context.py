@@ -112,6 +112,12 @@ class ContextPacker:
             # The problem, its budget, the steps so far and the private answer key.
             practice = dsa.sessions.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (practice, volatile) if p)
+        projects = getattr(self.services, "practice", None)
+        if projects is not None and pack["role"] in ("study", "tutor", "coach"):
+            # A project task's scope and step in its tutor chat; elsewhere, one line on an
+            # open task or one that fits what he has been studying.
+            task = projects.context_block(ctx, thread_id) or projects.signal_line(ctx, workspace_id)
+            volatile = "\n\n".join(p for p in (task, volatile) if p)
         ide = getattr(self.services, "ide", None)
         if ide is not None:
             # The linked editor folder: files, the open file around his cursor, errors.

@@ -361,6 +361,24 @@ class, and offer a nudge when you seem stuck. They read; they never change your 
 Nudge timing and extra exclusions are in Settings > Editors (`GET/PUT /api/v1/ide/settings`).
 For practice, turn off Copilot or Cursor Tab completions in the linked folder.
 
+## 14. Project tasks: practice codebases
+
+Nothing to install beyond Java to compile your work. The assistant hands you a copy of a
+practice project with one module's code taken out (Bazaar, a Spring Boot shop; CityPass, plain
+Java design rounds) and reviews each step by reading the module's files.
+
+1. Java 21 (`brew install openjdk@21`) if you want to compile: each folder has a Gradle
+   wrapper, so `./gradlew compileJava` is all it takes. Nothing is run for you, and some
+   starters won't compile until you write the missing class (TASK.md says which).
+2. Starter folders go in `~/practice` by default. To use another place, set
+   `ASSISTANT_PRACTICE_DIR=/Users/you/somewhere` in `.env`.
+3. The folder is watched by the worker (keep `python -m assistant run` going), so the editor
+   extension is optional. With VS Code or Cursor you can still open the folder and link it to
+   the task's workshop for the side panel.
+4. After changing the originals under `practice/*/code`, run
+   `uv run python -m assistant practice-check`. It lists tasks that no longer fit; read them,
+   then `practice-stamp` records the new version.
+
 ## Is it working?
 
 - `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5

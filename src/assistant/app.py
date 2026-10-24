@@ -93,6 +93,8 @@ from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
+from assistant.practice import routes as practice_routes
+from assistant.practice.service import PracticeService
 from assistant.prep import routes as prep_routes
 from assistant.prep.returning import ReturnBrief
 from assistant.prep.service import Preparation
@@ -261,6 +263,18 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.ide = IdeService(db, clock)
     services.ide_nudges = Nudges(services.ide, services.jobs)
     services.ide_actions = IdeActions(services.ide, services)
+    services.workshops = Workshops(db, clock, services.jobs)
+    # Project tasks: a practice codebase copied with a module's code taken out, worked as a
+    # workshop in a watched folder (practice/). The originals are only ever read.
+    services.practice = PracticeService(
+        db,
+        clock,
+        services.workshops,
+        services.ide,
+        base_dir=settings.practice_dir,
+        data_dir=settings.data_dir,
+        catalog_root=settings.practice_catalog,
+    )
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(
         default_registry(services), web=services.web_research, ide=services.ide
@@ -314,7 +328,6 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.misconceptions = Misconceptions(db, clock, services.jobs)
     services.exercises = Exercises(db, clock, services.jobs)
     services.revisions = Revisions(db, clock, services.learning, services.jobs)
-    services.workshops = Workshops(db, clock, services.jobs)
     services.preparation = Preparation(db, clock, services.jobs)
     services.lookbacks = LookBacks(db, clock)
     # The daily debrief: yesterday's practice read across every mode, tasks into today's plan.
@@ -385,6 +398,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lab_routes.router)
     api.include_router(dsa_routes.router)
     api.include_router(debrief_routes.router)
+    api.include_router(practice_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

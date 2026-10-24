@@ -54,6 +54,10 @@ from assistant.focus import routes as focus_routes
 from assistant.focus.decisions import Decisions
 from assistant.focus.preferences import Preferences
 from assistant.focus.service import FocusService
+from assistant.ide import routes as ide_routes
+from assistant.ide.actions import IdeActions
+from assistant.ide.nudges import Nudges
+from assistant.ide.service import IdeService
 from assistant.identity import routes as identity_routes
 from assistant.identity.service import IdentityService
 from assistant.interview import routes as interview_routes
@@ -252,9 +256,14 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         sessions=DsaSessions(db, clock, problems, services.jobs, sources=services.sources),
     )
     services.conversations.before_turn.append(services.dsa.sessions.before_turn)
+    # The IDE link: editors paired with a key, one linked folder per practice session, read
+    # by the tutor and interviewer, never written (ide/).
+    services.ide = IdeService(db, clock)
+    services.ide_nudges = Nudges(services.ide, services.jobs)
+    services.ide_actions = IdeActions(services.ide, services)
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(
-        default_registry(services), web=services.web_research
+        default_registry(services), web=services.web_research, ide=services.ide
     )
     services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)
@@ -365,6 +374,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(research_routes.router)
     api.include_router(mail_routes.router)
     api.include_router(capture_routes.router)
+    api.include_router(ide_routes.router)
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
     api.include_router(adaptive_routes.router)

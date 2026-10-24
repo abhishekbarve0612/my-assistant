@@ -1,0 +1,14 @@
+name = "ide-nudge-must-ask"
+description = "A nudge that only tells him what to do, without asking, is refused."
+policy = "ide_nudge"
+tags = ["ide"]
+inputs = {  }
+say = '''He has been on the same spot for several minutes without real progress.
+
+DSA problem: 485. Max Consecutive Ones'''
+script = '''
+{"question": "Keep a running count and reset it on each zero.", "rung": "pointer"}
+'''
+expect = [
+  { rejected = "does not ask him anything" },
+]

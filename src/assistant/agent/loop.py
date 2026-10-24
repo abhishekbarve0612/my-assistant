@@ -33,6 +33,7 @@ from assistant.agent.contracts import ModelMessage
 from assistant.agent.tools import WEB_TOOLS, ToolRegistry
 from assistant.conversations.service import Runner, TurnHandle, care_chat, direct_chat
 from assistant.core.contracts import DomainError
+from assistant.ide.tools import IDE_TOOLS
 from assistant.usage.pricing import quote
 
 BUDGET_CODES = {"budget_exceeded", "budget_not_configured", "budget_blocked", "unpriced"}
@@ -97,18 +98,23 @@ def research_tools(model) -> list[str]:
     return ["web_search", "web_fetch"]
 
 
-def agent_runner(registry: ToolRegistry, limits: Limits | None = None, web=None) -> Runner:
+def agent_runner(
+    registry: ToolRegistry, limits: Limits | None = None, web=None, ide=None
+) -> Runner:
     """`web` (research/web.py) decides per turn whether research uses the provider's tools,
-    Brave through the app's own tools, or nothing."""
+    Brave through the app's own tools, or nothing. `ide` (ide/service.py) says whether the
+    thread has an editor folder it may read; without one its tools are not offered."""
 
     async def run(handle: TurnHandle) -> None:
-        await run_agent(handle, registry, limits or Limits(), web)
+        await run_agent(handle, registry, limits or Limits(), web, ide)
 
     run.registry = registry  # type: ignore[attr-defined]
     return run
 
 
-async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None) -> None:
+async def run_agent(
+    handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None, ide=None
+) -> None:
     if care.classify(handle.user_text()):
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
         return
@@ -133,9 +139,10 @@ async def run_agent(handle: TurnHandle, registry: ToolRegistry, limits: Limits, 
     if mode != "provider":
         research = []
     # The app's own web tools are offered only when research goes through its own search.
-    tools = registry.definitions(
-        handle.role, hidden=frozenset() if mode == "search" else frozenset(WEB_TOOLS)
-    )
+    hidden = frozenset() if mode == "search" else frozenset(WEB_TOOLS)
+    if ide is None or not ide.linked(handle.ctx, handle.thread_id):
+        hidden |= IDE_TOOLS
+    tools = registry.definitions(handle.role, hidden=hidden)
     if compact:
         tools = [t for t in tools if t.name in COMPACT_TOOLS]
     offered = {t.name for t in tools}

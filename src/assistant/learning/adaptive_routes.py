@@ -71,10 +71,17 @@ class AskRewrite(Body):
     request_id: str = RequestId
 
 
+class StepFile(Body):
+    path: str
+    purpose: str = ""
+
+
 class NewStep(Body):
     title: str
     task: str
     checks: list[str]
+    # Files to create in his editor (IDE link); optional.
+    files: list[StepFile] | None = None
 
 
 class NewWorkshop(Body):

@@ -1,0 +1,29 @@
+name = "ide-nudge-asks-a-question"
+description = "Stuck in his editor: one short question about where he is, in his names, with no code."
+policy = "ide_nudge"
+tags = ["ide"]
+inputs = {  }
+say = '''He has deleted and rewritten the same lines a few times.
+
+Workshop: Parking lot. Step: Spots. A spot knows its size and whether a vehicle fits.
+Checks: The spot keeps its size; canFit lets a smaller vehicle in
+
+He is in model/ParkingSpot.java, lines 1-10:
+ 1 | package model;
+ 2 |
+ 3 | public class ParkingSpot {
+ 4 |     private final SpotSize size;
+ 5 |     private Vehicle vehicle;
+ 6 |
+ 7 |     public boolean canFit(Vehicle v) {
+ 8 |         return v.getSize() == size;
+ 9 |     }
+10 | }'''
+script = '''
+{"question": "Keeping the size on the spot is right. On line 8, a bike and a large spot have different sizes: what should canFit say then, and how could sizes be compared?", "rung": "nudge"}
+'''
+expect = [
+  { prompt_has = "Never write code" },
+  { valid = true },
+  { judge = "Is it one short question about his code (naming canFit or line 8), with no code and without giving the comparison away?" },
+]

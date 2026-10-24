@@ -36,7 +36,7 @@ from assistant.learning.service import MAX_ANSWER, MAX_FEEDBACK, insert_attempt,
 
 PLAN_JOB = "workshop.plan"
 REVIEW_JOB = "workshop.review"
-KINDS = ("paste", "file", "diff")
+KINDS = ("paste", "file", "diff")  # the IDE link submits as "file", one or more files
 MAX_STEPS = 8
 MAX_CHECKS = 6
 HINT_LEVELS = ("Nudge", "Pointer", "Worked step")
@@ -327,6 +327,31 @@ def _owner_steps(steps: list[dict]) -> list[dict]:
                 "checks": [clean_text(c, f"A check in step {i}", 300) for c in checks],
                 "hints": [],
                 "reference": "",
+                "files": _owner_files(step.get("files"), i),
+            }
+        )
+    return cleaned
+
+
+def _owner_files(files, i: int) -> list[dict]:
+    """Files a step asks him to create in his editor (IDE link), as relative paths."""
+    from assistant.ide.files import clean_path
+
+    if files is None:
+        return []
+    if not isinstance(files, list) or len(files) > 8:
+        raise DomainError("invalid", f"Step {i} lists at most 8 files.")
+    cleaned = []
+    for item in files:
+        item = {"path": item} if isinstance(item, str) else item
+        if not isinstance(item, dict):
+            raise DomainError("invalid", f"A file in step {i} is not a file.")
+        cleaned.append(
+            {
+                "path": clean_path(item.get("path", "")),
+                "purpose": clean_text(
+                    item.get("purpose", ""), f"A file's purpose in step {i}", 200, required=False
+                ),
             }
         )
     return cleaned
@@ -338,12 +363,13 @@ def _insert_steps(
     for ordinal, step in enumerate(steps, 1):
         conn.execute(
             "INSERT INTO workshop_steps (id, owner_id, workshop_id, ordinal, title, task,"
-            " checks_json, hints_json, reference, state, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " checks_json, hints_json, reference, files_json, state, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 uuid.uuid4().hex, ctx.owner_id, workshop_id, ordinal, step["title"],
                 step["task"], json.dumps(step["checks"]), json.dumps(step["hints"]),
-                step["reference"], "current" if ordinal == 1 else "locked", now, now,
+                step["reference"], json.dumps(step.get("files", [])),
+                "current" if ordinal == 1 else "locked", now, now,
             ),
         )  # fmt: skip
 
@@ -570,6 +596,7 @@ def _step_json(conn: sqlite3.Connection, step: sqlite3.Row) -> dict:
         "title": step["title"],
         "task": step["task"],
         "checks": json.loads(step["checks_json"]),
+        "files": json.loads(step["files_json"]),
         "state": step["state"],
         "hints_total": len(hints),
         "hints_used": step["hints_used"],

@@ -1,0 +1,351 @@
+<title>IDE Link Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column like a teacher's marked report, with the four review-mark colours (red mistake, amber missed, blue clearer, green good) used as the page's semantic ink. */
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --ink:#1c2420; --muted:#5b665f; --line:#d9dfd9;
+  --accent:#2f5d8a; --accent-soft:#e3ecf5;
+  --red:#b3332b; --red-soft:#f8e4e2; --amber:#a3620a; --amber-soft:#f8ecd8; --green:#21734a; --green-soft:#e0f1e7;
+  --code-bg:#eaeeea;
+  --display:"Familjen Grotesk","Avenir Next",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131815; --surface:#1b211d; --ink:#e4e9e5; --muted:#9ba69f; --line:#2d3530;
+  --accent:#86b2dc; --accent-soft:#1d2a38;
+  --red:#f08a80; --red-soft:#3a1f1c; --amber:#e6ad5c; --amber-soft:#382a17; --green:#74cf9c; --green-soft:#16301f;
+  --code-bg:#242b26; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131815; --surface:#1b211d; --ink:#e4e9e5; --muted:#9ba69f; --line:#2d3530;
+  --accent:#86b2dc; --accent-soft:#1d2a38;
+  --red:#f08a80; --red-soft:#3a1f1c; --amber:#e6ad5c; --amber-soft:#382a17; --green:#74cf9c; --green-soft:#16301f;
+  --code-bg:#242b26; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 72px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:46px}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:2.3rem;font-weight:700}
+h2{font-size:1.55rem;font-weight:700}
+h3{font-size:1.1rem;font-weight:700;margin-top:4px}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 .74rem/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.lede{font-size:1.12rem}
+.meta{color:var(--muted);font-size:.92rem}
+code{font-family:var(--mono);font-size:.84em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+ul,ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.toc a{text-decoration:none}
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.verdict strong{font-family:var(--display)}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:620px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-family:var(--mono);color:var(--accent);white-space:nowrap}
+.yes{color:var(--green);font-weight:600}.part{color:var(--amber);font-weight:600}.no{color:var(--red);font-weight:600}
+/* the sample debrief card */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;max-width:640px}
+.card .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.card .top b{font-family:var(--display);font-size:1.15rem}
+.card .top span{font:.8rem var(--mono);color:var(--muted)}
+.mark{border-left:3px solid var(--line);padding:2px 0 2px 12px;display:flex;flex-direction:column;gap:4px;font-size:.95rem}
+.mark .k{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.mark.g{border-color:var(--green)}.mark.g .k{color:var(--green)}
+.mark.r{border-color:var(--red)}.mark.r .k{color:var(--red)}
+.mark.a{border-color:var(--amber)}.mark.a .k{color:var(--amber)}
+.mark.b{border-color:var(--accent)}.mark.b .k{color:var(--accent)}
+.mark q{font-style:italic;color:var(--muted)}
+.ev{font:.76rem var(--mono);color:var(--muted)}
+.task{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.95rem}
+.task .min{font:600 .8rem var(--mono);color:var(--accent);padding-top:2px;white-space:nowrap}
+.task small{color:var(--muted);grid-column:2}
+/* pipeline */
+.flow{display:flex;flex-direction:column;border-left:2px solid var(--accent);margin-left:6px}
+.flow div{padding:4px 0 14px 18px;position:relative}
+.flow div::before{content:"";position:absolute;left:-7px;top:10px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.flow strong{font-family:var(--display)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:700px){.two{grid-template-columns:1fr} h1{font-size:1.85rem}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.panel h3{margin:0}
+.bad{color:var(--red)}.good{color:var(--green)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.pair div{padding:10px 12px;border-bottom:1px solid var(--line);font-size:.93rem;min-width:0}
+.pair div:nth-child(odd){border-right:1px solid var(--line)}
+.pair .h{font:600 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--bg)}
+.pair div:nth-last-child(-n+2){border-bottom:0}
+@media (max-width:560px){.pair{grid-template-columns:1fr}.pair div:nth-child(odd){border-right:0}.pair div:nth-last-child(2){border-bottom:1px solid var(--line)}}
+.decision{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:2.2rem 1fr;gap:4px 12px}
+.decision .num{font:700 1.2rem/1.2 var(--display);color:var(--accent);grid-row:span 3}
+.decision .q{font-weight:600}
+.decision .rec{color:var(--green);font-size:.95rem}
+.decision .rec::before{content:"Recommend: ";font-weight:700}
+.decision .alt{color:var(--muted);font-size:.9rem}
+.decisions{display:flex;flex-direction:column;gap:10px}
+.note{border-left:3px solid var(--amber);padding:4px 0 4px 14px}
+footer{color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+/* editor sketch */
+.ide{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;overflow:hidden;font:.84rem/1.55 var(--mono);max-width:720px}
+.ide .bar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.74rem}
+.ide pre{margin:0;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ide .hint{display:block;border-left:3px solid var(--accent);background:var(--accent-soft);padding:2px 8px;margin:2px 0;font-family:var(--body);font-size:.85rem}
+.ide .warn{border-color:var(--amber);background:var(--amber-soft)}
+.ide .status{padding:5px 12px;border-top:1px solid var(--line);font-size:.74rem;color:var(--accent)}
+</style>
+
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <div class="eyebrow">My Assistant · plan for review · 24 Oct 2026</div>
+  <h1>IDE link: the tutor and interviewer see your editor</h1>
+  <p class="lede">You open a practice project in VS Code or Cursor and link it to a tutor, workshop or interview session. From then on the assistant can read what you've written in that folder, the errors your editor shows, and what changed since the last step. It gives instructions in terms of files and classes, checks a class when you say you're done, and notices when you seem stuck, then asks you a question instead of writing the code. No more copy-pasting into the chat.</p>
+  <p class="meta">Plan only, nothing is built. Backend and editor extension are ours, with a UI handoff for Codex. Decisions are at the end.</p>
+  <nav class="toc" aria-label="Contents">
+    <a href="#verdict">Is it possible?</a><a href="#options">The options</a><a href="#pick">Where to start</a><a href="#example">An LLD session</a><a href="#sees">What it sees</a><a href="#tutor">Tutor</a><a href="#interview">Interviewer</a><a href="#stuck">Noticing you're stuck</a><a href="#privacy">Privacy</a><a href="#limits">Limits</a><a href="#backend">Backend</a><a href="#extension">The extension</a><a href="#ui">UI handoff</a><a href="#build">Build order</a><a href="#decisions">Decisions</a>
+  </nav>
+</header>
+
+<section id="verdict">
+  <div class="eyebrow">Short answer</div>
+  <h2>Yes, it's possible, and most of the hard parts already exist</h2>
+  <div class="verdict">
+    <p><strong>It's feasible, with a well-trodden pattern.</strong> Editors like VS Code let a small extension read open files, notice saves and edits, read the editor's error list and the git diff, and show messages, side panels and inline notes. That's exactly how tools like GitHub Copilot and Claude Code's own IDE integration see your code. Our extension would do the same and send it to the app already running on your Mac at <code>127.0.0.1</code>, so nothing goes over the internet except what a model turn needs.</p>
+    <p><strong>The assistant side is mostly built.</strong> Workshop Partner already has steps, acceptance checks, three hint levels and a reviewer that must quote your code. The DSA partner already has tutor and interview modes, hint ladders and a "never write it for him" stance. Interview practice already has LLD rounds, timers and quoted rubric scores. The Chrome extension already solved pairing a device with a revocable key. What's new is the pipe from the editor into those sessions, plus "stuck" detection.</p>
+    <p><strong>Support differs by editor.</strong> VS Code and Cursor are strong (one extension covers both, plus Windsurf). JetBrains is just as capable but needs a separate plugin in Kotlin. Zed is the weakest: its extension system can't watch your typing, so there it falls back to watching saved files.</p>
+  </div>
+</section>
+
+<section id="options">
+  <div class="eyebrow">Every route I looked at</div>
+  <h2>The realistic options</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Route</th><th>What it can see</th><th>Editors</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td class="n">A. Editor extension</td><td>Unsaved text as you type, which file and line you're on, the editor's errors and warnings, git diff. Can show a side-panel chat, status bar, inline hints on lines.</td><td>VS Code, Cursor, Windsurf (same <code>.vsix</code> file, installed from disk, no store)</td><td><span class="yes">Start here.</span> Richest signal, smallest build, and it's the same JavaScript as the Chrome extension.</td></tr>
+      <tr><td class="n">B. Watched folder</td><td>Saved files only, plus git diff. No errors list, no cursor, nothing until you save.</td><td>Every editor, including Zed, JetBrains, Vim</td><td><span class="yes">Build as the fallback.</span> Cheap, because the app already scans folders for sources.</td></tr>
+      <tr><td class="n">C. JetBrains plugin</td><td>Everything route A sees, and more (IntelliJ understands Java deeply).</td><td>IntelliJ IDEA, PyCharm and the rest</td><td><span class="part">Later, if you practise Java in IntelliJ.</span> A second codebase in Kotlin with its own build. Folder watch covers it until then.</td></tr>
+      <tr><td class="n">D. Language server (LSP)</td><td>Every editor sends a language server the file text on open, edit and save, and shows the hints it sends back as squiggles.</td><td>Most editors, in theory</td><td><span class="part">Later, only for Zed inline hints.</span> Each editor wires language servers up differently (Zed needs its own small extension to start one), and it's built for compilers, not chat, so it's fiddly.</td></tr>
+      <tr><td class="n">E. MCP</td><td>MCP lets an editor's own AI (Cursor's agent, Copilot) call tools. It points the wrong way: it would let Cursor's AI read our app, not let our tutor read your editor.</td><td>Cursor, VS Code, Zed</td><td><span class="no">Not for this.</span> It would also invite the editor's AI to write the solution for you, which is the opposite of the goal.</td></tr>
+      <tr><td class="n">F. VS Code chat participant</td><td>A built-in chat hook, but only inside GitHub Copilot Chat. Cursor doesn't have it.</td><td>VS Code with Copilot</td><td><span class="no">No.</span> Our own side panel works everywhere and keeps your model and budget settings.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="pick">
+  <div class="eyebrow">Recommendation</div>
+  <h2>Start with one VS Code/Cursor extension, plus folder watch for everything else</h2>
+  <p>One small extension gives you the full experience in VS Code and Cursor. The watched-folder mode, built into the app, gives a simpler "check on save" experience in Zed or IntelliJ with no plugin at all. If you end up living in IntelliJ for Java practice, the JetBrains plugin is the next step; it can talk to exactly the same backend, because the backend doesn't care which editor is on the other end.</p>
+  <p class="note">One thing I need from you: which editor you'd actually use for practice. If it's IntelliJ for Java, the order changes (decision 1).</p>
+</section>
+
+<section id="example">
+  <div class="eyebrow">What it feels like</div>
+  <h2>An LLD session: parking lot, in the tutor's hands</h2>
+  <p>Made-up example. You start the Workshop "Parking lot (LLD)" from the app, open an empty folder in Cursor and run <em>Assistant: Link this folder</em>. The side panel shows step 1.</p>
+  <div class="flow">
+    <div><strong>Step 1, given in editor terms.</strong> "Create <code>model/Vehicle.java</code> as an abstract class and <code>Car</code>, <code>Bike</code>, <code>Truck</code> beside it. Each vehicle knows its size. No parking logic yet." The step lists those four files; each ticks off as you create it, with no model call.</div>
+    <div><strong>You write, it stays quiet.</strong> It only reads. Nothing is said while you're making progress.</div>
+    <div><strong>You stop for six minutes on <code>ParkingSpot</code>,</strong> after deleting and retyping the same <code>canFit</code> method twice. The status bar shows "Want a nudge?" You click it. The tutor reads the file and asks: "What does a spot need to know about a vehicle to decide if it fits? Do you want the spot to ask the vehicle, or the vehicle to ask the spot?"</div>
+    <div><strong>You click "Check this step" above the class.</strong> The reviewer quotes your code against the step's checks, and the notes appear on the lines they're about.</div>
+  </div>
+  <div class="ide" role="figure" aria-label="Sketch of the editor with the tutor's inline notes">
+    <div class="bar"><span>model/ParkingSpot.java</span><span>Workshop · Parking lot · step 2 of 6</span></div>
+<pre>public class ParkingSpot {
+    private final SpotSize size;
+    private Vehicle vehicle;
+<span class="hint">✓ Check 1 met: the spot keeps its own size and current vehicle.</span>
+    public boolean canFit(Vehicle v) {
+        return v.getSize() == size;
+<span class="hint warn">◐ Check 3 partly: a bike should fit a large spot too. What does "fits" mean when sizes differ?</span>
+    }
+}</pre>
+    <div class="status">◉ Assistant: linked · 2 of 3 checks · hints used 1</div>
+  </div>
+  <p>The notes are hints from the reviewer, never edits. The extension has no way to change your files at all (see <a href="#extension">the extension</a>).</p>
+</section>
+
+<section id="sees">
+  <div class="eyebrow">Signals</div>
+  <h2>What the assistant can see, and when</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Signal</th><th>When it's sent</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td class="n">File list</td><td>On link, and when files are added or removed. Names only.</td><td>Ticking off "files to create", knowing the structure.</td></tr>
+      <tr><td class="n">File contents</td><td>On save, and for the file you're in after 20 seconds idle (only what changed).</td><td>Checks, and answering "look at my code".</td></tr>
+      <tr><td class="n">Errors and warnings</td><td>When your editor's list changes, for linked files only.</td><td>"Same compile error for 3 saves" counts as stuck; the tutor can explain an error without fixing it.</td></tr>
+      <tr><td class="n">Changes since a point</td><td>Worked out in the app from the stored versions (and git, if the folder is a repo).</td><td>"What did you change since the last check?"</td></tr>
+      <tr><td class="n">Activity summary</td><td>Small counts every minute while you're working: edits, deletes, undo bursts, idle time, large pastes.</td><td>Stuck detection and, in interviews, noting a big paste. Never keystrokes.</td></tr>
+      <tr><td class="n">Your selection</td><td>Only when you right-click and choose "Ask about this".</td><td>Pointed questions about a few lines.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The model doesn't get all of this on every turn. Each turn gets a short block (current step, file list, the file you're in, current errors) and read-only tools to open other files or a diff if it needs them. That keeps cost and prompt size down, the same way the DSA session block works today.</p>
+</section>
+
+<section id="tutor">
+  <div class="eyebrow">Tutor and workshop</div>
+  <h2>How the tutor uses it</h2>
+  <ul>
+    <li><strong>Instructions in editor terms.</strong> Workshop steps get an optional "files" list: path plus one line on what goes there, never code. The planner prompt gains that field; the existing rule that every check must be readable without running anything stays.</li>
+    <li><strong>"Check this step" or "Check this class".</strong> A command, and a small link above each class or function. It submits the exact files (or just that class) as a workshop submission of a new kind <code>ide</code>, and the existing reviewer runs. Its quotes are already verified against the submission; now they're also mapped to line numbers so they can show inline.</li>
+    <li><strong>Hints stay a ladder.</strong> Nudge, pointer, worked step, same as today, and they count in the debrief. The worked step is an outline, not the code.</li>
+    <li><strong>DSA practice too.</strong> In a DSA session, "Plan, then code" can read your solution file instead of a paste. Everything else in the DSA flow is unchanged, including you reporting LeetCode's verdict.</li>
+    <li><strong>Plain chats.</strong> Any study chat can be linked to a folder, so "why is this wrong?" works without pasting.</li>
+  </ul>
+</section>
+
+<section id="interview">
+  <div class="eyebrow">Interviewer</div>
+  <h2>How the interviewer uses it</h2>
+  <ul>
+    <li><strong>LLD and coding rounds in your editor.</strong> The interviewer gives the brief ("design a parking lot: classes and their responsibilities, in Java"), the timer runs as it does now, and your code is the answer instead of a typed description.</li>
+    <li><strong>Two styles, like real interviews.</strong> <em>Shared screen</em>: the interviewer sees your code as you go, like CoderPad, and may ask about a choice mid-way ("why is <code>Vehicle</code> abstract?"). <em>Submit at the end</em>: it sees nothing until you say "done".</li>
+    <li><strong>No hints unless asked,</strong> and asking is recorded, as in interview mode now.</li>
+    <li><strong>Feedback quotes your code.</strong> The rubric scores quote the class or method they're about, and show on those lines afterwards.</li>
+    <li><strong>Large pastes are noted,</strong> only in interview mode, as a fact ("40 lines pasted at 12:14"), not an accusation. It's your practice; it just keeps the score honest.</li>
+  </ul>
+</section>
+
+<section id="stuck">
+  <div class="eyebrow">The hardest part</div>
+  <h2>Noticing you're stuck, without nagging</h2>
+  <p>This is the part with the most judgement in it, so it's cautious by default. The extension works out simple signals on your Mac. The app decides whether to offer help.</p>
+  <div class="two">
+    <div class="panel"><h3>Signals (any one)</h3><ul>
+      <li>The file is open and focused but nothing meaningful changed for 5 minutes.</li>
+      <li>The same error survives 3 saves.</li>
+      <li>The same few lines are deleted and rewritten twice or more.</li>
+      <li>You've been on one step much longer than its size suggests.</li>
+    </ul></div>
+    <div class="panel"><h3>What happens</h3><ul>
+      <li>A quiet "Want a nudge?" in the status bar. Nothing pops up over your code.</li>
+      <li>If you click, the tutor reads the file and asks one question about where you are.</li>
+      <li>At most one offer every 10 minutes and 3 an hour. Ignored offers back off.</li>
+      <li>Off in interview mode (an interviewer doesn't rescue you), unless you ask.</li>
+    </ul></div>
+  </div>
+  <p>The offer itself costs nothing; a model call happens only when you click. Thresholds are settings, and the first live week will tell us if 5 minutes is right.</p>
+</section>
+
+<section id="privacy">
+  <div class="eyebrow">Privacy</div>
+  <h2>Only the folder you link, only while you say so</h2>
+  <ul>
+    <li><strong>Nothing until you link a folder.</strong> Installing the extension does nothing by itself. Linking is per folder and per session; other folders and windows are never read.</li>
+    <li><strong>Always visible.</strong> A status bar item shows "Assistant: linked" whenever anything is being read, and one click pauses it.</li>
+    <li><strong>Never sent:</strong> anything your <code>.gitignore</code> ignores, <code>.env</code> files, keys and certificates, <code>node_modules</code> and build output, binaries, files over 200 KB. You can add your own exclusions.</li>
+    <li><strong>A separate key per editor,</strong> stored in the editor's secure storage, hashed in the app, revocable in Settings like capture devices. That key can only send to linked folders and read its own session, nothing else in the app.</li>
+    <li><strong>Stays on the Mac.</strong> Extension to app is loopback only. The one thing that leaves is the part of your code a model turn includes, sent to the model provider you've chosen, like any chat message today. With a local model, nothing leaves.</li>
+    <li><strong>Kept briefly.</strong> Stored file versions are deleted 30 days after the session ends; the quotes inside reviews and feedback stay, as they do now.</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <div class="eyebrow">Honest limits</div>
+  <h2>What it won't do</h2>
+  <ul>
+    <li><strong>It doesn't run your code.</strong> Same stance as Workshop and DSA: it reads and reasons, you run. Your editor's own errors list fills part of the gap. Letting you trigger your tests and share the result is a possible later step (decision 7).</li>
+    <li><strong>It's only as good as your editor's errors.</strong> Java errors need the Java extension installed; without it, the error signal is empty.</li>
+    <li><strong>It won't write code for you,</strong> and neither should your editor during practice. Cursor Tab or Copilot would quietly do the work, so the extension warns when AI completions are on in a linked folder (decision 9). It can't turn them off for you.</li>
+    <li><strong>Stuck detection will be wrong sometimes.</strong> Five quiet minutes might be thinking on paper. That's why it offers rather than interrupts.</li>
+    <li><strong>Zed and IntelliJ get less</strong> until they have their own plugin: saved files and git only, so no live "stuck" signals and no inline notes; feedback appears in the app or side chat instead.</li>
+    <li><strong>Large projects.</strong> It's built for practice-sized folders (a few hundred files). It reads what the step needs, not a whole codebase.</li>
+  </ul>
+</section>
+
+<section id="backend">
+  <div class="eyebrow">Backend</div>
+  <h2>Backend mechanics</h2>
+  <p>A new module <code>src/assistant/ide/</code>, migration 1070, following the capture and DSA patterns.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Piece</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="n">ide_devices</td><td>Per-editor keys, hashed, revocable, at most 10. Same code shape as <code>capture_tokens</code>; the bearer auth allows only the <code>/ide/*</code> routes.</td></tr>
+      <tr><td class="n">ide_links</td><td>A folder (label, root, mode: extension or watch), its exclusions, and what it's attached to: a workshop, DSA session, interview session or thread. State: linked, paused, ended.</td></tr>
+      <tr><td class="n">ide_files</td><td>Latest text and hash per file, plus up to 20 earlier versions per file for diffs, capped per link. Text only, compressed.</td></tr>
+      <tr><td class="n">ide_events</td><td>Saves, error-list changes, activity summaries, stuck signals, nudge offers and answers, checks. Read back by the debrief.</td></tr>
+      <tr><td class="n">Routes</td><td><code>POST /ide/pair</code>, <code>/ide/links</code>, <code>/ide/links/{id}/sync</code> (batched file changes and errors), <code>/ide/links/{id}/activity</code>, <code>/ide/links/{id}/check</code>, <code>GET /ide/links/{id}/state</code> (current step, notes to show). The side panel uses the existing conversation routes with the same key, limited to the linked thread.</td></tr>
+      <tr><td class="n">Agent tools</td><td>Read-only: <code>ide_tree</code>, <code>ide_read_file</code> (with line ranges), <code>ide_diff</code> (since link, last check, or a step), <code>ide_problems</code>. Given only to roles in a linked thread.</td></tr>
+      <tr><td class="n">Context block</td><td>Added beside the DSA block: step, file list, the active file trimmed around your cursor, current errors. Budgeted to about 1,500 tokens.</td></tr>
+      <tr><td class="n">Nudge policy</td><td><code>ide_nudge</code> on the light model: returns one question and the hint rung it represents; rejected if it contains a code block longer than one line.</td></tr>
+      <tr><td class="n">Reviews</td><td>Workshop submission kind <code>ide</code>; quotes mapped to file and line. Interview answers can be a linked folder snapshot.</td></tr>
+      <tr><td class="n">Folder watch</td><td>For other editors: <code>watchfiles</code> on the linked root, saves only, same exclusions and sync path. Reuses the folder scanner's "inside the folder only, no symlinks out" rules.</td></tr>
+      <tr><td class="n">Retention</td><td>A cleanup job drops file versions 30 days after a link ends.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="extension">
+  <div class="eyebrow">Extension</div>
+  <h2>The VS Code / Cursor extension</h2>
+  <ul>
+    <li>Plain TypeScript, in <code>ide-extension/</code> next to the Chrome extension, packaged as a <code>.vsix</code> you install with "Install from VSIX". No marketplace account.</li>
+    <li>Commands: Pair with assistant, Link this folder, Pause, Check this step, Check this class, Ask about this selection, Open the session in the app.</li>
+    <li>Side panel: the session's chat and current step, built by us (it's small and lives in the extension). Status bar: linked, paused or offline.</li>
+    <li>Inline notes use the editor's comment and hint display, labelled "Assistant", cleared on the next check.</li>
+    <li><strong>Read-only by construction:</strong> the extension never calls the APIs that edit files, and a test fails the build if those calls appear anywhere in it.</li>
+    <li>Works offline: if the app isn't running, it shows "offline" and sends nothing; it doesn't queue your code up.</li>
+    <li>Tested with unit tests on the signal logic, and the VS Code test runner in a headless editor if the container can download one; otherwise you try it on the Mac (one of the open items).</li>
+  </ul>
+</section>
+
+<section id="ui">
+  <div class="eyebrow">For Codex</div>
+  <h2>UI handoff (web app)</h2>
+  <p>Handoff section 14 in <code>docs/build/</code>, written when the backend lands.</p>
+  <ul>
+    <li><strong>Settings, Editors:</strong> pair a device (shows a one-time code to paste into the editor), list and revoke, nudge settings (on/off, minutes before offering, hourly cap), exclusions.</li>
+    <li><strong>Session pages</strong> (Workshop, DSA, Interview): a "Linked to ~/practice/parking-lot · Cursor" chip with Pause and Unlink, and a "Link a folder" action that explains how.</li>
+    <li><strong>Reviews:</strong> when a submission came from the editor, show file names and line numbers next to each quoted check.</li>
+    <li><strong>Interview setup:</strong> for LLD and coding rounds, choose "In my editor" and the shared-screen or submit-at-end style.</li>
+    <li><strong>Debrief and activity:</strong> nudges taken and pastes noted appear as events, like hints.</li>
+  </ul>
+</section>
+
+<section id="build">
+  <div class="eyebrow">Order</div>
+  <h2>Build order</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Phase</th><th>What</th><th>Ends with</th></tr></thead>
+    <tbody>
+      <tr><td class="n">E1</td><td>Backend: devices, links, file sync, exclusions, read tools, context block</td><td>Tests that a linked thread can read files and an unlinked one can't</td></tr>
+      <tr><td class="n">E2</td><td>Extension: pair, link, status bar, save/idle sync, errors, pause, read-only guard</td><td>A <code>.vsix</code> you install on the Mac</td></tr>
+      <tr><td class="n">E3</td><td>Tutor: workshop files list, Check this step/class, inline notes, DSA code from file, side panel chat</td><td>The parking-lot example working in demo mode</td></tr>
+      <tr><td class="n">E4</td><td>Stuck signals and nudges, with caps and back-off; debrief reads the events</td><td>Demo evals for "nudge has no code" and "no nudge while progressing"</td></tr>
+      <tr><td class="n">E5</td><td>Interviewer: LLD and coding rounds in the editor, two styles, paste notes</td><td>A demo LLD round with quoted feedback</td></tr>
+      <tr><td class="n">E6</td><td>Folder watch for Zed, IntelliJ and others</td><td>"Check on save" without a plugin</td></tr>
+      <tr><td class="n">Later</td><td>JetBrains plugin, Zed language-server hints, you-triggered test runs</td><td>Only if you want them after using E1-E6</td></tr>
+    </tbody>
+  </table></div>
+  <p>Built in demo mode like everything else; the real test is you using it on the Mac with a live model.</p>
+</section>
+
+<section id="decisions">
+  <div class="eyebrow">Your call</div>
+  <h2>Decisions and recommendations</h2>
+  <div class="decisions">
+    <div class="decision"><div class="num">1</div><div class="q">Which editor first</div><div class="rec">One extension for VS Code and Cursor, plus folder watch for everything else. Tell me which editor you'd practise in.</div><div class="alt">Alternative: if you'd practise Java in IntelliJ, build the JetBrains plugin first instead. Bigger build.</div></div>
+    <div class="decision"><div class="num">2</div><div class="q">How often it reads</div><div class="rec">On save, plus the file you're in after 20 seconds idle.</div><div class="alt">Alternatives: saves only (simpler, but it can't tell you're stuck before you save), or near-live (more data, no real gain).</div></div>
+    <div class="decision"><div class="num">3</div><div class="q">Stuck nudges</div><div class="rec">A quiet offer after 5 minutes, at most 3 an hour, off in interviews.</div><div class="alt">Alternatives: the tutor speaks up in the side chat on its own, or no stuck detection at all (you ask when you want help).</div></div>
+    <div class="decision"><div class="num">4</div><div class="q">Where you chat</div><div class="rec">A side panel inside the editor, on the same thread as the app.</div><div class="alt">Alternative: the editor only links you to the web app. Less to build, but you'd switch windows all the time.</div></div>
+    <div class="decision"><div class="num">5</div><div class="q">Interviewer view</div><div class="rec">Offer both, defaulting to shared screen for LLD and submit-at-end for DSA.</div><div class="alt">Alternative: always submit-at-end, the simplest.</div></div>
+    <div class="decision"><div class="num">6</div><div class="q">Large pastes</div><div class="rec">Noted in interview mode only, as a plain fact.</div><div class="alt">Alternative: never noted.</div></div>
+    <div class="decision"><div class="num">7</div><div class="q">Running code</div><div class="rec">Keep "reads, doesn't run". Revisit a "share my test results" button after you've used it.</div><div class="alt">Alternative: in this build, a button that runs your own test command and shares the output.</div></div>
+    <div class="decision"><div class="num">8</div><div class="q">Zed and JetBrains</div><div class="rec">Folder watch now; native plugins later only if you use them.</div><div class="alt">Alternative: build the Zed language-server bridge in this plan too.</div></div>
+    <div class="decision"><div class="num">9</div><div class="q">AI completions in practice folders</div><div class="rec">Warn once when Copilot or Cursor Tab is on in a linked folder.</div><div class="alt">Alternative: say nothing.</div></div>
+    <div class="decision"><div class="num">10</div><div class="q">Keeping your code</div><div class="rec">File versions deleted 30 days after a session ends; quotes in feedback kept.</div><div class="alt">Alternatives: delete at session end, or keep until you delete them.</div></div>
+  </div>
+  <p>If these look right, say "go" (or name the ones to change, and tell me your editor). Nothing is built until then.</p>
+</section>
+
+<footer>Checked against my-assistant main e070107: Workshop Partner (<code>learning/workshops.py</code>), DSA sessions (<code>dsa/sessions.py</code>), interview LLD rounds (<code>interview/sessions.py</code>), capture keys (<code>capture/service.py</code>), folder scanning (<code>sources/folders.py</code>).</footer>
+
+</div>

@@ -1,0 +1,15 @@
+name = "ide-nudge-with-code-is-rejected"
+description = "A nudge that writes the line for him is refused; he gets a plain question instead."
+policy = "ide_nudge"
+tags = ["ide"]
+inputs = {  }
+say = '''The same editor error has survived several saves.
+
+Editor problems:
+- model/ParkingSpot.java:4 SpotSize cannot be resolved to a type'''
+script = '''
+{"question": "Add this file:\n```java\npublic enum SpotSize { SMALL, MEDIUM, LARGE }\n```\nDoes that fix it?", "rung": "pointer"}
+'''
+expect = [
+  { rejected = "the nudge contains code" },
+]

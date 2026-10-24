@@ -50,6 +50,7 @@ REQUIRED = {
     "dsa_brief",
     "dsa_recap",
     "debrief",
+    "ide_nudge",
 }
 
 
@@ -72,6 +73,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "debrief",
         "day_note",
         "week_note",
+        "ide_nudge",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {

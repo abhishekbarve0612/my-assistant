@@ -300,3 +300,68 @@ History and the log
   quote, note}`. Useful for a "What the debrief saw" page; not needed for the first version.
 
 Telegram needs nothing: the morning message gains "Went well: …" and "Today's focus: …".
+
+## 14. IDE link (added 2026-10-24)
+
+The tutor and interviewer can read one practice folder in his editor. The VS Code/Cursor
+extension (`ide-extension/`, ours) does the editor side, including its own side panel; the
+web app needs the screens below. Backend in `src/assistant/ide/`; plan at
+https://claude.ai/artifact/MtUotTfy4guoezg6BEKcyY. All routes are under `/api/v1`, signed in
+as usual (the editor's bearer key is only for the extension).
+
+Settings > Editors (new section)
+- Pair: `POST /ide/devices {name}` -> `{id, name, code: "K7Q2-M9XP", expires_at}`. Show the
+  code large, with "Type this into the editor: Assistant: Pair with the assistant" and a
+  ten-minute countdown. The code is shown once; refresh the list to see the editor appear.
+- List: `GET /ide/devices` -> `[{id, name, editor, created_at, paired_at, last_used_at}]`.
+  Unpair: `DELETE /ide/devices/{id}` (its links pause at once).
+- Nudges: `GET /ide/settings` / `PUT /ide/settings {nudges?, stuck_minutes? (2-30),
+  hourly_cap? (1-6), excludes? [glob], keep_days? (0-365)}`. Copy: "Offer a nudge when I seem
+  stuck" (switch), "after N minutes", "at most N an hour", "Never send these files" (extra
+  patterns; .env, keys, build output and .gitignore entries are never sent anyway), "Delete
+  copies of my files N days after a session ends".
+- Install help: link to `ide-extension/README.md` steps (build the .vsix, Install from VSIX).
+
+Linked folder chip (Workshop, DSA session, Interview, and study chat pages)
+- `GET /ide/links/for/{kind}/{target_id}` (kind: workshop|dsa|interview|thread) ->
+  `{link: null | Link}`.
+- Link: `{id, label, mode (extension|watch), root_path, state (linked|paused|ended), target:
+  {kind, id}, workspace_id, thread_id, view (shared|at_end), revealed, device: {name, editor}
+  | null, files, active_path, problems: [{path, line, severity, message}], excludes,
+  last_sync_at, created_at, ended_at}`.
+- Chip text: "Linked to parking-lot · Cursor · read only" (paused: "paused"). Actions: Pause
+  `POST /ide/links/{id}/pause`, Resume `/resume`, Unlink `/end`.
+- No link: a quiet "Work in your editor" action explaining: VS Code/Cursor, run "Assistant:
+  Link this folder"; other editors, "Watch a folder" (below).
+- A workshop link has its own tutor chat (`thread_id`); offer "Open the editor chat".
+- State for a richer view: `GET /ide/links/{id}/state` -> `{link, step: null | {id, workshop,
+  ordinal, total, title, task, checks, files: [{path, purpose, exists}], hints_used,
+  hints_total}, check: null | {at, scope, turn_id, state?, summary?, met?, of?}, notes:
+  [{check, result (met|partly|not_met), message, path|null, line|null, end_line|null}],
+  offer, nudge: null | {question, rung, wording, at}, running_turn_id, watching}`.
+- Files viewer (optional): `GET /ide/links/{id}/files` and `GET /ide/links/{id}/file?path=`.
+
+Watch a folder (Zed, IntelliJ, others)
+- `POST /ide/watch {target_kind, target_id, label, root_path, view?, excludes?, request_id}`.
+  `root_path` is the folder's full path on the Mac; a whole disk, home or the app's data
+  folder is refused (422 with a message to show).
+- Checks for a watched folder come from the web app: `POST /ide/links/{id}/checks {scope:
+  "step"|"file"|"class", path?, symbol?, start_line?, end_line?, request_id}`. A "Check my
+  step" button on the workshop page when its link is a watch link. Workshop checks return
+  `{submission_id}`; the review lands like any workshop submission.
+
+Workshop steps
+- Steps can carry `files: [{path, purpose}]` (planned by the model or written by him:
+  `POST /workspaces/{id}/workshops` step objects accept `files`). Show them under the task as
+  a checklist; with a link, `state.step.files[].exists` ticks them.
+- A submission from the editor has `kind: "file"`, `filename` = the path or "N files", and
+  content as `=== path ===` blocks. Show each block as its own file with line numbers; the
+  review quotes map to lines via `state.notes` while the link is live.
+
+Interview setup (LLD and coding rounds)
+- When an interview is linked, show "In your editor · shared as you go" (`view: shared`, the
+  default for LLD) or "In your editor · seen when you're done" (`at_end`, the default for DSA).
+  The choice is made when linking (`view` on `POST /ide/links`), so a setup toggle can pass it
+  through the editor later; for now show it read-only.
+- Long pastes in an interview are noted for the interviewer as facts (`ide_events` kind
+  `paste`); nothing to show yet.

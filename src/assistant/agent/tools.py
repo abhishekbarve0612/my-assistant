@@ -80,6 +80,10 @@ _STUDY = frozenset(
         "run_lab",
         "open_problem",
         "start_practice",
+        # The linked editor folder (ide/), offered only when this thread has one.
+        "ide_files",
+        "ide_read_file",
+        "ide_diff",
     }
 )
 ROLE_TOOLS: dict[str, frozenset[str]] = {
@@ -88,7 +92,16 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "coach": _STUDY,
     "mentor": frozenset(_DAY | {"save_reflection", "search_conversations", "propose_about_me"}),
     "interviewer": frozenset(
-        {"record_attempt", "raise_flag", "suggest_case", "case_result", "record_check"}
+        {
+            "record_attempt",
+            "raise_flag",
+            "suggest_case",
+            "case_result",
+            "record_check",
+            "ide_files",
+            "ide_read_file",
+            "ide_diff",
+        }
     ),
     # DSA practice (dsa/): the tutor records steps, hints, cases and judgements.
     "dsa_tutor": frozenset(
@@ -101,6 +114,9 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
             "save_bookmark",
             "propose_memory",
             "set_reminder",
+            "ide_files",
+            "ide_read_file",
+            "ide_diff",
         }
     ),
     "thinking_partner": frozenset(
@@ -863,6 +879,10 @@ def default_registry(services) -> ToolRegistry:
         from assistant.dsa.tools import dsa_tools
 
         tools += dsa_tools(services)
+    if hasattr(services, "ide"):
+        from assistant.ide.tools import ide_tools
+
+        tools += ide_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

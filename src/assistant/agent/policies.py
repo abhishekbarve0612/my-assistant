@@ -396,9 +396,22 @@ SCHEMAS: dict[str, dict] = {
                             "items": _text(800),
                         },
                         "reference": _text(4_000),
-                    }
+                        # Optional: files to create, for a step done in his editor.
+                        "files": {
+                            "type": "array",
+                            "maxItems": 8,
+                            "items": _object({"path": _text(200), "purpose": _text(200)}),
+                        },
+                    },
+                    required=["title", "task", "checks", "hints", "reference"],
                 ),
             }
+        }
+    ),
+    "ide_nudge": _object(
+        {
+            "question": _text(400),
+            "rung": {"type": "string", "enum": ["nudge", "pointer"]},
         }
     ),
     "workshop_review": _object(
@@ -554,6 +567,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
     "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
+    # A question for him when he seems stuck in his editor; never code (ide/nudges.py).
+    "ide_nudge": ("ide_nudge", "light", 300, "tutor", False),
     # Sees only the thread's own messages, never other records.
     "thread_summary": ("thread_summary", "background", 800, "tutor", False),
     # The owner's mail is personal; only extracted fields are kept (V4 task J).
@@ -663,7 +678,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     interview_feedback {dimensions, questions: {id: {answer, question}}} (squashed text);
     misconceptions {evidence: {label: squashed text}}; exercise {format, citable};
     exercise_grade {answer} (squashed); answer_rewrite {answer} (squashed);
-    workshop_plan {}; workshop_review {submission (squashed), checks (count)};
+    workshop_plan {}; workshop_review {submission (squashed), checks (count)}; ide_nudge {};
     feedback {answer}; recall {location_ids}; note_review {note_text,
     location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
@@ -729,6 +744,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         problems += _workshop_plan_problems(data)
     elif name == "workshop_review":
         problems += _workshop_review_problems(data, inputs)
+    elif name == "ide_nudge":
+        problems += _ide_nudge_problems(data)
     elif name == "answer_rewrite":
         if squash(data["improved_answer"]) == inputs["answer"]:
             problems.append("the improved answer is the same as the original")
@@ -856,6 +873,9 @@ def _workshop_plan_problems(data: dict) -> list[str]:
         hints = [squash(h) for h in step["hints"]]
         if len(set(hints)) != len(hints) or not all(hints):
             problems.append(f"steps[{i}] hints are not three different hints")
+        for j, item in enumerate(step.get("files", [])):
+            if item["path"].startswith(("/", "~")) or ".." in item["path"].split("/"):
+                problems.append(f"steps[{i}].files[{j}] is not a path inside the project")
         reference = squash(step["reference"])
         if len(reference) >= 40 and (reference in squash(step["task"]) or reference in hints[0]):
             problems.append(f"steps[{i}] gives the reference away before he asks")
@@ -878,6 +898,22 @@ def _workshop_review_problems(data: dict, inputs: dict) -> list[str]:
             problems.append(f"checks[{i}] is {check['result']} without a quote")
     if not quoted:
         problems.append("the review quotes nothing from the submission")
+    return problems
+
+
+# Code in a nudge: a fenced block, or an inline span long enough to be a line of solution.
+_CODE = re.compile(r"```|`[^`]{30,}`|[;{}]\s*$", re.MULTILINE)
+
+
+def _ide_nudge_problems(data: dict) -> list[str]:
+    question = data["question"]
+    problems = []
+    if _CODE.search(question):
+        problems.append("the nudge contains code; ask a question instead")
+    if len([line for line in question.splitlines() if line.strip()]) > 3:
+        problems.append("the nudge is longer than a short question")
+    if "?" not in question:
+        problems.append("the nudge does not ask him anything")
     return problems
 
 

@@ -24,6 +24,8 @@ from assistant.conversations import summaries as _summaries  # noqa: F401 - the 
 from assistant.core.contracts import OwnerContext
 from assistant.debrief import jobs as debrief_jobs
 from assistant.debrief import service as debrief
+from assistant.ide import nudges as _ide_nudges  # noqa: F401 - the nudge job
+from assistant.ide import watch as _ide_watch  # noqa: F401 - watched folders and retention
 from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews

@@ -337,6 +337,30 @@ interviewer, or a pen-and-paper round. No account or key is needed, and no cooki
 3. `ASSISTANT_LEETCODE_DAILY_LIMIT` (default 30) caps fetches a day; after a block the app
    waits an hour before trying again.
 
+## 13. Your editor: the IDE link
+
+The tutor and interviewer can read one practice folder while you work in it, check a step or a
+class, and offer a nudge when you seem stuck. They read; they never change your files.
+
+1. VS Code or Cursor: build and install the extension (details in `ide-extension/README.md`):
+
+   ```sh
+   python3 ide-extension/scripts/package_vsix.py
+   ```
+
+   Then Command Palette > **Extensions: Install from VSIX...** and pick
+   `ide-extension/assistant-ide-link-1.0.0.vsix`.
+2. In the assistant, Settings > Editors > **Pair an editor** shows a one-time code. In the
+   editor run **Assistant: Pair with the assistant** and type it.
+3. Open a practice folder and run **Assistant: Link this folder**; pick the workshop, DSA
+   session, interview or study chat.
+4. Zed, IntelliJ and others: link a watched folder from the app instead (`POST
+   /api/v1/ide/watch` with the folder's full path, or the Editors screen once it's built). The
+   worker reads saved files every few seconds.
+
+Nudge timing and extra exclusions are in Settings > Editors (`GET/PUT /api/v1/ide/settings`).
+For practice, turn off Copilot or Cursor Tab completions in the linked folder.
+
 ## Is it working?
 
 - `GET /api/v1/maintenance/health` repeats the startup checks: database integrity, SQLite FTS5

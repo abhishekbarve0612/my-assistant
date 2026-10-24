@@ -1779,6 +1779,86 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    # The IDE link (ide/): editors paired with a key, folders linked to a practice session,
+    # the text of their files (a few versions each), what happened in them, and settings.
+    # Workshop steps may name the files to create.
+    (
+        1070,
+        """
+        CREATE TABLE ide_devices (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            editor TEXT NOT NULL DEFAULT '',
+            token_hash TEXT UNIQUE,
+            pair_hash TEXT UNIQUE,
+            pair_expires_at TEXT,
+            created_at TEXT NOT NULL,
+            paired_at TEXT,
+            last_used_at TEXT,
+            revoked_at TEXT
+        );
+        CREATE TABLE ide_links (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            device_id TEXT REFERENCES ide_devices(id) ON DELETE SET NULL,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+            label TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK (mode IN ('extension', 'watch')),
+            root_path TEXT,
+            target_kind TEXT NOT NULL CHECK (target_kind IN (
+                'workshop', 'dsa', 'interview', 'thread'
+            )),
+            target_id TEXT NOT NULL,
+            view TEXT NOT NULL DEFAULT 'shared' CHECK (view IN ('shared', 'at_end')),
+            revealed INTEGER NOT NULL DEFAULT 1,
+            state TEXT NOT NULL CHECK (state IN ('linked', 'paused', 'ended')),
+            excludes_json TEXT NOT NULL DEFAULT '[]',
+            active_path TEXT,
+            active_line INTEGER,
+            problems_json TEXT NOT NULL DEFAULT '[]',
+            notes_json TEXT NOT NULL DEFAULT '[]',
+            last_sync_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            ended_at TEXT
+        );
+        CREATE INDEX ide_links_owner ON ide_links(owner_id, state);
+        CREATE INDEX ide_links_thread ON ide_links(thread_id);
+        CREATE TABLE ide_files (
+            link_id TEXT NOT NULL REFERENCES ide_links(id) ON DELETE CASCADE,
+            path TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            content BLOB,
+            content_hash TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (link_id, path, revision)
+        );
+        CREATE TABLE ide_events (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            link_id TEXT NOT NULL REFERENCES ide_links(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            data_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX ide_events_link ON ide_events(link_id, created_at);
+        CREATE INDEX ide_events_owner ON ide_events(owner_id, kind, created_at);
+        CREATE TABLE ide_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            nudges INTEGER NOT NULL DEFAULT 1,
+            stuck_minutes INTEGER NOT NULL DEFAULT 5 CHECK (stuck_minutes BETWEEN 2 AND 30),
+            hourly_cap INTEGER NOT NULL DEFAULT 3 CHECK (hourly_cap BETWEEN 1 AND 6),
+            excludes_json TEXT NOT NULL DEFAULT '[]',
+            keep_days INTEGER NOT NULL DEFAULT 30 CHECK (keep_days BETWEEN 0 AND 365),
+            updated_at TEXT NOT NULL
+        );
+        ALTER TABLE workshop_steps ADD COLUMN files_json TEXT NOT NULL DEFAULT '[]'
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

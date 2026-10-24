@@ -1,0 +1,35 @@
+/* Uses the editor's own theme colours, so it reads right in light and dark themes. */
+body { padding: 0 10px 12px; color: var(--vscode-foreground); font: var(--vscode-font-size) / 1.5 var(--vscode-font-family); }
+#app { display: flex; flex-direction: column; gap: 10px; }
+.card { border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #8884)); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.card p, .card h2, .card ol, .card ul { margin: 0; }
+h2 { font-size: 1.05em; }
+.eyebrow { font-size: .78em; text-transform: uppercase; letter-spacing: .06em; color: var(--vscode-descriptionForeground); }
+.muted { color: var(--vscode-descriptionForeground); }
+.bar { display: flex; align-items: center; gap: 6px; padding-top: 8px; }
+.grow { flex: 1; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vscode-testing-iconPassed, #3a3); }
+.dot.paused, .dot.off { background: var(--vscode-descriptionForeground); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button { font: inherit; padding: 3px 10px; border-radius: 3px; border: 1px solid var(--vscode-button-border, transparent); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); cursor: pointer; }
+button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+button.quiet { background: transparent; color: var(--vscode-textLink-foreground); padding: 3px 4px; }
+button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+ul.files, ul.notes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+ul.files li.done .tick { color: var(--vscode-testing-iconPassed, #3a3); }
+ol.checks { padding-left: 1.3em; }
+.note { border-left: 3px solid var(--vscode-descriptionForeground); padding-left: 8px; }
+.note.met { border-color: var(--vscode-testing-iconPassed, #3a3); }
+.note.partly { border-color: var(--vscode-editorWarning-foreground, #c90); }
+.note.not_met { border-color: var(--vscode-editorError-foreground, #c33); }
+.offer, .nudge { border-color: var(--vscode-focusBorder); }
+code { font-family: var(--vscode-editor-font-family); font-size: .92em; }
+a { color: var(--vscode-textLink-foreground); }
+.chat { display: flex; flex-direction: column; gap: 6px; }
+.log { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.msg .who { font-size: .78em; color: var(--vscode-descriptionForeground); }
+.msg .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user .text { background: var(--vscode-input-background); border-radius: 4px; padding: 4px 6px; }
+.msg.streaming .text { opacity: .85; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, #8884); border-radius: 3px; padding: 4px 6px; }
+.error { color: var(--vscode-errorForeground); margin: 0; }

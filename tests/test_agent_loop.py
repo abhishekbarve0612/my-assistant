@@ -471,6 +471,10 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "case_result",
         "record_check",
         "raise_flag",
+        # The linked editor folder (ide/), hidden on turns without one.
+        "ide_files",
+        "ide_read_file",
+        "ide_diff",
     }
 
 
@@ -611,3 +615,25 @@ async def test_what_a_reply_changed_is_listed_with_the_message(db, clock, owner)
     items = service.messages(owner, thread_id)["items"]
     assert items[-1]["actions"] == ["Saved it (id n1, title BFS)"]
     assert items[0]["actions"] == []
+
+
+class _Ide:
+    def __init__(self, linked: bool) -> None:
+        self.is_linked = linked
+
+    def linked(self, ctx, thread_id) -> bool:
+        return self.is_linked
+
+
+async def test_editor_tools_are_offered_only_on_a_thread_with_a_linked_folder(db, clock, owner):
+    set_budget(db, clock, owner)
+    registry = ToolRegistry(
+        [Tool(name, "Read.", SCHEMA, Counter()) for name in ("ide_read_file", "lookup")]
+    )
+    for linked, offered in ((False, {"lookup"}), (True, {"ide_read_file", "lookup"})):
+        model = GatedModel([text("ok"), usage(10, 5), DONE], paid=True)
+        service = make_service(db, clock, model, runner=agent_runner(registry, ide=_Ide(linked)))
+        thread = make_thread(db, clock, owner, "workspace-a")
+        turn_id = service.start(owner, thread, "help", f"r-{linked}")["turn_id"]
+        await asyncio.wait_for(finished(service, turn_id), 10)
+        assert {t.name for t in model.requests[0].tools} == offered

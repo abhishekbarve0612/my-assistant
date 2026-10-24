@@ -1,0 +1,56 @@
+{
+  "name": "assistant-ide-link",
+  "displayName": "Assistant IDE link",
+  "description": "Lets your assistant's tutor and interviewer read one linked practice folder (never change it), check a step or class, and nudge you when you're stuck.",
+  "version": "1.0.0",
+  "publisher": "my-assistant",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Education", "Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": false },
+  "contributes": {
+    "commands": [
+      { "command": "assistant.pair", "title": "Pair with the assistant", "category": "Assistant" },
+      { "command": "assistant.link", "title": "Link this folder", "category": "Assistant" },
+      { "command": "assistant.pause", "title": "Pause reading this folder", "category": "Assistant" },
+      { "command": "assistant.resume", "title": "Resume reading this folder", "category": "Assistant" },
+      { "command": "assistant.unlink", "title": "Unlink this folder", "category": "Assistant" },
+      { "command": "assistant.checkStep", "title": "Check this step", "category": "Assistant" },
+      { "command": "assistant.checkFile", "title": "Check this file", "category": "Assistant" },
+      { "command": "assistant.checkClass", "title": "Check this class (or the selected lines)", "category": "Assistant" },
+      { "command": "assistant.askSelection", "title": "Ask the assistant about this", "category": "Assistant" },
+      { "command": "assistant.nudge", "title": "Ask for a nudge", "category": "Assistant" },
+      { "command": "assistant.openPanel", "title": "Open the side panel", "category": "Assistant" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "assistant.askSelection", "group": "assistant@1" },
+        { "command": "assistant.checkClass", "group": "assistant@2" }
+      ],
+      "commandPalette": [
+        { "command": "assistant.checkClass" }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [ { "id": "assistant", "title": "Assistant", "icon": "media/icon.svg" } ]
+    },
+    "views": {
+      "assistant": [ { "type": "webview", "id": "assistant.panel", "name": "Tutor" } ]
+    },
+    "configuration": {
+      "title": "Assistant",
+      "properties": {
+        "assistant.appUrl": { "type": "string", "default": "http://127.0.0.1:8000", "description": "The assistant's address on this Mac." },
+        "assistant.idleSeconds": { "type": "number", "default": 20, "minimum": 5, "description": "Send the file you're in (unsaved) after this many seconds without typing." },
+        "assistant.warnAboutAiCompletions": { "type": "boolean", "default": true, "description": "Warn once when Copilot or Cursor Tab completions are on in a linked practice folder." }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "package": "python3 scripts/package_vsix.py"
+  }
+}

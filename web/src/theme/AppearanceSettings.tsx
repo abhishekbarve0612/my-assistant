@@ -1,6 +1,7 @@
 import { appearanceStore, THEMES, useAppearance, type ColorMode } from "./appearance";
 import { Icon } from "../ui/Icon";
-import { Link } from "../router";
+import { Button } from "../ui/Button";
+export const OPEN_APPEARANCE = "assistant:open-appearance";
 
 const MODES: { id: ColorMode; label: string; description: string }[] = [
   { id: "light", label: "Light", description: "A bright desk" },
@@ -8,10 +9,10 @@ const MODES: { id: ColorMode; label: string; description: string }[] = [
   { id: "system", label: "System", description: "Follow your device" },
 ];
 
-export function AppearanceSettings() {
+export function AppearanceSettings({ embedded = false }: { embedded?: boolean }) {
   const { theme, mode, resolved, persistence } = useAppearance();
-  return <section className="settings-section appearance" aria-labelledby="settings-appearance">
-    <h2 id="settings-appearance" tabIndex={-1}>Appearance</h2>
+  return <section className="settings-section appearance" aria-labelledby={embedded ? undefined : "settings-appearance"} aria-label={embedded ? "Theme choices" : undefined}>
+    {!embedded && <h2 id="settings-appearance" tabIndex={-1}>Appearance</h2>}
     <p className="section-intro">Choose how your desk feels. Themes change typography, color, shapes and layout. Changes apply immediately on this device.</p>
     <fieldset className="appearance-modes">
       <legend>Color mode</legend>
@@ -40,8 +41,8 @@ export function AppearanceSettings() {
 
 export function AppearanceLink({ compact = false }: { compact?: boolean }) {
   const { theme } = useAppearance();
-  return <Link to="/settings#settings-appearance" className={compact ? "button icon-button appearance-shortcut" : "rail-link appearance-shortcut"} aria-label="Appearance">
+  return <Button onClick={() => window.dispatchEvent(new Event(OPEN_APPEARANCE))} className={compact ? "icon-button appearance-shortcut" : "rail-link appearance-shortcut"} aria-label="Appearance" aria-haspopup="dialog">
     <span className="appearance-swatch" aria-hidden="true" />
     {!compact && <><span>Appearance</span><small>{THEMES.find((item) => item.id === theme)?.name}</small></>}
-  </Link>;
+  </Button>;
 }

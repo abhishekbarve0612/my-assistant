@@ -156,3 +156,11 @@ describe("Today", () => {
     expect(within(await plan()).queryByText("Walk 20 minutes")).toBeNull();
   });
 });
+
+it("keeps the plan available and names a failed due-recall read", async () => {
+  renderApp("/today", {}, (fake) => { seed(fake); fake.failNext("GET /recall-items/due", { status: 503 }); });
+  await plan();
+  await screen.findByText("Couldn't load due recall. Your plan is still available.");
+  await userEvent.click(screen.getByRole("button", { name: "Retry due recall" }));
+  await waitFor(() => expect(screen.queryByText("Couldn't load due recall. Your plan is still available.")).toBeNull());
+});

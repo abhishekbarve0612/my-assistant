@@ -32,6 +32,24 @@ from model_fakes import (
 HEADERS = {"X-Assistant-Request": "1"}
 
 
+async def test_history_preserves_the_stored_reply_limit_and_message_positions(db, clock, owner):
+    service = make_service(db, clock, DemoModel())
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn = service.start(owner, thread, "Explain a lock", "history-limit")
+    await finished(service, turn["turn_id"])
+    # A completed event is the durable source of an early-stop reason.
+    with db.write() as conn:
+        conn.execute(
+            "UPDATE turn_events SET payload_json = json_set(payload_json, '$.limited_by', 'length')"
+            " WHERE turn_id = ? AND type = 'completed'",
+            (turn["turn_id"],),
+        )
+    messages = service.messages(owner, thread)["items"]
+    assert messages[-1].get("limited_by") == "length"
+    assert [item.get("ordinal") for item in messages] == [1, 2]
+    assert messages[0].get("limited_by") is None
+
+
 async def test_turns_keep_the_cached_prefix_byte_identical(db, clock, owner):
     bookmarks = iter(["Next: try a lock-free queue.", "Next: compare with a mutex."])
     model = DemoModel()

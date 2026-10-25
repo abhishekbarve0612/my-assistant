@@ -12,7 +12,9 @@ import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
 import { ModelSettings } from "./ModelSettings";
 import { OwnerSettings } from "./OwnerSettings";
-import { AppearanceSettings } from "../../theme/AppearanceSettings";
+import { ReplyNameSettings } from "./ReplyNameSettings";
+import { PhoneSetup } from "./PhoneSetup";
+const loadEditorsSettings = () => import("./EditorsSettings");
 const loadSpendingSettings = () => import("./SpendingSettings");
 const loadSpeechSettings = () => import("./SpeechSettings");
 const loadCaptureSettings = () => import("./CaptureSettings");
@@ -38,33 +40,63 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
   { id: "dry_humour", label: "Dry humour", description: "A little wit now and then, never at your expense." },
 ];
 
+const SETTING_SECTIONS = [
+  ["settings-reply-name", "Your name"], ["settings-models", "Models"], ["settings-voice", "Voice"], ["settings-how-the-assistant-talks-to-you", "Preferences"],
+  ["settings-editors", "Editors"], ["settings-daily-debrief", "Daily debrief"], ["settings-spending", "Spending"], ["settings-web-research", "Web research"], ["settings-source-folders", "Source folders"],
+  ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"],
+] as const;
+
 export function SettingsView({ providerMode, onDataChanged }: { providerMode: Health["provider_mode"]; onDataChanged?: () => void }) {
-  return <section className="page settings">
+  const page = useRef<HTMLElement>(null);
+  const setGroupsOpen = (open: boolean) => {
+    page.current?.querySelectorAll<HTMLDetailsElement>("details[data-settings-group]").forEach(group => { group.open = open; });
+  };
+  return <section ref={page} className="page settings">
     <header className="page-header"><h1>Settings</h1><p>Manage model choices, reply preferences, and spending.</p></header>
-    <nav className="settings-nav" aria-label="Settings sections">
-      <a href="#settings-appearance">Appearance</a>
-      <a href="#settings-models">Models</a><a href="#settings-voice">Voice</a><a href="#settings-how-the-assistant-talks-to-you">Preferences</a><a href="#settings-spending">Spending</a>
-      <a href="#settings-source-folders">Source folders</a><a href="#settings-phone-notifications">Notifications</a>
-      <a href="#settings-google-calendar">Calendar</a><a href="#settings-gmail">Gmail</a>
-      <a href="#settings-capture-from-the-browser">Capture</a><a href="#settings-web-research">Web research</a>
-      <a href="#settings-memory-and-data">Memory and data</a>
-      <a href="#settings-daily-debrief">Daily debrief</a>
-    </nav>
-    <AppearanceSettings />
+    <div className="settings-jump"><Field label="Jump to a setting"><select value="" onChange={event => {
+      const id = event.target.value; const target = document.getElementById(id);
+      if (!target || !page.current?.contains(target)) return;
+      const group = target.closest<HTMLDetailsElement>("details[data-settings-group]"); if (group) group.open = true;
+      window.location.hash = id; target.focus({ preventScroll: true }); target.scrollIntoView({ block: "start" });
+    }}><option value="">Choose a section</option>{SETTING_SECTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field></div>
+    <nav className="settings-nav" aria-label="Settings sections">{SETTING_SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav>
+    <div className="card-actions" aria-label="Settings group controls"><Button onClick={() => setGroupsOpen(false)}>Collapse all settings groups</Button><Button onClick={() => setGroupsOpen(true)}>Expand all settings groups</Button></div>
+    <SettingsGroup title="Assistant" description="Models, voice and reply preferences"><ReplyNameSettings />
     <ModelSettings providerMode={providerMode} />
     <Section title="Voice" intro="Speak a draft or listen to a reply. Spoken voice is separate from the assistant’s reply tone."><DeferredPanel name="voice settings" load={loadSpeechSettings}>{({ SpeechSettings }) => <SpeechSettings />}</DeferredPanel></Section>
     <DeliverySection />
+    </SettingsGroup>
+    <SettingsGroup title="Learning" description="Editors, reflection, spending and research">
+    <Section title="Editors" intro="Manage editor access, file sharing and optional nudges."><DeferredPanel name="editor settings" load={loadEditorsSettings}>{({ EditorsSettings }) => <EditorsSettings />}</DeferredPanel></Section>
     <Section title="Daily debrief" intro="Each morning, look over yesterday's learning feedback and suggest a small focus for today."><DeferredPanel name="debrief settings" load={loadDebriefSettings}>{({ DebriefSettings }) => <DebriefSettings />}</DeferredPanel></Section>
     <Section title="Spending" intro={<>Paid model calls need both limits. The assistant reserves a cost bound before each call and stops at the first limit reached.
       {providerMode === "demo" && " It's in demo mode now, so replies are free placeholders."}</>}><DeferredPanel name="spending settings" load={loadSpendingSettings}>{({ SpendingSettings }) => <SpendingSettings />}</DeferredPanel></Section>
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><DeferredPanel name="research settings" load={loadResearchSettings}>{({ ResearchSettings }) => <ResearchSettings />}</DeferredPanel></Section>
     <SourceFoldersSection />
+    </SettingsGroup>
+    <SettingsGroup title="Connections" description="Phone setup, reminders, mail and browser capture">
+    <PhoneSetup />
     <PhoneNotificationsSection />
     <CalendarSection />
     <Section title="Gmail" intro="Bills, renewals, interviews and deadlines from one Gmail label become suggested to-dos. Only what was found is kept (with the line it came from), never the email itself."><DeferredPanel name="Gmail settings" load={loadMailSettings}>{({ MailSettings }) => <MailSettings />}</DeferredPanel></Section>
     <Section title="Capture from the browser" intro="A bookmarklet saves the page you're reading, or the text you selected, into a workspace as a source. Each browser gets its own capture key, which you can revoke here."><DeferredPanel name="capture settings" load={loadCaptureSettings}>{({ CaptureSettings }) => <CaptureSettings />}</DeferredPanel></Section>
-    <OwnerSettings onDataChanged={onDataChanged} />
+    </SettingsGroup>
+    <SettingsGroup title="Data" description="Remembered facts, exports and deletion"><OwnerSettings onDataChanged={onDataChanged} /></SettingsGroup>
   </section>;
+}
+
+function SettingsGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const group = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const reveal = () => {
+      let id: string; try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+      if (id && document.getElementById(id) && group.current?.contains(document.getElementById(id))) group.current.open = true;
+    };
+    const click = (event: MouseEvent) => { const anchor = (event.target as Element).closest?.('a[href^="#settings-"]'); if (anchor) { const target = document.getElementById(anchor.getAttribute('href')!.slice(1)); if (target && group.current?.contains(target)) group.current.open = true; } };
+    reveal(); window.addEventListener('hashchange', reveal); window.addEventListener('popstate', reveal); document.addEventListener('click', click, true);
+    return () => { window.removeEventListener('hashchange', reveal); window.removeEventListener('popstate', reveal); document.removeEventListener('click', click, true); };
+  }, []);
+  return <details ref={group} data-settings-group className="owner-settings-disclosure" open><summary>{title}</summary><p className="section-intro">{description}</p>{children}</details>;
 }
 
 function Section({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {

@@ -71,3 +71,12 @@ describe("inbox", () => {
     expect(fake.profile.goals).toEqual([]);
   });
 });
+
+it("refreshes open Inbox after confirmed assistant changes", async () => {
+  const { act } = await import("@testing-library/react");
+  const { fake } = renderApp("/inbox");
+  await screen.findByText("Nothing waiting");
+  fake.proposals.push({ id: "new-reply-proposal", field: "goals", value: ["Learn queues"], reason: "From your latest reply", origin_message_id: null, created_at: "2026-10-25T04:00:00Z" });
+  act(() => window.dispatchEvent(new Event("assistant:records-changed")));
+  await screen.findByRole("article", { name: /goals/i });
+});

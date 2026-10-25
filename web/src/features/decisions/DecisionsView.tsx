@@ -5,7 +5,7 @@ import { useStoredDraft } from "../../drafts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
-import { localDate } from "../today/useLocalDate";
+import { useOwnerTime } from "../today/useLocalDate";
 
 const lines = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
@@ -63,6 +63,7 @@ export function DecisionsView({ workspaceId }: { workspaceId: string }) {
 function DecisionForm({ workspaceId, onSaved }: { workspaceId: string; onSaved: (decision: Decision) => void }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
+  const ownerTime = useOwnerTime();
   const initial = useRef<DecisionDraft>({ question: "", options: "", chosen: "", assumptions: "", expected: "", experiment: "", reviewOn: "", requestId: newRequestId() });
   const draft = useStoredDraft(`decision-new:${workspaceId}`, initial.current, validDraft);
   const { question, options, chosen, assumptions, expected, experiment, reviewOn, requestId } = draft.value;
@@ -120,7 +121,7 @@ function DecisionForm({ workspaceId, onSaved }: { workspaceId: string; onSaved: 
       <fieldset className="feature-form-group feature-form-pair" disabled={busy}>
       <legend>Follow through</legend>
       <Field label="A small experiment to test it (optional)"><input value={experiment} maxLength={1000} onChange={(e) => edit("experiment")(e.target.value)} /></Field>
-      <Field label="Review on (optional)" hint="It becomes a to-do that morning."><input type="date" value={reviewOn} min={localDate()} onChange={(e) => edit("reviewOn")(e.target.value)} /></Field>
+      <Field label="Review on (optional)" hint="It becomes a to-do that morning."><input type="date" value={reviewOn} min={ownerTime.today ?? undefined} onChange={(e) => edit("reviewOn")(e.target.value)} /></Field>
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="primary" busy={busy} disabled={!ready}>Save decision</Button>

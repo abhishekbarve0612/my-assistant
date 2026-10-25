@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ApiError, shrinkAction, transitionAction } from "../../api/client";
 import type { Action } from "../../api/contracts";
 import { Button } from "../../ui/Button";
-import { addDays, localDate } from "./useLocalDate";
+import { addDays, useOwnerTime } from "./useLocalDate";
 import { DebriefTaskDestination } from "../debrief/DebriefTaskDestination";
 
 const STATE_LABEL: Record<Action["state"], string> = {
@@ -26,6 +26,7 @@ export function CommissionCard({ action, onChange, onShrunk, compact = false }: 
   onShrunk?: (action: Action) => void | Promise<void>;
   compact?: boolean;
 }) {
+  const clock = useOwnerTime();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = action.state === "accepted" || action.state === "in_progress";
@@ -43,7 +44,7 @@ export function CommissionCard({ action, onChange, onShrunk, compact = false }: 
     } finally { setBusy(null); }
   };
 
-  const label = action.state === "deferred" && action.deferred_until ? `Moved to ${friendlyDate(action.deferred_until)}` : STATE_LABEL[action.state];
+  const label = action.state === "deferred" && action.deferred_until ? `Moved to ${friendlyDate(action.deferred_until, clock.today)}` : STATE_LABEL[action.state];
   const acceptSmaller = async () => {
     const accepted = await transitionAction(action, "accepted");
     onChange(accepted);
@@ -72,20 +73,20 @@ export function CommissionCard({ action, onChange, onShrunk, compact = false }: 
       {action.state === "accepted" && <Button type="button" variant="outline" busy={busy === "start"} disabled={busy !== null} onClick={() => void run("start", () => transitionAction(action, "in_progress"))}>Start</Button>}
       <Button type="button" variant="primary" busy={busy === "done"} disabled={busy !== null} onClick={() => void run("done", () => transitionAction(action, "completed"))}>Done</Button>
       {action.smaller_version && <Button type="button" busy={busy === "shrink"} disabled={busy !== null} onClick={() => void run("shrink", () => shrinkAction(action), onShrunk)}>Do the smaller version</Button>}
-      <Button type="button" busy={busy === "defer"} disabled={busy !== null} onClick={() => void run("defer", () => transitionAction(action, "deferred", undefined, addDays(localDate(), 1)))}>Not today</Button>
+      <Button type="button" busy={busy === "defer"} disabled={busy !== null || !clock.today} onClick={() => clock.today && void run("defer", () => transitionAction(action, "deferred", undefined, addDays(clock.today!, 1)))}>Not today</Button>
       <Button type="button" busy={busy === "drop"} disabled={busy !== null} onClick={() => void run("drop", () => transitionAction(action, "dropped"))}>Drop</Button>
     </div>}
     {action.state === "deferred" && <div className="card-actions">
       <Button type="button" variant="outline" busy={busy === "back"} disabled={busy !== null} onClick={() => void run("back", () => transitionAction(action, "accepted"))}>Bring it back</Button>
     </div>}
     {error && <p className="field-error" role="alert">{error}</p>}
+    {clock.error && <p className="muted">Moving to tomorrow needs your timezone. <Button onClick={clock.reload}>Retry timezone</Button></p>}
   </article>;
 }
 
-export function friendlyDate(date: string): string {
-  const today = localDate();
+export function friendlyDate(date: string, today: string | null = null): string {
   if (date === today) return "today";
-  if (date === addDays(today, 1)) return "tomorrow";
+  if (today && date === addDays(today, 1)) return "tomorrow";
   const [y, m, d] = date.split("-").map(Number);
   return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" }).format(new Date(y, m - 1, d));
 }

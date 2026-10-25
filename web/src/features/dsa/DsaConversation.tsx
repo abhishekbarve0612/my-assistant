@@ -1,6 +1,7 @@
 import type { Health, Thread } from "../../api/contracts";
 import { useState } from "react";
 import { ConversationView } from "../conversation/ConversationView";
+import { EditorLink } from "../editors/EditorLink";
 import { Notice } from "../../ui/Notice";
 import { DeferredPanel } from "../../ui/DeferredPanel";
 import { useDsaSession } from "./useDsaSession";
@@ -23,8 +24,10 @@ export function DsaConversation({ thread, providerMode, active, onThreadsChanged
         : !session && thread.role === "interviewer" && control.loading ? "Checking the practice session…" : undefined;
   const showFlags = session && session.mode === "interview" && (session.style !== "real" || session.state === "ended");
   return <div className={special ? "dsa-session-conversation" : "dsa-ordinary-conversation"}>
+    {session && <EditorLink key={session.id} kind="dsa" targetId={session.id} blocked={control.locked || control.turnRunning} revealFeedback={session.mode !== "interview" || session.style !== "real" || session.state === "ended"} />}
     {session ? <DeferredPanel name="practice controls" load={loadPanel}>{(module) => <module.DsaPanel control={control} active={active} unanchoredFlags={session.flags.filter((f) => !ordinals.has(f.after_ordinal))} />}</DeferredPanel> : control.error && <Notice notice={{ message: control.error, action: { label: "Retry practice context", run: () => void control.refresh() } }} />}
     <ConversationView thread={thread} providerMode={providerMode} active={active} closed={closed} onThreadsChanged={onThreadsChanged}
+      outcomesVisible={!!session && (session.mode !== "interview" || session.style !== "real" || session.state === "ended") || thread.role !== "interviewer"}
       fixedRole={special ? session?.mode === "interview" ? "interviewer" : "dsa_tutor" : undefined} onTurnState={session ? control.onTurnState : undefined}
       onMessageOrdinals={session ? setOrdinalKey : undefined}
       activityVisible={thread.role === "interviewer" && (!session || session.style === "real" && session.state !== "ended") ? (a) => !["raise_flag", "record_check", "record_hint", "mark_step"].includes(a.name) : undefined}

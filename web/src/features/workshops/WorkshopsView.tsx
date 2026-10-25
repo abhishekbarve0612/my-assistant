@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Dialog } from "../../ui/Dialog";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { EditorLink } from "../editors/EditorLink";
 
 const RESULT_LABEL: Record<CheckResult, string> = { met: "Met", partly: "Partly", not_met: "Not met" };
 const KIND_LABEL: Record<WorkshopSubmission["kind"], string> = { paste: "Pasted code", file: "File", diff: "Diff" };
@@ -112,7 +113,7 @@ function useWaiting(workshop: Workshop, onChange: (next: Workshop) => void, paus
   return problem;
 }
 
-function WorkshopDetail({ workshop, onChange }: { workshop: Workshop; onChange: (next: Workshop) => void }) {
+export function WorkshopDetail({ workshop, onChange }: { workshop: Workshop; onChange: (next: Workshop) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -138,6 +139,7 @@ function WorkshopDetail({ workshop, onChange }: { workshop: Workshop; onChange: 
     <p className="eyebrow">{progress(workshop)}{workshop.origin === "owner" ? " · Your own steps" : ""}</p>
     <h3>{workshop.title}</h3>
     {workshop.brief && <p className="muted">{workshop.brief}</p>}
+    <EditorLink kind="workshop" targetId={workshop.id} blocked={locked} onChecked={async () => { await run(() => getWorkshop(workshop.id), true); }} />
     {workshop.state === "preparing" && <p role="status">Planning the steps…</p>}
     {workshop.state === "no_model" && <p role="status">No model is connected, so nothing was planned. Try again later, or start one with your own steps.</p>}
     {workshop.state === "rejected" && <p role="status">The plan written didn't pass its checks, so it isn't shown.</p>}

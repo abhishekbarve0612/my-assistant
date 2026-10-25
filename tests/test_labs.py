@@ -208,3 +208,18 @@ def test_retries_multiply_load_on_a_down_dependency():
     assert outage.value("top_only_amplification") == 4.0 and outage.value("success") == 0.0
     healthy = run("retries", failure_rate=0)
     assert healthy.value("amplification") == 1.0 and healthy.value("success") == 100.0
+
+
+def test_catalog_metadata_never_computes(monkeypatch):
+    def forbidden(_):
+        raise AssertionError("Catalogue reads must not calculate")
+
+    for found in LABS.values():
+        expected = {o.key: o for o in compute(found, {})[1].outputs}
+        from dataclasses import replace
+        metadata = replace(found, compute=forbidden).describe()["outputs"]
+        assert set(found.predictable) <= set(metadata)
+        for key, item in metadata.items():
+            assert item["label"] == expected[key].label
+            assert item["unit"] == expected[key].unit
+            assert item["type"] == ("boolean" if isinstance(expected[key].value, bool) else "number")

@@ -139,3 +139,34 @@ it("names prediction units before the first run without revealing computed value
   expect(screen.queryByRole("table", { name: "Computed outputs" })).toBeNull();
   expect(fake.requests("POST", "/labs/")).toHaveLength(0);
 });
+
+it("groups choices by returned topic and copies only the returned static table", async () => {
+  const { fake, workspace } = setup();
+  const user = userEvent.setup();
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Denied"));
+  fake.labs.runs.push({ ...fake.labs.sample, id: "copy-run", workspace_id: workspace.id, table: "Exact returned static table" });
+  render(<LabsPanel workspaceId={workspace.id} labId="hashmap" runId="copy-run" />);
+  const result = await screen.findByRole("region", { name: "Cited lab result" });
+  expect(screen.getAllByRole("group").length).toBeGreaterThan(0);
+  await user.click(within(result).getByRole("button", { name: "Copy static result" }));
+  expect(copy).toHaveBeenCalledWith("Exact returned static table");
+  expect((within(result).getByRole("textbox", { name: "Static result for manual copying" }) as HTMLTextAreaElement).value).toBe("Exact returned static table");
+  expect(fake.requests("POST", "/labs/")).toHaveLength(0);
+});
+
+it("uses new catalogue labels and units before running instead of the recorded fallback", async () => {
+  const { fake, workspace } = setup();
+  vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    const response = await fake.fetch(url, init);
+    if (String(url).endsWith("/labs")) {
+      const data = await response.json();
+      data.items = data.items.map((lab: { id: string }) => lab.id === "hashmap" ? { ...lab, outputs: { capacity: { label: "New catalogue capacity", unit: "buckets", type: "number" } } } : lab);
+      return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return response;
+  });
+  render(<LabsPanel workspaceId={workspace.id} labId="hashmap" />);
+  await screen.findByRole("option", { name: "New catalogue capacity (buckets)" });
+  expect(screen.getByText(/Prediction unit: buckets/)).toBeTruthy();
+  expect(fake.requests("POST", "/labs/")).toHaveLength(0);
+});

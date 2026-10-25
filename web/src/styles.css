@@ -70,7 +70,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .choice-row legend { width: 100% }
 .chip-check { display: inline-flex; position: relative }
 .chip-check input { opacity: 0; cursor: pointer; margin: 0; position: absolute; inset: 0 }
-.chip-check span { background: var(--surface); border: 1px solid var(--control-line); border-radius: 20px; place-items: center; min-width: 52px; min-height: 40px; padding: 0 12px; font-size: 13px; display: grid }
+.chip-check span { background: var(--surface); border: 1px solid var(--control-line); border-radius: 20px; place-items: center; min-width: 52px; min-height: 44px; padding: 0 12px; font-size: 13px; display: grid }
 .chip-check input:checked+span { background: var(--selected); border-color: var(--focus); font-weight: 500 }
 .chip-check input:focus-visible+span { outline: 2px solid var(--focus); outline-offset: 2px }
 .notice { align-items: center; gap: var(--space-3); padding: var(--space-4); overflow-wrap: anywhere; background: var(--danger-surface); border: 1px solid var(--danger-line); border-radius: 10px; margin: 8px 0 16px; display: flex }
@@ -102,7 +102,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .rail-link:hover { background: var(--hover) }
 .rail-link[aria-current=page] { background: var(--selected); font-weight: 500 }
 .rail-link svg { color: var(--primary-hover) }
-.rail-link-small { min-height: 40px; font-size: 14px }
+.rail-link-small { min-height: 44px; font-size: 14px }
 .rail-link-small span,.rail-link-small { overflow-wrap: anywhere }
 .rail-link-add { color: var(--muted) }
 .count { background: var(--primary); color: var(--on-primary); border-radius: 11px; place-items: center; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; font-size: 12px; font-weight: 500; display: inline-grid }
@@ -200,14 +200,14 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .conversation-area { grid-template-columns: var(--thread-width) minmax(0, 1fr); flex: 1; min-width: 0; min-height: 0; display: grid }
 .conversation-area>.empty-state,.conversation-area>.page-loading { grid-column: 2 }
 .material-area { flex: 1; min-width: 0; min-height: 0; display: flex }
-.side-toggle { min-height: 36px; margin-left: auto; font-size: 13px }
+.side-toggle { min-height: 44px; margin-left: auto; font-size: 13px }
 .side-toggle[aria-pressed=true] { background: var(--selected) }
 @media (width>=1280px) {
 .with-side.view-conversation .conversation-area { flex: 1.1; grid-template-rows: auto minmax(0,1fr); grid-template-columns: minmax(0,1fr) }
 .with-side.view-conversation .thread-column { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; padding: 8px 16px; overflow-x: auto }
 .with-side.view-conversation .thread-column .column-label,.with-side.view-conversation .thread-form { display: none }
 .with-side.view-conversation .thread-list { gap: 6px; display: flex }
-.with-side.view-conversation .thread-link { white-space: nowrap; min-height: 40px; padding: 6px 12px }
+.with-side.view-conversation .thread-link { white-space: nowrap; min-height: 44px; padding: 6px 12px }
 .with-side.view-conversation .thread-link small { display: none }
 .with-side.view-conversation .conversation-area>.empty-state,.with-side.view-conversation .conversation-area>.page-loading { grid-column: 1 }
 .with-side.view-conversation .material-area { border-left: 1px solid var(--line) }
@@ -289,11 +289,11 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .node-list .node-list { border-left: 1px solid var(--line); margin-left: 10px; padding-left: 14px }
 .node-row { border-radius: 10px; align-items: center; gap: 2px; display: flex }
 .node-row:hover { background: var(--hover) }
-.node-link { min-width: 0; min-height: 40px; color: var(--text); text-align: left; background: 0 0; border: 0; border-radius: 10px; flex-wrap: wrap; flex: 1; align-items: center; gap: 8px; padding: 6px 8px; font-size: 14px; line-height: 1.35; text-decoration: none; display: flex }
+.node-link { min-width: 0; min-height: 44px; color: var(--text); text-align: left; background: 0 0; border: 0; border-radius: 10px; flex-wrap: wrap; flex: 1; align-items: center; gap: 8px; padding: 6px 8px; font-size: 14px; line-height: 1.35; text-decoration: none; display: flex }
 .node-link svg { color: var(--primary-hover); flex: none }
 .node-link[aria-current=page] { background: var(--selected); font-weight: 500 }
 .node-title { overflow-wrap: anywhere; flex: 7em; min-width: 0 }
-.node-more { opacity: .65; flex: none; width: 36px; height: 36px; min-height: 36px; padding: 8px }
+.node-more { opacity: .65; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 8px }
 .node-row:hover .node-more,.node-more:focus-visible,.node-more[aria-expanded=true] { opacity: 1 }
 .node-actions { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; gap: 4px; margin: 4px 0 10px 8px; padding: 10px; display: grid }
 .node-actions .card-actions .button { min-height: 44px; padding: 10px 12px; font-size: 14px }
@@ -312,7 +312,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .source-list li { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 2px 8px; padding: 8px 10px; display: grid }
 .source-name { overflow-wrap: anywhere; font-size: 14px }
 .source-list small { grid-column: 1 }
-.source-remove { grid-area: 1/2/span 2; min-height: 36px; padding: 6px 10px; font-size: 13px }
+.source-remove { grid-area: 1/2/span 2; min-height: 44px; padding: 6px 10px; font-size: 13px }
 .source-add { gap: 14px; display: grid }
 .source-add input[type=file] { max-width: 100%; font-size: 13px }
 .note-reader { gap: 16px; min-width: 0; display: grid }
@@ -355,7 +355,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .mark-item { gap: 6px; font-size: 14px; line-height: 1.55; display: grid }
 .mark-head { flex-wrap: wrap; align-items: center; gap: 8px; display: flex }
 .mark-label { font-weight: 500 }
-.mark-item .button { justify-self: start; min-height: 36px; padding: 6px 10px; font-size: 13px }
+.mark-item .button { justify-self: start; min-height: 44px; padding: 6px 10px; font-size: 13px }
 .rubric { color: var(--muted); font-size: 14px; line-height: 1.6 }
 .polished { gap: 10px; display: grid }
 .polished h4 { margin: 0; font-size: 15px; font-weight: 500 }
@@ -465,7 +465,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .thread-column { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; padding: 8px 16px; overflow: auto visible }
 .thread-column .column-label { display: none }
 .thread-list { gap: 6px; display: flex }
-.thread-link { white-space: nowrap; min-height: 40px; padding: 6px 12px }
+.thread-link { white-space: nowrap; min-height: 44px; padding: 6px 12px }
 .thread-link small { display: none }
 .thread-form { border-top: 0; grid-template-columns: minmax(120px,180px) minmax(160px,auto); align-items: center; margin: 0 0 0 auto; padding: 0 }
 .thread-create { flex: none; margin: 0 0 0 auto }
@@ -594,7 +594,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 /* V3 Phase C: mistakes that keep coming back, exercises, adaptive recall. */
 .misconception, .exercise { display: grid; gap: 8px; }
 .misconception h4, .exercise h4 { font-size: 16px; font-weight: 500; }
-.misconception .button, .exercise .button, .recall-controls .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.misconception .button, .exercise .button, .recall-controls .button { min-height: 44px; padding: 8px 12px; font-size: 13px; }
 .misconception-evidence li, .exercise-marks li { line-height: 1.5; overflow-wrap: anywhere; }
 .misconception .exercise { margin-top: 4px; border-style: dashed; }
 .exercise-prompt { font-family: var(--font-reading); font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -658,12 +658,12 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 
 /* V3 Phase F: quiet prepared cards. */
 .prepared-card { display: grid; gap: 6px; }
-.prepared-card .button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.prepared-card .button { min-height: 44px; padding: 8px 12px; font-size: 13px; }
 .prepared-excerpt { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .return-brief { display: grid; gap: 6px; margin: 0 16px 8px; padding: 10px 14px; border-radius: var(--radius-card); background: var(--selected); font-size: 14px; }
 .return-brief p { margin: 0; }
 .return-brief li { line-height: 1.5; overflow-wrap: anywhere; }
-.return-brief .button { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.return-brief .button { justify-self: start; min-height: 44px; padding: 6px 12px; font-size: 13px; }
 .lookback { display: grid; gap: 6px; }
 .lookback summary { cursor: pointer; line-height: 1.5; }
 .lookback-records { padding-left: 16px; font-size: 13px; }

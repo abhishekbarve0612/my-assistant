@@ -9,6 +9,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import "./material.css";
+import { PublicUrlForm } from "./PublicUrlForm";
 
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const ACCEPT = ".html,.htm,.md,.markdown,.txt,.pdf";
@@ -152,6 +153,7 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
       {!source.folder_id && <Button type="button" className="source-remove" busy={busy === source.id} disabled={locked || refreshing} onClick={() => { setRemoveNotice(null); setRemoving({ source, requestId: newRequestId() }); }} aria-label={`Remove ${source.name}`}>Remove</Button>}
     </li>)}</ul>}
     {sources !== null && <details className="source-add material-disclosure" open={draft.recovered && !!(draft.value.text || draft.value.name) || undefined}><summary ref={summary}>Add material</summary>
+      <PublicUrlForm workspaceId={workspaceId} onSaved={() => void refreshSources(true)} />
       <div className="field"><label htmlFor={`${headingId}-file`}>Upload a file</label>
         <input id={`${headingId}-file`} type="file" accept={ACCEPT} disabled={locked || !!pendingFile} onChange={(e) => void pick(e)} aria-describedby={`${headingId}-limits`} />
         <small id={`${headingId}-limits`}>HTML, Markdown, text, or PDF; up to 10 MB, and 100 pages for a PDF.</small>

@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { ConversationView } from "../conversation/ConversationView";
+import { EditorLink } from "../editors/EditorLink";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { KIND_TITLES } from "./kinds";
 import { formatClock, useCountdown } from "./useCountdown";
@@ -127,7 +128,9 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     {!live && <p className="muted" role="status">{endText(session)}</p>}
     {(!live || session.mode === "practice") && <FeedbackPanel sessionId={session.id} live={live} />}
     <div className="interview-conversation">
+      <EditorLink key={session.id} kind="interview" targetId={session.id} blocked={busy !== null || session.state === "paused"} revealFeedback={session.state === "ended" || session.mode === "practice"} />
       <ConversationView key={`${thread.id}:${thread.role}`} thread={thread} providerMode={mode}
+        outcomesVisible={session.state === "ended" || session.mode === "practice"}
         closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : session.state === "paused" ? "The interview is paused. Resume to continue your answer; your draft is kept." : undefined} />
     </div>
     {confirm && <Dialog title={confirm === "end" ? "End the interview?" : "Switch to tutoring?"} onClose={() => setConfirm(null)}>

@@ -14,7 +14,8 @@ import { CommissionCard } from "./CommissionCard";
 import { ReadinessTodayCard } from "./ReadinessTodayCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
-import { useLocalDate } from "./useLocalDate";
+import { useOwnerTime } from "./useLocalDate";
+import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import { DsaRevisit } from "../dsa/DsaRevisit";
 import { DeferredPanel } from "../../ui/DeferredPanel";
 const loadDebriefToday = () => import("../debrief/DebriefToday");
@@ -25,25 +26,28 @@ const loadDebriefToday = () => import("../debrief/DebriefToday");
  * personal items that never appear inside a workspace.
  */
 export function TodayView({ data }: { data: ShellData }) {
-  const today = useLocalDate();
+  const clock = useOwnerTime();
+  const today = clock.today;
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   // Coming back to the page after a while reloads every section, catch-up card included.
   const [shown, setShown] = useState(0);
   useRefreshWhenShown(useCallback(() => setShown((n) => n + 1), []));
-  const date = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const date = clock.timezone ? new Intl.DateTimeFormat(undefined, { timeZone: clock.timezone, weekday: "long", day: "numeric", month: "long" }).format(clock.now) : "Checking your date…";
 
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
-    <EveningSummaryCard key={`evening:${today}:${shown}`} />
-    <DeferredPanel name="daily debrief" load={loadDebriefToday}>{({ DebriefToday }) => <DebriefToday key={`debrief:${today}:${shown}`} onPlanChanged={refresh} />}</DeferredPanel>
-    <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
+    <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
+    <ActiveProjectSession />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
+    <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}
     {!!data.workspaces?.length && <SuggestedSection key={`suggested:${version}:${shown}`} workspaces={data.workspaces} />}
     <PersonalSection key={`${today}:${shown}`} />
+    <EveningSummaryCard key={`evening:${today}:${shown}`} />
+    <DeferredPanel name="daily debrief" load={loadDebriefToday}>{({ DebriefToday }) => <DebriefToday key={`debrief:${today}:${shown}`} onPlanChanged={refresh} />}</DeferredPanel>
     <ReadinessTodayCard key={`readiness:${shown}`} />
-    <DsaRevisit key={`dsa:${today}:${shown}`} />
+    {today && <DsaRevisit key={`dsa:${today}:${shown}`} />}
   </section>;
 }
 
@@ -95,6 +99,7 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
   const [plan, setPlan] = useState<DailyPlan | null>(null);
   const [actions, setActions] = useState<Map<string, Action>>(new Map());
   const [recall, setRecall] = useState<Map<string, RecallItem>>(new Map());
+  const [recallError, setRecallError] = useState<string | null>(null);
   const [needsMinutes, setNeedsMinutes] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,10 +114,12 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
           throw failure;
         }),
         listActions(workspace.id),
-        dueRecall(workspace.id).catch(() => [] as RecallItem[]),
+        dueRecall(workspace.id).then((items) => { setRecallError(null); return items; }).catch(() => {
+          setRecallError("Couldn't load due recall. Your plan is still available."); return null;
+        }),
       ]);
       setActions(new Map(all.map((a) => [a.id, a])));
-      setRecall(new Map(due.map((r) => [r.id, r])));
+      if (due) setRecall(new Map(due.map((r) => [r.id, r])));
       setPlan(opened);
       setNeedsMinutes(opened === null);
     } catch (failure) {
@@ -173,6 +180,7 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
       {plan && !editing && <p className="muted">{plan.available_minutes} minutes today · <button type="button" className="link-button" onClick={() => setEditing(true)}>Change</button></p>}
     </div>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
+    <Notice notice={recallError ? { message: recallError, action: { label: "Retry due recall", run: () => void load() } } : null} />
     {!plan && !needsMinutes && !error && <Loading />}
     {(needsMinutes || editing) && <MinutesForm initial={plan?.available_minutes} onSave={setMinutes} onCancel={editing ? () => setEditing(false) : undefined} />}
     {plan && <>

@@ -138,6 +138,7 @@ export class FakeLearning {
     }
 
     // Weekly check-in.
+    if (method === "GET" && /^\/weekly-checkins\/[^/]+$/.test(path)) return this.checkin && path.endsWith(`/${this.checkin.id}`) ? json(this.checkin) : error(404, "not_found", "Check-in not found.");
     if (path === "/weekly-checkins" && method === "POST") {
       this.checkin ??= {
         id: fake.nextId("wc"), week_start: "2026-10-19", created_at: fake.now(),

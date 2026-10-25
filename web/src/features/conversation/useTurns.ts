@@ -3,6 +3,7 @@ import { ApiError, createTurn, getMessages, newRequestId, stopTurn } from "../..
 import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
 import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
+import { recordsChanged } from "../../api/memoryProposals";
 
 interface PendingSend { text: string; role: ThreadRole; requestId: string }
 const isPendingSend = (value: unknown): value is PendingSend => {
@@ -24,6 +25,8 @@ export interface ChatItem {
   state: ItemState;
   answeredAs: ThreadRole | null;
   activities: ToolActivity[];
+  outcomes?: string[];
+  limitedBy?: string | null;
   error: string | null;
   cost: TurnCost | null;
   createdAt: string | null;
@@ -54,6 +57,8 @@ export const fromMessage = (message: Message): ChatItem => ({
   state: message.state,
   answeredAs: message.answered_as ?? null,
   activities: [],
+  outcomes: message.actions ?? [],
+  limitedBy: message.limited_by ?? null,
   error: null,
   cost: null,
   createdAt: message.created_at,
@@ -73,7 +78,7 @@ export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
       return { ...item, activities: [...others, event.payload] };
     }
     case "completed":
-      return { ...item, state: "complete", messageId: event.payload.message_id, text: event.payload.text ?? item.text, cost: event.payload.cost ?? null };
+      return { ...item, state: "complete", messageId: event.payload.message_id, text: event.payload.text ?? item.text, cost: event.payload.cost ?? null, limitedBy: event.payload.limited_by ?? null, outcomes: event.payload.actions ?? item.outcomes };
     case "stopped":
       return { ...item, state: "stopped", messageId: event.payload.message_id, text: event.payload.text || item.text, cost: event.payload.cost ?? null };
     case "error":
@@ -129,6 +134,17 @@ export function useTurns(threadId: string) {
           if (event.type === "completed" || event.type === "stopped" || event.type === "error") {
             setRunning(null);
             setAnnouncement(event.type === "completed" ? "Reply finished." : event.type === "stopped" ? "Reply stopped." : "The reply failed.");
+            recordsChanged();
+            // Persisted action summaries are written before the terminal event. Reconcile
+            // metadata only, so a late history read cannot replace newer streamed text.
+            void getMessages(threadId).then((page) => {
+              if (!mounted.current || abort.signal.aborted) return;
+              const saved = new Map(page.items.map((m) => [m.id, m]));
+              setItems((previous) => previous?.map((item) => {
+                const message = item.messageId ? saved.get(item.messageId) : undefined;
+                return message ? { ...item, outcomes: message.actions ?? item.outcomes, ordinal: message.ordinal ?? item.ordinal } : item;
+              }) ?? null);
+            }).catch(() => { /* Saved summaries remain available on explicit history reload. */ });
             return;
           }
         }
@@ -148,7 +164,7 @@ export function useTurns(threadId: string) {
         if (abort.signal.aborted) return;
       }
     }
-  }, [updateReply]);
+  }, [updateReply, threadId]);
 
   const load = useCallback(async () => {
     const token = ++loadGeneration.current;

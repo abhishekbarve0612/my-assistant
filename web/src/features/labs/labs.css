@@ -9,3 +9,7 @@
 .lab-table-wrap table { width: 100%; border-collapse: collapse; text-align: start; }
 .lab-table-wrap th, .lab-table-wrap td { border-block-end: 1px solid var(--line); padding: .65rem; text-align: start; }
 .lab-table-wrap caption { text-align: start; color: var(--muted); padding-block: .5rem; }
+
+.lab-comparison { margin-inline: 0; }
+.lab-comparison meter { display: block; width: 100%; min-height: 1.5rem; }
+.lab-result textarea { width: 100%; min-height: 12rem; }

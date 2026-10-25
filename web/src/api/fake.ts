@@ -44,6 +44,7 @@ import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
 import { FakeOwnerControls } from "./fakeOwnerControls";
+import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
 import { TERMINAL_EVENTS } from "./contracts";
 import type { CostReport } from "./costs";
 
@@ -114,6 +115,7 @@ export class FakeServer {
   readonly modelSettings = new FakeModels();
   readonly voice = new FakeVoice();
   readonly ownerControls = new FakeOwnerControls(this);
+  readonly materialWorkflows = new FakeMaterialWorkflows(this);
   profile: Profile;
   proposals: ProfileProposal[] = [];
   actions: Action[] = [];
@@ -297,6 +299,8 @@ export class FakeServer {
     if (modelResponse) return modelResponse;
     const voiceResponse = this.voice.route(method, path, body);
     if (voiceResponse) return voiceResponse;
+    const materialResponse = this.materialWorkflows.route(method, path, query, body);
+    if (materialResponse) return materialResponse;
     const ownerResponse = this.ownerControls.route(method, path, query, body);
     if (ownerResponse) return ownerResponse;
 

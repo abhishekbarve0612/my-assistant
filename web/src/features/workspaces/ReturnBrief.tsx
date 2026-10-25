@@ -1,25 +1,38 @@
-import { useEffect, useState } from "react";
-import { getReturnBrief } from "../../api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, getReturnBrief } from "../../api/client";
 import type { ReturnBriefData } from "../../api/contracts";
 import { Link, paths } from "../../router";
 import { Button } from "../../ui/Button";
+import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 
 /**
  * Coming back after a break: where he left off, what he parked, what's due, and anything
  * prepared meanwhile, in a few lines. It shows once per visit and can be closed.
  */
 export function ReturnBrief({ workspaceId }: { workspaceId: string }) {
+  return <ReturnBriefForWorkspace key={workspaceId} workspaceId={workspaceId} />;
+}
+function ReturnBriefForWorkspace({ workspaceId }: { workspaceId: string }) {
   const [brief, setBrief] = useState<ReturnBriefData | null>(null);
   const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    getReturnBrief(workspaceId).then((found) => { if (live) setBrief(found); }, () => undefined);
-    return () => { live = false; };
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const live = useRef(true); const sequence = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++sequence.current; setLoading(true); setNotice(null);
+    try { const found = await getReturnBrief(workspaceId); if (live.current && request === sequence.current) setBrief(found); }
+    catch (error) { if (live.current && request === sequence.current) setNotice({message:error instanceof ApiError ? error.message : "Couldn't load your return brief. Your workspace is still available.",action:{label:"Retry return brief",run:() => void load()}}); }
+    finally { if (live.current && request === sequence.current) setLoading(false); }
   }, [workspaceId]);
-  if (!brief || closed) return null;
+  useEffect(() => { live.current = true; void load(); return () => {live.current = false; sequence.current++;}; }, [load]);
+  if (closed || (!brief && !notice && !loading)) return null;
+  if (!brief) return <section className="return-brief" aria-label="Return brief"><Notice notice={notice}/>{loading && <Loading label="Loading return brief…"/>}<Button type="button" onClick={() => setClosed(true)}>Close</Button></section>;
 
   const away = brief.away_days >= 1 ? `${brief.away_days} day${brief.away_days === 1 ? "" : "s"}` : "a while";
   return <section className="return-brief" aria-label="Welcome back">
+    <Notice notice={notice}/>
+    {notice && <p className="muted">Showing the last loaded return brief.</p>}
+    {loading && <Loading label="Refreshing return brief…"/>}
     <p><strong>Welcome back.</strong> It's been {away} since you worked here.</p>
     <ul className="plain-list">
       {brief.next_step && <li>Where you left off: {brief.next_step}</li>}
@@ -29,6 +42,7 @@ export function ReturnBrief({ workspaceId }: { workspaceId: string }) {
       {brief.upcoming.length > 0 && <li>Coming up: {brief.upcoming.map((a) => a.title).join("; ")}</li>}
       {brief.prepared.map((p) => <li key={p.id}>Prepared for you: {p.kind === "exercise" ? `an exercise on ${p.target_label}` : `${p.result.title} from your library`}</li>)}
     </ul>
+    <Button type="button" variant="outline" disabled={loading} onClick={() => void load()}>Refresh return brief</Button>
     <Button type="button" onClick={() => setClosed(true)}>Close</Button>
   </section>;
 }

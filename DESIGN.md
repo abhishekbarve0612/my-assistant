@@ -173,3 +173,7 @@ Drafts are scoped to workspace/lab. Uncertain runs retain a sealed receipt and l
 ## Cited note reviews — debrief continuation
 
 Evidence links open the exact note, saved review and mark. Reuse the note reader, mark legend, saved-review selector and existing focus treatment. The cited mark receives a text badge and keyboard focus after loading. Older reviews retain their quotes and earlier-version labels; unavailable citations never silently open a newer review. A sole saved review is selectable when an invalid citation needs explicit correction. Manual selection and explicit new requests update the URL, clearing obsolete mark identity.
+
+### October 25 frontend continuation
+
+Keep the existing preset system and native control language. Appearance now lives in a shell dialog; Settings uses collapsible functional groups with stable section shortcuts. Editors stay a compact disclosure. Project practice uses the existing cards, notices, fields, draft recovery and canonical workshop detail rather than a separate visual system. Active project work is surfaced near the top of Today and within its related conversation. Optional data failures remain local and retryable. New lab comparisons visualize only returned numeric outputs; the original table remains available.

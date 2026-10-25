@@ -11,6 +11,7 @@ import { Loading } from "./ui/Notice";
 import "./styles.css";
 import "./theme/themes.css";
 import { appearanceStore } from "./theme/appearance";
+import { OwnerTimeProvider } from "./features/today/useLocalDate";
 
 type Boot =
   | { stage: "loading" }
@@ -81,7 +82,7 @@ function Shell() {
     case "onboarding":
       return <Onboarding about={boot.about} firstRun onDone={() => { navigate("/today", { replace: true }); void load(); }} />;
     case "ready":
-      return <WorkspaceShell session={boot.session} health={boot.health} onSignedOut={() => setBoot({ stage: "login" })} />;
+      return <OwnerTimeProvider><WorkspaceShell session={boot.session} health={boot.health} onSignedOut={() => setBoot({ stage: "login" })} /></OwnerTimeProvider>;
   }
 }
 

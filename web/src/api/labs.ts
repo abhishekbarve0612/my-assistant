@@ -1,6 +1,6 @@
 import { request } from "./client";
 export interface LabParam { key: string; label: string; minimum: number; maximum: number; default: number; step: number; unit: string; help: string; integer: boolean }
-export interface Lab { id: string; title: string; topic: string; summary: string; assumptions: string[]; params: LabParam[]; presets: Record<string, Record<string, number>>; predictable: string[] }
+export interface Lab { id: string; title: string; topic: string; summary: string; assumptions: string[]; params: LabParam[]; presets: Record<string, Record<string, number>>; predictable: string[]; outputs?: Record<string, { label: string; unit: string; type: "number" | "boolean" }> }
 export interface LabInput { params: Record<string, number>; workspace_id: string; request_id: string; prediction?: { output: string; value: number } }
 export interface LabRun {
   id: string; lab_id: string; title: string; workspace_id: string | null; params: Record<string, number>;

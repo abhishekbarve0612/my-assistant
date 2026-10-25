@@ -1,20 +1,44 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import {
-  addMisconception, ApiError, decideMisconception, listExercises, listMisconceptions, mergeMisconceptions, newRequestId, requestExercise, rewordMisconception,
+  addMisconception, ApiError, decideMisconception, getExercise, listExercises, listMisconceptions, mergeMisconceptions, newRequestId, requestExercise, rewordMisconception,
 } from "../../api/client";
 import type { Exercise, Misconception } from "../../api/contracts";
 import { Button } from "../../ui/Button";
-import { Notice } from "../../ui/Notice";
+import { Loading, Notice } from "../../ui/Notice";
 import { ExerciseCard } from "./ExerciseCard";
 
 const LIVE = new Set(["open", "repairing"]);
+
+/** Open an existing preparation; a missing item never starts replacement work. */
+export function PreparedExercise({ workspaceId, exerciseId }: { workspaceId: string; exerciseId: string }) {
+  const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let live = true; setLoading(true); setError(null); setExercise(null);
+    getExercise(exerciseId).then((found) => {
+      if (!live) return;
+      if (found.id !== exerciseId || found.workspace_id !== workspaceId || found.state === "retired") setError("The prepared exercise isn't available in this workspace. No replacement was created.");
+      else setExercise(found);
+    }).catch((failure) => {
+      if (live) setError(failure instanceof ApiError && ["not_found", "route_missing"].includes(failure.code) ? "The prepared exercise isn't available in this workspace. No replacement was created." : "Couldn't open the prepared exercise. Your other practice is still available.");
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [workspaceId, exerciseId, version]);
+  return <section className="today-section" aria-label="Prepared exercise"><h3>Prepared exercise</h3>
+    {loading && <Loading label="Opening prepared exercise…" />}
+    {error && <Notice notice={{ message: error, action: { label: "Retry prepared exercise", run: () => setVersion((v) => v + 1) } }} />}
+    {exercise && <ExerciseCard key={exercise.id} exercise={exercise} onChange={setExercise} />}
+  </section>;
+}
 
 /**
  * Mistakes that keep coming back. The assistant proposes one only from two or more of his own
  * answers, quoted; nothing is open until he says so. Two correct answers without hints, on
  * different days, mark it fixed.
  */
-export function MisconceptionsPanel({ workspaceId, targetId = null }: { workspaceId: string; targetId?: string | null }) {
+export function MisconceptionsPanel({ workspaceId, targetId = null, selectedExerciseId = null }: { workspaceId: string; targetId?: string | null; selectedExerciseId?: string | null }) {
   const [items, setItems] = useState<Misconception[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +67,7 @@ export function MisconceptionsPanel({ workspaceId, targetId = null }: { workspac
     {live.length > 0 && <ul className="card-list single">{live.map((item) => <li key={item.id}>
       <LiveCard item={item} others={[...proposed, ...live].filter((i) => i.id !== item.id)}
         exercise={exercises.find((e) => e.target.id === item.id && e.state !== "retired")}
+        selectedExerciseId={selectedExerciseId}
         onChange={() => void load()} />
     </li>)}</ul>}
     {fixed.length > 0 && <details open={targetId ? true : undefined}>
@@ -91,7 +116,7 @@ function ProposalCard({ item, onChange }: { item: Misconception; onChange: (item
   </article>;
 }
 
-function LiveCard({ item, others, exercise, onChange }: { item: Misconception; others: Misconception[]; exercise?: Exercise; onChange: () => void }) {
+function LiveCard({ item, others, exercise, selectedExerciseId, onChange }: { item: Misconception; others: Misconception[]; exercise?: Exercise; selectedExerciseId?: string | null; onChange: () => void }) {
   const selectId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +139,7 @@ function LiveCard({ item, others, exercise, onChange }: { item: Misconception; o
       <Button type="button" disabled={busy} onClick={() => void run(() => requestExercise("misconception", item.id, true, newRequestId()))}>Teach it back</Button>
       <Button type="button" disabled={busy} onClick={() => void run(() => decideMisconception(item.id, "resolve"))}>It's fixed</Button>
     </div>}
-    {exercise && <ExerciseCard exercise={exercise} onChange={(next) => { if (next.state === "graded") onChange(); }} />}
+    {exercise && (exercise.id === selectedExerciseId ? <p className="muted">This exercise is open above.</p> : <ExerciseCard exercise={exercise} onChange={(next) => { if (next.state === "graded") onChange(); }} />)}
     {others.length > 0 && <details>
       <summary>Same as another one?</summary>
       <div className="inline-form">

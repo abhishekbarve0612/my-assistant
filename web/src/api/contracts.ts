@@ -76,6 +76,7 @@ export type Detail = "brief" | "balanced" | "deep";
 export type Language = "english" | "hinglish";
 
 export interface DeliverySettings {
+  name?: string;
   directness: Directness;
   initiative: Initiative;
   detail: Detail;
@@ -239,6 +240,9 @@ export interface Message {
   state: "complete" | "partial";
   /** The role an assistant reply was written in; null on the owner's messages. */
   answered_as?: ThreadRole | null;
+  /** Confirmed tool changes stored with the reply, distinct from transient activity. */
+  actions?: string[];
+  limited_by?: string | null;
 }
 
 export interface ThreadMessages {
@@ -569,6 +573,7 @@ export interface DailyPlan {
 export interface CheckInProposal { id: string; goal_id: string; change: Goal["state"]; reason: string; state: "suggested" | "accepted" | "declined"; decided_at: string | null }
 
 export interface CheckIn {
+  note?: string | null;
   id: string;
   week_start: string;
   summary: {
@@ -818,6 +823,7 @@ export interface PushResult {
 
 /** One day's evening summary. Only workspaces with activity appear; nothing counts streaks. */
 export interface EveningSummary {
+  note?: string | null;
   local_date: string;
   workspaces: EveningSummaryWorkspace[];
   dismissed: boolean;
@@ -1111,7 +1117,7 @@ export interface Prepared {
   target_label: string | null;
   state: "queued" | "ready" | "empty" | "cancelled" | "skipped" | "dismissed";
   reason: string | null;
-  result: { exercise_id?: string; source_id?: string; location_id?: string; kind?: string; title?: string; heading?: string; excerpt?: string };
+  result: { exercise_id?: string; source_id?: string; revision?: string; location_id?: string; kind?: string; title?: string; heading?: string; excerpt?: string };
   local_date: string;
   created_at: string;
 }

@@ -4,6 +4,7 @@ import type { Thread, ThreadRole } from "../../api/contracts";
 import { Link, navigate, paths, type Route } from "../../router";
 import { DeferredPanel } from "../../ui/DeferredPanel";
 import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { ROLE_LABELS, ROLES } from "../conversation/ConversationView";
@@ -17,6 +18,8 @@ const loadWorkshops = () => import("../workshops/WorkshopsView");
 
 /** Lists workspaces and creates new ones. A workspace groups one subject or goal. */
 export function WorkspacesIndex({ data }: { data: ShellData }) {
+  const [filter, setFilter] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
@@ -36,6 +39,7 @@ export function WorkspacesIndex({ data }: { data: ShellData }) {
     } finally { setBusy(false); }
   };
 
+  const matching = (data.workspaces ?? []).filter(w => w.title.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
   return <section className="page">
     <header className="page-header"><h1>Workspaces</h1><p>Each workspace holds one subject or goal, with its threads, material, and practice.</p></header>
     <form className="inline-form" onSubmit={submit}>
@@ -48,11 +52,17 @@ export function WorkspacesIndex({ data }: { data: ShellData }) {
     {data.workspacesError && <Notice notice={{ message: data.workspacesError, action: { label: "Retry", run: () => void data.reloadWorkspaces() } }} />}
     {data.workspaces === null && !data.workspacesError && <Loading />}
     {data.workspaces?.length === 0 && <EmptyState title="No workspaces yet">Name one above for whatever you're learning now. You can add more any time.</EmptyState>}
+    {(data.workspaces?.length ?? 0) > 20 && <div>
+      <Field label="Find loaded workspaces"><input value={filter} onChange={event => { setFilter(event.target.value); setVisibleCount(20); }} /></Field>
+      <p className="muted" role="status">Showing {Math.min(visibleCount, matching.length)} of {matching.length} matching workspaces · {data.workspaces?.length} loaded.</p>
+      {matching.length === 0 && <p>No loaded workspaces match this name.</p>}
+    </div>}
     {!!data.workspaces?.length && <ul className="card-list">
-      {data.workspaces.map((workspace) => <li key={workspace.id}>
+      {matching.slice(0, visibleCount).map((workspace) => <li key={workspace.id}>
         <Link className="card card-link" to={paths.workspace(workspace.id)}><Icon name="workspace" /><span>{workspace.title}</span></Link>
       </li>)}
     </ul>}
+    {matching.length > visibleCount && <Button onClick={() => setVisibleCount(count => count + 20)}>Show more loaded workspaces</Button>}
   </section>;
 }
 
@@ -138,6 +148,8 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
 }
 
 function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId: string; threads: Thread[] | null; activeId: string | null; onCreated: (thread: Thread) => void }) {
+  const [filter, setFilter] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
   const [title, setTitle] = useState("");
   const [role, setRole] = useState<ThreadRole>("tutor");
   const [busy, setBusy] = useState(false);
@@ -166,15 +178,25 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
     } finally { setBusy(false); }
   };
 
+  const matching = (threads ?? []).slice().reverse().filter(thread => thread.title.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
+  const visible = matching.slice(0, visibleCount);
+  const selectedOutside = threads?.find(thread => thread.id === activeId && !visible.some(item => item.id === activeId));
+  const shown = selectedOutside ? [...visible, selectedOutside] : visible;
   return <aside className="thread-column" aria-label="Threads">
     <h2 className="column-label">Threads</h2>
+    {(threads?.length ?? 0) > 20 && <div>
+      <Field label="Find loaded threads"><input value={filter} onChange={event => { setFilter(event.target.value); setVisibleCount(20); }} /></Field>
+      <p className="muted" role="status">Showing {visible.length} of {matching.length} matching threads · {threads?.length} loaded.{selectedOutside ? " Selected thread kept below." : ""}</p>
+      {matching.length === 0 && <p>No loaded threads match this name.</p>}
+    </div>}
     {!!threads?.length && <ul className="thread-list">
-      {threads.slice().reverse().map((thread) => <li key={thread.id}>
+      {shown.map((thread) => <li key={thread.id}>
         <Link to={paths.thread(workspaceId, thread.id)} className="thread-link" aria-current={thread.id === activeId ? "page" : undefined}>
           <span>{thread.title}</span><small>{ROLE_LABELS[thread.role]}</small>
         </Link>
       </li>)}
     </ul>}
+    {matching.length > visibleCount && <Button onClick={() => setVisibleCount(count => count + 20)}>Show more loaded threads</Button>}
     <details className="thread-create" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
     <summary><Icon name="plus" size={18} />New thread<Icon name="chevron" size={16} /></summary>
     <form className="thread-form" onSubmit={submit}>

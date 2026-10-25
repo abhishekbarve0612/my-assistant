@@ -1,15 +1,30 @@
 import type { FakeServer } from "./fake";
 import type { MemoryRecord, MemorySettings } from "./mentorTypes";
+import type { MemoryProposal } from "./memoryProposals";
 
 const failure = (message: string, status = 422) => Response.json({ code: status === 404 ? "not_found" : "invalid", message }, { status });
 
 /** Synthetic owner records for the UI preview; production uses the real owner-scoped API. */
 export class FakeOwnerControls {
   records: MemoryRecord[] = [];
+  proposals: MemoryProposal[] = [];
   settings: MemorySettings = { memory_enabled: true, personal_in_learning: false };
   constructor(private readonly fake: FakeServer) {}
 
   route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | null {
+    if (path.startsWith("/ide/links/for/") && method === "GET") return Response.json({ link: null });
+    if (path === "/ide/devices" && method === "GET") return Response.json([]);
+    if (path === "/ide/settings" && method === "GET") return Response.json({ nudges: true, stuck_minutes: 5, hourly_cap: 3, excludes: [], keep_days: 30 });
+    if (path === "/memory-proposals" && method === "GET") return Response.json({ items: this.proposals });
+    const proposalAction = path.match(/^\/memory-proposals\/([^/]+)\/(accept|dismiss)$/);
+    if (proposalAction && method === "POST") {
+      const proposal = this.proposals.find((p) => p.id === proposalAction[1]);
+      if (!proposal) return Response.json({ code: "conflict", message: "This proposal is no longer awaiting a decision." }, { status: 409 });
+      this.proposals = this.proposals.filter((p) => p.id !== proposal.id);
+      if (proposalAction[2] === "dismiss") return Response.json({ id: proposal.id, state: "dismissed" });
+      const record = { id: `memory-${proposal.id}`, workspace_id: proposal.workspace_id, text: typeof body?.text === "string" ? body.text : proposal.text, personal: proposal.personal, kind: proposal.kind, revision: "r1" };
+      this.records.push(record); return Response.json(record);
+    }
     if (path === "/me/space" && method === "GET") return Response.json({ space: null });
     if (path === "/memory" && method === "GET") {
       const workspace = query.get("workspace_id");

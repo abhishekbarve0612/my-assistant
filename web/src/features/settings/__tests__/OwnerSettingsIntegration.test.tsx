@@ -12,7 +12,7 @@ it("loads owner controls only on demand and keeps Cancel from saving a memory", 
     fake.ownerControls.records = [{ id: "memory-1", text: "An example memory", revision: "1", kind: "fact", personal: false, workspace_id: null }];
   });
   await screen.findByRole("heading", { name: "Memory and data" });
-  expect(fake.requests("GET", "/memory")).toHaveLength(0);
+  expect(fake.requests("GET", "/memory").filter((r) => r.path === "/memory" || r.path === "/memory-settings")).toHaveLength(0);
   await user.click(screen.getByText("Remembered facts", { selector: "summary" }));
   await screen.findByText("An example memory");
   await user.click(screen.getByRole("button", { name: "Correct" }));

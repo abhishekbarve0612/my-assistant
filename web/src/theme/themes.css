@@ -24,11 +24,21 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
 .brand-mark path:nth-child(3) { opacity: .55; }
 .brand-mark path:nth-child(4) { opacity: .7; }
 .appearance-shortcut { text-decoration: none; }
-.appearance-shortcut small { margin-left: auto; font-size: 11px; color: var(--muted); }
+.appearance-shortcut.rail-link { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 12px; text-align: left; justify-content: start; }
+.appearance-shortcut.rail-link .appearance-swatch { grid-row: 1 / 3; }
+.appearance-shortcut.rail-link > span:not(.appearance-swatch) { white-space: nowrap; }
+.appearance-shortcut small { grid-column: 2; margin-left: 0; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .appearance-swatch { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1px solid var(--focus); background: linear-gradient(90deg, var(--primary) 50%, var(--paper) 50%); }
 
 /* Full, live previews are scoped by data-skin; layout rules below apply only to html. */
 .appearance { container-type: inline-size; }
+.dialog.appearance-dialog { width: min(760px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); }
+.appearance-dialog .appearance { margin: 0; padding: 0; border: 0; }
+.editor-link { min-width: 0; padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.editor-link > p, .editor-link > details { margin-block: var(--space-2); }
+.editor-link summary { min-height: 44px; align-content: center; cursor: pointer; }
+.conversation > .editor-link, .dsa-session-conversation > .editor-link { flex: none; max-height: min(35dvh, 340px); overflow: auto; }
+.interview-conversation { flex-direction: column; }
 .appearance-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 28px; }
 .appearance-modes legend, .appearance-presets legend { margin-bottom: 12px; font-weight: 500; }
 .appearance-mode { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--control-line); border-radius: var(--radius-control); padding: 14px 12px; min-height: 66px; cursor: pointer; }
@@ -168,4 +178,11 @@ html[data-skin="garden"] .rail { background: var(--paper); padding-top: 32px; }
   .theme-option, .appearance-mode, .theme-preview { border: 1px solid CanvasText; }
   .theme-option[data-selected="true"], .appearance-mode:has(:checked) { outline: 2px solid Highlight; }
   .appearance-swatch { background: CanvasText; }
+}
+
+/* A native section picker keeps phone Settings from beginning with a long shortcut wall. */
+.settings-jump { display: none; }
+@media (max-width: 640px) {
+  .settings-jump { display: block; margin-block: var(--space-4); }
+  .settings .settings-nav { display: none; }
 }

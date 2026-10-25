@@ -69,6 +69,10 @@ def test_a_reference_from_his_library_is_prepared_for_upcoming_work(
     run_jobs(services)
     (card,) = services.preparation.ready(ctx)
     assert card["result"]["title"] == "Maps" and "insertion order" in card["result"]["excerpt"]
+    hit = services.retrieval.search(ctx, workspace, "LinkedHashMap insertion order", 3)[0]
+    assert card["result"]["source_id"] == hit.source_id
+    assert card["result"]["location_id"] == hit.location_id
+    assert card["result"]["revision"] == hit.revision
     assert card["goal_title"] == "Pass the Java interview"
     services.preparation.dismiss(ctx, card["id"])
     assert services.preparation.ready(ctx) == []

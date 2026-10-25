@@ -22,6 +22,8 @@ interface Ending {
   /** The full assistant text that was saved (partial for stopped and error). */
   text: string;
   cost: TurnCost;
+  limited_by?: string | null;
+  actions?: string[];
 }
 
 export type TurnEvent =

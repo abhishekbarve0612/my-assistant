@@ -15,6 +15,8 @@ import { turnCostLabel } from "../../spending/format";
 import { useReplySpeech, type ReplySpeech } from "./useReplySpeech";
 import { useRecordedInput } from "./useRecordedInput";
 import { useMicrophoneOwner } from "./useMicrophoneOwner";
+import { ActiveProjectSession } from "../projects/ActiveProjectSession";
+import { EditorLink } from "../editors/EditorLink";
 import "./conversation-experience.css";
 
 export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
@@ -36,11 +38,12 @@ const MAX_MESSAGE = 8000;
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, active = true, onThreadsChanged, fixedRole, afterMessage, onTurnState, activityVisible, onMessageOrdinals }: {
+export function ConversationView({ thread, providerMode, closed, active = true, onThreadsChanged, fixedRole, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer" }: {
   thread: Thread; providerMode: Health["provider_mode"]; closed?: string; active?: boolean; onThreadsChanged?: () => void;
   fixedRole?: ThreadRole; afterMessage?: (item: ChatItem) => ReactNode; onTurnState?: (running: boolean) => void;
   activityVisible?: (activity: ToolActivity) => boolean;
   onMessageOrdinals?: (ordinals: string) => void;
+  outcomesVisible?: boolean;
 }) {
   const turns = useTurns(thread.id);
   const [role, setRole] = useState<ThreadRole>(thread.role);
@@ -142,6 +145,8 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
 
     {!interview && !fixedRole && !closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
 
+    {!interview && !fixedRole && !closed && active && <ActiveProjectSession workspaceId={thread.workspace_id} />}
+    {!fixedRole && thread.role !== "interviewer" && <EditorLink key={thread.id} kind="thread" targetId={thread.id} blocked={busy} />}
     <div className="messages" role="log" aria-label="Conversation" aria-live="off" onScroll={(event) => {
       const log = event.currentTarget;
       const latest = log.scrollHeight - log.scrollTop - log.clientHeight <= 64;
@@ -153,7 +158,7 @@ export function ConversationView({ thread, providerMode, closed, active = true, 
         Short answers by default; ask for more depth, an example, or a hint instead of the answer.
       </EmptyState>}
       {turns.items?.map((item) => <Fragment key={item.key}><MessageItem item={item}
-        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
+        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} outcomesVisible={outcomesVisible} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
       <div ref={end} />
     </div>
     {!atLatest && <div className="latest-messages"><Button type="button" variant="outline" onClick={() => {
@@ -205,6 +210,7 @@ const STATE_LABEL: Partial<Record<ChatItem["state"], string>> = {
   stopped: "Stopped",
   failed: "Reply failed",
 };
+const LIMIT_LABELS: Record<string, string> = { rounds: "step limit", tool_calls: "tool limit", time: "time limit", budget: "spending limit", length: "reply length limit" };
 
 /** Actions proposed in this thread's replies, by the message that proposed them. */
 function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
@@ -225,7 +231,7 @@ function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
   return { byMessage, update };
 }
 
-function MessageItem({ item, actions, onAction, voice, onRead, activityVisible }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean }) {
+function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, outcomesVisible }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean; outcomesVisible: boolean }) {
   if (item.role === "user") {
     return <article className="message message-user" aria-label="You">
       <p className="message-text">{item.text}</p>
@@ -246,6 +252,8 @@ function MessageItem({ item, actions, onAction, voice, onRead, activityVisible }
     {item.text ? <ReplyContent text={item.text} streaming={item.state === "streaming"} />
       : item.state === "streaming" && <p className="typing" aria-label="Writing"><span /><span /><span /></p>}
     {item.error && <p className="message-error">{item.error}</p>}
+    {!!item.outcomes?.length && outcomesVisible && !activityVisible && <ul className="activity" aria-label="Confirmed changes">{item.outcomes.map((outcome, i) => <li key={i}>{outcome}</li>)}</ul>}
+    {item.limitedBy && <p className="message-meta">Stopped early: {LIMIT_LABELS[item.limitedBy] ?? "a reply limit"}. Review this reply before asking to continue.</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
     {item.state !== "streaming" && item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}

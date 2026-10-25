@@ -9,6 +9,8 @@ import { LibraryBrowser } from "./LibraryBrowser";
 import { NoteEditor } from "./NoteEditor";
 import { NoteReader } from "./NoteReader";
 import { useLibrary } from "./useLibrary";
+import { MaterialSearch } from "../sources/MaterialSearch";
+import { StudyGuideForm } from "./StudyGuideForm";
 
 type Writing =
   | { kind: "edit"; note: Note }
@@ -84,6 +86,8 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
 
   return <div className="studio">
     <div className="studio-index">
+      <MaterialSearch key={workspaceId} workspaceId={workspaceId} />
+      <StudyGuideForm key={`guide:${workspaceId}`} workspaceId={workspaceId} noteId={noteId} onReady={() => { void library.reload(); setVersion(v => v + 1); }} />
       {!writing && selector.value && <Button type="button" variant="outline" onClick={() => void resume()}>Resume draft</Button>}
       {resumeError && <Notice notice={{ message: resumeError, action: { label: "Retry", run: () => void resume() } }} />}
       {selector.status === "unavailable" && <p role="status" className="muted">Draft recovery is unavailable after closing this browser.</p>}

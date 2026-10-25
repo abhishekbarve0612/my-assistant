@@ -12,8 +12,8 @@ import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { MaterialRefLink } from "../sources/MaterialRefLink";
 import { CommissionCard } from "../today/CommissionCard";
 import { RecallCard } from "../today/RecallCard";
-import { localDate } from "../today/useLocalDate";
-import { MisconceptionsPanel } from "./MisconceptionsPanel";
+import { useOwnerTime } from "../today/useLocalDate";
+import { MisconceptionsPanel, PreparedExercise } from "./MisconceptionsPanel";
 import { DeferredPanel } from "../../ui/DeferredPanel";
 const loadLabs = () => import("../labs/LabsPanel");
 
@@ -33,7 +33,9 @@ export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
  * Personal items never appear here; they belong to Today and Me.
  */
 export function PracticeView({ workspaceId }: { workspaceId: string }) {
+  const clock = useOwnerTime();
   const query = new URLSearchParams(useSearch()); const recallId = query.get("recall"); const misconceptionId = query.get("misconception");
+  const exerciseId = query.get("exercise");
   const labRequested = query.has("lab"); const labId = query.get("lab"); const runId = query.get("run");
   const headingId = useId();
   const [actions, setActions] = useState<Action[] | null>(null);
@@ -48,7 +50,7 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
       const [all, items, made] = await Promise.all([listActions(workspaceId), listRecall(workspaceId), listAttempts(workspaceId)]);
       if (token !== generation.current) return;
       setActions(all.filter((a) => !a.personal && ["accepted", "in_progress", "deferred"].includes(a.state)));
-      setRecall(items.filter((r) => recallId ? r.id === recallId : r.state === "proposed" || (r.state === "active" && r.due_on !== null && r.due_on <= localDate())));
+      setRecall(items);
       setAttempts(made);
     } catch (failure) {
       if (token === generation.current) setError(failure instanceof ApiError ? failure.message : "Couldn't load practice.");
@@ -61,6 +63,7 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
     try { const found = await listAttempts(workspaceId); if (token === generation.current) { setAttempts(found); setError(null); } }
     catch { if (token === generation.current) setError("Your work was saved, but the attempt list could not be refreshed. Retry to see the latest records."); }
   };
+  const due = recall.filter((r) => recallId ? r.id === recallId : r.state === "proposed" || (clock.today !== null && r.state === "active" && r.due_on !== null && r.due_on <= clock.today));
   const repairs = (attempts ?? []).map((a) => a.repair).filter((r): r is Repair => r?.state === "suggested");
 
   return <section className="page practice" aria-labelledby={headingId}>
@@ -68,16 +71,19 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
     <p><Link to={paths.dsaSetup(workspaceId)}>Practise a DSA problem</Link></p>
     <p><Link to={labRequested ? paths.view(workspaceId, "practice") : paths.lab(workspaceId, "")}>{labRequested ? "Close scenario labs" : "Open scenario labs"}</Link></p>
     {labRequested && <DeferredPanel name="scenario labs" load={loadLabs}>{({ LabsPanel }) => <LabsPanel key={workspaceId} workspaceId={workspaceId} labId={labId} runId={runId} />}</DeferredPanel>}
-    {(recallId || misconceptionId) && <p>Opened from a specific practice reference. <Link to={paths.view(workspaceId, "practice")}>Show all practice</Link></p>}
+    {(recallId || misconceptionId || exerciseId) && <p>Opened from a specific practice reference. <Link to={paths.view(workspaceId, "practice")}>Show all practice</Link></p>}
+    {exerciseId && <PreparedExercise key={`${workspaceId}:${exerciseId}`} workspaceId={workspaceId} exerciseId={exerciseId} />}
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
+    <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
+    {!clock.today && !clock.error && !recallId && <Loading label="Checking which recall questions are due…" />}
     {!actions && !error && <Loading />}
     {actions && <>
-      {recallId && recall.length === 0 && <p role="status">The cited recall question isn't available in this workspace.</p>}
-      {recall.length > 0 && <section className="today-section" aria-label="Recall questions">
+      {recallId && due.length === 0 && <p role="status">The cited recall question isn't available in this workspace.</p>}
+      {due.length > 0 && <section className="today-section" aria-label="Recall questions">
         <h3>Recall</h3>
-        <div className="recall-stack">{recall.map((item) => <RecallCard key={item.id} item={item} />)}</div>
+        <div className="recall-stack">{due.map((item) => <RecallCard key={item.id} item={item} />)}</div>
       </section>}
-      <MisconceptionsPanel workspaceId={workspaceId} targetId={misconceptionId} />
+      <MisconceptionsPanel workspaceId={workspaceId} targetId={misconceptionId} selectedExerciseId={exerciseId} />
       <section className="today-section" aria-label="Your work here">
         <h3>Your work here</h3>
         {actions.length === 0
@@ -94,10 +100,8 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
       <section className="today-section" aria-label="Attempts">
         <h3>Attempts</h3>
         {attempts?.length === 0 && <EmptyState title="No attempts yet">Answer a question in your own words above. You'll see feedback and its rubric here.</EmptyState>}
-        <ul className="card-list single">{attempts?.map((attempt) => <li key={attempt.id}>
-          <AttemptCard attempt={attempt} actions={actions} onRevised={() => void reloadAttempts()}
-            onChange={(next) => setAttempts((previous) => previous?.map((a) => (a.id === next.id ? next : a)) ?? null)} />
-        </li>)}</ul>
+        {attempts && <AttemptHistory key={workspaceId} attempts={attempts} actions={actions} onRevised={() => void reloadAttempts()}
+          onChange={(next) => setAttempts((previous) => previous?.map((a) => a.id === next.id ? next : a) ?? null)} />}
       </section>
     </>}
   </section>;
@@ -165,6 +169,30 @@ function AttemptForm({ workspaceId, actions, onSaved }: { workspaceId: string; a
       <p className="muted">{draft.status === "unavailable" ? "Local recovery is unavailable. Keep this page open until saved." : draft.recovered && (prompt || answer) ? "Recovered your unfinished practice attempt." : draft.status === "saved" ? "Attempt draft saved on this device." : "Unfinished answers recover on this device until saved or discarded."}</p>
     </form>
   </section>;
+}
+
+/** Bound the visible loaded window without unmounting an editor the owner already opened. */
+function AttemptHistory({ attempts, actions, onChange, onRevised }: { attempts: Attempt[]; actions: Action[]; onChange: (attempt: Attempt) => void; onRevised: () => void }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(20);
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
+  const normalized = query.trim().toLocaleLowerCase();
+  const matching = attempts.filter(a => !normalized || `${a.prompt} ${a.answer}`.toLocaleLowerCase().includes(normalized));
+  const visible = matching.slice(0, limit);
+  const visibleIds = new Set(visible.map(a => a.id));
+  const signature = visible.map(a => a.id).join("\0");
+  useEffect(() => {
+    setVisited(previous => visible.some(a => !previous.has(a.id)) ? new Set([...previous, ...visible.map(a => a.id)]) : previous);
+  }, [signature]);
+  return <>
+    {(attempts.length > 20 || query) && <><Field label="Find loaded attempts" hint="Searches the questions and answers already loaded in this workspace."><input type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(20); }} /></Field>
+      <p className="muted" role="status">Showing {visible.length} of {matching.length} matching attempts · {attempts.length} loaded.</p></>}
+    {normalized && matching.length === 0 && <p>No loaded attempts match this search.</p>}
+    <ul className="card-list single">{attempts.filter(a => visibleIds.has(a.id) || visited.has(a.id)).map(attempt => <li key={attempt.id} hidden={!visibleIds.has(attempt.id)}>
+      <AttemptCard attempt={attempt} actions={actions} onRevised={onRevised} onChange={onChange} />
+    </li>)}</ul>
+    {matching.length > limit && <Button onClick={() => setLimit(current => current + 20)}>Show more loaded attempts</Button>}
+  </>;
 }
 
 function AttemptCard({ attempt, actions, onChange, onRevised }: { attempt: Attempt; actions: Action[]; onChange: (attempt: Attempt) => void; onRevised: () => void }) {

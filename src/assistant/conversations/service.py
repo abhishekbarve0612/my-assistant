@@ -274,8 +274,14 @@ class ConversationService:
         with self.db.read() as conn:
             _thread(conn, ctx, thread_id)
             rows = conn.execute(
-                "SELECT id, role, text, created_at, turn_id, state, answered_as, actions_json"
-                " FROM messages WHERE owner_id = ? AND thread_id = ? ORDER BY ordinal",
+                "SELECT m.id, m.ordinal, m.role, m.text, m.created_at, m.turn_id, m.state,"
+                " m.answered_as, m.actions_json,"
+                " CASE WHEN m.role = 'assistant' THEN"
+                " json_extract(e.payload_json, '$.limited_by') END AS limited_by"
+                " FROM messages m LEFT JOIN turns t ON t.id = m.turn_id AND t.owner_id = m.owner_id"
+                " LEFT JOIN turn_events e ON e.turn_id = t.id AND e.owner_id = t.owner_id"
+                " AND e.seq = t.last_seq AND e.type = 'completed'"
+                " WHERE m.owner_id = ? AND m.thread_id = ? ORDER BY m.ordinal",
                 (ctx.owner_id, thread_id),
             ).fetchall()
             running = conn.execute(

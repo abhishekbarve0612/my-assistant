@@ -208,6 +208,7 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
         "at": at,
         "result": {
             "source_id": best.source_id,
+            "revision": best.revision,
             "location_id": best.location_id,
             "kind": best.kind,
             "title": best.title,

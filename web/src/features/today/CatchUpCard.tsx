@@ -3,13 +3,14 @@ import { ApiError, dismissCatchUp, getCatchUp, listActions, shrinkAction, transi
 import type { Action, CatchUpCard as Card, CatchUpItem } from "../../api/contracts";
 import { Link, paths } from "../../router";
 import { Button } from "../../ui/Button";
-import { addDays, localDate } from "./useLocalDate";
+import { addDays, useOwnerTime } from "./useLocalDate";
 
 /**
  * Reminders that went by while the owner was away, gathered into one card. Each action can be
  * made smaller, moved, or dropped; nothing is carried over as debt.
  */
 export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
+  const clock = useOwnerTime();
   const [card, setCard] = useState<Card | null>(null);
   const [actions, setActions] = useState<Map<string, Action>>(new Map());
   const [handled, setHandled] = useState<Map<string, string>>(new Map());
@@ -33,11 +34,11 @@ export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
 
   const act = async (item: CatchUpItem, choice: "shrink" | "defer" | "drop") => {
     const action = actions.get(item.target_id);
-    if (!action) return;
+    if (!action || choice === "defer" && !clock.today) return;
     setError(null);
     try {
       const next = choice === "shrink" ? await shrinkAction(action)
-        : choice === "defer" ? await transitionAction(action, "deferred", undefined, addDays(localDate(), 1))
+        : choice === "defer" ? await transitionAction(action, "deferred", undefined, addDays(clock.today!, 1))
         : await transitionAction(action, "dropped");
       setActions((previous) => new Map(previous).set(next.id, next));
       mark(item, choice === "shrink" ? `Now: ${next.title}` : choice === "defer" ? "Moved to tomorrow" : "Dropped");
@@ -68,7 +69,7 @@ export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
             ? <span className="muted" role="status">{done}</span>
             : <span className="card-actions">
               {item.options.includes("shrink") && action?.smaller_version && <Button type="button" onClick={() => void act(item, "shrink")}>Do the smaller version</Button>}
-              {item.options.includes("defer") && <Button type="button" disabled={!action} onClick={() => void act(item, "defer")}>Not today</Button>}
+              {item.options.includes("defer") && <Button type="button" disabled={!action || !clock.today} onClick={() => void act(item, "defer")}>Not today</Button>}
               {item.options.includes("drop") && <Button type="button" disabled={!action} onClick={() => void act(item, "drop")}>Drop</Button>}
               {item.options.includes("open") && <Link className="button button-outline" to={item.target_kind === "weekly_checkin" || !item.workspace_id ? "/me" : paths.workspace(item.workspace_id)}>Open</Link>}
               {item.options.includes("dismiss") && <Button type="button" onClick={() => mark(item, "Dismissed")}>Dismiss</Button>}
@@ -77,5 +78,6 @@ export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
       })}
     </ul>
     {error && <p className="field-error" role="alert">{error}</p>}
+    {clock.error && <p>{clock.error} <Button onClick={clock.reload}>Retry timezone</Button></p>}
   </section>;
 }

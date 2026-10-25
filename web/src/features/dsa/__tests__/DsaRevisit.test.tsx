@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "../../../testing";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 function setup() {
   return renderApp("/today", {}, (fake) => {
     const workspace = fake.addWorkspace("Algorithms"); const problem = fake.dsa.addProblem();
@@ -39,4 +39,14 @@ it("keeps Today usable when this server has no DSA routes", async () => {
   await waitFor(() => expect(fake.requests("GET", "/dsa/revisits")).toHaveLength(1));
   expect(screen.queryByText(/That isn't part of this version/)).toBeNull();
   expect(screen.getByRole("link", { name: "Start a workspace" })).toBeTruthy();
+});
+
+it("checks re-solves again when the configured day changes without an initial duplicate", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-25T02:00:00Z"));
+  const { act } = await import("@testing-library/react");
+  const { fake } = renderApp("/today");
+  await waitFor(() => expect(fake.requests("GET", "/dsa/revisits")).toHaveLength(1));
+  act(() => window.dispatchEvent(new CustomEvent("assistant:settings-changed", { detail: { ...fake.settings, timezone: "America/Los_Angeles" } })));
+  await waitFor(() => expect(fake.requests("GET", "/dsa/revisits")).toHaveLength(2));
 });

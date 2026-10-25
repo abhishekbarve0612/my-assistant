@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 from assistant.core.contracts import DomainError
+from assistant.labs.output_metadata import OUTPUT_METADATA
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ class Lab:
             "params": [asdict(p) | {"integer": p.integer} for p in self.params],
             "presets": self.presets,
             "predictable": self.predictable,
+            "outputs": {key: dict(value) for key, value in OUTPUT_METADATA[self.id].items()},
         }
 
 

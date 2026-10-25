@@ -10,7 +10,7 @@ import { LabResult } from "./LabResult";
 import recordedOutputLabels from "../../api/labOutputLabels.json";
 import "./labs.css";
 // Label/unit metadata from the checked backend catalog; no computed values are shipped here.
-// The catalog currently returns only output keys. Keep this map covered by the real contract fixture.
+// Older servers and recorded demo catalogues may omit metadata; retain their checked labels.
 const outputLabels: Record<string, Record<string, { label: string; unit: string }>> = recordedOutputLabels;
 
 const labPath = paths.lab;
@@ -25,7 +25,7 @@ export function LabsPanel({ workspaceId, labId = null, runId = null }: { workspa
   return <section className="today-section lab-panel" aria-label="Scenario labs">
     <h3>Scenario labs</h3><p>Predict a result, then change a scenario's settings and compute it. These models use fixed rules and stated assumptions, without a model call.</p>
     {error ? <Notice notice={{ message: "Couldn't load scenario labs.", action: { label: "Retry labs", run: () => setVersion((v) => v + 1) } }} /> : catalog === null ? <Loading label="Loading scenario labs…" /> : <>
-      <Field label="Scenario lab"><select value={labId ?? ""} onChange={(e) => navigate(labPath(workspaceId, e.target.value))}><option value="">Choose a lab</option>{labId && !lab && <option value={labId}>Unavailable lab</option>}{catalog.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select></Field>
+      <Field label="Scenario lab"><select value={labId ?? ""} onChange={(e) => navigate(labPath(workspaceId, e.target.value))}><option value="">Choose a lab</option>{labId && !lab && <option value={labId}>Unavailable lab</option>}{Array.from(new Set(catalog.map((l) => l.topic))).map((topic) => <optgroup key={topic} label={topic}>{catalog.filter((l) => l.topic === topic).map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</optgroup>)}</select></Field>
       {labId && !lab && <p role="status">This lab isn't available. Choose another lab explicitly.</p>}
       {lab && <LabRunner key={`${workspaceId}:${lab.id}`} workspaceId={workspaceId} lab={lab} runId={runId} />}
     </>}
@@ -53,7 +53,7 @@ function LabRunner({ workspaceId, lab, runId }: { workspaceId: string; lab: Lab;
   useEffect(() => { void loadHistory(); return () => { writer.current?.abort(); historyReader.current?.abort(); }; }, [loadHistory]);
   const locked = busy || draft.value.pending !== null;
   const inputFingerprint = JSON.stringify({ ...draft.value, pending: null });
-  const predictionLabel = outputLabels[lab.id]?.[draft.value.output];
+  const predictionLabel = lab.outputs?.[draft.value.output] ?? outputLabels[lab.id]?.[draft.value.output];
   const update = (patch: Partial<Draft>) => { draft.setValue((d) => ({ ...d, ...patch })); setErrors({}); };
   const send = async (payload: LabInput) => {
     if (writer.current) return;
@@ -103,7 +103,7 @@ function LabRunner({ workspaceId, lab, runId }: { workspaceId: string; lab: Lab;
         {!!Object.keys(lab.presets).length && <Field label="Use a preset"><select value="" onChange={(e) => { const preset = lab.presets[e.target.value]; if (preset) update({ values: Object.fromEntries(lab.params.map((p) => [p.key, String(preset[p.key] ?? p.default)])) }); }}><option value="">Choose a preset</option>{Object.keys(lab.presets).map((p) => <option key={p} value={p}>{p.replaceAll("_", " ")}</option>)}</select></Field>}
         <div className="field-row">{lab.params.map((p) => <Field key={p.key} label={p.label} hint={`${p.unit ? `${p.unit} · ` : ""}${p.help || `Range: ${p.minimum}–${p.maximum}`}`} error={errors[p.key]}><input type="number" inputMode={p.integer ? "numeric" : "decimal"} min={p.minimum} max={p.maximum} step={p.step} value={draft.value.values[p.key] ?? ""} onChange={(e) => update({ values: { ...draft.value.values, [p.key]: e.target.value } })} /></Field>)}</div>
         {lab.predictable.length > 0 && <><label className="checkbox"><input type="checkbox" checked={draft.value.predict} onChange={(e) => update({ predict: e.target.checked })} />Predict before running</label>
-          {draft.value.predict && <div className="field-row"><Field label="Predict this output"><select value={draft.value.output} onChange={(e) => update({ output: e.target.value })}>{lab.predictable.map((p) => { const meta = outputLabels[lab.id]?.[p]; return <option key={p} value={p}>{meta ? `${meta.label}${meta.unit ? ` (${meta.unit})` : ""}` : p.replaceAll("_", " ")}</option>; })}</select></Field><Field label="Your prediction" hint={predictionLabel ? `Prediction unit: ${predictionLabel.unit || "no unit"}. Enter your guess before running.` : "Output units aren't documented here yet."} error={errors.guess}><input type="number" step="any" value={draft.value.guess} onChange={(e) => update({ guess: e.target.value })} /></Field></div>}
+          {draft.value.predict && <div className="field-row"><Field label="Predict this output"><select value={draft.value.output} onChange={(e) => update({ output: e.target.value })}>{lab.predictable.map((p) => { const meta = lab.outputs?.[p] ?? outputLabels[lab.id]?.[p]; return <option key={p} value={p}>{meta ? `${meta.label}${meta.unit ? ` (${meta.unit})` : ""}` : p.replaceAll("_", " ")}</option>; })}</select></Field><Field label="Your prediction" hint={predictionLabel ? `Prediction unit: ${predictionLabel.unit || "no unit"}. Enter your guess before running.` : "Output units aren't documented here yet."} error={errors.guess}><input type="number" step="any" value={draft.value.guess} onChange={(e) => update({ guess: e.target.value })} /></Field></div>}
         </>}
         <Button type="submit" variant="primary" busy={busy}>{draft.value.predict ? "Run with prediction" : "Run scenario"}</Button>
       </fieldset>

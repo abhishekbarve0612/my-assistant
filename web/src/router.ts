@@ -38,7 +38,9 @@ export function navigate(path: string, { replace = false } = {}) {
 }
 
 export type Route =
+  | { area: "projects"; sessionId: string | null }
   | { area: "today" }
+  | { area: "learn" }
   | { area: "workspaces" }
   | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice" | "decisions" | "workshops"; threadId: string | null }
   | { area: "library"; noteId: string | null; folderId: string | null }
@@ -57,6 +59,7 @@ export function parseRoute(path: string): Route {
   catch { return { area: "missing" }; }
   const [first, second, third, fourth] = parts;
   switch (first) {
+    case "projects": return { area: "projects", sessionId: second === "sessions" && third ? third : null };
     case undefined:
     case "today":
       return { area: "today" };
@@ -73,6 +76,7 @@ export function parseRoute(path: string): Route {
       return { area: "interview", view: "home", sessionId: null };
     case "dsa":
       return { area: "dsa", threadId: second === "threads" && third ? third : null };
+    case "learn":
     case "me":
     case "onboarding":
     case "inbox":
@@ -84,6 +88,7 @@ export function parseRoute(path: string): Route {
 }
 
 export const paths = {
+  projectSession: (id: string) => `/projects/sessions/${encodeURIComponent(id)}`,
   lab: (workspaceId: string, labId: string, runId?: string) => `${paths.view(workspaceId, "practice")}?${new URLSearchParams({ lab: labId, ...(runId ? { run: runId } : {}) })}`,
   dsa: "/dsa",
   dsaThread: (threadId: string) => `/dsa/threads/${encodeURIComponent(threadId)}`,

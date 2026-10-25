@@ -188,8 +188,11 @@ export const createThread = (workspaceId: string, title: string, role: ThreadRol
   request<Thread>("POST", `/workspaces/${enc(workspaceId)}/threads`, mutation({ title, role }, requestId));
 
 export const getSettings = (signal?: AbortSignal) => request<DeliverySettings>("GET", "/settings", undefined, signal);
-export const patchSettings = (changes: Partial<DeliverySettings>, requestId?: string, signal?: AbortSignal) =>
-  request<DeliverySettings>("PATCH", "/settings", mutation(changes, requestId), signal);
+export const patchSettings = async (changes: Partial<DeliverySettings>, requestId?: string, signal?: AbortSignal) => {
+  const saved = await request<DeliverySettings>("PATCH", "/settings", mutation(changes, requestId), signal);
+  window.dispatchEvent(new CustomEvent("assistant:settings-changed", { detail: saved }));
+  return saved;
+};
 
 export const getBudgets = (signal?: AbortSignal) => request<Budgets>("GET", "/budgets", undefined, signal);
 export const patchBudgets = (limits: { session_limit_usd: string; day_limit_usd: string }, requestId?: string, signal?: AbortSignal) =>
@@ -273,6 +276,7 @@ export const savePlan = (workspaceId: string, availableMinutes: number, expected
     ...(localDate ? { local_date: localDate } : {}),
   }));
 export const openWeeklyCheckIn = () => request<CheckIn>("POST", "/weekly-checkins", mutation({}));
+export const getWeeklyCheckIn = (id: string, signal?: AbortSignal) => request<CheckIn>("GET", `/weekly-checkins/${enc(id)}`, undefined, signal);
 export const decideCheckInProposal = (checkinId: string, proposalId: string, decision: "accept" | "decline") =>
   request<CheckInProposal>("POST", `/weekly-checkins/${enc(checkinId)}/proposals/${enc(proposalId)}/${decision}`, mutation({}));
 

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, acceptProposal, dismissProposal, getProfile, listSuggestedActions, listWorkspaces, transitionAction } from "../../api/client";
 import type { Action, Directness, InboxItem, Language, ProfileField, ProfileProposal } from "../../api/contracts";
 import { Button } from "../../ui/Button";
-import { ChoiceCards } from "../../ui/Form";
+import { ChoiceCards, Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
 import { PreparedCards } from "./PreparedCards";
+import { MemoryProposals } from "../memory/MemoryProposals";
+import { RECORDS_CHANGED, listMemoryProposals } from "../../api/memoryProposals";
 
 export const FIELD_LABEL: Record<ProfileField, string> = {
   work_hours: "Work hours",
@@ -47,10 +49,18 @@ async function loadInbox(): Promise<Loaded> {
 /** The number of items waiting, for the navigation badge. */
 export function useInboxCount() {
   const [count, setCount] = useState(0);
+  const generation = useRef(0);
   const refresh = useCallback(() => {
-    loadInbox().then((loaded) => setCount(loaded.items.length), () => {});
+    const current = ++generation.current;
+    Promise.all([loadInbox(), listMemoryProposals()]).then(([loaded, memories]) => {
+      if (current === generation.current) setCount(loaded.items.length + memories.filter((p) => !p.personal).length);
+    }, () => {});
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    refresh(); window.addEventListener(RECORDS_CHANGED, refresh); document.addEventListener("visibilitychange", visible);
+    return () => { generation.current++; window.removeEventListener(RECORDS_CHANGED, refresh); document.removeEventListener("visibilitychange", visible); };
+  }, [refresh]);
   return { count, refresh };
 }
 
@@ -62,14 +72,22 @@ export function InboxView({ onChange }: { onChange: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const current = ++generation.current;
     setError(null);
-    try { setLoaded(await loadInbox()); }
-    catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't load the inbox."); }
+    try { const next = await loadInbox(); if (current === generation.current) setLoaded(next); }
+    catch (failure) { if (current === generation.current) setError(failure instanceof ApiError ? failure.message : "Couldn't load the inbox."); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    refresh(); window.addEventListener(RECORDS_CHANGED, refresh); document.addEventListener("visibilitychange", visible);
+    return () => { generation.current++; window.removeEventListener(RECORDS_CHANGED, refresh); document.removeEventListener("visibilitychange", visible); };
+  }, [load]);
 
   const resolved = (id: string, profileRevision?: string) => {
+    generation.current++;
     setLoaded((previous) => previous && {
       items: previous.items.filter((item) => item.id !== id),
       profileRevision: profileRevision ?? previous.profileRevision,
@@ -81,7 +99,7 @@ export function InboxView({ onChange }: { onChange: () => void }) {
     <header className="page-header"><h1>Inbox</h1><p>Things the assistant noticed or suggested. Nothing here is acted on until you accept it.</p></header>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!loaded && !error && <Loading />}
-    {loaded?.items.length === 0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
+    {!error && loaded?.items.length === 0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
     {!!loaded?.items.length && <ul className="inbox-list">
       {loaded.items.map((item) => <li key={item.id}>
         {item.kind === "profile_proposal"
@@ -90,16 +108,21 @@ export function InboxView({ onChange }: { onChange: () => void }) {
       </li>)}
     </ul>}
     <PreparedCards />
+    <MemoryProposals personal={false} />
   </section>;
 }
 
 function useCardAction(onStale: () => void) {
+  const lock = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const run = async (name: string, work: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(name); setNotice(null);
     try { await work(); }
     catch (error) {
+      lock.current = false;
       setBusy(null);
       if (error instanceof ApiError && (error.code === "stale_revision" || error.code === "not_found" || error.code === "conflict")) {
         setNotice({ message: "This changed somewhere else. Showing the latest version.", action: { label: "Refresh", run: onStale } });
@@ -130,13 +153,13 @@ export function ProposalCard({ proposal, profileRevision, onResolved, onStale }:
     {!correcting && <p className="proposal-value">{describeValue(proposal.value)}</p>}
     <p className="card-reason">{proposal.reason}</p>
     {correcting
-      ? <form onSubmit={submit} className="correct-form">
+      ? <form onSubmit={submit} className="correct-form"><fieldset className="correct-form" disabled={action.busy !== null}>
         <ValueEditor field={proposal.field} label={label} value={value} onChange={setValue} />
         <div className="card-actions">
           <Button type="submit" variant="primary" busy={action.busy === "accept"}>Save and accept</Button>
           <Button type="button" onClick={() => { setCorrecting(false); setValue(proposal.value); }}>Cancel</Button>
         </div>
-      </form>
+      </fieldset></form>
       : <div className="card-actions">
         <Button type="button" variant="primary" busy={action.busy === "accept"} disabled={action.busy !== null} onClick={() => void accept()}>Accept</Button>
         <Button type="button" variant="outline" disabled={action.busy !== null} onClick={() => setCorrecting(true)}>Correct</Button>
@@ -153,12 +176,19 @@ function ActionCard({ action: item, workspaceTitle, onResolved, onStale }: { act
   const [title, setTitle] = useState(item.title);
   const [minutes, setMinutes] = useState(String(item.minutes));
   const [finish, setFinish] = useState(item.finish_condition);
+  const [submitted, setSubmitted] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const action = useCardAction(onStale);
   const minutesValid = Number.isInteger(Number(minutes)) && Number(minutes) >= 1 && Number(minutes) <= 720;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!title.trim() || !minutesValid) return;
+    if (action.busy !== null) return;
+    setSubmitted(true);
+    if (!title.trim() || !minutesValid) {
+      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
     void action.run("accept", async () => {
       await transitionAction(item, "accepted", { title: title.trim(), minutes: Number(minutes), finish_condition: finish.trim() });
       onResolved();
@@ -175,15 +205,15 @@ function ActionCard({ action: item, workspaceTitle, onResolved, onStale }: { act
     </dl>
     {item.reason && <p className="card-reason">Why: {item.reason}</p>}
     {correcting
-      ? <form onSubmit={submit} className="correct-form">
-        <label className="field"><span>Title</span><input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="field"><span>Minutes</span><input type="number" min={1} max={720} value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-invalid={!minutesValid || undefined} /></label>
-        <label className="field"><span>Done when</span><input value={finish} maxLength={300} onChange={(e) => setFinish(e.target.value)} /></label>
+      ? <form ref={form} noValidate onSubmit={submit} className="correct-form"><fieldset className="correct-form" disabled={action.busy !== null}>
+        <Field label="Title" error={submitted && !title.trim() ? "Enter a title." : undefined}><input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></Field>
+        <Field label="Minutes" error={!minutesValid ? "Enter a whole number from 1 to 720." : undefined}><input type="number" min={1} max={720} step={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></Field>
+        <Field label="Done when"><input value={finish} maxLength={300} onChange={(e) => setFinish(e.target.value)} /></Field>
         <div className="card-actions">
-          <Button type="submit" variant="primary" busy={action.busy === "accept"} disabled={!title.trim() || !minutesValid}>Save and accept</Button>
+          <Button type="submit" variant="primary" busy={action.busy === "accept"}>Save and accept</Button>
           <Button type="button" onClick={() => setCorrecting(false)}>Cancel</Button>
         </div>
-      </form>
+      </fieldset></form>
       : <div className="card-actions">
         <Button type="button" variant="primary" busy={action.busy === "accept"} disabled={action.busy !== null}
           onClick={() => void action.run("accept", async () => { await transitionAction(item, "accepted"); onResolved(); })}>Accept</Button>

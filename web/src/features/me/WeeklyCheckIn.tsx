@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { ApiError, decideCheckInProposal, openWeeklyCheckIn } from "../../api/client";
+import { useEffect, useId, useRef, useState } from "react";
+import { ApiError, decideCheckInProposal, getWeeklyCheckIn, openWeeklyCheckIn } from "../../api/client";
 import type { CheckIn, CheckInProposal, Goal } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 
@@ -8,6 +8,9 @@ const CHANGE: Record<Goal["state"], string> = { active: "Make it active again", 
 /** This week's look back: what got done per goal, and goal changes the owner can take or leave. */
 export function WeeklyCheckIn({ onGoalsChanged }: { onGoalsChanged?: () => void }) {
   const headingId = useId();
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const [status, setStatus] = useState("");
   const [checkin, setCheckin] = useState<CheckIn | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +31,12 @@ export function WeeklyCheckIn({ onGoalsChanged }: { onGoalsChanged?: () => void 
     } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't save that."); }
     finally { setBusy(null); }
   };
+  const refresh = async () => {
+    if (!checkin || busy) return; setBusy("refresh"); setError(null); setStatus("");
+    try { const found = await getWeeklyCheckIn(checkin.id); if (live.current) { setCheckin(found); setStatus("Weekly check-in refreshed."); } }
+    catch (failure) { if (live.current) setError(failure instanceof ApiError ? failure.message : "Couldn't refresh the check-in. The last loaded record is still shown."); }
+    finally { if (live.current) setBusy(null); }
+  };
   const goalTitle = (id: string) => checkin?.summary.goals.find((g) => g.goal_id === id)?.title ?? "A goal";
 
   return <section className="settings-section" aria-labelledby={headingId}>
@@ -38,6 +47,9 @@ export function WeeklyCheckIn({ onGoalsChanged }: { onGoalsChanged?: () => void 
     </>}
     {checkin && <>
       <p className="section-intro">Week of {checkin.week_start}.</p>
+      {checkin.note && <p className="summary-note">{checkin.note}</p>}
+      <Button type="button" variant="outline" busy={busy === "refresh"} disabled={busy !== null} onClick={() => void refresh()}>Refresh weekly check-in</Button>
+      <p className="save-status" role="status">{status}</p>
       {checkin.summary.goals.length === 0 && <p className="muted">No goals yet this week.</p>}
       <ul className="checkin-goals">
         {checkin.summary.goals.map((goal) => <li key={goal.goal_id}>

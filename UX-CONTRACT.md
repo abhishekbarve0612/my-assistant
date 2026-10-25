@@ -78,3 +78,11 @@ The model may reword recorded feedback; the frontend never recomputes patterns, 
 | Evidence destination | `debrief/evidence.py`, `api/debrief.ts`, `DebriefEvidence.tsx`, `router.ts` | Additive optional note/review IDs come from the existing scoped evidence row. Link to the exact note/review/mark; older servers keep the readable unavailable-link state. |
 | Saved-review selection | `features/review/ReviewPanel.tsx` | Explicit citations select the named review, never the latest as a substitute. A missing mark is reported in the correct review. Manual selection updates URL and clears the prior mark; a sole saved review remains selectable. |
 | Citation recovery/focus | `ReviewPanel.tsx` | Abort or ignore obsolete reads; guard mutation callbacks after navigation. Focus the cited mark only after loading the selected review. Opening a link never requests a new review; explicit new requests navigate to their own saved review/job. |
+
+## October 25 additions
+
+Appearance opens through shell shortcuts in the canonical dialog and leaves the current editor mounted. Legacy Settings appearance links open that dialog. Settings groups preserve stable section anchors and independent save boundaries. Editor pairing codes remain transient; device revocation and folder sharing are deliberate. Editor feedback remains hidden during active interview turns.
+
+Owner dates use the configured timezone; an unavailable timezone has an explicit retry state. Memory proposals require explicit approval and keep Personal separate from Learning. Cancelled corrections restore original text. Reply outcomes come from returned/persisted actions; limit labels use actual terminal reasons. Successful assistant outcomes invalidate affected records; read failures do not imply an empty collection.
+
+Project practice remains assistant-driven, with an optional catalogue. Reads never start tasks. Starts retain request identity, ready assistant-written tasks remain selectable, and stopping a session retains its copied folder. Original-file views are read-only and do not count as completed practice. Active task links open the exact session.

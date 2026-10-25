@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, listWorkspaces, logout } from "../../api/client";
 import type { AuthSession, Health, Workspace } from "../../api/contracts";
-import { Link, parseRoute, useFragment, usePath, type Route } from "../../router";
+import { Link, navigate, parseRoute, useFragment, usePath, type Route } from "../../router";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
 import { EmptyState } from "../../ui/Notice";
 import { DeferredPanel } from "../../ui/DeferredPanel";
-import { AppearanceLink } from "../../theme/AppearanceSettings";
+import { AppearanceLink, AppearanceSettings, OPEN_APPEARANCE } from "../../theme/AppearanceSettings";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
-import { InterviewView } from "../interview/InterviewView";
-import { LibraryView } from "../library/LibraryView";
-import { AboutMeRoute, MeView } from "../me/MeView";
 import { useReminderNotifications } from "../today/useReminderNotifications";
 import { SettingsView } from "../settings/SettingsView";
 import { TodayView } from "../today/TodayView";
@@ -37,6 +34,17 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  useEffect(() => {
+    const open = () => { setMenuOpen(false); setAppearanceOpen(true); };
+    window.addEventListener(OPEN_APPEARANCE, open);
+    return () => window.removeEventListener(OPEN_APPEARANCE, open);
+  }, []);
+  useEffect(() => { if (path === "/settings" && fragment === "#settings-appearance") setAppearanceOpen(true); }, [path, fragment]);
+  const closeAppearance = () => {
+    setAppearanceOpen(false);
+    if (path === "/settings" && fragment === "#settings-appearance") navigate("/settings", { replace: true });
+  };
   const inbox = useInboxCount();
   const title = areaTitle(route, workspaces);
   useEffect(() => { document.title = `${title} · Assistant`; }, [title]);
@@ -99,21 +107,29 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     <main ref={main} id="main" className="main" tabIndex={-1}>
       <View route={route} data={data} onInboxChange={inbox.refresh} />
     </main>
+    {appearanceOpen && <Dialog title="Appearance" className="appearance-dialog" onClose={closeAppearance}><AppearanceSettings embedded /></Dialog>}
   </div>;
 }
 
+const loadLearn = () => import("../learn/LearnView");
+const loadInterview = () => import("../interview/InterviewView");
+const loadLibrary = () => import("../library/LibraryView");
+const loadMe = () => import("../me/MeView");
 const loadDsa = () => import("../dsa/DsaView");
+const loadProjects = () => import("../projects/ProjectsView");
 
 function View({ route, data, onInboxChange }: { route: Route; data: ShellData; onInboxChange: () => void }) {
   switch (route.area) {
+    case "projects": return <DeferredPanel name="project practice" load={loadProjects}>{(module) => <module.ProjectsView data={data} sessionId={route.sessionId} />}</DeferredPanel>;
     case "today": return <TodayView data={data} />;
+    case "learn": return <DeferredPanel name="learning activities" load={loadLearn}>{(module) => <module.LearnView data={data} />}</DeferredPanel>;
     case "workspaces": return <WorkspacesIndex data={data} />;
     case "workspace": return <WorkspaceView key={route.workspaceId} route={route} data={data} />;
-    case "library": return <LibraryView route={route} data={data} />;
-    case "me": return <MeView data={data} />;
-    case "onboarding": return <AboutMeRoute />;
+    case "library": return <DeferredPanel name="library" load={loadLibrary}>{(module) => <module.LibraryView route={route} data={data} />}</DeferredPanel>;
+    case "me": return <DeferredPanel name="Me" load={loadMe}>{(module) => <module.MeView data={data} />}</DeferredPanel>;
+    case "onboarding": return <DeferredPanel name="About me" load={loadMe}>{(module) => <module.AboutMeRoute />}</DeferredPanel>;
     case "inbox": return <InboxView onChange={onInboxChange} />;
-    case "interview": return <InterviewView route={route} data={data} />;
+    case "interview": return <DeferredPanel name="interview" load={loadInterview}>{(module) => <module.InterviewView route={route} data={data} />}</DeferredPanel>;
     case "dsa": return <DeferredPanel name="DSA practice" load={loadDsa}>{(module) => <module.DsaView data={data} threadId={route.threadId} />}</DeferredPanel>;
     case "settings": return <SettingsView providerMode={data.providerMode} onDataChanged={() => void data.reloadWorkspaces()} />;
     case "missing": return <section className="page"><EmptyState title="Nothing here" action={<Link className="button button-outline" to="/today">Go to Today</Link>}>This address doesn't match a page.</EmptyState></section>;
@@ -124,12 +140,19 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
   { to: "/today", label: "Today", icon: "today", area: ["today"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/library", label: "Library", icon: "library", area: ["library"] },
+  { to: "/learn", label: "Learning activities", icon: "workspace", area: ["learn"] },
   { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
   { to: "/dsa", label: "DSA practice", icon: "workspace", area: ["dsa"] },
+  { to: "/projects", label: "Project practice", icon: "workspace", area: ["projects"] },
   { to: "/me", label: "Me", icon: "me", area: ["me", "onboarding"] },
 ];
 
 function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Route; workspaces: Workspace[] | null; inboxCount: number; onNavigate: () => void }) {
+  const visibleWorkspaces = (workspaces ?? []).slice(0, 20);
+  if (route.area === "workspace") {
+    const active = workspaces?.find((w) => w.id === route.workspaceId);
+    if (active && !visibleWorkspaces.some((w) => w.id === active.id)) visibleWorkspaces.push(active);
+  }
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
     <ul>
@@ -142,12 +165,13 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
     </ul>
     <h2 className="rail-section-label"><Link to="/workspaces" aria-current={current(route.area === "workspaces")} onClick={onNavigate}>Workspaces</Link></h2>
     <ul className="workspace-links">
-      {workspaces?.map((workspace) => <li key={workspace.id}>
+      {visibleWorkspaces.map((workspace) => <li key={workspace.id}>
         <Link to={`/workspaces/${encodeURIComponent(workspace.id)}`} className="rail-link rail-link-small"
           aria-current={current(route.area === "workspace" && route.workspaceId === workspace.id)} onClick={onNavigate}>
           <Icon name="workspace" size={18} />{workspace.title}
         </Link>
       </li>)}
+      {(workspaces?.length ?? 0) > 20 && <li><Link to="/workspaces" className="rail-link rail-link-small" onClick={onNavigate}>Find in all {workspaces?.length} loaded workspaces</Link></li>}
       <li><Link to="/workspaces" className="rail-link rail-link-small rail-link-add" onClick={onNavigate}><Icon name="plus" size={18} />New workspace</Link></li>
     </ul>
     <ul className="nav-end">
@@ -158,5 +182,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

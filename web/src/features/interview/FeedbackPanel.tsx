@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, disputeScore, getInterviewFeedback, newRequestId, retryInterviewFeedback } from "../../api/client";
-import type { InterviewFeedback, InterviewReview, InterviewScore } from "../../api/contracts";
+import type { InterviewDelivery, InterviewFeedback, InterviewReview, InterviewScore } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Notice } from "../../ui/Notice";
 import { dimensionLabel } from "./kinds";
@@ -43,12 +43,30 @@ export function FeedbackPanel({ sessionId, live = false }: { sessionId: string; 
   return <section className="today-section interview-feedback" aria-labelledby={`feedback-${sessionId}`}>
     <h2 id={`feedback-${sessionId}`}>Feedback</h2>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
+    {feedback?.delivery && <DeliveryCard delivery={feedback.delivery} />}
     {feedback && !reviews.length && <p className="muted" role="status">{live ? "Feedback on each answer appears here when you move to the next question." : "Preparing feedback on your answers…"}</p>}
     {reviews.map((review) => <ReviewCard key={review.id} review={review} onChange={(score) => setFeedback((current) => current && {
       ...current, reviews: current.reviews.map((r) => r.id === review.id ? { ...r, scores: r.scores.map((s) => s.id === score.id ? score : s) } : r),
     })} />)}
     {retryable && <Button type="button" variant="outline" busy={retrying} onClick={() => void retry()}>Ask for feedback again</Button>}
   </section>;
+}
+
+const minutes = (seconds: number) => seconds >= 60 ? `${Math.floor(seconds / 60)} min ${String(Math.round(seconds % 60)).padStart(2, "0")} s` : `${Math.round(seconds)} s`;
+
+/** How the spoken answers sounded: pace, filler words, length. Counted, so no model needed. */
+function DeliveryCard({ delivery }: { delivery: InterviewDelivery }) {
+  const fillers = Object.entries(delivery.fillers);
+  return <article className="card interview-delivery" aria-label="How it sounded">
+    <h3>How it sounded</h3>
+    <p>{delivery.pace !== null ? `About ${delivery.pace} words a minute` : "Pace not timed"} over {minutes(delivery.seconds)} of speaking
+      {fillers.length ? `; filler words: ${fillers.map(([word, n]) => `"${word}" ×${n}`).join(", ")}.` : "; no filler words heard."}</p>
+    {delivery.focus.length > 0 && <p><strong>To work on:</strong> {delivery.focus.join(" and ")}.</p>}
+    {delivery.questions.some((q) => q.notes.length) && <ul>
+      {delivery.questions.filter((q) => q.notes.length).map((q) => <li key={q.question_id}>Question {q.number}: {q.notes.join(" ")}</li>)}
+    </ul>}
+    <p className="muted">{delivery.caveat} About 120-160 words a minute is easy to follow on a call.</p>
+  </article>;
 }
 
 const STATE_TEXT: Record<Exclude<InterviewReview["state"], "ready">, string> = {

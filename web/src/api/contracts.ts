@@ -942,9 +942,22 @@ export interface InterviewReview {
   updated_at: string;
 }
 
+export interface DeliveryQuestion {
+  question_id: string; number: number; seconds: number | null; words: number;
+  /** Words a minute; null when too little was timed to tell. */
+  pace: number | null; fillers: Record<string, number>; filler_rate: number;
+  longest_seconds: number | null; notes: string[];
+}
+/** Pace, filler words and length of spoken (live voice) answers, counted without a model. */
+export interface InterviewDelivery {
+  questions: DeliveryQuestion[]; seconds: number; pace: number | null; filler_rate: number;
+  fillers: Record<string, number>; focus: string[]; caveat: string;
+}
+
 export interface InterviewFeedback {
   session_id: string;
   reviews: InterviewReview[];
+  delivery?: InterviewDelivery | null;
 }
 
 export interface ReadinessDimension {

@@ -20,6 +20,8 @@ class StartTurn(BaseModel):
     request_id: str = RequestId
     # Said aloud in live voice mode: the reply is spoken back, so it is written to be heard.
     spoken: bool = False
+    # How long the owner spoke for this turn (live voice), for interview delivery notes.
+    spoken_seconds: float | None = Field(default=None, ge=0, le=3600)
 
 
 class StopTurn(BaseModel):
@@ -42,7 +44,13 @@ def list_messages(thread_id: str, ctx: Owner, request: Request) -> dict:
 @router.post("/threads/{thread_id}/turns", status_code=201)
 async def start_turn(thread_id: str, body: StartTurn, ctx: Owner, request: Request) -> dict:
     return conversations(request).start(
-        ctx, thread_id, body.text, body.request_id, role=body.role, spoken=body.spoken
+        ctx,
+        thread_id,
+        body.text,
+        body.request_id,
+        role=body.role,
+        spoken=body.spoken,
+        spoken_seconds=body.spoken_seconds if body.spoken else None,
     )
 
 

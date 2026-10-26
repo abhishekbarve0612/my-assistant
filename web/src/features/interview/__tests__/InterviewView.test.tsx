@@ -47,6 +47,25 @@ describe("Interview", () => {
     await screen.findByText("A clear iterative approach.");
   });
 
+  it("shows how spoken answers sounded, with what to work on", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview", {}, fake => {
+      seed(fake);
+      fake.interview.nextFeedback = [SCORED];
+      fake.interview.nextDelivery = {
+        questions: [{ question_id: "q", number: 1, seconds: 95, words: 300, pace: 190, fillers: { basically: 6 }, filler_rate: 2, longest_seconds: 95, notes: ["Fast: about 190 words a minute. Slow down at the key point."] }],
+        seconds: 95, pace: 190, filler_rate: 2, fillers: { basically: 6 }, focus: ["pace"], caveat: "Counted from the transcript, which leaves out many ums and uhs.",
+      };
+    });
+    await startDsa(user);
+    await user.click(screen.getByRole("button", { name: "End interview" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "End interview" }));
+    const card = await screen.findByRole("article", { name: "How it sounded" });
+    expect(card.textContent).toContain('About 190 words a minute over 1 min 35 s of speaking; filler words: "basically" ×6.');
+    expect(card.textContent).toContain("To work on: pace.");
+    expect(card.textContent).toContain("Question 1: Fast");
+  });
+
   it("focuses manual question entry, confirms a save, and retains writing across Close", async () => {
     const user = userEvent.setup();
     renderApp("/interview/questions", {}, fake => { seed(fake); });

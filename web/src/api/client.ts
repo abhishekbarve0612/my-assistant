@@ -209,9 +209,10 @@ export const cancelJob = (id: string) => request<Job>("POST", `/jobs/${enc(id)}/
 // Conversation (workstream A).
 
 export const getMessages = (threadId: string) => request<ThreadMessages>("GET", `/threads/${enc(threadId)}/messages`);
-/** `spoken`: said aloud in live voice mode, so the reply is written to be heard. */
-export const createTurn = (threadId: string, text: string, role: ThreadRole, requestId: string, spoken = false) =>
-  request<TurnCreated>("POST", `/threads/${enc(threadId)}/turns`, { text, role, request_id: requestId, ...(spoken ? { spoken: true } : {}) });
+/** `spoken`: said aloud in live voice mode, so the reply is written to be heard; `spokenSeconds`
+ * is how long it was said for (interview delivery notes). */
+export const createTurn = (threadId: string, text: string, role: ThreadRole, requestId: string, spoken = false, spokenSeconds?: number) =>
+  request<TurnCreated>("POST", `/threads/${enc(threadId)}/turns`, { text, role, request_id: requestId, ...(spoken ? { spoken: true, ...(spokenSeconds ? { spoken_seconds: Math.round(spokenSeconds * 10) / 10 } : {}) } : {}) });
 export const stopTurn = (turnId: string) =>
   request<{ ok: true; turn_id: string; state: string }>("POST", `/turns/${enc(turnId)}/stop`, mutation({}));
 

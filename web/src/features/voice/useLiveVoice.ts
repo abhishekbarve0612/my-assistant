@@ -28,8 +28,8 @@ export interface LiveVoiceOptions {
   interview: boolean;
   /** The newest assistant reply in the conversation, as it streams. */
   latestReply: LiveReply | null;
-  /** Send the owner's spoken words as a turn; false when it wasn't accepted. */
-  send: (text: string) => Promise<boolean>;
+  /** Send the owner's spoken words as a turn, with how long they spoke; false when it wasn't accepted. */
+  send: (text: string, seconds?: number) => Promise<boolean>;
   stopReply: () => void;
   /** Words the speech may contain (the topic, the current question). */
   vocabulary?: string;
@@ -255,7 +255,11 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     awaiting.current = { before: current.latestReply?.key ?? null, key: null };
     if (seg) seg.mode = listenMode();
     move("thinking");
-    const sent = await current.send(text);
+    // Speaking time: the clip less its 400 ms lead-in and the closing pause, never less than
+    // the voiced time.
+    const clipMs = (event.audio.length / LIVE_RATE) * 1000;
+    const seconds = Math.max(event.speechMs, clipMs - 400 - pauseFor(current)) / 1000;
+    const sent = await current.send(text, seconds);
     if (mine !== session.current) return;
     if (!sent) { awaiting.current = null; opts.current.onUnsent?.(text); end("unsent"); }
   }, [end, listen, move, say]);

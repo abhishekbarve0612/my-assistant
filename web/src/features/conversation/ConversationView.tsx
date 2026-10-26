@@ -97,7 +97,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const liveAvailable = !!voice.data?.settings.enabled && !!server?.configured && server.reachable && !server.fallback && liveSupported();
   const liveVoice = useLiveVoice({
     available: liveAvailable, active, closed, settings: voice.data?.settings ?? null, interview, latestReply,
-    send: (text) => { following.current = true; setAtLatest(true); return turns.send(text, fixedRole ?? role, true); },
+    send: (text, seconds) => { following.current = true; setAtLatest(true); return turns.send(text, fixedRole ?? role, true, seconds); },
     stopReply: () => { void turns.stop(); },
     vocabulary: live?.vocabulary,
     onCommand: (command) => {

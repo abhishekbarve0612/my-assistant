@@ -1976,6 +1976,11 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE telegram_sent_new RENAME TO telegram_sent
         """,
     ),
+    (
+        # Interview delivery notes (interview/delivery.py): how long a spoken turn was said for.
+        1140,
+        "ALTER TABLE turns ADD COLUMN spoken_seconds REAL",
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

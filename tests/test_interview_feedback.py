@@ -331,3 +331,24 @@ def test_feedback_is_told_which_answers_were_spoken(
     first, second = prompt.split('number="2"')
     assert "speech-to-text" not in first
     assert "speech-to-text" in second
+
+
+def test_spoken_answers_get_delivery_notes_without_a_model(
+    services, app, ctx, workspace, questions
+):
+    session = interview(services, app, ctx, workspace)
+    services.interviews.next_question(ctx, session["id"], "n1")
+    answer = "so basically you know " * 10 + "slow and fast pointers find the middle " * 12
+    say(app, ctx, session, answer)
+    with app.state.db.write() as conn:
+        conn.execute(
+            "UPDATE turns SET spoken = 1, spoken_seconds = 40 WHERE id = (SELECT turn_id"
+            " FROM messages WHERE text LIKE 'so basically%')"
+        )
+    services.interviews.end(ctx, session["id"], "e1")
+    found = services.interview_feedback.for_session(ctx, session["id"])["delivery"]
+    [question] = found["questions"]
+    assert question["number"] == 2 and question["seconds"] == 40
+    assert question["pace"] > 175 and question["fillers"]["basically"] == 10
+    assert any(note.startswith("Fast") for note in question["notes"])
+    assert found["focus"] == ["pace", "filler words"]

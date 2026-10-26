@@ -204,7 +204,7 @@ export function useTurns(threadId: string) {
   }, [threadId]);
 
   /** Returns true when the message was accepted, so the composer can clear its draft. */
-  const send = useCallback(async (text: string, role: ThreadRole, spoken = false): Promise<boolean> => {
+  const send = useCallback(async (text: string, role: ThreadRole, spoken = false, spokenSeconds?: number): Promise<boolean> => {
     const message = text.trim();
     if (!message || sendingLock.current || running || items === null || loadError) return false;
     const pending = uncertain.current ?? readDraft(pendingKey, isPendingSend);
@@ -223,7 +223,7 @@ export function useTurns(threadId: string) {
     sendingLock.current = true;
     setSending(true); setNotice(null);
     try {
-      const turn = await createTurn(threadId, message, role, requestId, spoken);
+      const turn = await createTurn(threadId, message, role, requestId, spoken, spokenSeconds);
       clearPending();
       if (!mounted.current) return true;
       lastSeq.current = 0;

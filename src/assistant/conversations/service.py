@@ -137,9 +137,11 @@ class ConversationService:
         request_id: str,
         role: str | None = None,
         spoken: bool = False,
+        spoken_seconds: float | None = None,
     ) -> dict:
         """Create the turn and start its reply. Must be called on the running event loop.
-        A `spoken` turn came from live voice mode, and its reply is read aloud."""
+        A `spoken` turn came from live voice mode, and its reply is read aloud;
+        `spoken_seconds` is how long the owner spoke for it."""
         loop = asyncio.get_running_loop()
         text = message.strip()
         if not text or len(text) > MAX_MESSAGE_CHARS:
@@ -147,6 +149,8 @@ class ConversationService:
         if role is not None and role not in get_args(ThreadRole):
             raise DomainError("invalid", f"Unknown role: {role}.")
         payload = {"thread_id": thread_id, "text": text, "role": role, "spoken": spoken}
+        if spoken_seconds is not None:
+            payload["spoken_seconds"] = round(spoken_seconds, 1)
         created = False
 
         def mutation(conn: sqlite3.Connection) -> dict:
@@ -170,8 +174,8 @@ class ConversationService:
             turn_id, message_id = uuid.uuid4().hex, uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
-                " state, study_session_id, user_message_id, spoken, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)",
+                " state, study_session_id, user_message_id, spoken, spoken_seconds, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)",
                 (
                     turn_id,
                     ctx.owner_id,
@@ -182,6 +186,7 @@ class ConversationService:
                     session_id,
                     message_id,
                     int(spoken),
+                    payload.get("spoken_seconds"),
                     now,
                 ),
             )

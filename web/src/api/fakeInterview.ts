@@ -6,6 +6,7 @@
 
 import type {
   ImportReport,
+  InterviewDelivery,
   InterviewFeedback,
   InterviewKind,
   InterviewQuestion,
@@ -43,6 +44,8 @@ export class FakeInterview {
   nextImport: Omit<ImportReport, "items"> & { texts: { text: string; outcome: "new" | "version" | "duplicate"; kind?: QuestionKind }[] } | null = null;
   /** The reviews an ended session gets; tests set it. Without it, reviews wait as queued. */
   nextFeedback: Omit<InterviewReview, "id" | "question_id" | "question_text">[] | null = null;
+  /** Delivery notes the next ended interview reports, as if its answers were spoken. */
+  nextDelivery: InterviewDelivery | null = null;
   readiness: Readiness = { items: [], suggestions: [], note: "These are practice scores from your own sessions, with disputed ones left out. They describe how your answers went, not how a real interview would go." };
   /** The server clock, in milliseconds. */
   clock = Date.UTC(2026, 9, 22, 4, 30);
@@ -277,7 +280,7 @@ export class FakeInterview {
       const hints = session.events.filter((e) => e.kind === "hint" && e.question_id === questionId).length;
       return { ...base, id: this.fake.nextId("rv"), question_id: questionId, question_text: this.questions.find((q) => q.id === questionId)?.text ?? "", help: { ...base.help, hints } };
     });
-    this.feedback.set(session.id, { session_id: session.id, reviews });
+    this.feedback.set(session.id, { session_id: session.id, reviews, delivery: this.nextDelivery });
   }
 
   private expire(session: FakeSession) {

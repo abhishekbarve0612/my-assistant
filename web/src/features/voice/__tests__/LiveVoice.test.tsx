@@ -80,6 +80,8 @@ it("listens, sends what was said when you pause, speaks the reply as it streams,
   await waitFor(() => expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(true));
   const turn = requests.find((r) => r.path.endsWith("/turns"))!;
   expect(turn.body).toMatchObject({ text: "What is a mutex", spoken: true });
+  // About 0.7 s of speech, for interview delivery notes.
+  expect((turn.body as { spoken_seconds: number }).spoken_seconds).toBeCloseTo(0.7, 0);
   const transcribe = requests.find((r) => r.path === "/voice/transcribe")!;
   expect(((transcribe.body as FormData).get("audio") as File).type).toBe("audio/wav");
 

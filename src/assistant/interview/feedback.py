@@ -31,6 +31,7 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.provenance import link
 from assistant.core.receipts import apply_once
+from assistant.interview import delivery
 from assistant.interview.sessions import TITLES
 from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job, JobService
@@ -167,7 +168,8 @@ class InterviewFeedback:
 
     def for_session(self, ctx: OwnerContext, session_id: str) -> dict:
         with self.db.read() as conn:
-            _session(conn, ctx, session_id)
+            session = _session(conn, ctx, session_id)
+            asked = _questions(conn, session, json.loads(session["question_ids_json"] or "[]"))
             reviews = conn.execute(
                 "SELECT r.*, v.text AS question_text FROM interview_reviews r"
                 " LEFT JOIN interview_questions q ON q.id = r.question_id"
@@ -179,6 +181,8 @@ class InterviewFeedback:
             return {
                 "session_id": session_id,
                 "reviews": [_review_json(conn, ctx, row) for row in reviews],
+                # Pace, filler words and length of spoken answers; None when none were.
+                "delivery": delivery.summary(session["kind"], asked),
             }
 
     # Disputes
@@ -305,7 +309,7 @@ def _questions(
         "SELECT * FROM interview_events WHERE session_id = ? ORDER BY id", (session["id"],)
     ).fetchall()
     messages = conn.execute(
-        "SELECT m.ordinal, m.role, m.text, t.spoken FROM messages m"
+        "SELECT m.ordinal, m.role, m.text, t.spoken, t.spoken_seconds FROM messages m"
         " LEFT JOIN turns t ON t.id = m.turn_id WHERE m.thread_id = ? ORDER BY m.ordinal",
         (session["thread_id"],),
     ).fetchall()
@@ -347,6 +351,11 @@ def _questions(
                 "answer": "\n\n".join(m["text"] for m in lines if m["role"] == "user"),
                 # Answered aloud in live voice mode: the answer is a speech-to-text transcript.
                 "spoken": any(m["role"] == "user" and m["spoken"] for m in lines),
+                "spoken_turns": [
+                    {"text": m["text"], "seconds": m["spoken_seconds"]}
+                    for m in lines
+                    if m["role"] == "user" and m["spoken"]
+                ],
                 "help": {
                     "hints": sum(1 for e in mine if e["kind"] == "hint"),
                     "clarifications": sum(1 for e in mine if e["kind"] == "clarification"),
@@ -391,6 +400,12 @@ def _message(
         lines.append(_help_line(item["help"]))
         if item.get("spoken"):
             lines.append(SPOKEN_NOTE)
+            spoken = delivery.for_question(session["kind"], number, item)
+            if spoken and spoken["pace"] is not None:
+                lines.append(
+                    f"Delivery, counted: about {spoken['pace']} words a minute,"
+                    f" {spoken['filler_rate']} filler words per hundred."
+                )
         lines.append("Transcript:\n" + transcript[-MAX_TRANSCRIPT:])
         lines.append("</question>")
         parts.append("\n".join(lines))

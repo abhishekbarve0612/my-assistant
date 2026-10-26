@@ -30,7 +30,7 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.jobs.service import JobService
-from assistant.mail.gmail import MailPort, ReconnectNeeded
+from assistant.mail.gmail import MailBlocked, MailPort, ReconnectNeeded
 
 DEFAULT_LABEL = "Assistant"
 SCAN_JOB = "mail.scan"
@@ -71,6 +71,10 @@ class MailService:
             "label": link["label_name"] if link else DEFAULT_LABEL,
             "last_scan_at": link["last_scan_at"] if link else None,
             "suggested": pending,
+            # Set when Google refused for a reason only the owner can fix; checks pause
+            # until they choose Check now.
+            "problem": link["problem"] if link else None,
+            "problem_at": link["problem_at"] if link else None,
         }
 
     def start_connect(self, ctx: OwnerContext, label: str | None = None) -> dict:
@@ -112,7 +116,8 @@ class MailService:
         self.oauth.exchange(code, verifier)
         with self.db.write() as conn:
             conn.execute(
-                "UPDATE mail_links SET state = 'connected', updated_at = ? WHERE owner_id = ?",
+                "UPDATE mail_links SET state = 'connected', problem = NULL, problem_at = NULL,"
+                " updated_at = ? WHERE owner_id = ?",
                 (stamp(self.clock.now()), ctx.owner_id),
             )
         return self.status(ctx)
@@ -234,12 +239,16 @@ class MailService:
 
     # Scanning
 
-    def queue_scan(self, ctx: OwnerContext, key: str) -> None:
+    def queue_scan(self, ctx: OwnerContext, key: str, *, retry: bool = False) -> None:
+        """Queue a check. Hourly checks skip a connection with a standing problem; the
+        owner's Check now (`retry`) clears it and tries again."""
         if self.jobs is None:
             return
         with self.db.read() as conn:
             link = _link(conn, ctx)
         if link is None or link["state"] != "connected":
+            return
+        if link["problem"] and not retry:
             return
         self.jobs.enqueue(ctx, None, SCAN_JOB, {}, f"mail-scan:{key}")
 
@@ -258,6 +267,13 @@ class MailService:
             if label_id is None:
                 return port, []
             ids = port.list_ids(label_id)
+        except MailBlocked as exc:
+            with self.db.write() as conn:
+                conn.execute(
+                    "UPDATE mail_links SET problem = ?, problem_at = ? WHERE owner_id = ?",
+                    (exc.message, stamp(self.clock.now()), ctx.owner_id),
+                )
+            return None
         except ReconnectNeeded:
             with self.db.write() as conn:
                 conn.execute(
@@ -265,6 +281,12 @@ class MailService:
                     (ctx.owner_id,),
                 )
             return None
+        if link["problem"]:
+            with self.db.write() as conn:
+                conn.execute(
+                    "UPDATE mail_links SET problem = NULL, problem_at = NULL WHERE owner_id = ?",
+                    (ctx.owner_id,),
+                )
         with self.db.read() as conn:
             seen = {
                 r["message_id"]

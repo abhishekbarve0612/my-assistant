@@ -11,7 +11,8 @@ it("keeps limit controls available when the usage report is offline", async () =
     fake.budgets = { session_limit_usd: "0.50", day_limit_usd: "2.00" };
     fake.failNext("GET /usage", { network: true });
   });
-  expect((await screen.findByLabelText("Per day (USD)" ) as HTMLInputElement).value).toBe("2.00");
+  // The first test in the file also pays for loading the Settings sections; give it room.
+  expect((await screen.findByLabelText("Per day (USD)", {}, { timeout: 5000 }) as HTMLInputElement).value).toBe("2.00");
   await screen.findByRole("button", { name: "Retry spending" });
 });
 

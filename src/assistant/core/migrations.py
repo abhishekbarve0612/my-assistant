@@ -1926,6 +1926,14 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX practice_drafts_owner ON practice_drafts(owner_id, state, created_at)
         """,
     ),
+    (
+        # Why mail checks stopped, when Google refuses for a reason only the owner can fix.
+        1100,
+        """
+        ALTER TABLE mail_links ADD COLUMN problem TEXT;
+        ALTER TABLE mail_links ADD COLUMN problem_at TEXT
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

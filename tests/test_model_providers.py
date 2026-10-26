@@ -170,7 +170,7 @@ def test_text_streams_and_a_free_model_reports_its_tokens_at_no_charge():
     assert body["model"] == "qwen3:8b" and body["max_tokens"] == 300
     assert body["messages"][0] == {
         "role": "system",
-        "content": "You are a tutor.\n\nOwner: Abhishek.",
+        "content": "You are a tutor.\n\nOwner: Abhishek.\n\n/no_think",  # local Qwen3 chat
     }
     assert body["messages"][-1]["content"].endswith("<context>\nToday is Friday.\n</context>")
 
@@ -489,3 +489,30 @@ def test_the_env_example_loads_and_its_models_resolve(monkeypatch):
     cat = catalog()
     for name in (settings.primary_model, settings.background_model, settings.light_model):
         assert cat.get(name) is not None
+
+
+def test_local_qwen_skips_thinking_and_gets_room_for_a_structured_answer():
+    """Qwen3 thinking used a bookmark's whole 500-token allowance on the owner's Mac."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx2.Response(
+            200,
+            text=sse(
+                {"choices": [{"delta": {"content": '{"ok": true}'}, "finish_reason": "stop"}]}
+            ),
+        )
+
+    model = adapter(QWEN, handler)
+    collect(model, chat(ModelMessage.text("user", "Bookmark"), output_schema={"type": "object"}))
+    system = sent[-1]["messages"][0]
+    assert system["role"] == "system" and system["content"].endswith("/no_think")
+    assert sent[-1]["max_tokens"] == 1500
+
+    collect(model, chat(ModelMessage.text("user", "Grade this"), effort="high"))
+    assert "/no_think" not in sent[-1]["messages"][0]["content"]  # asked to think harder
+    assert sent[-1]["max_tokens"] == 300  # plain chat keeps its own allowance
+
+    collect(adapter(NANO, handler), chat(ModelMessage.text("user", "Hi")))
+    assert "/no_think" not in sent[-1]["messages"][0]["content"]  # cloud models untouched

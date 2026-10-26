@@ -86,6 +86,7 @@ export function MailSettings() {
   return <>
     <Notice notice={confirmDisconnect ? null : notice} />
     <div className="form-actions"><Button variant="outline" busy={refreshing} disabled={busy} onClick={() => void load(true)}>Refresh Gmail</Button><span className="save-status" role="status">{status}</span></div>
+    {connected && mail.problem && <p className="callout" role="alert">Mail checks are paused. {mail.problem}</p>}
     {mail.state === "needs_reconnect" && <p className="callout">Google's sign-in has expired (in testing mode it lasts a week). Connect again to keep reading your label.</p>}
     {connected
       ? <form className="settings-form" onSubmit={saveLabel} noValidate>

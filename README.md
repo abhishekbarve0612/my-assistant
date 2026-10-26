@@ -2,7 +2,9 @@
 
 An independent personal assistant for learning, coaching, deliberate practice, and a growing HTML study library, with a personal "Me" mentor. The working name is descriptive; branding is not decided.
 
-**Current stage: V4 built in demo mode (23 October 2026).** V1 to V4 are implemented: V4 adds a leaner agent (traces, cache-friendly history, tools per role, a light model tier, batches for background work, long-thread summaries), Brave search with the app's own page reader, read-only Gmail for one label, and a capture bookmarklet. The deterministic checks pass in demo mode: 681 backend tests, 124 web tests and 65 scripted evaluations. Live runs (model, Brave, Google) still need the owner's credentials. See [the V4 release evidence](docs/release/v4-evidence.md) and the earlier [V1](docs/release/v1-evidence.md), [V2](docs/release/v2-evidence.md) and [V3](docs/release/v3-evidence.md) notes. Nothing has been deployed or pushed to a remote.
+**Current state (26 October 2026):** V1 to V4 are built, along with everything added since: model providers (Claude, OpenAI, Groq, Gemini, OpenRouter, local Ollama), push-to-talk voice through a local speech server, search by meaning, Telegram, scenario labs, sectioned study guides, the DSA practice partner, the daily debrief, the editor link (VS Code-family extension plus watched folders) and project practice codebases (Bazaar and CityPass). The web app covers all of these. The code lives at `github.com/abhishekbarve0612/my-assistant`.
+
+Most of it has been checked with the fake model only. Live runs with real models, LeetCode and your own files are the next step; [setup](docs/operations/setup.md) lists everything to configure. Release notes are in `docs/release/`: [V1](docs/release/v1-evidence.md), [V2](docs/release/v2-evidence.md), [V3](docs/release/v3-evidence.md), [V4](docs/release/v4-evidence.md), then [agent quality](docs/release/agent-quality-evidence.md), [DSA](docs/release/dsa-evidence.md), [debrief](docs/release/debrief-evidence.md), [editor link](docs/release/ide-evidence.md) and [project practice](docs/release/practice-evidence.md).
 
 ## Run it
 
@@ -44,10 +46,12 @@ A live evaluation always needs an explicit cap: `uv run python -m evals.v1.run -
 
 ## Layout
 
-- `src/assistant/` is the backend: FastAPI, SQLite, and one background worker. Each feature is its own package (`library`, `sources`, `retrieval`, `coaching`, `reminders`, `calendar`, `learning`, `continuity`, `mentor`, `research`, `lifecycle`, `agent`, `conversations`). `features.py` wires the hooks between them.
+- `src/assistant/` is the backend: FastAPI, SQLite, and one background worker. Each feature is its own package (for example `library`, `sources`, `retrieval`, `coaching`, `reminders`, `calendar`, `mail`, `telegram`, `voice`, `interview`, `dsa`, `labs`, `debrief`, `ide`, `practice`, `agent`). `features.py` wires the hooks between them.
+- `extension/` is the Chrome capture extension; `ide-extension/` is the editor link (build the `.vsix` with `python3 ide-extension/scripts/package_vsix.py`).
+- `practice/` holds the Bazaar and CityPass reference codebases that project tasks are cut from.
 - `web/` is the React and TypeScript client. `DESIGN.md` describes its design.
 - `evals/v1/` holds scripted behaviour cases and their runner.
-- `docs/` holds the specification, roadmap, plan, operations guides, and release evidence.
+- `docs/` holds the specification, roadmap, plans, operations guides, release evidence, and the build handoffs (`docs/build/`) between the backend and the web app.
 
 ## Read in this order
 

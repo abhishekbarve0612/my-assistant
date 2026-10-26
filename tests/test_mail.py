@@ -12,7 +12,14 @@ from assistant.agent import jobs as agent_jobs
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.mail import jobs as mail_jobs
-from assistant.mail.gmail import FakeGmail, MailMessage, ReconnectNeeded
+from assistant.mail.gmail import (
+    API_OFF,
+    FakeGmail,
+    MailBlocked,
+    MailMessage,
+    ReconnectNeeded,
+    _execute,
+)
 from assistant.mail.service import MailService
 from v3_support import HEADERS, live, run_jobs
 
@@ -203,6 +210,54 @@ def test_an_expired_sign_in_asks_for_a_reconnect(setup):
     assert services.mail.status(ctx)["state"] == "needs_reconnect"
 
 
+def test_gmail_api_turned_off_reads_as_a_problem_the_owner_can_fix():
+    from googleapiclient.errors import HttpError
+    from httplib2 import Response
+
+    body = (
+        b'{"error": {"code": 403, "message": "Gmail API has not been used in project 535 before'
+        b' or it is disabled.", "errors": [{"reason": "accessNotConfigured"}]}}'
+    )
+
+    class Refused:
+        def execute(self):
+            raise HttpError(Response({"status": 403}), body)
+
+    with pytest.raises(MailBlocked) as caught:
+        _execute(Refused())
+    assert caught.value.message == API_OFF
+
+
+def test_a_blocked_gmail_pauses_hourly_checks_until_check_now(setup):
+    app, services, ctx, _, gmail, _ = setup
+    services.mail.start_connect(ctx)
+    with services.mail.db.write() as conn:
+        conn.execute("UPDATE mail_links SET state = 'connected'")
+
+    class Blocked(FakeGmail):
+        def labels(self):
+            raise MailBlocked(API_OFF)
+
+    services.mail.port_factory = lambda: Blocked()
+    assert services.mail.new_messages(ctx) is None
+    status = services.mail.status(ctx)
+    assert status["state"] == "connected" and status["problem"] == API_OFF
+
+    def queued() -> int:
+        with services.mail.db.read() as conn:
+            return conn.execute("SELECT COUNT(*) FROM jobs WHERE kind = 'mail.scan'").fetchone()[0]
+
+    before = queued()
+    services.mail.queue_scan(ctx, "hourly")
+    assert queued() == before  # the hourly check does not retry a standing problem
+    services.mail.queue_scan(ctx, "owner", retry=True)
+    assert queued() == before + 1  # Check now does
+
+    services.mail.port_factory = lambda: gmail  # the owner turned the API on
+    assert services.mail.new_messages(ctx) is not None
+    assert services.mail.status(ctx)["problem"] is None
+
+
 def test_only_the_mentor_sees_pending_mail(setup):
     app, services, ctx, workspace, _, _ = setup
     with TestClient(app) as client:
@@ -223,5 +278,5 @@ def test_without_an_oauth_client_connect_explains_what_is_missing(tmp_path, cloc
     assert response.status_code == 422 and response.json()["code"] == "mail_not_configured"
     assert status == {
         "configured": False, "state": "disconnected", "label": "Assistant",
-        "last_scan_at": None, "suggested": 0,
+        "last_scan_at": None, "suggested": 0, "problem": None, "problem_at": None,
     }  # fmt: skip

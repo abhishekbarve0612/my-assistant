@@ -52,6 +52,14 @@ describe("Gmail settings", () => {
     await waitFor(() => expect(fake.mail.state).toBe("disconnected"));
   });
 
+  it("says why mail checks paused when Google refuses for a reason the owner must fix", async () => {
+    renderApp("/settings", {}, (f) => {
+      f.mail.state = "connected";
+      f.mail.problem = "Google says the Gmail API is turned off in your Google Cloud project.";
+    });
+    expect(await screen.findByText(/Mail checks are paused\. Google says the Gmail API is turned off/)).toBeTruthy();
+  });
+
   it("explains the setup when no OAuth client is configured", async () => {
     renderApp("/settings", {}, (f) => { f.mail.configured = false; });
     expect(await screen.findByText(/Gmail isn't set up/)).toBeTruthy();

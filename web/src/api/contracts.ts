@@ -164,6 +164,9 @@ export interface MailStatus {
   label: string;
   last_scan_at: string | null;
   suggested: number;
+  /** Why checks stopped, when Google refused for a reason only the owner can fix. Older servers omit it. */
+  problem?: string | null;
+  problem_at?: string | null;
 }
 
 export interface MailItem {

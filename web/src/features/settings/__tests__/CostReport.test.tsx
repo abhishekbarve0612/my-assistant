@@ -28,7 +28,8 @@ function setup(reply: (url: URL) => Response | Promise<Response> = () => Respons
 
 it("shows recorded charges without rounding small amounts to zero or hiding unpriced calls", async () => {
   setup();
-  const facts = await screen.findByLabelText("Cost history summary");
+  // The first test in the file also pays for loading the Settings sections; give it room.
+  const facts = await screen.findByLabelText("Cost history summary", {}, { timeout: 5000 });
   expect(within(facts).getByText("$0.000003")).toBeTruthy();
   expect(within(facts).getByText("5")).toBeTruthy();
   expect(screen.getByText(/2 calls have no recorded price/)).toBeTruthy();

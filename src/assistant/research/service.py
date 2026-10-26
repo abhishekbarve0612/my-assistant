@@ -13,7 +13,10 @@ owner changed the guide meanwhile, or cancelled the job, the guide is left as it
 
 from __future__ import annotations
 
+import dataclasses
 import html
+import re
+from urllib.parse import urlsplit
 
 from assistant.agent import jobs as agent_jobs
 from assistant.core.clock import stamp
@@ -24,13 +27,34 @@ from assistant.library.blobs import BlobStore
 from assistant.library.service import LibraryService
 from assistant.research.fetch import PublicFetcher
 from assistant.retrieval.service import RetrievalService
-from assistant.sources.service import SourceService
+from assistant.sources.service import SourceService, extract
 
 PREPARE_STUDY_GUIDE = "prepare_study_guide"
 STAGED = "_staged"  # run hands the staged guide to publish; never stored
 MAX_PROMPT = 2_000
 # The outline sees the best few chunks; each section retrieves its own.
 OUTLINE_CHUNKS = 6
+# A page whose HTML is large but whose readable text is tiny is a script shell (a Google Doc,
+# a sign-in wall, an app that draws itself): saving it would keep nothing worth reading.
+SHELL_TEXT_CHARS = 400
+SHELL_PAGE_BYTES = 20_000
+_GOOGLE_DOC = re.compile(r"^https://docs\.google\.com/document/(?:u/\d+/)?d/([A-Za-z0-9_-]{20,})")
+
+
+def _refuse_script_shells(page) -> None:
+    if page.kind != "html" or len(page.data) < SHELL_PAGE_BYTES:
+        return
+    try:
+        readable = sum(len(chunk.text) for chunk in extract(page.kind, page.data))
+    except DomainError:
+        return  # ingest gives the proper refusal
+    if readable < SHELL_TEXT_CHARS:
+        raise DomainError(
+            "fetch_no_text",
+            "That page has almost no readable text: it probably needs a sign-in or draws"
+            " itself with scripts. Capture it with the browser extension, or save it as a PDF"
+            " or web page and upload the file.",
+        )
 
 
 class ResearchService:
@@ -47,7 +71,21 @@ class ResearchService:
     async def save_url(
         self, ctx: OwnerContext, workspace_id: str, url: str, request_id: str
     ) -> dict:
-        page = await self.fetcher.fetch(url)
+        doc = _GOOGLE_DOC.match(url.strip()) if isinstance(url, str) else None
+        if doc is None:
+            page = await self.fetcher.fetch(url)
+        else:
+            # The editor page is a script shell; the export link returns the document itself.
+            export = f"https://docs.google.com/document/d/{doc.group(1)}/export?format=html"
+            page = await self.fetcher.fetch(export)
+            if urlsplit(page.origin["final_url"]).hostname == "accounts.google.com":
+                raise DomainError(
+                    "fetch_private",
+                    "That Google Doc isn't shared publicly. In Google Docs choose Share, then"
+                    " Anyone with the link, or download it as a web page and upload the file.",
+                )
+            page = dataclasses.replace(page, origin={**page.origin, "url": url})
+        _refuse_script_shells(page)
         result = self.sources.ingest(ctx, workspace_id, page, request_id)
         return {
             "source_id": result.source_id,

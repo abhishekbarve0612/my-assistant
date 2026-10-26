@@ -41,6 +41,45 @@ class ReconnectNeeded(Exception):
     """The stored sign-in no longer works (expired in testing mode, or revoked)."""
 
 
+class MailBlocked(Exception):
+    """Google refused for a reason only the owner can fix (the Gmail API is turned off in
+    their Cloud project, or read access was not granted). Retrying cannot help."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+API_OFF = (
+    "Google says the Gmail API is turned off in your Google Cloud project. Open Google Cloud"
+    " Console, go to APIs & Services > Library, enable Gmail API for the project that holds"
+    " your OAuth client, then choose Check now."
+)
+NO_ACCESS = (
+    "Google did not give the assistant read access to Gmail. Connect Gmail again and allow"
+    " reading your mail on Google's screen."
+)
+
+
+def _execute(request):
+    """Run a Gmail request, turning refusals the owner must fix into MailBlocked."""
+    from googleapiclient.errors import HttpError
+
+    try:
+        return request.execute()
+    except HttpError as exc:
+        if exc.resp.status != 403:
+            raise
+        detail = str(exc)
+        if any(
+            m in detail for m in ("accessNotConfigured", "SERVICE_DISABLED", "has not been used")
+        ):
+            raise MailBlocked(API_OFF) from exc
+        if any(m in detail for m in ("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")):
+            raise MailBlocked(NO_ACCESS) from exc
+        raise
+
+
 class MailPort(Protocol):
     def labels(self) -> list[dict]: ...
 
@@ -54,21 +93,20 @@ class GoogleGmail:
         self.service = service
 
     def labels(self) -> list[dict]:
-        found = self.service.users().labels().list(userId="me").execute().get("labels", [])
+        found = _execute(self.service.users().labels().list(userId="me")).get("labels", [])
         return [{"id": label["id"], "name": label["name"]} for label in found]
 
     def list_ids(self, label_id: str) -> list[str]:
-        listed = (
+        listed = _execute(
             self.service.users()
             .messages()
             .list(userId="me", labelIds=[label_id], maxResults=LIST_LIMIT, q="newer_than:30d")
-            .execute()
         )
         return [m["id"] for m in listed.get("messages", [])]
 
     def get(self, message_id: str) -> MailMessage:
-        raw = (
-            self.service.users().messages().get(userId="me", id=message_id, format="full").execute()
+        raw = _execute(
+            self.service.users().messages().get(userId="me", id=message_id, format="full")
         )
         payload = raw.get("payload", {})
         headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}

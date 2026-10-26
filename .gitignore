@@ -14,3 +14,9 @@ node_modules/
 *.log
 
 client_secret.json
+
+# Build output: an editor compiling the practice originals, and packaged extensions
+practice/*/code/bin/
+practice/*/code/build/
+practice/*/code/.gradle/
+*.vsix

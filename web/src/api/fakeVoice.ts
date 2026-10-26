@@ -13,7 +13,8 @@ export class FakeVoice {
     }
     if (method === "POST" && path === "/voice/transcribe") return Response.json({ text: this.transcript });
     if (method === "POST" && path === "/voice/speak") return this.server.reachable
-      ? new Response(new Blob(["illustrative audio"], { type: "audio/mpeg" }), { headers: { "Content-Type": "audio/mpeg" } })
+      // A string body: Node's Response cannot read a jsdom Blob on every Node version.
+      ? new Response("illustrative audio", { headers: { "Content-Type": "audio/mpeg" } })
       : Response.json({ code: "voice_not_configured", message: "Use browser read-aloud in this preview.", details: { fallback: "browser" } }, { status: 409 });
     return null;
   }

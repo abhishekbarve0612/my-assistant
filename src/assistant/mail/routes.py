@@ -80,7 +80,7 @@ def set_label(body: Label, ctx: Owner, request: Request) -> dict:
 
 @router.post("/mail/scan", status_code=202)
 def scan(body: RequestOnly, ctx: Owner, request: Request) -> dict:
-    mail(request).queue_scan(ctx, body.request_id)
+    mail(request).queue_scan(ctx, body.request_id, retry=True)
     return mail(request).status(ctx)
 
 

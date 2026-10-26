@@ -190,3 +190,58 @@ async def test_a_saved_url_becomes_a_searchable_source(server, db, clock, owner,
     with pytest.raises(DomainError) as err:
         await research.save_url(owner, "workspace-a", "http://public.example/to-loopback", "u2")
     assert err.value.code == "url_blocked"
+
+
+class StubFetcher:
+    """Answers each URL with a canned page, recording what was asked for."""
+
+    def __init__(self, pages: dict) -> None:
+        self.pages = pages
+        self.asked: list[str] = []
+
+    async def fetch(self, url: str):
+        from assistant.sources.models import SourceInput
+
+        self.asked.append(url)
+        final_url, data = self.pages[url]
+        return SourceInput("html", "Doc", data, {"kind": "url", "url": url, "final_url": final_url})
+
+
+def stub_research(db, clock, blobs, tmp_path, pages):
+    from assistant.jobs.service import JobService
+    from assistant.research.service import ResearchService
+    from assistant.sources.service import SourceService
+
+    stub = StubFetcher(pages)
+    sources = SourceService(db, clock, blobs, data_dir=tmp_path / "appdata")
+    return ResearchService(sources, JobService(db, clock), stub), stub
+
+
+DOC = "https://docs.google.com/document/d/11qUC_UPZdOIxa2Fok6n2z0Sx_WunXoR/edit?tab=t.0"
+EXPORT = "https://docs.google.com/document/d/11qUC_UPZdOIxa2Fok6n2z0Sx_WunXoR/export?format=html"
+SHELL = (
+    b"<html><head><title>Doc</title><script>"
+    + b"x" * 30_000
+    + b"</script></head><body><p>This browser version is no longer supported.</p></body></html>"
+)
+
+
+async def test_a_google_doc_is_read_through_its_export_link(db, clock, owner, blobs, tmp_path):
+    body = b"<html><body><h1>Spring Boot</h1><p>" + b"Beans are managed objects. " * 40 + b"</p>"
+    research, stub = stub_research(db, clock, blobs, tmp_path, {EXPORT: (EXPORT, body)})
+    saved = await research.save_url(owner, "workspace-a", DOC, "g1")
+    assert stub.asked == [EXPORT] and saved["chunks"] >= 1
+
+
+async def test_a_private_doc_and_a_script_shell_are_refused(db, clock, owner, blobs, tmp_path):
+    signin = ("https://accounts.google.com/ServiceLogin?continue=x", b"<html>Sign in</html>")
+    research, _ = stub_research(
+        db, clock, blobs, tmp_path,
+        {EXPORT: signin, "https://app.example/page": ("https://app.example/page", SHELL)},
+    )  # fmt: skip
+    with pytest.raises(DomainError) as err:
+        await research.save_url(owner, "workspace-a", DOC, "g2")
+    assert err.value.code == "fetch_private"
+    with pytest.raises(DomainError) as err:
+        await research.save_url(owner, "workspace-a", "https://app.example/page", "g3")
+    assert err.value.code == "fetch_no_text"

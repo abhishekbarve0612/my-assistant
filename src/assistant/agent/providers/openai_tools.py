@@ -35,6 +35,11 @@ from chatty.providers.openai_compat import ThinkFilter, extract_json, rejects_fo
 
 _STOP_REASONS = {"tool_calls": "tool_use", "length": "max_tokens", "stop": "end_turn"}
 _JSON_MODES = ("schema", "object", "prompt")
+# Local models are slow and short on room: a structured call gets at least this much.
+LOCAL_STRUCTURED_FLOOR = 1500
+# Qwen3's soft switch: thinking costs local models most of their allowance and a minute of
+# waiting, so it is off unless the call asks for medium or high effort.
+NO_THINK = "/no_think"
 
 
 class OpenAIToolsModel:
@@ -111,11 +116,23 @@ class OpenAIToolsModel:
                 }
             else:
                 messages.insert(0, {"role": "system", "content": instruction})
+        max_tokens = request.max_output_tokens
+        if self.entry.local:
+            if _soft_think_switch(self.entry.model) and request.effort in (None, "low", "minimal"):
+                if messages and messages[0]["role"] == "system":
+                    messages[0] = {
+                        **messages[0],
+                        "content": f"{messages[0]['content']}\n\n{NO_THINK}",
+                    }
+                else:
+                    messages.insert(0, {"role": "system", "content": NO_THINK})
+            if request.output_schema is not None:
+                max_tokens = max(max_tokens, LOCAL_STRUCTURED_FLOOR)
         body: dict[str, Any] = {
             **self.entry.extra,
             "model": self.entry.model,
             "messages": messages,
-            self._max_key: request.max_output_tokens,
+            self._max_key: max_tokens,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -378,3 +395,9 @@ def _status_error(response: httpx2.Response, label: str, model: str) -> Provider
     return ProviderError(
         "provider_error", f"{label} returned an error ({code}).", retryable=code >= 500
     )
+
+
+def _soft_think_switch(model: str) -> bool:
+    """Hybrid Qwen3 models honour /no_think; later thinking-only variants do not need it."""
+    name = model.lower()
+    return name.startswith("qwen3") and "thinking" not in name and "instruct" not in name

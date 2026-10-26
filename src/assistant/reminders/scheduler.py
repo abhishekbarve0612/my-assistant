@@ -401,7 +401,15 @@ class ReminderScheduler:
             for day in days:
                 if day.weekday() == settings["weekly_checkin_day"]:
                     when = datetime.combine(day, at, zone)
-                    want("weekly_checkin", "weekly", day.isoformat(), when, title="Weekly check-in")
+                    # On the calendar too, so it reaches the phone while the Mac sleeps.
+                    want(
+                        "weekly_checkin",
+                        "weekly",
+                        day.isoformat(),
+                        when,
+                        title="Weekly check-in",
+                        on_calendar=True,
+                    )
         if settings["morning_prompt"] is not None:
             at = parse_clock_time(settings["morning_prompt"], "morning prompt")
             for day in days:
@@ -470,10 +478,20 @@ class ReminderScheduler:
                     " updated_at = ? WHERE id = ?",
                     (due, original, spec["title"], stamp_now, row["id"]),
                 )
-            elif row["title"] != spec["title"]:
+            elif row["title"] != spec["title"] or (
+                row["state"] in OPEN_ROWS
+                and row["on_calendar"] != int(spec.get("on_calendar", False))
+            ):
                 conn.execute(
-                    "UPDATE reminders SET title = ?, updated_at = ? WHERE id = ?",
-                    (spec["title"], stamp_now, row["id"]),
+                    "UPDATE reminders SET title = ?, on_calendar = ?, updated_at = ? WHERE id = ?",
+                    (
+                        spec["title"],
+                        int(spec.get("on_calendar", False))
+                        if row["state"] in OPEN_ROWS
+                        else row["on_calendar"],
+                        stamp_now,
+                        row["id"],
+                    ),
                 )
         horizon_start = stamp(today_start)
         for key, row in existing.items():

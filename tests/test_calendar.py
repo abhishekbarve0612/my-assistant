@@ -64,9 +64,21 @@ def todo(coaching, owner, title, due, request_id):
     )
 
 
-def assistant_events(fake):
+def all_events(fake):
     [calendar_id] = [cid for cid, name in fake.calendars.items() if name == "Assistant"]
     return fake.events.get(calendar_id, {})
+
+
+def assistant_events(fake):
+    """Events other than the weekly check-in, which is always there once it is set."""
+    return {k: e for k, e in all_events(fake).items() if e["title"] != "Weekly check-in"}
+
+
+def test_the_weekly_check_in_is_on_the_calendar(scheduler, sync, owner, clock, fake):
+    sync.connect(owner, "Assistant", "c1")
+    scheduler.tick(owner, clock.now())
+    [checkin] = [e for e in all_events(fake).values() if e["title"] == "Weekly check-in"]
+    assert checkin["start"] == ist(25, 19)
 
 
 def test_todo_lifecycle_moves_exactly_one_event(scheduler, sync, coaching, owner, clock, fake):
@@ -104,7 +116,8 @@ def test_retries_never_duplicate_events(scheduler, sync, coaching, owner, clock,
     scheduler.tick(owner, clock.now())
     assert sorted(e["title"] for e in assistant_events(fake).values()) == ["One", "Two"]
     upserts = [c for c in fake.calls if c[0] == "upsert_event"]
-    assert len(upserts) == 3  # one failed, then each event written once; no rewrites
+    # One failed, then each event (the two to-dos and the check-in) written once; no rewrites.
+    assert len(upserts) == 4
 
 
 def test_disconnect_stops_writes_and_keeps_records(scheduler, sync, coaching, owner, clock, fake):

@@ -267,6 +267,7 @@ def test_weekly_checkin_and_optional_morning_prompt(db, clock, owner, spy):
     assert kinds == {"weekly_checkin"}  # the morning prompt is opt-in
     [checkin] = [r for r in scheduler.list(owner) if r.target_kind == "weekly_checkin"]
     assert checkin.due_at == ist(25, 19)  # Sunday evening
+    assert checkin.on_calendar  # reaches the phone even while the Mac sleeps
     scheduler.update_settings(owner, {"morning_prompt": "08:30"}, "set1")
     scheduler.plan(owner, clock.now())
     scheduler.tick(owner, at(clock, ist(23, 8, 30)))

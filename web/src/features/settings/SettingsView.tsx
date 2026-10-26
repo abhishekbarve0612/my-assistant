@@ -52,7 +52,7 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     page.current?.querySelectorAll<HTMLDetailsElement>("details[data-settings-group]").forEach(group => { group.open = open; });
   };
   return <section ref={page} className="page settings">
-    <header className="page-header"><h1>Settings</h1><p>Manage model choices, reply preferences, and spending.</p></header>
+    <header className="page-header"><h1>Settings</h1><p>Manage model choices, reply preferences, and spending.</p><a className="button button-outline" href="#settings-editors">Pair an editor</a></header>
     <div className="settings-jump"><Field label="Jump to a setting"><select value="" onChange={event => {
       const id = event.target.value; const target = document.getElementById(id);
       if (!target || !page.current?.contains(target)) return;

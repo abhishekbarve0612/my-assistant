@@ -1,3 +1,36 @@
+.messages > .empty-state { margin: 0 auto; padding: var(--space-4) var(--space-2); }
+.conversation-heading { flex: 1 1 160px; min-width: 0; }
+.conversation-workspace { display: block; margin-bottom: var(--space-1); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.conversation-header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.conversation-bar .conversation-role-select { display: grid; width: 142px; }
+.conversation-header-controls > .button { padding-inline: var(--space-3); }
+.conversation-layout-actions { display: flex; align-items: center; gap: var(--space-1); }
+.conversation-layout-actions > .button { padding-inline: var(--space-3); }
+.dialog.thread-settings-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.thread-settings-dialog[open] { display: flex; flex-direction: column; }
+.thread-settings-dialog > .dialog-header { flex: none; }
+.thread-settings-intro { margin-bottom: var(--space-4); }
+.thread-settings-dialog .focus-panel { max-height: none; overflow: visible; padding: 0 0 var(--space-5); }
+.thread-settings-dialog .focus-details { display: grid; grid-template-columns: minmax(0, 1fr); }
+.thread-settings-dialog .intention-row { align-items: start; }
+.thread-settings-dialog .intention-row > p { flex-basis: 100%; }
+.thread-settings-dialog .editor-link { max-height: none; overflow: visible; padding-inline: 0; }
+.thread-settings-dialog .active-project-session { margin: var(--space-4) 0; }
+@media (max-width: 640px) {
+  .conversation-heading { flex-basis: 100%; }
+  .conversation-bar .conversation-title { font-size: 14px; }
+  .conversation-bar { gap: var(--space-2); padding-block: var(--space-2); }
+  .conversation-header-controls { flex: 1; }
+  .conversation-bar .conversation-role-select { flex: 1 1 100px; width: 110px; max-width: 150px; }
+  .conversation-header-controls > .button { width: 44px; padding: 10px; }
+  .conversation-header-controls > .button > span, .conversation-layout-actions > .button:has(svg) > span { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+  .conversation-layout-actions { margin-left: auto; }
+  .conversation-layout-actions > .button { padding-inline: var(--space-2); }
+  .conversation-layout-actions > .button:has(svg) { width: 44px; padding: 10px; }
+  .messages > .empty-state { padding: var(--space-2); gap: var(--space-2); }
+  .messages > .empty-state h2 { font-size: 18px; line-height: 1.3; }
+  .messages > .empty-state p { font-size: 14px; line-height: 1.5; }
+}
 .latest-messages { display: flex; flex: none; justify-content: center; padding: var(--space-2) var(--space-4); }
 .latest-messages .button { border-radius: 24px; }
 .dictation-status, .composer-draft-warning { padding: var(--space-2) var(--space-4) 0; color: var(--muted); font-size: 13px; line-height: 1.5; }

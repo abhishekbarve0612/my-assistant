@@ -251,6 +251,7 @@ export class FakeInterview {
         Object.assign(session, { state: "switched_to_tutoring", deadline_at: null, ended_at: at });
         event("switch");
         this.fake.threads.find((t) => t.id === session.thread_id)!.role = "tutor";
+        this.fake.dsa.switchToTutoring(session.id);
         this.queueFeedback(session);
         return null;
       default:

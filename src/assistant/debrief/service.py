@@ -25,7 +25,7 @@ import json
 import logging
 import sqlite3
 import uuid
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from assistant.coaching.daily import DailyPlanner
@@ -119,11 +119,25 @@ class Debriefs:
             return [_json(conn, ctx, r) for r in rows]
 
     def history(self, ctx: OwnerContext, limit: int = 30) -> list[dict]:
+        return self._history(ctx, max(1, min(limit, 100)), None)
+
+    def history_page(self, ctx: OwnerContext, limit: int = 30, before: str | None = None) -> dict:
+        size = max(1, min(limit, 100))
+        items = self._history(ctx, size + 1, before)
+        return {"items": items[:size], "next_before": items[size - 1]["id"] if len(items) > size else None}
+
+    def _history(self, ctx, limit, before):
         with self.db.read() as conn:
+            clause = ""; params = [ctx.owner_id]
+            if before:
+                cursor = conn.execute("SELECT local_date, revision FROM debriefs WHERE owner_id = ? AND id = ? AND state IN ('ready', 'dismissed')", (ctx.owner_id, before)).fetchone()
+                if cursor is None:
+                    raise DomainError("not_found", "That history position is not available.")
+                clause = " AND (local_date < ? OR (local_date = ? AND revision < ?))"
+                params += [cursor["local_date"], cursor["local_date"], cursor["revision"]]
             rows = conn.execute(
                 "SELECT * FROM debriefs WHERE owner_id = ? AND state IN ('ready', 'dismissed')"
-                " ORDER BY local_date DESC, revision DESC LIMIT ?",
-                (ctx.owner_id, max(1, min(limit, 100))),
+                + clause + " ORDER BY local_date DESC, revision DESC LIMIT ?", (*params, limit),
             ).fetchall()
             return [_summary(r) for r in rows]
 
@@ -146,6 +160,27 @@ class Debriefs:
         if polarity:
             entries = [e for e in entries if e["polarity"] == polarity]
         return list(reversed(entries))
+
+    def resolve_evidence(self, ctx: OwnerContext, kind: str, record_id: str) -> dict:
+        queries = {
+            "interview_score": "SELECT created_at AS at FROM interview_scores WHERE owner_id = ? AND id = ?",
+            "dsa_event": "SELECT s.ended_at AS at FROM dsa_events e JOIN dsa_sessions s ON s.id = e.session_id WHERE e.owner_id = ? AND e.id = ? AND s.state = 'ended'",
+            "review_mark": "SELECT r.created_at AS at FROM review_marks m JOIN note_reviews r ON r.id = m.review_id WHERE m.owner_id = ? AND m.id = ?",
+            "lab_run": "SELECT created_at AS at FROM lab_runs WHERE owner_id = ? AND id = ?",
+        }
+        if kind not in queries:
+            raise DomainError("invalid", "This evidence kind does not support exact lookup.")
+        with self.db.read() as conn:
+            row = conn.execute(queries[kind], (ctx.owner_id, record_id)).fetchone()
+            if row is not None and row["at"]:
+                zone = owner_timezone(conn, ctx)
+                day = datetime.fromisoformat(row["at"]).astimezone(ZoneInfo(zone)).date()
+                # Reuse eligibility, learning scope, correction and dispute rules on just
+                # the record's day. No broad history scan or unfiltered raw-row exposure.
+                for entry in evidence.collect(conn, ctx, self.clock, day, day, zone):
+                    if entry["ref"] == {"kind": kind, "id": record_id}:
+                        return entry
+        raise DomainError("not_found", "The cited evidence is not available.")
 
     # Writing
 

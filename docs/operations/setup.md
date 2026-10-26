@@ -264,15 +264,25 @@ your devices. Without it, the app can still read aloud with the browser's own (f
    on Apple Silicon:
 
    ```sh
-   uv tool install "mlx-audio[server]"
+   uv tool install --with "misaki[en]" \
+     --with "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
+     "mlx-audio[server]"
    mlx_audio.server --host 127.0.0.1 --port 8880
    ```
 
    The first request downloads the models (about 2 GB) from Hugging Face, so it is slow once.
+   Kokoro's text processing needs Misaki's English dependencies and spaCy's small English
+   model in the **speech tool's**
+   environment. `uv add misaki` only installs it in this project's environment and does not
+   repair an installed `mlx_audio.server`. If the tool is already installed, rerun the
+   install command above, then restart the speech server.
 2. In `.env`, set `ASSISTANT_SPEECH=local` and restart the app. The other `ASSISTANT_TTS_*`,
    `ASSISTANT_STT_*` and `ASSISTANT_SPEECH_URL` defaults match the command above.
 3. Check: `GET /api/v1/voice` shows `"reachable": true` and the voices. Pick a voice, speed
    and whether replies are read automatically with `PUT /api/v1/settings/voice`.
+   The MLX voice-list endpoint requires `?model=mlx-community/Kokoro-82M-bf16` (or your
+   configured TTS model). Reachable confirms connectivity, not successful synthesis; try
+   reading a short reply aloud to check the model and its text-processing dependencies.
 
 Read-aloud only, with no speech-to-text: [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)
 (`./start-gpu_mac.sh`, also on port 8880) works the same way; set

@@ -503,8 +503,8 @@ export const listInterviews = (workspaceId?: string) =>
   request<{ items: InterviewSession[] }>("GET", `/interview/sessions${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
 export const getInterview = (id: string, signal?: AbortSignal) => request<InterviewSession>("GET", `/interview/sessions/${enc(id)}`, undefined, signal);
 export type InterviewAction = "pause" | "resume" | "next" | "hint" | "switch" | "end";
-export const interviewAction = (id: string, action: InterviewAction, requestId?: string, signal?: AbortSignal) =>
-  request<InterviewSession>("POST", `/interview/sessions/${enc(id)}/${action}`, mutation({}, requestId), signal);
+export const interviewAction = (id: string, action: InterviewAction, requestId?: string, signal?: AbortSignal, replay = true) =>
+  request<InterviewSession>("POST", `/interview/sessions/${enc(id)}/${action}`, mutation({}, requestId), signal, { replay });
 export const getInterviewFeedback = (id: string) => request<InterviewFeedback>("GET", `/interview/sessions/${enc(id)}/feedback`);
 export const retryInterviewFeedback = (id: string, requestId?: string) =>
   request<InterviewFeedback>("POST", `/interview/sessions/${enc(id)}/feedback/retry`, mutation({}, requestId));

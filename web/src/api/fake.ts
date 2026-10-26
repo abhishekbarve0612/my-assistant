@@ -254,7 +254,7 @@ export class FakeServer {
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
     if (path === "/labs" || path.startsWith("/labs/")) return this.labs.route(method, path, query, body);
-    if (path === "/evidence" || path === "/debriefs" || path.startsWith("/debriefs/")) return this.debrief.route(method, path, body);
+    if (path === "/evidence" || path.startsWith("/evidence/") || path === "/debriefs" || path.startsWith("/debriefs/")) return this.debrief.route(method, path, body, query);
     if (path.startsWith("/dsa/")) return this.dsa.route(method, path, query, body);
     const m = (pattern: RegExp) => path.match(pattern);
     let match: RegExpMatchArray | null;

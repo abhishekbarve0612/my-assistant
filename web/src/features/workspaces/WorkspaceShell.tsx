@@ -13,6 +13,7 @@ import { useReminderNotifications } from "../today/useReminderNotifications";
 import { SettingsView } from "../settings/SettingsView";
 import { TodayView } from "../today/TodayView";
 import { WorkspaceView, WorkspacesIndex } from "./WorkspaceView";
+import { ConversationLayout } from "./ConversationLayout";
 
 export interface ShellData {
   workspaces: Workspace[] | null;
@@ -35,6 +36,10 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [focusWorkspace, setFocusWorkspace] = useState<string | null>(null);
+  const focusTarget = route.area === "workspace" && route.view === "conversation" ? route.workspaceId : null;
+  const focused = focusTarget !== null && focusWorkspace === focusTarget;
+  useEffect(() => { if (focusWorkspace !== focusTarget) setFocusWorkspace(null); }, [focusTarget, focusWorkspace]);
   useEffect(() => {
     const open = () => { setMenuOpen(false); setAppearanceOpen(true); };
     window.addEventListener(OPEN_APPEARANCE, open);
@@ -84,15 +89,15 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
 
   const nav = <PrimaryNav route={route} workspaces={workspaces} inboxCount={inbox.count} onNavigate={() => setMenuOpen(false)} />;
 
-  return <div className="app">
+  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
-    <header className="topbar">
+    <header className="topbar" hidden={focused}>
       <Button type="button" className="icon-button" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></Button>
       <span className="topbar-title">{areaTitle(route, workspaces)}</span>
       {health.provider_mode === "demo" && <span className="mode-chip">Demo</span>}
       <AppearanceLink compact />
     </header>
-    <aside className="rail">
+    <aside className="rail" hidden={focused}>
       <div className="brand"><BrandMark /><span className="brand-name">Assistant</span></div>
       {nav}
       <div className="rail-bottom">
@@ -108,7 +113,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
       <View route={route} data={data} onInboxChange={inbox.refresh} />
     </main>
     {appearanceOpen && <Dialog title="Appearance" className="appearance-dialog" onClose={closeAppearance}><AppearanceSettings embedded /></Dialog>}
-  </div>;
+  </div></ConversationLayout.Provider>;
 }
 
 const loadLearn = () => import("../learn/LearnView");

@@ -66,6 +66,7 @@ export interface DsaSession {
   id: string; workspace_id: string; thread_id: string; problem: DsaProblem;
   mode: DsaMode; style: "live" | "real" | null; guidance: "ask_first" | "direct";
   pen_paper: boolean; language: DsaLanguage; state: "active" | "ended";
+  controls?: { guarded_skip?: boolean; skip_available?: boolean; owner_receipts?: boolean; coordinated_tutoring?: boolean };
   step: number | null; steps: DsaStep[]; events: DsaEvent[]; cases: DsaCase[]; flags: DsaFlag[];
   brief_state: PreparationState; brief: DsaBrief | null; recap_state: PreparationState | "none";
   recap: DsaRecapData | null; interview_session_id: string | null;

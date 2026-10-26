@@ -38,7 +38,7 @@ export function TodayView({ data }: { data: ShellData }) {
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
-    <ActiveProjectSession />
+    <ActiveProjectSession hideWhenEmpty />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}

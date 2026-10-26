@@ -14,6 +14,7 @@ export class FakeDsa {
   sessions: DsaSession[] = [];
   revisits: DsaRevisitData[] = [];
   private eventId = 0;
+  private ownerReceipts = new Map<string, string>();
   constructor(private readonly fake: FakeServer) {}
 
   addProblem(overrides: Partial<DsaProblem> = {}): DsaProblem {
@@ -31,6 +32,17 @@ export class FakeDsa {
   private event(session: DsaSession, kind: string, detail: string, data: Record<string, unknown> = {}, category: string | null = null): DsaEvent {
     const event = { id: ++this.eventId, kind, detail, data, category, step: session.step, after_ordinal: this.fake.messages.filter((m) => m.thread_id === session.thread_id).at(-1)?.ordinal ?? 0, at: this.fake.now() };
     session.events.push(event); return event;
+  }
+
+  switchToTutoring(interviewId: string) {
+    const session = this.sessions.find(s => s.interview_session_id === interviewId && s.state === "active");
+    if (!session || session.mode !== "interview") return;
+    const fromStyle = session.style;
+    this.event(session, "back", "Continued as tutoring.", {transition: "interview_to_tutor", from_mode: "interview", from_style: fromStyle});
+    session.mode = "tutor"; session.style = null; session.step = 1;
+    session.controls = {...session.controls, guarded_skip: true, skip_available: true, owner_receipts: true, coordinated_tutoring: false};
+    session.steps = TITLES.map((title,i) => ({number:i+1,key:KEYS[i],title,state:i===0?"current":"open"}));
+    const thread = this.fake.threads.find(t => t.id === session.thread_id); if (thread) thread.role = "dsa_tutor";
   }
 
   private async view(session: DsaSession): Promise<DsaSession> {
@@ -87,6 +99,7 @@ export class FakeDsa {
         const thread = this.fake.addThread(input.workspace_id, `${input.mode === "tutor" ? "Tutor" : "Interview"}: ${problem.label}`, input.mode === "tutor" ? "dsa_tutor" : "interviewer");
         made = { id: this.fake.nextId("ds"), workspace_id: input.workspace_id, thread_id: thread.id, problem, mode: input.mode, style: input.mode === "interview" ? input.style : null,
           guidance: input.guidance, pen_paper: input.pen_paper, language: input.language, state: "active", step: input.mode === "tutor" ? 1 : null,
+          controls: { coordinated_tutoring: input.mode === "interview", guarded_skip: input.mode === "tutor", skip_available: input.mode === "tutor", owner_receipts: true },
           steps: input.mode === "tutor" ? TITLES.map((title, i) => ({ number: i + 1, key: KEYS[i], title: input.pen_paper && i === 6 ? "Plan, then write it out" : input.pen_paper && i === 7 ? "Trace it and break it" : title, state: i === 0 ? "current" : "open" })) : [],
           events: [], cases: [], flags: [], brief_state: problem.brief_state, brief: null, recap_state: "none", recap: null, interview_session_id: null, created_at: this.fake.now(), ended_at: null };
         this.sessions.push(made);
@@ -112,23 +125,43 @@ export class FakeDsa {
     if (!session) return error("not_found", "That thread has no practice session.", 404);
     if (method === "GET") return json(await this.view(session));
     if (parts[3] === "recap") { session.recap_state = "no_model"; return json(await this.view(session), 202); }
+    const receipted = ["notes", "code", "cases"].includes(parts[3]) && typeof body?.request_id === "string";
+    const receiptKey = receipted ? String(body!.request_id) : null;
+    const receiptPayload = JSON.stringify({path, body});
+    if (receiptKey && this.ownerReceipts.has(receiptKey)) return this.ownerReceipts.get(receiptKey) === receiptPayload ? json(await this.view(session)) : error("request_id_conflict", "This request ID was already used for a different change.");
+    const receiptData = receiptKey ? {request_id: receiptKey} : {};
     if (session.state !== "active") return error("session_ended", "This practice session has ended.");
     switch (parts[3]) {
       case "notes":
         if (!String(body?.text ?? "").trim() || String(body?.text).length > 4000) return error("invalid", "Notes must be 1 to 4,000 characters.", 422);
-        this.event(session, "note", String(body?.text)); break;
+        this.event(session, "note", String(body?.text), receiptData); break;
       case "code":
-        if (body?.code) this.event(session, "code", String(body.code));
-        if (body?.verdict) this.event(session, "verdict", "", { failing_input: body?.failing_input ?? "" }, String(body.verdict)); break;
+        if (body?.code) this.event(session, "code", String(body.code), receiptData);
+        if (body?.verdict) this.event(session, "verdict", "", { ...receiptData, failing_input: body?.failing_input ?? "" }, String(body.verdict)); break;
       case "step": {
-        if (body?.action === "skip") return error("conflict", "Skip requires a server step precondition.");
+        if (body?.action === "skip") {
+          const prior = session.events.find(e => e.kind === "skip" && e.data.request_id === body.request_id);
+          if (prior && body.request_id) {
+            if (prior.data.expected_step !== body.expected_step || prior.data.expected_event_id !== body.expected_event_id) return error("conflict", "This request ID already belongs to another skip.");
+            break;
+          }
+          if (!body.request_id || body.expected_step !== session.step || body.expected_event_id !== (session.events.at(-1)?.id ?? 0)) return error("conflict", "Practice changed on another device. Refresh before skipping.");
+          if (session.mode !== "tutor") return error("invalid", "Steps are for tutor sessions.", 422);
+          if (session.controls?.skip_available === false) return error("conflict", "This step is already recorded. Review progress or finish practice.");
+          const skipped = session.step!;
+          this.event(session, "skip", "Skipped from the step rail.", {request_id: body.request_id, expected_step: body.expected_step, expected_event_id: body.expected_event_id, missed: []});
+          session.step = Math.min(skipped + 1, 11);
+          session.controls = {...session.controls, skip_available: skipped < 11};
+          session.steps = session.steps.map(s => ({...s, state: s.number === session.step ? "current" : s.number === skipped ? "skipped" : s.state}));
+          break;
+        }
         const n = Number(body?.step); if (n > (session.step ?? 0) || n < 1) return error("invalid", "Go back to an earlier step.");
-        session.step = n; session.steps = session.steps.map((s) => ({ ...s, state: s.number === n ? "current" : s.number >= n ? "open" : s.state }));
+        session.step = n; session.controls = {...session.controls, skip_available: true}; session.steps = session.steps.map((s) => ({ ...s, state: s.number === n ? "current" : s.number >= n ? "open" : s.state }));
         this.event(session, "back", ""); break;
       }
       case "cases": {
         const found = session.cases.find((c) => c.id === parts[4]); if (!found) return error("not_found", "That case was not found.", 404);
-        found.result = body?.result as DsaCase["result"]; found.actual = String(body?.actual ?? ""); this.event(session, "case_result", String(body?.result), { actual: found.actual }, found.id); break;
+        found.result = body?.result as DsaCase["result"]; found.actual = String(body?.actual ?? ""); this.event(session, "case_result", String(body?.result), { ...receiptData, actual: found.actual }, found.id); break;
       }
       case "end": {
         if (session.interview_session_id) this.fake.interview.route("POST", `/interview/sessions/${session.interview_session_id}/end`, query, { request_id: `${body?.request_id}:interview` });
@@ -139,6 +172,7 @@ export class FakeDsa {
       }
       default: return error("not_found", "That DSA route was not found.", 404);
     }
+    if (receiptKey) this.ownerReceipts.set(receiptKey, receiptPayload);
     return json(await this.view(session));
   }
 }

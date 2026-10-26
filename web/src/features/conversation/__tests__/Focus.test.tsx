@@ -13,7 +13,10 @@ function seed(fake: FakeServer) {
   return { workspace, thread, path: `/workspaces/${workspace.id}/threads/${thread.id}` };
 }
 
-const focus = async () => (await screen.findByRole("region", { name: "Session focus" })) as HTMLElement;
+const focus = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Thread settings" }));
+  return screen.findByRole("region", { name: "Session focus" });
+};
 
 describe("Session focus", () => {
   it("sets an aim for the session and marks how it went", async () => {
@@ -84,6 +87,7 @@ describe("Session focus", () => {
 
   it("offers a thinking partner for a new thread", async () => {
     renderApp("/", {}, (f) => seed(f).path);
+    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     const picker = await screen.findByLabelText("Start as");
     expect(within(picker).getByRole("option", { name: "Thinking partner" })).toBeTruthy();
   });

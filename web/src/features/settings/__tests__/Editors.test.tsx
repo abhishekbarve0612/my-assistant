@@ -32,10 +32,10 @@ function setup(loseSave = false) {
 
 it("creates a one-time editor code only after an explicit action", async () => {
   const { writes } = setup(); const user = userEvent.setup();
-  await user.click(await screen.findByText("Manage editor connections", { selector: "summary" }));
-  await screen.findByRole("button", { name: "Pair an editor" });
+  await screen.findByRole("button", { name: "Generate pairing code" });
+  expect(screen.getByRole("link", { name: "Pair an editor" }).getAttribute("href")).toBe("#settings-editors");
   expect(writes).toHaveLength(0);
-  await user.click(screen.getByRole("button", { name: "Pair an editor" }));
+  await user.click(screen.getByRole("button", { name: "Generate pairing code" }));
   await screen.findByText("K7Q2-M9XP");
   expect(writes).toEqual([{ path: "/ide/devices", body: { name: "My editor" } }]);
   expect(screen.getByText("Assistant: Pair with the assistant", { selector: "strong" })).toBeTruthy();
@@ -43,7 +43,7 @@ it("creates a one-time editor code only after an explicit action", async () => {
 
 it("keeps an empty numeric draft editable and associates its correction with the field", async () => {
   const { writes } = setup(); const user = userEvent.setup();
-  await user.click(await screen.findByText("Manage editor connections", { selector: "summary" }));
+  await user.click(await screen.findByText("Editor sharing preferences", { selector: "summary" }));
   const minutes = await screen.findByLabelText("After this many minutes");
   await user.clear(minutes);
   expect((minutes as HTMLInputElement).value).toBe("");
@@ -55,7 +55,7 @@ it("keeps an empty numeric draft editable and associates its correction with the
 
 it("saves editor preferences using the server's actual types and limits", async () => {
   const { writes } = setup(); const user = userEvent.setup();
-  await user.click(await screen.findByText("Manage editor connections", { selector: "summary" }));
+  await user.click(await screen.findByText("Editor sharing preferences", { selector: "summary" }));
   const field = await screen.findByLabelText("Offer a nudge when I seem stuck");
   await user.click(field);
   await user.clear(screen.getByLabelText("Never send these files"));
@@ -67,7 +67,7 @@ it("saves editor preferences using the server's actual types and limits", async 
 
 it("reads back an uncertain preference save instead of submitting it twice", async () => {
   const { writes } = setup(true); const user = userEvent.setup();
-  await user.click(await screen.findByText("Manage editor connections", { selector: "summary" }));
+  await user.click(await screen.findByText("Editor sharing preferences", { selector: "summary" }));
   await user.click(await screen.findByLabelText("Offer a nudge when I seem stuck"));
   await user.click(screen.getByRole("button", { name: "Save editor preferences" }));
   await screen.findByText(/couldn't confirm/i);
@@ -75,4 +75,11 @@ it("reads back an uncertain preference save instead of submitting it twice", asy
   await user.click(screen.getByRole("button", { name: "Check saved editor preferences" }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect((screen.getByLabelText("Offer a nudge when I seem stuck") as HTMLInputElement).checked).toBe(false);
+});
+
+it("keeps pairing discoverable when the running backend has no editor routes", async () => {
+ renderApp("/settings#settings-editors", {}, fake => { fake.failNext("GET /ide/devices", {missing:true}); });
+ await screen.findByText(/running assistant does not provide editor pairing yet/);
+ expect(screen.getByRole("button",{name:"Generate pairing code"}).hasAttribute("disabled")).toBe(true);
+ expect(screen.getByRole("link",{name:"Pair an editor"})).toBeTruthy();
 });

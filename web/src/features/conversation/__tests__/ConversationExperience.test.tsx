@@ -18,13 +18,14 @@ it("lets the owner read earlier text while a reply streams, then jump back", asy
   const log = screen.getByRole("log", { name: "Conversation" });
   Object.defineProperties(log, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 }, scrollTop: { value: 100, writable: true } });
   fireEvent.scroll(log);
-  const scroll = vi.mocked(Element.prototype.scrollIntoView);
-  const calls = scroll.mock.calls.length;
+  const main = screen.getByRole("main");
+  main.scrollTop = 37;
   act(() => fake.emit(fake.lastTurn()!.id, "text_delta", { text: "A new part of the reply" }));
   await screen.findByText("A new part of the reply");
-  expect(scroll.mock.calls.length).toBe(calls);
+  expect(log.scrollTop).toBe(100);
   await user.click(screen.getByRole("button", { name: "Jump to latest" }));
-  expect(scroll.mock.calls.length).toBeGreaterThan(calls);
+  expect(log.scrollTop).toBe(2000);
+  expect(main.scrollTop).toBe(37);
 });
 
 it("copies a completed reply and announces success", async () => {

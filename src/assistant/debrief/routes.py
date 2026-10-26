@@ -38,8 +38,8 @@ def today(ctx: Owner, request: Request) -> dict:
 
 
 @router.get("/debriefs")
-def history(ctx: Owner, request: Request, limit: int = 30) -> dict:
-    return {"items": debriefs(request).history(ctx, limit)}
+def history(ctx: Owner, request: Request, limit: int = 30, before: str | None = None) -> dict:
+    return debriefs(request).history_page(ctx, limit, before)
 
 
 @router.get("/debriefs/settings")
@@ -87,3 +87,8 @@ def evidence(
     polarity: Literal["mistake", "strength"] | None = None,
 ) -> dict:
     return {"items": debriefs(request).evidence(ctx, days, topic, polarity)}
+
+
+@router.get("/evidence/{kind}/{record_id}")
+def exact_evidence(kind: str, record_id: str, ctx: Owner, request: Request) -> dict:
+    return debriefs(request).resolve_evidence(ctx, kind, record_id)

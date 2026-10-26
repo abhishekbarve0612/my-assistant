@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { renderApp, seedThread } from "../../../testing";
+import { navigate } from "../../../router";
+
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+
+it("preserves the live conversation, draft, and sidebar choice across Focus view", async () => {
+  const user = userEvent.setup();
+  const { fake } = renderApp("/", { replies: "manual" }, fake => {
+    const { workspace, thread } = seedThread(fake);
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  const box = await screen.findByLabelText("Message");
+  await user.type(box, "Explain");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(fake.lastTurn()?.listeners.size).toBe(1));
+  await user.type(box, "My next question");
+  const log = screen.getByRole("log");
+  await user.click(screen.getByRole("button", { name: "Hide threads" }));
+  expect(screen.queryByRole("complementary", { name: "Threads" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Focus" }));
+  expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Workspace views" })).toBeNull();
+  act(() => fake.emit(fake.lastTurn()!.id, "text_delta", { text: "Still streaming" }));
+  await screen.findByText("Still streaming");
+  expect(screen.getByRole("log")).toBe(log);
+  expect(screen.getByLabelText("Message")).toBe(box);
+  expect((box as HTMLTextAreaElement).value).toBe("My next question");
+  await user.click(screen.getByRole("button", { name: "Exit Focus" }));
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+  expect(screen.queryByRole("complementary", { name: "Threads" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show threads" }));
+  expect(screen.getByRole("complementary", { name: "Threads" })).toBeTruthy();
+  expect(fake.requests("GET", `/turns/${fake.lastTurn()!.id}/events`)).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Focus" }));
+  act(() => navigate("/today"));
+  expect(await screen.findByRole("navigation", { name: "Primary" })).toBeTruthy();
+  expect(document.querySelector(".app.is-chat-focused")).toBeNull();
+});
+
+it("opens settings on demand and keeps settings drafts and the composer mounted", async () => {
+  const user = userEvent.setup();
+  renderApp("/", {}, fake => {
+    const { workspace, thread } = seedThread(fake);
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  const box = await screen.findByLabelText("Message");
+  await user.type(box, "A thought in progress");
+  expect(screen.queryByRole("region", { name: "Session focus" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Thread settings" }));
+  const aim = await screen.findByLabelText("What do you want from this session?");
+  await user.type(aim, "Prepare for an interview");
+  await user.click(screen.getByText("How I explain things"));
+  expect(screen.getByText(/Workspace defaults/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Close Thread settings" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Thread settings" }));
+  expect(screen.getByLabelText("What do you want from this session?")).toBe(aim);
+  expect((aim as HTMLInputElement).value).toBe("Prepare for an interview");
+  expect(screen.getByLabelText("Message")).toBe(box);
+  expect((box as HTMLTextAreaElement).value).toBe("A thought in progress");
+});

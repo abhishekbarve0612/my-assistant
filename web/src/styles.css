@@ -47,7 +47,7 @@ to { transform: rotate(360deg) }
 .loading-mark { border: 2px solid var(--line); border-top-color: var(--primary); border-radius: 50%; width: 20px; height: 20px; animation: 1s linear infinite spin }
 .field { gap: var(--space-2); min-width: 0; display: grid }
 .field>label,.field>span { font-size: 13px; font-weight: 500 }
-.field input,.field textarea,.field select,.inline-form input,.thread-form input,.thread-form select { background: var(--surface); border: 1px solid var(--control-line); border-radius: 10px; width: 100%; min-height: 44px; padding: 10px 12px }
+.field input,.field textarea,.field select,.inline-form input { background: var(--surface); border: 1px solid var(--control-line); border-radius: 10px; width: 100%; min-height: 44px; padding: 10px 12px }
 .field textarea { resize: vertical; line-height: 1.5 }
 ::placeholder { color: var(--muted); opacity: 1 }
 .field small { color: var(--muted); font-size: 12px; line-height: 1.5 }
@@ -91,7 +91,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .dialog-sheet { border-radius: 0; width: 300px; max-width: 88vw; height: 100dvh; max-height: 100dvh; margin: 0; display: none; position: fixed; inset: 0 auto 0 0 }
 .dialog-sheet[open] { flex-direction: column; display: flex }
 .dialog-confirm { border-radius: 20px; width: min(470px,100% - 32px) }
-.app { grid-template-columns: var(--rail-width) minmax(0, 1fr); grid-template-rows: minmax(0,1fr); height: 100dvh; display: grid }
+.app { position: fixed; inset: 0; grid-template-columns: var(--rail-width) minmax(0, 1fr); grid-template-rows: minmax(0,1fr); height: 100dvh; display: grid; overflow: clip }
 .topbar { display: none }
 .rail { border-right: 1px solid var(--line); background: var(--rail-surface); flex-direction: column; min-width: 0; padding: 22px 14px 18px; display: flex; overflow-y: auto }
 .brand { align-items: center; gap: 10px; padding: 0 10px 18px; display: flex }
@@ -114,7 +114,9 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .rail-bottom { gap: 8px; margin-top: auto; padding-top: 18px; display: grid }
 .mode-note { color: var(--muted); padding: 0 10px; font-size: 12px; line-height: 1.55 }
 .mode-chip { color: var(--primary-hover); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-right: 4px; padding: 2px 8px; font-size: 11px; display: inline-block }
-.main { scrollbar-gutter: stable; min-width: 0; min-height: 0; scroll-padding-block: var(--space-5); outline: none; overflow-y: auto }
+/* Keep positioned, visually hidden labels inside this scroll pane. Without a
+   containing block they can extend the outer frame's scroll range. */
+.main { position: relative; scrollbar-gutter: stable; min-width: 0; min-height: 0; scroll-padding-block: var(--space-5); outline: none; overflow-y: auto; overscroll-behavior-y: contain }
 .nav-sheet .primary-nav { margin-bottom: 12px }
 .page { width: min(860px,100%); margin: 0 auto; padding: 36px 32px 64px }
 .page-header { margin-bottom: var(--space-6); gap: var(--space-2); display: grid }
@@ -131,6 +133,8 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .card-head { justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; display: flex }
 .card-head h2 { font-size: 18px; font-weight: 500 }
 .today-section { margin-bottom: var(--space-6); gap: var(--space-4); display: grid }
+.active-project-session { display: grid; gap: var(--space-3); justify-items: start }
+.today > .active-project-session { margin-bottom: var(--space-6) }
 .today-section h2 { font-size: 18px; font-weight: 500 }
 .today .page-header { padding-bottom: var(--space-5); border-bottom: 1px solid var(--line) }
 .resume-list { gap: var(--space-4); grid-template-columns: repeat(auto-fit,minmax(min(280px,100%),1fr)) }
@@ -170,6 +174,9 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .section-intro { color: var(--muted); margin-bottom: 18px; font-size: 14px; line-height: 1.6 }
 .settings-form { gap: 14px; margin-bottom: 16px; display: grid }
 .form-actions { flex-wrap: wrap; align-items: center; gap: 12px; display: flex }
+.material-search, .material-search form { display: grid; gap: var(--space-3) }
+.material-search > ul { display: grid; gap: var(--space-4); margin: 0; padding-inline-start: var(--space-5) }
+.material-search > ul p { margin-block-start: var(--space-2); line-height: 1.6 }
 .save-status { min-height: 20px; color: var(--muted); font-size: 13px }
 .folder-list { gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; display: grid }
 .folder-list li { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; display: flex }
@@ -205,7 +212,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 @media (width>=1280px) {
 .with-side.view-conversation .conversation-area { flex: 1.1; grid-template-rows: auto minmax(0,1fr); grid-template-columns: minmax(0,1fr) }
 .with-side.view-conversation .thread-column { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; padding: 8px 16px; overflow-x: auto }
-.with-side.view-conversation .thread-column .column-label,.with-side.view-conversation .thread-form { display: none }
+.with-side.view-conversation .thread-column .column-label { display: none }
 .with-side.view-conversation .thread-list { gap: 6px; display: flex }
 .with-side.view-conversation .thread-link { white-space: nowrap; min-height: 44px; padding: 6px 12px }
 .with-side.view-conversation .thread-link small { display: none }
@@ -224,21 +231,17 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .thread-link small { color: var(--muted); font-size: 12px }
 .thread-link:hover { background: var(--hover) }
 .thread-link[aria-current=page] { background: var(--selected) }
-.thread-create { min-width: 0; margin-top: auto }
-.thread-create>summary { display: none }
-.thread-form { gap: var(--space-3); padding: var(--space-4) 4px 0; border-top: 1px solid var(--line); margin: 0; display: grid }
-.thread-form>label { font-size: 13px; font-weight: 500 }
-.thread-form-row { gap: var(--space-2); min-width: 0; display: flex }
-.thread-form-row>.button { flex: none; padding-inline: 12px }
-.thread-form-row select { flex: 1; min-width: 0 }
 .conversation { flex-direction: column; min-width: 0; min-height: 0; display: flex }
 .conversation-bar { flex-wrap: wrap; flex: none; justify-content: space-between; align-items: center; gap: 12px 16px; padding: 16px 28px; display: flex }
 .conversation-title { overflow-wrap: anywhere; min-width: 0; font-size: 15px; font-weight: 500 }
-.segmented { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 3px; display: inline-flex }
+.segmented { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; max-width: 100%; padding: 3px; display: inline-flex }
 .segmented label { display: inline-flex; position: relative }
 .segmented input { opacity: 0; cursor: pointer; margin: 0; position: absolute; inset: 0 }
 .segmented span { min-height: 44px; color: var(--muted); border-radius: 9px; place-items: center; padding: 0 14px; font-size: 13px; display: inline-grid }
 .segmented label.is-selected span { background: var(--selected); color: var(--text); font-weight: 500 }
+.segmented > button { min-width: 0; min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.segmented > button[aria-pressed=true] { background: var(--selected); color: var(--text); font-weight: 500; }
+.segmented > button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .segmented input:focus-visible+span { outline: 2px solid var(--focus); outline-offset: 1px }
 .messages { overscroll-behavior: contain; flex: 1; min-height: 0; padding: 8px 28px 24px; overflow-y: auto }
 .message { max-width: 760px; margin: 0 auto 20px }
@@ -326,7 +329,8 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .note-reader.compact .reader-frame { height: calc(100dvh - 260px); min-height: 320px }
 .note-reader.compact .reader-actions { display: none }
 .note-editor { gap: 14px; min-width: 0; display: grid }
-.note-editor textarea { min-height: 320px; font-size: 15px; line-height: 1.6 }
+.note-reading-pane { min-width: 0 }
+.note-editor textarea { min-height: 320px; resize: none; font-size: 15px; line-height: 1.6 }
 .conflict { background: var(--danger-surface); border: 1px solid var(--danger-line); border-radius: 12px; gap: 10px; padding: 14px; font-size: 14px; line-height: 1.55; display: grid }
 .latest-version { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-left: 3px solid var(--warning-line); max-height: 220px; margin: 0; padding: 10px 12px; font-size: 14px; overflow: auto }
 .badge { color: var(--warning); background: var(--warning-surface); border: 1px solid var(--warning-line); border-radius: 9px; padding: 1px 8px; font-size: 11px; font-weight: 500; display: inline-block }
@@ -414,7 +418,8 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .personal-list li>div { gap: 2px; min-width: 0; display: grid }
 .personal-list small,.practice-list small,.checkin-goals small,.toggle small { color: var(--muted); font-size: 12px; line-height: 1.5 }
 .practice-area { flex: 1; min-height: 0; overflow-y: auto }
-.practice .page-header { margin: 0 }
+.practice .page-header { margin-bottom: var(--space-5) }
+.practice-activities { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-5) }
 .practice h3 { font-size: 17px; font-weight: 500 }
 .attempt h4 { overflow-wrap: anywhere; font-size: 16px; font-weight: 500 }
 .attempt-answer { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--subtle); border-radius: 10px; max-height: 260px; margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.55; overflow: auto }
@@ -465,12 +470,10 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .thread-column { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; padding: 8px 16px; overflow: auto visible }
 .thread-column .column-label { display: none }
 .thread-list { gap: 6px; display: flex }
+.thread-list > li { flex: 0 0 auto; max-width: min(200px,100%) }
+.thread-list .thread-link > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 .thread-link { white-space: nowrap; min-height: 44px; padding: 6px 12px }
 .thread-link small { display: none }
-.thread-form { border-top: 0; grid-template-columns: minmax(120px,180px) minmax(160px,auto); align-items: center; margin: 0 0 0 auto; padding: 0 }
-.thread-create { flex: none; margin: 0 0 0 auto }
-.thread-form>label { clip-path: inset(50%); white-space: nowrap; border: 0; width: 1px; height: 1px; margin: -1px; padding: 0; position: absolute; overflow: hidden }
-.thread-form>.notice { grid-column: 1/-1 }
 .conversation-bar,.messages { padding-left: 20px; padding-right: 20px }
 .composer-area { padding: 8px 20px 14px }
 }
@@ -489,16 +492,6 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .workspace-header .tab { flex: 1; justify-content: center; padding-inline: 10px }
 .thread-column { flex-wrap: wrap }
 .thread-list { flex: 1; min-width: 0; overflow-x: auto }
-.thread-create { width: 100%; margin: 0 }
-.thread-create:not([open]) { width: auto; margin-left: auto }
-.thread-create>summary { align-items: center; gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; min-height: 44px; padding: 8px 12px; font-size: 14px; font-weight: 500; list-style: none; display: flex }
-.thread-create>summary::-webkit-details-marker { display: none }
-.thread-create>summary svg { flex: none }
-.thread-create>summary svg:last-child { margin-left: auto; transform: rotate(-90deg) }
-.thread-create[open]>summary { margin-bottom: var(--space-3) }
-.thread-create[open]>summary svg:last-child { transform: rotate(0) }
-.thread-form { gap: var(--space-2); grid-template-columns: minmax(0,1fr); width: 100%; margin: 0 }
-.thread-form-row select,.thread-form-row>.button { flex: 1 }
 .thread-list { max-width: 100% }
 .thread-link { white-space: normal; max-width: 240px }
 .conversation-bar,.messages { padding-left: 14px; padding-right: 14px }
@@ -548,6 +541,20 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .interview-question p:last-child { font-family: var(--font-reading); font-size: 1.15rem }
 .interview-conversation { min-height: 420px; display: flex }
 .interview-conversation>.conversation { flex: 1 }
+.interview-session.page.is-live { height: 100%; min-height: 0; padding-block: var(--space-4); }
+.interview-session.is-live > .interview-bar { display: grid; grid-template-columns: minmax(0,1fr) auto; flex: none; }
+.interview-session.is-live .interview-bar h1 { font-size: clamp(20px, 2.3vw, 30px); }
+.interview-session.is-live .interview-bar .eyebrow { margin-bottom: var(--space-1); }
+.interview-session.is-live > .interview-question { flex: 0 1 auto; min-height: 0; max-height: 25%; overflow-y: auto; overscroll-behavior: contain; }
+.interview-session.is-live > .interview-conversation { flex: 1; min-height: 0; }
+.interview-session.is-live .conversation-bar { display: none; }
+.interview-tools-content { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.interview-tools-content > .editor-link { padding: 0; border: 0; }
+.interview-session:not(.is-live) .interview-session-tools { max-height: none; overflow: visible; flex: none; }
+.question-entry-fields { display: grid; gap: var(--space-4); border: 0; margin: 0; padding: 0; min-width: 0; }
+.question-entry .field textarea { min-height: 120px; resize: none; }
+.question-entry [role=status]:empty { display: none; }
+.repair-answer .field textarea { min-height: 160px; resize: none; }
 .interview-review { gap: 8px; display: grid }
 .score-table { border-collapse: collapse; width: 100% }
 .score-table th,.score-table td { text-align: left; vertical-align: top; border-top: 1px solid var(--line); padding: 8px 6px }
@@ -753,3 +760,20 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .engine-row p { margin: 0 0 8px }
 .engine-state { color: var(--muted); font-size: 13px; margin-left: 6px }
 .capture-key { display: inline-block; max-width: 100%; overflow-wrap: anywhere; user-select: all; padding: 2px 6px; background: var(--selected); border-radius: 6px }
+
+/* Conversation setup is available on demand; Focus keeps only the chat surface. */
+.conversation-area.threads-hidden { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.conversation-empty { min-width: 0; min-height: 0; overflow-y: auto; }
+.conversation-empty .conversation-bar { justify-content: flex-end; }
+.dialog.thread-creation-dialog { max-height: calc(100dvh - 32px); }
+.thread-creation-dialog[open] { display: flex; flex-direction: column; }
+.thread-creation-dialog > .dialog-header { flex: none; }
+.new-thread-form { display: grid; gap: var(--space-5); }
+.new-thread-setup { border-top: 1px solid var(--line); }
+.new-thread-setup > summary { min-height: 44px; padding-block: var(--space-3); font-size: 14px; font-weight: 500; cursor: pointer; }
+.new-thread-setup[open] { display: grid; gap: var(--space-3); }
+.new-thread-form > .form-actions { justify-content: flex-end; margin: 0; }
+.app.is-chat-focused { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.workspace.workspace-focused { padding: 0; gap: 0; }
+.workspace-focused .workspace-body.view-conversation .conversation-area { flex: 1; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.workspace-focused .conversation-bar { border-bottom: 1px solid var(--line); }

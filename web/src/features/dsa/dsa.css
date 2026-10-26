@@ -23,6 +23,7 @@
 .dsa-code { font-family: ui-monospace, Menlo, monospace; min-height: 240px; }
 .dsa-heading-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .dsa-history { list-style: none; padding: 0; margin: 0; border-block-start: 1px solid var(--line); }
+.dsa-log { margin-block-start: var(--space-6); padding-block-start: var(--space-5); border-block-start: 1px solid var(--line); }
 .dsa-history-link { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-2); border-block-end: 1px solid var(--line); min-height: 44px; text-decoration: none; color: var(--text); overflow-wrap: anywhere; }
 .dsa-history-link:hover { background: var(--selected); }
 .dsa-history-link span, .dsa-history-link small { color: var(--muted); font-size: .875rem; }
@@ -45,12 +46,18 @@
 .dsa-ordinary-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .dsa-ordinary-conversation > .conversation { flex: 1; }
 /* Context owns its overflow. It must not force the composer below the viewport. */
-.dsa-session-conversation .dsa-context { max-height: min(45dvh, 480px); overflow: auto; }
+.dsa-session-tools { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; border-block-end: 1px solid var(--line); }
+.dsa-session-tools:not([open]) { flex-shrink: 0; }
+.dsa-session-tools > summary { position: sticky; top: 0; z-index: 1; padding: var(--space-3) var(--space-4); min-height: 44px; background: var(--paper); cursor: pointer; font-weight: 500; }
+.dsa-session-tools > summary small { display: block; padding-block-start: var(--space-1); color: var(--muted); font-weight: 400; }
+.dsa-session-tools .dsa-context { max-height: none; }
+.dsa-session-tools .dsa-context-header > div { display: grid; gap: var(--space-2); }
+.dsa-session-tools .dsa-current-step { margin-block: var(--space-3); }
 .dsa-session-conversation .dsa-context[hidden] { display: none; }
 @media (max-width: 760px) {
   .dsa-open { flex-direction: column; align-items: stretch; }
   .dsa-setup-grid, .dsa-filter-row, .dsa-marks { grid-template-columns: minmax(0, 1fr); }
   .dsa-context { padding: var(--space-2) var(--space-3); }
   .dsa-context-header { gap: var(--space-2); }
-  .dsa-heading-row { align-items: start; flex-wrap: wrap; }
+  .dsa-heading-row { flex-wrap: wrap; }
 }

@@ -35,15 +35,18 @@ it("changes the displayed revision when only the citation query changes, includi
 it("never substitutes the current version for an unavailable cited revision", async () => {
   openNote("?revision=deleted-version");
   await screen.findByText(/requested version isn't available/i);
+  expect(document.activeElement).toBe(screen.getByRole("region", { name: "Note content" }));
   expect(screen.queryByTitle("Versioned guide")).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Open current version" }));
   expect(await screen.findByTitle("Versioned guide")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Versioned guide" })));
   expect(new URLSearchParams(window.location.search).has("revision")).toBe(false);
 });
 
 it("records manual version selection in the URL without dropping review context", async () => {
   const { original } = openNote("?review=review-123&mark=mark-456#context");
   await userEvent.setup().selectOptions(await screen.findByLabelText("Version"), original);
+  expect(document.activeElement).toBe(screen.getByLabelText("Version"));
   const query = new URLSearchParams(window.location.search);
   expect(query.get("revision")).toBe(original);
   expect(query.get("review")).toBe("review-123");

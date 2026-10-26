@@ -262,12 +262,30 @@ class InterviewSessions:
         def change(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> None:
             if row["state"] not in LIVE:
                 raise DomainError("conflict", "This interview has already finished.")
+            if conn.execute("SELECT 1 FROM turns WHERE thread_id = ? AND state = 'running'",
+                            (row["thread_id"],)).fetchone():
+                raise DomainError("conflict", "A reply is still running. Wait or stop it before switching.")
+            dsa = conn.execute("SELECT * FROM dsa_sessions WHERE owner_id = ? AND interview_session_id = ?",
+                               (ctx.owner_id, session_id)).fetchone()
+            if dsa is not None and dsa["state"] != "active":
+                raise DomainError("conflict", "This practice session has already finished.")
             conn.execute(
                 "UPDATE interview_sessions SET state = 'switched_to_tutoring', deadline_at = NULL,"
                 " remaining_seconds = NULL, end_reason = 'switched', ended_at = ? WHERE id = ?",
                 (stamp(now), row["id"]),
             )
-            conn.execute("UPDATE threads SET role = 'tutor' WHERE id = ?", (row["thread_id"],))
+            role = "tutor"
+            if dsa is not None:
+                # Both domains share this database transaction: the existing thread becomes
+                # DSA tutoring while the timed interview and all its evidence stay recorded.
+                after = conn.execute("SELECT COALESCE(MAX(ordinal), 0) FROM messages WHERE thread_id = ?",
+                                     (row["thread_id"],)).fetchone()[0]
+                conn.execute("INSERT INTO dsa_events (owner_id, session_id, kind, step, detail, data_json, after_ordinal, at) VALUES (?, ?, 'back', 1, 'Continued as tutoring.', ?, ?, ?)",
+                             (ctx.owner_id, dsa["id"], json.dumps({"transition": "interview_to_tutor", "from_mode": dsa["mode"], "from_style": dsa["style"], "request_id": request_id}), after, stamp(now)))
+                conn.execute("UPDATE dsa_sessions SET mode = 'tutor', style = NULL, step = 1 WHERE id = ?",
+                             (dsa["id"],))
+                role = "dsa_tutor"
+            conn.execute("UPDATE threads SET role = ? WHERE id = ?", (role, row["thread_id"]))
             _event(conn, ctx, row["id"], "switch", stamp(now), question_id=_current(row))
 
         return self._act(ctx, session_id, "switch", request_id, change)

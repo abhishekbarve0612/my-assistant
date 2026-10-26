@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getInterviewFeedback, listInterviews } from "../../api/client";
+import { getInterview, getInterviewFeedback, listInterviews } from "../../api/client";
 import { listDebriefEvidence, type EvidenceEntry, type EvidenceRef } from "../../api/debrief";
 import { getDsaSession, listDsaLog } from "../../api/dsa";
 import { Link, paths } from "../../router";
@@ -9,11 +9,12 @@ import { Loading, Notice } from "../../ui/Notice";
 
 export function DebriefEvidence({ refs, text, onClose, correction }: { refs: EvidenceRef[]; text: string; onClose: () => void; correction?: { busy: boolean; inFlight: boolean; correct: () => void } }) {
   const [entries, setEntries] = useState<EvidenceEntry[] | null>(null); const [error, setError] = useState(false); const [version, setVersion] = useState(0);
+  const refKey = JSON.stringify(refs);
   useEffect(() => {
     const controller = new AbortController(); setError(false); setEntries(null);
-    listDebriefEvidence(controller.signal).then((all) => { if (!controller.signal.aborted) setEntries(all); }, () => { if (!controller.signal.aborted) setError(true); });
+    listDebriefEvidence(controller.signal, refs).then((all) => { if (!controller.signal.aborted) setEntries(all); }, () => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [version]);
+  }, [version, refKey]);
   return <Dialog title="Debrief evidence" onClose={onClose} sheet busy={correction?.inFlight}>
     <p>{text}</p>
     {error ? <Notice notice={{ message: "Couldn't load the cited records.", action: { label: "Retry evidence", run: () => setVersion((v) => v + 1) } }} /> : entries === null ? <Loading label="Loading cited records…" /> : <ul className="plain-list debrief-evidence-list">
@@ -32,8 +33,11 @@ export function DebriefEvidence({ refs, text, onClose, correction }: { refs: Evi
 /** Question, review and problem IDs are never treated as session or note IDs. */
 function SourceLink({ entry }: { entry: EvidenceEntry }) {
   const [link, setLink] = useState<{ to: string; label: string } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(true); const [version, setVersion] = useState(0);
+  const exactSession = !!entry.session_id && ["dsa_event", "interview_score"].includes(entry.ref.kind);
   useEffect(() => {
-    let live = true;
+    let live = true; const controller = new AbortController(); setLink(null); setFailure(null); setResolving(true);
     const resolve = async () => {
       const { kind, id } = entry.ref;
       if (kind === "review_mark" && entry.note_id && entry.review_id) return { to: paths.noteReview(entry.note_id, entry.review_id, id), label: "Open cited note review" };
@@ -44,6 +48,16 @@ function SourceLink({ entry }: { entry: EvidenceEntry }) {
       if (kind === "dsa_session" || kind === "dsa_recap") {
         const s = await getDsaSession(kind === "dsa_recap" ? id.split(":")[0] : id);
         return { to: paths.thread(s.workspace_id, s.thread_id), label: "Open DSA recap" };
+      }
+      if (kind === "dsa_event" && entry.session_id) {
+        const s = await getDsaSession(entry.session_id, controller.signal);
+        if (s.id !== entry.session_id || s.workspace_id !== entry.workspace_id) return null;
+        return { to: paths.thread(s.workspace_id, s.thread_id), label: "Open DSA recap" };
+      }
+      if (kind === "interview_score" && entry.session_id) {
+        const s = await getInterview(entry.session_id, controller.signal);
+        if (s.id !== entry.session_id || s.workspace_id !== entry.workspace_id || !["completed", "ended", "expired"].includes(s.state)) return null;
+        return { to: paths.interviewSession(s.id), label: "Open interview feedback" };
       }
       if (kind === "dsa_event") {
         const problemId = entry.item.startsWith("p:") ? entry.item.slice(2) : null;
@@ -65,9 +79,14 @@ function SourceLink({ entry }: { entry: EvidenceEntry }) {
       }
       return null;
     };
-    void resolve().then((found) => { if (live) setLink(found); }, () => { if (live) setLink(null); });
-    return () => { live = false; };
-  }, [entry]);
+    void resolve().then((found) => {
+      if (!live) return; setLink(found); setResolving(false);
+      if (exactSession && !found) setFailure("The cited session isn't available in this workspace.");
+    }, () => { if (live) { setLink(null); setResolving(false); if (exactSession) setFailure("Couldn't check the cited session. The evidence above is still available."); } });
+    return () => { live = false; controller.abort(); };
+  }, [entry, version]);
+  if (exactSession && resolving) return <Loading label="Checking the cited session…" />;
+  if (failure) return <Notice notice={{ message: failure, action: { label: "Retry cited session", run: () => setVersion(v => v + 1) } }} />;
   if (link) return <p><Link to={link.to}>{link.label}</Link></p>;
   if (entry.source === "note_review") return <p className="muted">The cited note review is shown above. Opening the original note needs its note ID, which this evidence response does not supply.</p>;
   if (entry.source === "lab") return <p className="muted">The cited lab result is shown above. This record lacks a lab identifier for opening its stored result.</p>;

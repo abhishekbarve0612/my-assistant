@@ -18,6 +18,31 @@ function seedLibrary(fake: FakeServer) {
 const tree = () => screen.findByRole("navigation", { name: "Library contents" });
 
 describe("library studio", () => {
+  it("moves focus into explicitly opened writing and returns to its trigger on cancel", async () => {
+    const user = userEvent.setup();
+    renderApp("/library", {}, fake => { seedLibrary(fake); });
+    const trigger = await screen.findByRole("button", { name: "New note" });
+    await user.click(trigger);
+    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+    await user.type(screen.getByLabelText("Your note"), "Keep my unfinished reasoning.");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(trigger);
+    await user.click(screen.getByRole("button", { name: "Resume draft" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+    expect((screen.getByLabelText("Your note") as HTMLTextAreaElement).value).toBe("Keep my unfinished reasoning.");
+  });
+
+  it("opens note content in focus and restores the reader after cancelling an edit", async () => {
+    const user = userEvent.setup();
+    renderApp("/library", {}, fake => { const ids = seedLibrary(fake); return `/library/notes/${ids.mine.id}`; });
+    const heading = await screen.findByRole("heading", { name: "My Raft notes" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "My Raft notes" })));
+  });
+
   it("keeps study guides and my notes visibly distinct", async () => {
     let ids!: ReturnType<typeof seedLibrary>;
     renderApp("/library", {}, (fake) => { ids = seedLibrary(fake); });
@@ -88,8 +113,10 @@ describe("library studio", () => {
     let ids!: ReturnType<typeof seedLibrary>;
     const { fake } = renderApp("/", {}, (fake) => { ids = seedLibrary(fake); return `/library/notes/${ids.guide.id}`; });
     await user.click(await screen.findByRole("button", { name: "Write my note on this" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
     expect(screen.getByTitle("Raft in ten minutes")).toBeTruthy();
     await user.type(screen.getByLabelText("Your note"), "Randomised timeouts avoid split votes.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Your note"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fake.nodes.filter((n) => n.kind === "my_note")).toHaveLength(2));
     const created = fake.nodes.filter((n) => n.kind === "my_note").at(-1)!;

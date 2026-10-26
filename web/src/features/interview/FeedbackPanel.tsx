@@ -20,7 +20,7 @@ export function FeedbackPanel({ sessionId, live = false }: { sessionId: string; 
     try { setFeedback(await getInterviewFeedback(sessionId)); setError(null); }
     catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't load the feedback."); }
   }, [sessionId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, live]);
 
   // Reviews are written in the background; check again while any is still on its way.
   const waiting = live || !!feedback?.reviews.some((r) => r.state === "queued") || feedback?.reviews.length === 0;

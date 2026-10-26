@@ -599,7 +599,8 @@ def test_routes_cover_a_session_end_to_end(app, services, ctx, workspace):
         )
         assert [e["kind"] for e in code.json()["events"]] == ["note", "code", "verdict"]
         step = client.post(
-            f"/api/v1/dsa/sessions/{sid}/step", json={"action": "skip"}, headers=HEADERS
+            f"/api/v1/dsa/sessions/{sid}/step", json={"action": "skip", "expected_step": 1,
+                "expected_event_id": code.json()["events"][-1]["id"], "request_id": "skip-read"}, headers=HEADERS
         )
         assert step.json()["step"] == 2
         ended = client.post(
@@ -611,3 +612,116 @@ def test_routes_cover_a_session_end_to_end(app, services, ctx, workspace):
         assert client.get("/api/v1/dsa/revisits").json() == {"items": []}
         late = client.post(f"/api/v1/dsa/sessions/{sid}/notes", json={"text": "x"}, headers=HEADERS)
         assert late.status_code == 409
+
+
+def test_owner_skip_requires_current_step_and_replays_one_receipt(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    last = max((e["id"] for e in session["events"]), default=0)
+    payload = {"expected_step": 1, "expected_event_id": last, "request_id": "owner-skip-1"}
+    with pytest.raises(DomainError, match="Refresh practice"):
+        s.move(ctx, session["id"], "skip")
+    first = s.move(ctx, session["id"], "skip", **payload)
+    assert first["step"] == 2
+    assert len([e for e in first["events"] if e["kind"] == "skip"]) == 1
+    again = s.move(ctx, session["id"], "skip", **payload)
+    assert again["step"] == 2
+    assert len([e for e in again["events"] if e["kind"] == "skip"]) == 1
+    with pytest.raises(DomainError, match="request ID"):
+        s.move(ctx, session["id"], "skip", expected_step=2, expected_event_id=last, request_id="owner-skip-1")
+
+
+def test_owner_skip_rejects_stale_step_and_new_events_without_advancing(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    last = max((e["id"] for e in session["events"]), default=0)
+    s.add_note(ctx, session["id"], "Written on another device")
+    with pytest.raises(DomainError, match="changed"):
+        s.move(ctx, session["id"], "skip", expected_step=1, expected_event_id=last, request_id="stale-note")
+    current = s.get(ctx, session["id"])
+    assert current["step"] == 1
+    assert not any(e["kind"] == "skip" for e in current["events"])
+    s.mark_step(ctx, session["thread_id"], "read", "done", [])
+    with pytest.raises(DomainError, match="changed"):
+        s.move(ctx, session["id"], "skip", expected_step=1, expected_event_id=last, request_id="stale-step")
+    assert s.get(ctx, session["id"])["step"] == 2
+
+
+def test_owner_skip_refuses_a_running_reply_and_an_ended_session(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    last = max((e["id"] for e in session["events"]), default=0)
+    with s.db.write() as conn:
+        conn.execute("INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role, state, user_message_id, created_at) VALUES ('busy-skip', ?, ?, ?, 'busy-skip', 'dsa_tutor', 'running', 'owner-message', ?)", (ctx.owner_id, session["thread_id"], workspace, s.clock.now().isoformat()))
+    with pytest.raises(DomainError, match="still running"):
+        s.move(ctx, session["id"], "skip", expected_step=1, expected_event_id=last, request_id="while-busy")
+    with s.db.write() as conn:
+        conn.execute("UPDATE turns SET state = 'stopped' WHERE id = 'busy-skip'")
+    s.end(ctx, session["id"], "end-skip-test")
+    with pytest.raises(DomainError, match="ended"):
+        s.move(ctx, session["id"], "skip", expected_step=1, expected_event_id=last, request_id="after-end")
+
+
+def test_owner_cannot_skip_an_already_recorded_final_step(services, ctx, workspace):
+    from assistant.dsa.sessions import STEP_KEYS
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    for key in STEP_KEYS:
+        s.mark_step(ctx, session["thread_id"], key, "done", [])
+    current = s.get(ctx, session["id"])
+    assert current["controls"]["skip_available"] is False
+    with pytest.raises(DomainError, match="already recorded"):
+        s.move(ctx, session["id"], "skip", expected_step=11, expected_event_id=current["events"][-1]["id"], request_id="already-done")
+
+
+@pytest.mark.parametrize("kind", ["note", "code", "case"])
+def test_owner_appends_have_atomic_receipts_and_reject_changed_retries(services, ctx, workspace, kind):
+    s = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    if kind == "case":
+        s.suggest_case(ctx, session["thread_id"], case_input="[1]", code_output="0", correct_output="1", why="one value")
+    def record(value):
+        if kind == "note":
+            return s.add_note(ctx, session["id"], value, request_id="same-owner-write")
+        if kind == "code":
+            return s.add_code(ctx, session["id"], code=value, verdict="wrong_answer", request_id="same-owner-write")
+        return s.report_case(ctx, session["id"], "c1", "failed", value, request_id="same-owner-write")
+    first = record("original")
+    again = record("original")
+    assert again["events"] == first["events"]
+    assert any(e["data"].get("request_id") == "same-owner-write" for e in first["events"])
+    with pytest.raises(DomainError, match="request ID"):
+        record("changed input")
+    s.end(ctx, session["id"], "end-after-receipt")
+    assert record("original")["state"] == "ended"
+    assert len(s.get(ctx, session["id"])["events"]) == len(first["events"]) + 1
+
+
+def test_switching_a_dsa_interview_updates_both_lifecycles_once(services, ctx, workspace):
+    s = services.dsa.sessions
+    session = interview(services, ctx, workspace, style="real")
+    before = session["thread_id"]
+    s.interviews.switch_to_tutoring(ctx, session["interview_session_id"], "switch-dsa-tutor")
+    updated = s.get(ctx, session["id"])
+    assert updated["mode"] == "tutor" and updated["state"] == "active"
+    assert updated["thread_id"] == before and updated["step"] == 1
+    assert updated["interview"]["state"] == "switched_to_tutoring"
+    with s.db.read() as conn:
+        assert conn.execute("SELECT role FROM threads WHERE id = ?", (before,)).fetchone()[0] == "dsa_tutor"
+    assert len([e for e in updated["events"] if e["kind"] == "back" and e["data"].get("transition") == "interview_to_tutor"]) == 1
+    s.interviews.switch_to_tutoring(ctx, session["interview_session_id"], "switch-dsa-tutor")
+    assert len([e for e in s.get(ctx, session["id"])["events"] if e["kind"] == "back" and e["data"].get("transition") == "interview_to_tutor"]) == 1
+    assert s.get(ctx, session["id"])["brief"] is None
+
+
+def test_revisit_schedule_uses_owner_day_at_a_utc_date_boundary(services, ctx, workspace, clock):
+    from datetime import datetime, UTC
+    clock.set(datetime(2026, 10, 25, 1, 0, tzinfo=UTC))
+    s = services.dsa.sessions
+    with s.db.write() as conn:
+        conn.execute("UPDATE owners SET timezone = 'America/Los_Angeles' WHERE id = ?", (ctx.owner_id,))
+    session = tutor(services, ctx, workspace)
+    s.record_hint(ctx, session["thread_id"], "approach", "pointer", "")
+    s.end(ctx, session["id"], "owner-day-end")
+    with s.db.read() as conn:
+        assert conn.execute("SELECT due_on FROM dsa_revisits WHERE owner_id = ?", (ctx.owner_id,)).fetchone()[0] == "2026-10-27"

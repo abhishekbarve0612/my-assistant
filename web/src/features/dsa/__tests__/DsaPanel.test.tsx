@@ -20,6 +20,37 @@ function setup(overrides: Partial<DsaSession> = {}, options: FakeOptions = {}) {
   });
 }
 
+it("collapses phone practice tools without unmounting notes or the chat draft", async () => {
+  setup();
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  const summary = await screen.findByText("Practice and editor tools");
+  const tools = summary.closest("details")!;
+  expect(tools.open).toBe(false);
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  await userEvent.type(composer, "Keep my approach");
+  await userEvent.click(summary);
+  await userEvent.click(await screen.findByText("My notes"));
+  const notes = screen.getByLabelText("Notes for this problem") as HTMLTextAreaElement;
+  await userEvent.type(notes, "Keep my working notes");
+  await userEvent.click(summary);
+  await waitFor(() => expect(tools.open).toBe(false));
+  expect(screen.getByRole("textbox", { name: "Message" })).toBe(composer);
+  expect((composer as HTMLTextAreaElement).value).toBe("Keep my approach");
+  await userEvent.click(summary);
+  expect(screen.getByLabelText("Notes for this problem")).toBe(notes);
+  expect(notes.value).toBe("Keep my working notes");
+});
+
+it("keeps the interview clock visible while phone practice tools are collapsed", async () => {
+  const interview = { id: "timed-one", state: "running", remaining_seconds: 180, hint_policy: "none", events: [], hints_used: 0 } as unknown as InterviewSession;
+  setup({ mode: "interview", style: "real", interview_session_id: interview.id, interview });
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  const timer = await screen.findByRole("timer", { name: "Practice time left" });
+  expect(timer.textContent).toBe("3:00");
+  expect(timer.closest("details")!.open).toBe(false);
+  expect((await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).disabled).toBe(false);
+});
+
 it("shows tutor progress, keeps Skip unavailable, and locks the session role", async () => {
   const { fake } = setup();
   await screen.findByText("Step 1 of 11 · Read");
@@ -219,4 +250,75 @@ it("stops read-aloud before notes dictation claims the microphone", async () => 
   await userEvent.click(screen.getByText("My notes"));
   await userEvent.click(screen.getByRole("button", { name: "Dictate notes" }));
   expect(cancel.mock.calls.length).toBe(before + 1);
+});
+
+const guardedTutor = { controls: { guarded_skip: true }, steps: [
+  { number: 1, key: "read", title: "Read", state: "current" },
+  { number: 2, key: "key_points", title: "Key points", state: "open" },
+] } as Partial<DsaSession>;
+it("skips only the displayed step using a retained request and event precondition", async () => {
+ const { fake } = setup(guardedTutor);
+ await screen.findByText("Step 1 of 11 · Read");
+ await userEvent.click(screen.getByRole("button",{name:"Skip current step"}));
+ await screen.findByText("Step 2 of 11 · Key points");
+ const writes=fake.requests("POST","/dsa/sessions/session-one/step");
+ expect(writes).toHaveLength(1);
+ expect(writes[0].body).toMatchObject({action:"skip",expected_step:1,expected_event_id:0});
+ expect(typeof writes[0].body?.request_id).toBe("string");
+});
+it("reconciles a lost skip response without skipping the next step", async()=>{
+ const { fake } = setup(guardedTutor); await screen.findByText("Step 1 of 11 · Read");
+ const original=globalThis.fetch; let lost=false;
+ vi.stubGlobal("fetch",async (url:RequestInfo|URL,init?:RequestInit)=>{
+   const result=await original(url,init);
+   if(!lost && String(url).endsWith("/step") && init?.method==="POST") {lost=true;throw new TypeError("Lost response");}
+   return result;
+ });
+ await userEvent.click(screen.getByRole("button",{name:"Skip current step"}));
+ await screen.findByText("Step 2 of 11 · Key points");
+ expect(fake.requests("POST","/dsa/sessions/session-one/step")).toHaveLength(1);
+ expect(fake.dsa.sessions[0].events.filter(e=>e.kind==="skip")).toHaveLength(1);
+ await waitFor(()=>expect(screen.queryByText("I've checked the saved record")).toBeNull());
+});
+it("refreshes a step changed elsewhere without applying a stale skip",async()=>{
+ const { fake }=setup(guardedTutor);await screen.findByText("Step 1 of 11 · Read");
+ fake.dsa.sessions[0].step=2;
+ fake.dsa.sessions[0].steps=[{number:1,key:"read",title:"Read",state:"done"},{number:2,key:"key_points",title:"Key points",state:"current"}];
+ await userEvent.click(screen.getByRole("button",{name:"Skip current step"}));
+ await screen.findByText("Step 2 of 11 · Key points");
+ expect(fake.dsa.sessions[0].events.filter(e=>e.kind==="skip")).toHaveLength(0);
+ expect(fake.requests("POST","/dsa/sessions/session-one/step")).toHaveLength(1);
+});
+
+it("matches a lost note save by its receipt, without repeating the append",async()=>{
+ const {fake}=setup({controls:{owner_receipts:true}}); await screen.findByText("Step 1 of 11 · Read");
+ await userEvent.click(screen.getByText("My notes"));
+ await userEvent.type(screen.getByLabelText("Notes for this problem"),"Keep this exact note");
+ const original=globalThis.fetch;let lost=false;
+ vi.stubGlobal("fetch",async(url:RequestInfo|URL,init?:RequestInit)=>{
+  const response=await original(url,init);
+  if(!lost&&String(url).endsWith("/notes")&&init?.method==="POST"){lost=true;throw new TypeError("Lost response");}
+  return response;
+ });
+ await userEvent.click(screen.getByRole("button",{name:"Save notes"}));
+ await waitFor(()=>expect((screen.getByLabelText("Notes for this problem") as HTMLTextAreaElement).value).toBe(""));
+ const writes=fake.requests("POST","/dsa/sessions/session-one/notes");expect(writes).toHaveLength(1);
+ expect(typeof writes[0].body?.request_id).toBe("string");
+ expect(fake.dsa.sessions[0].events.filter(e=>e.kind==="note")).toHaveLength(1);
+ expect(fake.dsa.sessions[0].events.at(-1)?.data.request_id).toBe(writes[0].body?.request_id);
+});
+it("does not mistake identical text from another write for its own receipt",async()=>{
+ const {fake}=setup({controls:{owner_receipts:true}});await screen.findByText("Step 1 of 11 · Read");
+ await userEvent.click(screen.getByText("My notes"));await userEvent.type(screen.getByLabelText("Notes for this problem"),"Same note text");
+ const original=globalThis.fetch;
+ vi.stubGlobal("fetch",async(url:RequestInfo|URL,init?:RequestInit)=>{
+  if(String(url).endsWith("/notes")&&init?.method==="POST"){
+   fake.dsa.sessions[0].events.push({id:1,kind:"note",detail:"Same note text",category:null,step:1,at:fake.now(),after_ordinal:0,data:{request_id:"another-device"}});
+   throw new TypeError("Lost response");
+  }
+  return original(url,init);
+ });
+ await userEvent.click(screen.getByRole("button",{name:"Save notes"}));
+ await screen.findByText("I've checked the saved record");
+ expect((screen.getByLabelText("Notes for this problem") as HTMLTextAreaElement).value).toBe("Same note text");
 });

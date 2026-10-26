@@ -3,22 +3,26 @@ import { ApiError, interviewAction, newRequestId } from "../../api/client";
 import { getDsaThreadSession, reportDsaCase, retryDsaBrief, writeDsaSession, type DsaSession } from "../../api/dsa";
 import { useStoredDraft } from "../../drafts";
 
-type Action = "notes" | "code" | "step" | "end" | "recap" | "brief" | "case" | "pause" | "resume" | "hint";
+type Action = "notes" | "code" | "step" | "end" | "recap" | "brief" | "case" | "pause" | "resume" | "hint" | "switch";
 interface Pending { action: Action; body: Record<string, unknown>; after: number; caseId?: string }
-const isPending = (v: unknown): v is Pending | null => v === null || !!v && typeof v === "object" && "action" in v && ["notes", "code", "step", "end", "recap", "brief", "case", "pause", "resume", "hint"].includes(String(v.action)) && "after" in v && typeof v.after === "number" && "body" in v && !!v.body && typeof v.body === "object" && !Array.isArray(v.body);
+const isPending = (v: unknown): v is Pending | null => v === null || !!v && typeof v === "object" && "action" in v && ["notes", "code", "step", "end", "recap", "brief", "case", "pause", "resume", "hint", "switch"].includes(String(v.action)) && "after" in v && typeof v.after === "number" && "body" in v && !!v.body && typeof v.body === "object" && !Array.isArray(v.body);
 
 function recorded(s: DsaSession, p: Pending): boolean {
-  const fresh = s.events.filter((e) => e.id > p.after);
+  const receiptRequired = ["notes", "code", "case"].includes(p.action) && typeof p.body.request_id === "string";
+  const fresh = s.events.filter((e) => e.id > p.after && (!receiptRequired || e.data.request_id === p.body.request_id));
   switch (p.action) {
     case "notes": return fresh.some((e) => e.kind === "note" && e.detail === String(p.body.text).trim());
     case "code": return (!p.body.code || fresh.some((e) => e.kind === "code" && e.detail === String(p.body.code).trim())) && (!p.body.verdict || fresh.some((e) => e.kind === "verdict" && e.category === p.body.verdict && e.data.failing_input === (p.body.failing_input ?? "")));
     case "case": return fresh.some((e) => e.kind === "case_result" && e.category === p.caseId && e.detail === p.body.result && (e.data.actual ?? "") === (p.body.actual ?? ""));
-    case "step": return fresh.some((e) => e.kind === "back" && e.step === p.body.step);
+    case "step": return p.body.action === "skip"
+      ? fresh.some(e => e.kind === "skip" && e.step === p.body.expected_step && e.data.request_id === p.body.request_id)
+      : fresh.some((e) => e.kind === "back" && e.step === p.body.step);
     case "end": return s.state === "ended";
     case "recap": return s.recap_state === "pending";
     case "brief": return s.brief_state === "pending" || s.brief_state === "ready";
     case "pause": return s.interview?.state === "paused";
     case "resume": return s.interview?.state === "running";
+    case "switch": return s.mode === "tutor" && s.interview?.state === "switched_to_tutoring";
     case "hint": return false; // A read cannot establish which request recorded a hint.
   }
 }
@@ -75,7 +79,7 @@ export function useDsaSession(threadId: string, active: boolean, required = fals
     live.current = true; void refresh();
     const visibility = () => { if (document.visibilityState === "visible" && active) void refresh(); };
     document.addEventListener("visibilitychange", visibility);
-    return () => { live.current = false; readController.current?.abort(); writer.current?.abort(); document.removeEventListener("visibilitychange", visibility); };
+    return () => { live.current = false; readController.current?.abort(); reader.current = null; writer.current?.abort(); document.removeEventListener("visibilitychange", visibility); };
   }, [refresh, active]);
   useEffect(() => {
     if (!active || !session || session.state === "ended" && session.recap_state !== "pending") return;
@@ -91,15 +95,16 @@ export function useDsaSession(threadId: string, active: boolean, required = fals
   const write = useCallback(async (action: Action, body: Record<string, unknown> = {}, caseId?: string): Promise<boolean> => {
     const before = latest.current;
     if (!before || stale.current || writer.current || uncertainRef.current || pending.current.value) return false;
+    if (before.controls?.owner_receipts && ["notes", "code", "case"].includes(action)) body = {...body, request_id: newRequestId()};
     readController.current?.abort(); reader.current = null;
     const controller = new AbortController(); writer.current = controller;
     const saved: Pending = { action, body: { ...body }, after: before.events.at(-1)?.id ?? 0, ...(caseId ? { caseId } : {}) };
     pending.current.setValue(saved); setBusy(action); setError(null); setNotice(null); readConfirmed.current = false;
     try {
       let next: DsaSession;
-      if (["pause", "resume", "hint"].includes(action)) {
+      if (["pause", "resume", "hint", "switch"].includes(action)) {
         if (!before.interview_session_id) throw new ApiError({ code: "invalid", message: "The linked interview isn't available." }, 422);
-        await interviewAction(before.interview_session_id, action as "pause" | "resume" | "hint", newRequestId(), controller.signal);
+        await interviewAction(before.interview_session_id, action as "pause" | "resume" | "hint" | "switch", typeof body.request_id === "string" ? body.request_id : newRequestId(), controller.signal, false);
         const updated = await getDsaThreadSession(threadId, controller.signal); next = updated;
       } else if (action === "brief") {
         await retryDsaBrief(before.problem.id, controller.signal);
@@ -111,7 +116,9 @@ export function useDsaSession(threadId: string, active: boolean, required = fals
     } catch (e) {
       if (controller.signal.aborted || !live.current) return false;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.code !== "session_ended") {
-        pending.current.clear(); setError(e.message); return false;
+        pending.current.clear();
+        if (action === "step" && e.code === "conflict") await refresh(true);
+        setError(e.message); return false;
       }
       uncertainRef.current = true; setUncertain(true);
       const checked = await refresh(true);

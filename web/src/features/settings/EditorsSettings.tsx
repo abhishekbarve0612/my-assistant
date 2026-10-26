@@ -9,14 +9,18 @@ import { Loading, Notice } from "../../ui/Notice";
 
 import { EditorPreferenceForm } from "./EditorPreferenceForm";
 
-const message = (e: unknown) => e instanceof ApiError ? e.message : "Couldn't reach editor settings. Your input is kept.";
+const message = (e: unknown) => e instanceof ApiError ? e.code === "route_missing" ? "The running assistant does not provide editor pairing yet. Restart the assistant backend from this project, then check paired editors." : e.message : "Couldn't reach editor settings. Your input is kept.";
 const uncertain = (e: unknown) => !(e instanceof ApiError) || e.code === "offline" || e.status >= 500;
 
 export function EditorsSettings() {
-  const [opened, setOpened] = useState(false);
-  return <details className="owner-settings-disclosure" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}><summary>Manage editor connections</summary>
-    {opened && <><EditorConnections /><EditorPreferenceForm /></>}
-  </details>;
+  const [preferencesOpened, setPreferencesOpened] = useState(false);
+  return <>
+    <EditorConnections />
+    <details className="owner-settings-disclosure" onToggle={event => { if (event.currentTarget.open) setPreferencesOpened(true); }}>
+      <summary>Editor sharing preferences</summary>
+      {preferencesOpened && <EditorPreferenceForm />}
+    </details>
+  </>;
 }
 
 interface Pending { kind: "pair" | "revoke"; id: string | null; at: number }
@@ -56,16 +60,18 @@ function EditorConnections() {
   };
   const expired = code !== null && Date.parse(code.expires_at) <= now;
   return <section className="settings-section" aria-label="Editor connections">
-    <h3>Connect your editor</h3><p className="section-intro">Pair VS Code or Cursor to share a selected practice folder, read only. The assistant cannot edit your files or run terminal commands. Zed and IntelliJ can use a watched folder from a learning session.</p>
+    <h3>Pair an editor</h3><p className="section-intro">Pair VS Code or Cursor to share a selected practice folder, read only. The assistant cannot edit your files or run terminal commands. Zed and IntelliJ can use a watched folder from a learning session.</p>
+    <p>Generate a pairing code below. Then open your editor’s Command Palette, run <strong>Assistant: Pair with the assistant</strong>, and enter the code. The Assistant IDE Link extension must be installed in VS Code or Cursor.</p>
     <Notice notice={error ? { message: error, action: { label: "Check paired editors", run: () => void check() } } : null} />
     {loading && devices === null && <Loading label="Loading paired editors…" />}
     {devices?.length === 0 && <p className="muted">No paired editors.</p>}
-    <ul className="folder-list">{devices?.map((d) => <li key={d.id}><div><strong>{d.name}</strong><small>{d.editor || "Editor"} · Last used: {d.last_used_at ? new Date(d.last_used_at).toLocaleString() : "Not yet used"}</small></div><Button disabled={busy || loading || !!pending.value} onClick={() => setConfirm(d)}>Unpair {d.name}</Button></li>)}</ul>
-    {devices && <form className="settings-form" noValidate onSubmit={(e) => { e.preventDefault(); void run("pair"); }}>
+
+    <form className="settings-form" noValidate onSubmit={(e) => { e.preventDefault(); void run("pair"); }}>
       <Field label="Editor name"><input maxLength={100} value={name} disabled={busy || !!pending.value} onChange={(e) => setName(e.target.value)} /></Field>
-      <div className="form-actions"><Button type="submit" variant="outline" busy={busy} disabled={!name.trim() || busy || loading || !!pending.value || !!code && !expired}>Pair an editor</Button><Button disabled={busy || loading} onClick={() => void check()}>Refresh paired editors</Button></div>
-    </form>}
-    {code && <div className="callout"><p><strong>{expired ? "Pairing code expired" : code.code}</strong></p>{!expired && <><p>In VS Code or Cursor, run <strong>Assistant: Pair with the assistant</strong> and enter this code.</p><p className="muted">Expires in {Math.max(0, Math.ceil((Date.parse(code.expires_at) - now) / 60_000))} minutes. The code is not saved in browser storage.</p><Button onClick={() => { void navigator.clipboard?.writeText(code.code).then(() => setStatus("Pairing code copied."), () => setError("Couldn't copy. Select and copy the displayed code.")); }}>Copy pairing code</Button></>}</div>}
+      <div className="form-actions"><Button type="submit" variant="outline" busy={busy} disabled={!devices || !name.trim() || busy || loading || !!pending.value || !!code && !expired}>Generate pairing code</Button><Button disabled={busy || loading} onClick={() => void check()}>Refresh paired editors</Button></div>
+    </form>
+    <ul className="folder-list">{devices?.map((d) => <li key={d.id}><div><strong>{d.name}</strong><small>{d.editor || "Editor"} · Last used: {d.last_used_at ? new Date(d.last_used_at).toLocaleString() : "Not yet used"}</small></div><Button disabled={busy || loading || !!pending.value} onClick={() => setConfirm(d)}>Unpair {d.name}</Button></li>)}</ul>
+    {code && <div className="callout"><p><strong>{expired ? "Pairing code expired" : <code tabIndex={0}>{code.code}</code>}</strong></p>{!expired && <><p>In VS Code or Cursor, run <span>Assistant: Pair with the assistant</span> and enter this code.</p><p className="muted">Expires in {Math.max(0, Math.ceil((Date.parse(code.expires_at) - now) / 60_000))} minutes. The code is not saved in browser storage.</p><Button onClick={() => { if (!navigator.clipboard) { setError("Clipboard access is unavailable. Select and copy the displayed code."); return; } void navigator.clipboard.writeText(code.code).then(() => setStatus("Pairing code copied."), () => setError("Couldn't copy. Select and copy the displayed code.")); }}>Copy pairing code</Button></>}</div>}
     {pending.value && <div className="callout"><p>A previous editor request is unconfirmed. A pairing code may have been created but cannot be recovered; unused codes expire after ten minutes.</p><Button disabled={busy || loading} onClick={() => void check()}>Check paired editors</Button><Button disabled={busy || loading} onClick={() => { pending.clear(); setError(null); setStatus("Previous request acknowledged. Review paired editors before making a new request."); }}>I checked; allow a new action</Button></div>}
     {pending.status === "unavailable" && <p className="muted">This browser cannot retain request recovery. Keep this screen open until the change is confirmed.</p>}
     <details><summary>Install the editor extension</summary><p>Build the extension in <code>ide-extension</code> using its README, then choose Extensions → Install from VSIX in VS Code or Cursor. Reload the editor and run Assistant: Pair with the assistant. Pairing alone does not share a folder.</p></details>

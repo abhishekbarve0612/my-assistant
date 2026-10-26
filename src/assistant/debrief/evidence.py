@@ -247,6 +247,7 @@ def _interview_scores(r: _Reader) -> list[dict]:
                 at=row["created_at"],
                 workspace_id=row["workspace_id"],
                 source="interview",
+                session_id=row["session_id"],
                 topic=topics.pick(row["topic"], topics.KIND_TOPICS.get(row["kind"])),
                 polarity="mistake" if row["score"] <= 2 else "strength",
                 categories=categories,
@@ -543,6 +544,7 @@ def _dsa(r: _Reader) -> list[dict]:
         base = {
             "workspace_id": s["workspace_id"],
             "source": "dsa",
+            "session_id": s["id"],
             "topic": topic,
             "item": f"p:{s['problem_id']}",
         }

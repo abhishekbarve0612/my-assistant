@@ -6,6 +6,21 @@ import { renderApp } from "../../../testing";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 function setup() { return renderApp("/", {}, (fake) => `/workspaces/${fake.addWorkspace("Practice recovery").id}/practice`); }
+it("reveals the improved-answer editor and returns focus on cancel without discarding writing", async () => {
+  renderApp("/", {}, fake => {
+    const workspace = fake.addWorkspace("Practice focus");
+    fake.learning.addAttempt(workspace.id, { prompt: "Explain the invariant", answer: "My first attempt" });
+    return `/workspaces/${workspace.id}/practice`;
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Improve this answer" }));
+  const answer = screen.getByLabelText("Your improved answer");
+  expect(document.activeElement).toBe(answer);
+  await userEvent.type(answer, " with a clearer invariant");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Improve this answer" }));
+  await userEvent.click(screen.getByRole("button", { name: "Improve this answer" }));
+  expect((screen.getByLabelText("Your improved answer") as HTMLTextAreaElement).value).toContain("with a clearer invariant");
+});
 it("recovers the practice question, answer and hint count after navigation", async () => {
   const { fake } = setup();
   await userEvent.type(await screen.findByLabelText("Question or task"), "Explain leader election");

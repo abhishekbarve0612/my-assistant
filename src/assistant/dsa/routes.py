@@ -58,6 +58,7 @@ class Start(BaseModel):
 class Note(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4_000)
+    request_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class Code(BaseModel):
@@ -65,18 +66,23 @@ class Code(BaseModel):
     code: str = Field(default="", max_length=12_000)
     verdict: Literal[OWNER_VERDICTS] | None = None  # type: ignore[valid-type]
     failing_input: str = Field(default="", max_length=500)
+    request_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class CaseReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
     result: Literal[CASE_RESULTS]  # type: ignore[valid-type]
     actual: str = Field(default="", max_length=500)
+    request_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class Move(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["skip", "back"]
     step: int | None = Field(default=None, ge=1, le=11)
+    expected_step: int | None = Field(default=None, ge=1, le=11)
+    expected_event_id: int | None = Field(default=None, ge=0)
+    request_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class End(BaseModel):
@@ -162,13 +168,13 @@ def session_for_thread(thread_id: str, ctx: Owner, request: Request) -> dict:
 
 @router.post("/dsa/sessions/{session_id}/notes")
 def add_note(session_id: str, body: Note, ctx: Owner, request: Request) -> dict:
-    return dsa(request).sessions.add_note(ctx, session_id, body.text)
+    return dsa(request).sessions.add_note(ctx, session_id, body.text, request_id=body.request_id)
 
 
 @router.post("/dsa/sessions/{session_id}/code")
 def add_code(session_id: str, body: Code, ctx: Owner, request: Request) -> dict:
     return dsa(request).sessions.add_code(
-        ctx, session_id, code=body.code, verdict=body.verdict, failing_input=body.failing_input
+        ctx, session_id, code=body.code, verdict=body.verdict, failing_input=body.failing_input, request_id=body.request_id
     )
 
 
@@ -176,12 +182,15 @@ def add_code(session_id: str, body: Code, ctx: Owner, request: Request) -> dict:
 def report_case(
     session_id: str, case_id: str, body: CaseReport, ctx: Owner, request: Request
 ) -> dict:
-    return dsa(request).sessions.report_case(ctx, session_id, case_id, body.result, body.actual)
+    return dsa(request).sessions.report_case(ctx, session_id, case_id, body.result, body.actual, request_id=body.request_id)
 
 
 @router.post("/dsa/sessions/{session_id}/step")
 def move_step(session_id: str, body: Move, ctx: Owner, request: Request) -> dict:
-    return dsa(request).sessions.move(ctx, session_id, body.action, body.step)
+    return dsa(request).sessions.move(
+        ctx, session_id, body.action, body.step, expected_step=body.expected_step,
+        expected_event_id=body.expected_event_id, request_id=body.request_id,
+    )
 
 
 @router.post("/dsa/sessions/{session_id}/end")
@@ -212,8 +221,9 @@ def habits(ctx: Owner, request: Request) -> dict:
 def revisits(ctx: Owner, request: Request, due: bool = True) -> dict:
     """Due re-solves (at most one, for Today), or with due=false every waiting one."""
     sessions = dsa(request).sessions
-    today = sessions.clock.now().date()
     with sessions.db.read() as conn:
+        zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[0]
+        today = sessions.clock.local_date(zone)
         if due:
             return {"items": revisits_due(conn, ctx, today)}
         return {"items": revisits_due(conn, ctx, today.replace(year=today.year + 10), limit=200)}

@@ -124,6 +124,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
       </details>
       <details>
         <summary>How I explain things{activePrefs.length ? ` (${activePrefs.length})` : ""}</summary>
+        <p className="muted">Workspace defaults · These preferences apply to every thread in this workspace.</p>
         {activePrefs.length > 0 && <ul className="plain-list">{activePrefs.map((pref) => <li key={pref.id} className="parked-item">
           <span>{pref.text}</span>
           <Button type="button" onClick={() => void run(() => decidePreference(pref.id, "remove", newRequestId()), "Removed. The next reply won't use it.")}>Remove</Button>

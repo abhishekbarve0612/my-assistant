@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiError, createThread, createWorkspace, listThreads, newRequestId } from "../../api/client";
-import type { Thread, ThreadRole } from "../../api/contracts";
+import { ApiError, createWorkspace, listThreads, newRequestId } from "../../api/client";
+import type { Thread } from "../../api/contracts";
 import { Link, navigate, paths, type Route } from "../../router";
 import { DeferredPanel } from "../../ui/DeferredPanel";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
-import { ROLE_LABELS, ROLES } from "../conversation/ConversationView";
+import { ROLE_LABELS } from "../conversation/ConversationView";
 import { DsaConversation } from "../dsa/DsaConversation";
 import { LibraryStudio } from "../library/LibraryStudio";
 import { PracticeView } from "../practice/PracticeView";
 import { ReturnBrief } from "./ReturnBrief";
 import type { ShellData } from "./WorkspaceShell";
+import { useConversationLayout } from "./ConversationLayout";
+import { NewThreadDialog } from "./NewThreadDialog";
 const loadDecisions = () => import("../decisions/DecisionsView");
 const loadWorkshops = () => import("../workshops/WorkshopsView");
 
@@ -70,6 +72,9 @@ type WorkspaceRoute = Extract<Route, { area: "workspace" }>;
 
 /** One workspace: its threads and the Conversation, Material, and Practice subviews. */
 export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: ShellData }) {
+  const { focused, setFocused } = useConversationLayout();
+  const [threadsVisible, setThreadsVisible] = useState(true);
+  const [creating, setCreating] = useState(false);
   const workspace = data.workspaces?.find((w) => w.id === route.workspaceId);
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState(route.threadId);
@@ -114,8 +119,15 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
     { id: "decisions", label: "Decisions", to: paths.view(route.workspaceId, "decisions") },
   ];
 
-  return <section className="workspace">
-    <header className="workspace-header">
+  const conversationActions = <div className="conversation-layout-actions">
+    {!focused && <Button aria-label={threadsVisible ? "Hide threads" : "Show threads"} aria-expanded={threadsVisible} aria-controls={`threads-${route.workspaceId}`} onClick={() => setThreadsVisible(!threadsVisible)}><Icon name="menu" size={18} /><span>Threads</span></Button>}
+    <Button onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>New thread</span></Button>
+    <Button aria-pressed={focused} onClick={() => setFocused(!focused)}>{focused ? "Exit Focus" : "Focus"}</Button>
+  </div>;
+  const threadsHidden = focused || !threadsVisible;
+
+  return <section className={`workspace${focused ? " workspace-focused" : ""}`}>
+    <header className="workspace-header" hidden={focused}>
       <h1>{workspace?.title ?? "Workspace"}</h1>
       <Button type="button" className="side-toggle" aria-pressed={side} onClick={() => setSide(!side)} hidden={route.view !== "conversation"}>
         {side ? "Hide material" : "Material beside"}
@@ -125,64 +137,43 @@ export function WorkspaceView({ route, data }: { route: WorkspaceRoute; data: Sh
       </nav>
     </header>
     {error && <Notice notice={{ message: error.message, action: { label: "Retry", run: () => void load() } }} />}
-    <ReturnBrief workspaceId={route.workspaceId} />
+    <div hidden={focused}><ReturnBrief workspaceId={route.workspaceId} /></div>
     {/* Conversation and material stay mounted while you switch, so a running reply, the
         selected note, and the reader's scroll position all survive the switch. */}
     <div className={`workspace-body view-${route.view}${side ? " with-side" : ""}`} hidden={["practice", "decisions", "workshops"].includes(route.view)}>
-    <div className="conversation-area" hidden={route.view !== "conversation"}>
-      <ThreadList workspaceId={route.workspaceId} threads={threads} activeId={thread?.id ?? null}
-        onCreated={(created) => { setThreads((previous) => [...(previous ?? []), created]); navigate(paths.thread(route.workspaceId, created.id)); }} />
+    <div className={`conversation-area${threadsHidden ? " threads-hidden" : ""}`} hidden={route.view !== "conversation"}>
+      <ThreadList workspaceId={route.workspaceId} threads={threads} activeId={thread?.id ?? null} hidden={threadsHidden} />
+      {!thread && <div className="conversation-empty">{threads !== null && <div className="conversation-bar">{conversationActions}</div>}
       {threads === null && !error && <Loading />}
       {threads?.length === 0 && <EmptyState title="Start a thread">Ask a question about this subject, or name what you want to work on. Threads keep separate conversations in one workspace.</EmptyState>}
-      {conversationSeen && thread && <DsaConversation key={thread.id} thread={thread} providerMode={data.providerMode} active={route.view === "conversation"} onThreadsChanged={() => void load()} />}
       {threads && threads.length > 0 && route.threadId && !thread && <EmptyState title="Thread not found">Pick another thread from the list.</EmptyState>}
+      </div>}
+      {conversationSeen && thread && <DsaConversation key={thread.id} thread={thread} providerMode={data.providerMode} active={route.view === "conversation"} onThreadsChanged={() => void load()}
+        headerActions={conversationActions} contextLabel={focused ? workspace?.title ?? "Workspace" : undefined} />}
     </div>
-    {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={route.view !== "material" && !(route.view === "conversation" && side)}>
+    {(route.view === "material" || side || materialSeen) && <div className="material-area" hidden={focused || route.view !== "material" && !(route.view === "conversation" && side)}>
       <LibraryStudio workspaceId={route.workspaceId} noteId={noteId} showSources onOpen={setNoteId} />
     </div>}
     </div>
     {route.view === "practice" && <div className="practice-area"><PracticeView workspaceId={route.workspaceId} /></div>}
     {route.view === "workshops" && <div className="practice-area"><DeferredPanel name="workshops" load={loadWorkshops}>{({ WorkshopsView }) => <WorkshopsView workspaceId={route.workspaceId} />}</DeferredPanel></div>}
     {route.view === "decisions" && <div className="practice-area"><DeferredPanel name="decision journal" load={loadDecisions}>{({ DecisionsView }) => <DecisionsView workspaceId={route.workspaceId} />}</DeferredPanel></div>}
+    <NewThreadDialog workspaceId={route.workspaceId} open={creating} onClose={() => setCreating(false)} onCreated={created => {
+      setThreads(previous => previous?.some(item => item.id === created.id) ? previous : [...(previous ?? []), created]);
+      navigate(paths.thread(route.workspaceId, created.id));
+    }} />
   </section>;
 }
 
-function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId: string; threads: Thread[] | null; activeId: string | null; onCreated: (thread: Thread) => void }) {
+function ThreadList({ workspaceId, threads, activeId, hidden }: { workspaceId: string; threads: Thread[] | null; activeId: string | null; hidden: boolean }) {
   const [filter, setFilter] = useState("");
   const [visibleCount, setVisibleCount] = useState(20);
-  const [title, setTitle] = useState("");
-  const [role, setRole] = useState<ThreadRole>("tutor");
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<NoticeState | null>(null);
-  const [requestId, setRequestId] = useState(newRequestId);
-  const [expanded, setExpanded] = useState(() => !(window.matchMedia?.("(max-width: 760px)").matches ?? false));
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(max-width: 760px)");
-    if (!media) return;
-    const resize = () => setExpanded(!media.matches);
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!title.trim() || busy) return;
-    setBusy(true); setNotice(null);
-    try {
-      const thread = await createThread(workspaceId, title.trim(), role, requestId);
-      setTitle(""); setRequestId(newRequestId());
-      onCreated(thread);
-    } catch (error) {
-      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't start the thread. Try again." });
-    } finally { setBusy(false); }
-  };
 
   const matching = (threads ?? []).slice().reverse().filter(thread => thread.title.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
   const visible = matching.slice(0, visibleCount);
   const selectedOutside = threads?.find(thread => thread.id === activeId && !visible.some(item => item.id === activeId));
   const shown = selectedOutside ? [...visible, selectedOutside] : visible;
-  return <aside className="thread-column" aria-label="Threads">
+  return <aside id={`threads-${workspaceId}`} className="thread-column" aria-label="Threads" hidden={hidden}>
     <h2 className="column-label">Threads</h2>
     {(threads?.length ?? 0) > 20 && <div>
       <Field label="Find loaded threads"><input value={filter} onChange={event => { setFilter(event.target.value); setVisibleCount(20); }} /></Field>
@@ -191,27 +182,11 @@ function ThreadList({ workspaceId, threads, activeId, onCreated }: { workspaceId
     </div>}
     {!!threads?.length && <ul className="thread-list">
       {shown.map((thread) => <li key={thread.id}>
-        <Link to={paths.thread(workspaceId, thread.id)} className="thread-link" aria-current={thread.id === activeId ? "page" : undefined}>
+        <Link to={paths.thread(workspaceId, thread.id)} className="thread-link" title={thread.title} aria-current={thread.id === activeId ? "page" : undefined}>
           <span>{thread.title}</span><small>{ROLE_LABELS[thread.role]}</small>
         </Link>
       </li>)}
     </ul>}
     {matching.length > visibleCount && <Button onClick={() => setVisibleCount(count => count + 20)}>Show more loaded threads</Button>}
-    <details className="thread-create" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary><Icon name="plus" size={18} />New thread<Icon name="chevron" size={16} /></summary>
-    <form className="thread-form" onSubmit={submit}>
-      <label htmlFor={`thread-title-${workspaceId}`}>New thread</label>
-      <input id={`thread-title-${workspaceId}`} placeholder="What's it about?" maxLength={200} value={title}
-        onChange={(event) => { setTitle(event.target.value); setRequestId(newRequestId()); }} />
-      <label htmlFor={`thread-role-${workspaceId}`} className="sr-only">Start as</label>
-      <div className="thread-form-row">
-        <select id={`thread-role-${workspaceId}`} value={role} onChange={(event) => { setRole(event.target.value as ThreadRole); setRequestId(newRequestId()); }}>
-          {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-        </select>
-        <Button type="submit" variant="outline" busy={busy} disabled={!title.trim()}><Icon name="plus" size={18} />Start</Button>
-      </div>
-      <Notice notice={notice} />
-    </form>
-    </details>
   </aside>;
 }

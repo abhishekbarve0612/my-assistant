@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeServer } from "../../../api/fake";
@@ -63,4 +64,11 @@ it("locks stale practice context after a failed refresh until a fresh read succe
   vi.stubGlobal("fetch", fake.fetch);
   await act(async () => { await result.current.refresh(); });
   expect(result.current.locked).toBe(false);
+});
+
+it("finishes the initial read under Strict Mode after the first effect is cancelled", async () => {
+ const {session}=await seed();
+ const {result}=renderHook(()=>useDsaSession(session.thread_id,true),{wrapper:StrictMode});
+ await waitFor(()=>expect(result.current.session?.id).toBe(session.id));
+ expect(result.current.loading).toBe(false);
 });

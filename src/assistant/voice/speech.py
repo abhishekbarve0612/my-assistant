@@ -104,7 +104,9 @@ class SpeechServer:
         voices = [{"id": v, "label": label} for v, label in KOKORO_VOICES]
         reachable = True
         try:
-            response = await self._http().get("audio/voices")
+            response = await self._http().get(
+                "audio/voices", params={"model": self.config.tts_model}
+            )
             if response.status_code == 200:
                 listed = _voice_ids(response.json())
                 if listed:

@@ -76,14 +76,14 @@ describe("conversation", () => {
     expect(posts[0].body?.request_id).toBe(posts[1].body?.request_id);
   });
 
-  it("changes mode without losing the thread's history", async () => {
+  it("changes the reply role without losing the thread's history", async () => {
     const user = userEvent.setup();
     const { fake } = openThread((fake, { thread }) => {
       fake.addMessage(thread.id, "user", "Earlier question");
       fake.addMessage(thread.id, "assistant", "Earlier answer", "tutor");
     });
     expect(await within(await log()).findByText("Earlier answer")).toBeTruthy();
-    await user.click(screen.getByRole("radio", { name: "Coach" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Reply as" }), "coach");
     expect(within(await log()).getByText("Earlier question")).toBeTruthy();
     expect(within(await log()).getByText("Earlier answer")).toBeTruthy();
 
@@ -100,7 +100,7 @@ describe("conversation", () => {
       fake.addMessage(thread.id, "assistant", "Three blocks of study.", "coach");
     });
     await within(await log()).findByText("Three blocks of study.");
-    await waitFor(() => expect((screen.getByRole("radio", { name: "Coach" }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Reply as" }) as HTMLSelectElement).value).toBe("coach"));
   });
 
   it("reconnects after the last sequence without reposting the message", async () => {

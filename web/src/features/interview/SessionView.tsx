@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, getHealth, getInterview, interviewAction, newRequestId, type InterviewAction } from "../../api/client";
 import type { Health, InterviewSession, Thread } from "../../api/contracts";
 import { Link, paths } from "../../router";
@@ -27,7 +27,28 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   const [uncertain, setUncertain] = useState(false);
   const reader = useRef<AbortController | null>(null);
   const writer = useRef<AbortController | null>(null);
+  const pane = useRef<HTMLElement>(null);
   const locked = busy !== null || loading || uncertain;
+  const [toolsOpen, setToolsOpen] = useState(() => !(window.matchMedia?.("(max-width: 760px)").matches ?? false));
+  useLayoutEffect(() => {
+    const media = window.matchMedia?.("(max-width: 760px)");
+    if (!media) return;
+    const resize = () => setToolsOpen(!media.matches);
+    resize(); media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, [sessionId]);
+  useEffect(() => {
+    const element = pane.current;
+    if (!session || !element || typeof ResizeObserver === "undefined") return;
+    let compact: boolean | undefined;
+    const resize = () => {
+      const next = !!window.matchMedia?.("(max-width: 760px)").matches || element.clientHeight < 700;
+      if (next !== compact) { compact = next; setToolsOpen(!next); }
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(element); resize();
+    return () => observer.disconnect();
+  }, [sessionId, !!session]);
 
   const load = useCallback(async () => {
     reader.current?.abort(); const controller = new AbortController(); reader.current = controller;
@@ -90,18 +111,8 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   };
   const low = running && left <= 5 * 60;
 
-  return <section className="page interview-session" aria-label={`${KIND_TITLES[session.kind]} interview`}>
-    <header className="interview-bar">
-      <div className="interview-bar-title">
-        <Link to={paths.interview} className="eyebrow">Interview</Link>
-        <h1>{KIND_TITLES[session.kind]} interview</h1>
-        {live && <p className="muted">Question {session.question_number} of {session.question_count}{session.mode === "practice" ? " · Practice mode" : ""}</p>}
-      </div>
-      {live && <div className={`interview-timer${low ? " is-low" : ""}${session.state === "paused" ? " is-paused" : ""}`} role="timer" aria-label="Time left">
-        {formatClock(running ? left : session.remaining_seconds)}
-        {session.state === "paused" && <small>Paused</small>}
-      </div>}
-      {live && <div className="interview-controls">
+  const interviewTools = <>
+    {live && <div className="interview-controls">
         {session.state === "running" && session.hint_policy !== "none" && <Button type="button" variant="outline" disabled={locked} busy={busy === "hint"} onClick={() => void act("hint")}
           aria-describedby="hint-note">Ask for a hint</Button>}
         {session.state === "running"
@@ -113,23 +124,41 @@ export function SessionView({ sessionId }: { sessionId: string }) {
         <Button type="button" disabled={locked} onClick={() => setConfirm("switch")}>Switch to tutoring</Button>
         <Button type="button" disabled={locked} onClick={() => setConfirm("end")}>End interview</Button>
       </div>}
-    </header>
     {live && <p id="hint-note" className="muted interview-hint-note">
       {session.hint_policy === "none" ? "Hints are off for this interview." : `Hints are counted in your feedback. Used on this question: ${hintsThisQuestion}.`}
     </p>}
     {notice && <Notice notice={{ message: notice }} />}
     {error && <Notice notice={{ message: error.message, action: { label: "Retry interview", run: () => void load() } }} />}
     {loading && <Loading label="Checking the interview clock…" />}
-    {live && session.question && <article className="card interview-question" aria-label="Current question">
+    {(!live || session.mode === "practice") && <FeedbackPanel sessionId={session.id} live={live} />}
+    <EditorLink key={session.id} kind="interview" targetId={session.id} blocked={busy !== null || session.state === "paused"} revealFeedback={session.state === "ended" || session.mode === "practice"} />
+  </>;
+  const sessionTools = <details className="conversation-context interview-session-tools" open={!live || toolsOpen} onToggle={event => { if (live) setToolsOpen(event.currentTarget.open); }}>
+    <summary>{live ? "Interview and editor tools" : "Feedback and editor tools"}{(error || notice || uncertain) && <span className="muted"> · Needs attention</span>}</summary>
+    <div className="interview-tools-content">{interviewTools}</div>
+  </details>;
+
+  return <section ref={pane} className={`page interview-session${live ? " is-live" : ""}`} aria-label={`${KIND_TITLES[session.kind]} interview`}>
+    <header className="interview-bar">
+      <div className="interview-bar-title">
+        <Link to={paths.interview} className="eyebrow">Interview</Link>
+        <h1>{KIND_TITLES[session.kind]} interview</h1>
+        {live && <p className="muted">Question {session.question_number} of {session.question_count}{session.mode === "practice" ? " · Practice mode" : ""}</p>}
+      </div>
+      {live && <div className={`interview-timer${low ? " is-low" : ""}${session.state === "paused" ? " is-paused" : ""}`} role="timer" aria-label="Time left">
+        {formatClock(running ? left : session.remaining_seconds)}
+        {session.state === "paused" && <small>Paused</small>}
+      </div>}
+    </header>
+    {live && session.question && <article className="card interview-question" aria-label="Current question" tabIndex={0}>
       <p className="eyebrow">Question {session.question_number}</p>
       <p>{session.question.text}</p>
     </article>}
     {session.state === "paused" && <p className="muted">The clock is stopped. Resume when you're ready; messages wait until then.</p>}
     {!live && <p className="muted" role="status">{endText(session)}</p>}
-    {(!live || session.mode === "practice") && <FeedbackPanel sessionId={session.id} live={live} />}
     <div className="interview-conversation">
-      <EditorLink key={session.id} kind="interview" targetId={session.id} blocked={busy !== null || session.state === "paused"} revealFeedback={session.state === "ended" || session.mode === "practice"} />
-      <ConversationView key={`${thread.id}:${thread.role}`} thread={thread} providerMode={mode}
+      <ConversationView key={thread.id} thread={thread} providerMode={mode} sessionTools={sessionTools}
+        emptyState={live ? <EmptyState title="Answer in your own words">Use the question above. Ask for clarification if you need it.</EmptyState> : undefined}
         outcomesVisible={session.state === "ended" || session.mode === "practice"}
         closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : session.state === "paused" ? "The interview is paused. Resume to continue your answer; your draft is kept." : undefined} />
     </div>

@@ -86,3 +86,24 @@ Appearance opens through shell shortcuts in the canonical dialog and leaves the 
 Owner dates use the configured timezone; an unavailable timezone has an explicit retry state. Memory proposals require explicit approval and keep Personal separate from Learning. Cancelled corrections restore original text. Reply outcomes come from returned/persisted actions; limit labels use actual terminal reasons. Successful assistant outcomes invalidate affected records; read failures do not imply an empty collection.
 
 Project practice remains assistant-driven, with an optional catalogue. Reads never start tasks. Starts retain request identity, ready assistant-written tasks remain selectable, and stopping a session retains its copied folder. Original-file views are read-only and do not count as completed practice. Active task links open the exact session.
+
+Phone Settings replaces the multi-row section shortcut list with a labeled native Jump to a setting selector. It reopens and focuses a collapsed group without saving or remounting its fields. Desktop shortcuts stay available. Today readiness details are secondary, with explicit read-failure retry; commitments stay outside that disclosure.
+
+Debrief evidence may return session_id for DSA events/interview scores. Exact-parent lookup validates the returned session identity/workspace before linking, and terminal state before opening interview feedback. A failed exact lookup remains named and retryable; it does not silently scan for a different parent. Legacy evidence lacking this metadata keeps its existing exact-match lookup. The90-day evidence window remains a server constraint.
+
+DSA owner Skip is enabled only with the guarded_skip capability, and sends the displayed step/latest event plus a request ID. Server validation and receipt commit are atomic. Notes/code/case results use receipt IDs when supported; identical text from another write is not confirmation. A temporary practice write lock disables the existing composer and retains its DOM/draft. DSA interview actions do not transport-replay after lost responses. Switching to tutoring atomically stops the timed interview, changes DSA mode and thread role, and records transition provenance; ordinary interview switching remains unchanged.
+
+Exact debrief evidence lookup supports old DSA events, interview scores, note marks and labs while reusing source eligibility and scope rules. Debrief history uses owner-scoped server cursors; new records do not shift older pages, failed pages retain loaded records, and legacy servers without cursors are labeled. DSA re-solve dates use the configured owner timezone for scheduling and due lookup.
+
+## October 26 UI continuation
+
+Regular interview timing, question identity and lifecycle actions remain server-owned. `SessionView.tsx` supplies its tools to the canonical `ConversationView.tsx` height budget. The current question remains focusable and scrollable; its controls do not force the composer offscreen. Compact-pane defaults may fold tools, but explicit expansion retains their mounted editors. Real-interview feedback remains hidden until completion. Practice feedback keeps its component identity across ending and refreshes when the live state changes. A confirmed role change updates the next-reply role without remounting the composer.
+
+`ui/useRevealedFormFocus.ts` is the shared owner for manually revealed question/revision forms. Explicit opening and confirmed question saves reveal/focus the input; Cancel restores the opener. Recovered-open forms and history filtering do not request focus. Draft storage, mutation receipts, returned approval state and source revision semantics remain owned by existing feature/API contracts. Question-bank filters use the shared segmented button styles with `aria-pressed` state.
+
+
+## Conversation setup and Focus — October 26
+
+`NewThreadDialog.tsx` owns optional creation state, a synchronous submission guard and separate creation/aim request identities. A confirmed thread is reused when retrying a failed optional aim, including after closing/reopening the panel. Open thread navigates to that existing record without promising whether an unconfirmed aim was saved. Closing setup is disabled while its write is pending. Creating a thread never sends a chat message.
+
+`WorkspaceShell.tsx` owns Focus visibility; `WorkspaceView.tsx` owns the independent thread-list choice. CSS visibility and stable component slots preserve transcript/composer identity and stream subscriptions. Exit Focus restores sidebar and material choices. Leaving the conversation route restores navigation. `Dialog.tsx` supports an optional open prop so Thread settings can remain mounted while closed, with native modal behavior and focus restoration on each opening. Session aim/parked questions keep their existing thread scope; explanation preferences remain workspace-wide and are labelled Workspace defaults.

@@ -34,6 +34,53 @@ const SCORED: Omit<InterviewReview, "id" | "question_id" | "question_text"> = {
 };
 
 describe("Interview", () => {
+  it("keeps practice feedback mounted and reads final reviews when the session ends", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview", {}, fake => { seed(fake); fake.interview.nextFeedback = [SCORED]; });
+    await user.selectOptions(await screen.findByLabelText("Mode"), "practice");
+    await startDsa(user);
+    const feedbackHeading = await screen.findByRole("heading", { name: "Feedback" });
+    await user.click(screen.getByRole("button", { name: "End interview" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "End interview" }));
+    await screen.findByText("This interview has ended.");
+    expect(screen.getByRole("heading", { name: "Feedback" })).toBe(feedbackHeading);
+    await screen.findByText("A clear iterative approach.");
+  });
+
+  it("focuses manual question entry, confirms a save, and retains writing across Close", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview/questions", {}, fake => { seed(fake); });
+    await user.click(await screen.findByRole("button", { name: "Add a question yourself" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Question" }));
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "Explain a stable partition.");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a question yourself" }));
+    await user.click(screen.getByRole("button", { name: "Add a question yourself" }));
+    expect((screen.getByRole("textbox", { name: "Question" }) as HTMLTextAreaElement).value).toBe("Explain a stable partition.");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    await screen.findByText("Question added to approved questions.");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Question" }));
+  });
+
+  it("keeps the phone clock and answer draft available while interview tools collapse", async () => {
+    const user = userEvent.setup();
+    renderApp("/interview", {}, fake => { seed(fake); });
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await startDsa(user);
+    const summary = await screen.findByText("Interview and editor tools");
+    const tools = summary.closest("details")!;
+    expect(tools.open).toBe(false);
+    expect(await screen.findByRole("timer", { name: "Time left" })).toBeTruthy();
+    expect(screen.getByRole("article", { name: "Current question" })).toBeTruthy();
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(composer, "My unsent approach uses two pointers.");
+    await user.click(summary);
+    expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeTruthy();
+    await user.click(summary);
+    expect(screen.getByRole("textbox", { name: "Message" })).toBe(composer);
+    expect((composer as HTMLTextAreaElement).value).toBe("My unsent approach uses two pointers.");
+  });
+
   it("keeps setup choices when retrying a failed interview history request", async () => {
     const user = userEvent.setup();
     renderApp("/interview", {}, (fake) => {
@@ -136,12 +183,15 @@ describe("Interview", () => {
     const user = userEvent.setup();
     const { fake } = renderApp("/interview", {}, (f) => { seed(f); });
     await startDsa(user);
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(composer, "Keep my unfinished answer while switching.");
     await user.click(screen.getByRole("button", { name: "Switch to tutoring" }));
     const dialog = await screen.findByRole("dialog", { name: "Switch to tutoring?" });
     await user.click(within(dialog).getByRole("button", { name: "Switch to tutoring" }));
     expect(await screen.findByText(/You switched this interview to tutoring/)).toBeTruthy();
     expect(screen.queryByRole("timer")).toBeNull();
-    expect(await screen.findByPlaceholderText("Message your tutor…")).toBeTruthy();
+    expect(await screen.findByPlaceholderText("Message your tutor…")).toBe(composer);
+    expect((composer as HTMLTextAreaElement).value).toBe("Keep my unfinished answer while switching.");
     expect(fake.threads.find((t) => t.id === fake.interview.sessions[0].thread_id)?.role).toBe("tutor");
   });
 
@@ -201,6 +251,7 @@ describe("Interview", () => {
   it("shows a read-only readiness card on Today", async () => {
     renderApp("/today", {}, (f) => { const w = seed(f); f.interview.readiness = readiness(w.id); });
     const section = await screen.findByRole("region", { name: "Interview readiness" });
+    await userEvent.click(within(section).getByText(/Readiness across/));
     expect(within(section).getByRole("article", { name: "DSA readiness" })).toBeTruthy();
     expect(within(section).queryByRole("button")).toBeNull();
   });

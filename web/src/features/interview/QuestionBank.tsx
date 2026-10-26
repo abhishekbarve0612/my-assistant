@@ -3,6 +3,7 @@ import { addQuestion, ApiError, decideQuestions, getJob, importQuestions, listQu
 import type { ImportReport, InterviewLevel, InterviewQuestion, QuestionDecision, QuestionKind, Source } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
+import { useRevealedFormFocus } from "../../ui/useRevealedFormFocus";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 import { KIND_TITLES, KINDS } from "./kinds";
@@ -195,22 +196,29 @@ function AddQuestion({ onAdded }: { onAdded: (q: InterviewQuestion) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
+  const [status, setStatus] = useState("");
+  const [focusRequest, setFocusRequest] = useState(0);
+  const { contentRef, triggerRef } = useRevealedFormFocus<HTMLElement>(open, focusRequest);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim() || busy) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setStatus("");
     try {
-      onAdded(await addQuestion({ text: text.trim(), kind, topic: topic.trim(), level, reference_notes: reference.trim() }, requestId));
+      const added = await addQuestion({ text: text.trim(), kind, topic: topic.trim(), level, reference_notes: reference.trim() }, requestId);
+      onAdded(added);
+      setStatus(added.state === "approved" ? "Question added to approved questions." : added.state === "pending" ? "Question added; waiting for review." : "Question added.");
+      setFocusRequest(value => value + 1);
       setText(""); setReference(""); setRequestId(newRequestId());
     } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't add the question."); }
     finally { setBusy(false); }
   };
 
-  if (!open) return <div className="form-actions"><Button type="button" variant="outline" onClick={() => setOpen(true)}>Add a question yourself</Button></div>;
-  return <section className="today-section" aria-labelledby="add-question-heading">
+  if (!open) return <div ref={triggerRef} className="form-actions"><Button type="button" variant="outline" onClick={() => setOpen(true)}>Add a question yourself</Button></div>;
+  return <section ref={contentRef} className="today-section question-entry" aria-labelledby="add-question-heading">
     <h2 id="add-question-heading">Add a question</h2>
-    <form onSubmit={submit} onChange={() => setRequestId(newRequestId())}>
+    <form noValidate onSubmit={submit} onChange={() => { setRequestId(newRequestId()); setStatus(""); }}>
+      <fieldset className="question-entry-fields" disabled={busy}><legend className="sr-only">Question details</legend>
       <Field label="Question"><textarea rows={2} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} /></Field>
       <div className="interview-setup">
         <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value as QuestionKind)}>{KINDS.map((k) => <option key={k} value={k}>{KIND_TITLES[k]}</option>)}</select></Field>
@@ -226,6 +234,8 @@ function AddQuestion({ onAdded }: { onAdded: (q: InterviewQuestion) => void }) {
         <Button type="button" onClick={() => setOpen(false)}>Close</Button>
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
+      <p role="status">{status}</p>
+      </fieldset>
     </form>
   </section>;
 }

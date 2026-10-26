@@ -88,6 +88,12 @@ Interview setup groups topic/level and session preferences separately. When the 
 
 Session aim and parked-question inputs use the same 44px fields as the rest of the app. Parked questions and explanation preferences stay behind native disclosures with 44px summary targets. Expanded session controls scroll within a bounded panel so the composer remains reachable. Thinking partner shows a short explanation when selected; it helps weigh options while leaving the choice with the owner.
 
+DSA practice and editor tools occupy the shared conversation layout, alongside its message log and composer. A native disclosure starts collapsed on phones and open on desktop; collapsing retains working notes and unsent chat. Its summary keeps tutor progress or the interview clock visible. Expanded tools own their scrolling and yield height to the composer. The horizontal thread strip keeps stable item widths and limits titles to two visible lines, with full accessible names and title text.
+
+Regular live interviews use the same conversation layout. The timer and current question remain visible; a long question has its own keyboard-accessible scroll area. Interview/editor tools start folded on phones or when the available pane is shorter than 700px, including below Studio's masthead. The owner can expand them. Completed sessions return to natural-height reading; practice feedback stays mounted across ending and reads the final result. Switching to tutoring retains the same composer and its draft while applying the server-confirmed role.
+
+Question-bank state buttons use the shared segmented-control tokens and pressed state. Manual question entry and practice answer revisions use `ui/useRevealedFormFocus.ts`: deliberate opens reveal and focus the first field, cancellation returns to the opener, and initially recovered forms do not steal focus. Confirmed question saves name the returned approval state and prepare the field for another entry. Pending saves lock the form.
+
 Workshop setup spans the page above the workshop list, giving the project brief and optional owner-written steps room to breathe. The list and current workshop sit side by side on larger screens and stack below 1000px. Submission fields, reviews, hints, and reference confirmation share the normal spacing and touch targets. The decision journal groups a new entry into the choice, assumptions, and follow-through; saved cards separate assumptions from the chosen option and outcome. Successful workshop creation and decision saving collapse setup and return keyboard focus to its summary. Failed requests keep setup open with the entered text. No review or submission is described as executed code.
 
 ## States
@@ -127,6 +133,8 @@ Keyboard reaches everything in DOM order; visible 2px focus ring. Landmarks: `na
 Evidence labels say only what was observed: Self-reported, Work submitted · not run, Reviewed against a rubric. Nothing is called tested or mastered, completions are not evidence, and there are no streaks. Missed work is offered as smaller / not today / drop in neutral words. Personal goals, practices, to-dos, and reflections show only in Today and Me, never in a workspace's Practice or Material.
 
 Stored HTML (study guides, imported notes, polished versions) is only ever shown in an `<iframe sandbox="">` loading the server's inert view route (or `srcDoc` for a polished preview). It is never mounted as app markup; text is extracted with `DOMParser`, which runs nothing.
+
+Library navigation brings a selected note's heading, or its unavailable/error state, into the reading pane. Version selection keeps keyboard focus in the picker; background refreshes do not move it. Explicit New note, Edit, Write my note on this, and Resume draft actions focus the title and bring the editor into view. Cancel returns to a connected opening control or the reloaded reader. Automatic draft restoration retains writing without requesting keyboard focus. Note and material fields keep bounded textareas with internal scrolling; guide options use full label rows with 44px minimum targets.
 
 ## Canonical components
 
@@ -177,3 +185,12 @@ Evidence links open the exact note, saved review and mark. Reuse the note reader
 ### October 25 frontend continuation
 
 Keep the existing preset system and native control language. Appearance now lives in a shell dialog; Settings uses collapsible functional groups with stable section shortcuts. Editors stay a compact disclosure. Project practice uses the existing cards, notices, fields, draft recovery and canonical workshop detail rather than a separate visual system. Active project work is surfaced near the top of Today and within its related conversation. Optional data failures remain local and retryable. New lab comparisons visualize only returned numeric outputs; the original table remains available.
+
+
+## Conversation space — 26 October 2026
+
+The owner approved replacing permanently visible thread setup with a compact New thread dialog. Name and role are enough to start; Set up this session optionally adds an aim. Workspace explanation defaults carry over. Editor setup remains available later. Failed optional setup retains the created thread and offers an aim retry or Open thread, without another creation request. Closing the panel preserves its unfinished choices within the workspace.
+
+Ordinary chat uses one compact role selector and a Thread settings dialog for the session aim, parked questions, workspace explanation defaults, and editor tools. Once opened, settings stay mounted while hidden so drafts and folder operations survive closing. Specialized interview and DSA controls retain their own lifecycle and role rules.
+
+Threads toggles the loaded list independently. Focus hides primary navigation, workspace tabs, return context, the thread list and side material, preserving the conversation, stream, drafts, selected note and prior sidebar choices. Workspace and thread names remain in the compact header beside Exit Focus. Focus is temporary view state and resets on leaving workspace conversation routes. Existing tokens and structural themes govern all surfaces; no new visual system or setup wizard is introduced.

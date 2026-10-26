@@ -10,6 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 it("renders actual debrief strengths, findings, evidence refs and task placement", async () => {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.includes("/evidence/")) return Response.json({detail:"Not Found"},{status:404});
     return Response.json(url.includes("/evidence?") ? recorded.evidence : url.endsWith("/debriefs/today") ? recorded.today : recorded.ready);
   });
   const d = await getTodayDebrief(); if (!d) throw new Error("Expected recorded daily debrief");

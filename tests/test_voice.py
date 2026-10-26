@@ -24,7 +24,9 @@ def server(handler) -> SpeechServer:
 
 @pytest.fixture
 def app(tmp_path, clock):
-    return create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]), clock=clock)
+    return create_app(
+        Settings(_env_file=None, data_dir=tmp_path, allowed_hosts=["testserver"]), clock=clock
+    )
 
 
 def test_replies_are_read_without_code_markup_or_links():
@@ -33,6 +35,38 @@ def test_replies_are_read_without_code_markup_or_links():
         "```java\nlock.lock();\n```\n- one\n- `two`"
     )
     assert speakable(text) == "Mutex\n\nA mutex is a lock .\n\n (code shown on screen) \none\ntwo"
+
+
+@pytest.mark.asyncio
+async def test_voice_discovery_names_the_configured_model_for_mlx_audio():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if request.url.params.get("model") != CONFIG.tts_model:
+            return httpx2.Response(400, json={"detail": "model query parameter is required"})
+        return httpx2.Response(200, json={"data": [{"id": "bf_emma"}]})
+
+    speech = server(handler)
+    try:
+        status = await speech.status()
+        assert [voice["id"] for voice in status["voices"]] == ["bf_emma"]
+        assert len(seen) == 1
+        assert seen[0].url.path == "/v1/audio/voices"
+    finally:
+        await speech._client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_voice_discovery_keeps_defaults_for_servers_without_a_voice_list():
+    speech = server(lambda request: httpx2.Response(404))
+    try:
+        status = await speech.status()
+        assert status["reachable"] is True
+        assert status["fallback"] is None
+        assert "af_heart" in [voice["id"] for voice in status["voices"]]
+    finally:
+        await speech._client.aclose()
 
 
 def test_with_no_speech_server_the_app_points_to_the_browser(app):

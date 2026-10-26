@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "../../../api/client";
@@ -8,6 +8,18 @@ import { ActiveProjectSession } from "../ActiveProjectSession";
 vi.mock("../../../api/projectPractice", () => ({ listProjectSessions: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const session = { id: "exact/session", title: "Build a cache", workspace_id: "w", state: "active" } as ProjectSession;
+it("keeps empty project discovery out of conversations while retaining an active task", async () => {
+  vi.mocked(listProjectSessions).mockResolvedValue({ items: [], active: null });
+  const view = render(<ActiveProjectSession workspaceId="w" hideWhenEmpty />);
+  await act(async () => {});
+  expect(screen.queryByRole("region", { name: "Active project task" })).toBeNull();
+  vi.mocked(listProjectSessions).mockResolvedValue({ items: [], active: session });
+  view.rerender(<ActiveProjectSession workspaceId="other" hideWhenEmpty />);
+  await act(async () => {});
+  expect(screen.queryByRole("link")).toBeNull();
+  view.rerender(<ActiveProjectSession workspaceId="w" hideWhenEmpty />);
+  expect(await screen.findByRole("link", { name: "Continue Build a cache" })).toBeTruthy();
+});
 it("links the global active session exactly and refreshes explicitly", async () => {
   vi.mocked(listProjectSessions).mockResolvedValue({ items: [], active: session });
   render(<ActiveProjectSession />);

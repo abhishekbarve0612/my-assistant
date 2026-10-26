@@ -9,7 +9,7 @@ import { DebriefEvidence } from "../features/debrief/DebriefEvidence";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 it("opens the real evidence entry's exact note, saved review and mark", async () => {
-  vi.stubGlobal("fetch", async (url: RequestInfo | URL) => Response.json(String(url).includes("/evidence?") ? recorded.evidence : recorded.review));
+  vi.stubGlobal("fetch", async (url: RequestInfo | URL) => String(url).includes("/evidence/") ? Response.json({detail:"Not Found"},{status:404}) : Response.json(String(url).includes("/evidence?") ? recorded.evidence : recorded.review));
   const entry = (await listDebriefEvidence())[0];
   expect(entry.note_id).toBe(recorded.note.id); expect(entry.review_id).toBe(recorded.review.id);
   const review = await getReview(entry.note_id!, entry.review_id!);

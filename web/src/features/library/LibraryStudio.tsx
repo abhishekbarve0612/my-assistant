@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getNote } from "../../api/client";
 import { readDraft, useStoredDraft } from "../../drafts";
 import type { LibraryOperation, LibraryResult, MaterialRef, Note } from "../../api/contracts";
@@ -34,15 +34,31 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
   const [version, setVersion] = useState(0);
   const selector = useStoredDraft<WritingSelector | null>(`library-writing:${workspaceId}`, null, (v): v is WritingSelector | null => v === null || validSelector(v));
   const intent = useRef(0);
+  const mainPane = useRef<HTMLDivElement>(null);
+  const writingTrigger = useRef<HTMLElement | null>(null);
+  const focusAfterRender = useRef<"editor" | "trigger" | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const destination = focusAfterRender.current;
+    focusAfterRender.current = null;
+    if (destination === "editor" && writing) {
+      mainPane.current?.querySelector<HTMLInputElement>(".note-editor input")?.focus({ preventScroll: true });
+      mainPane.current?.querySelector(".note-editor")?.scrollIntoView({ block: "start" });
+    } else if (destination === "trigger" && !writing && writingTrigger.current?.isConnected) {
+      writingTrigger.current.focus();
+    }
+  }, [writing]);
   const startWriting = (next: Writing) => {
     ++intent.current;
+    writingTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusAfterRender.current = "editor";
     setWriting(next);
     selector.setValue(next.kind === "edit" ? { kind: "edit", noteId: next.note.id } : next);
   };
   const hasWriting = (stored: WritingSelector) => readDraft(stored.kind === "edit" ? `note:${stored.noteId}` : `note-new:${workspaceId}:new:${stored.beside ?? stored.parentId ?? "root"}`, (v): v is Record<string, unknown> => !!v && typeof v === "object" && "text" in v) !== null;
   const closeWriting = () => {
     ++intent.current;
+    focusAfterRender.current = "trigger";
     if (selector.value && !hasWriting(selector.value)) selector.clear();
     setWriting(null);
   };
@@ -52,11 +68,16 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
     if (!hasWriting(stored)) { selector.clear(); return; }
     setResumeError(null);
     const token = ++intent.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     try {
-      if (stored.kind === "new") setWriting(stored);
+      if (stored.kind === "new") {
+        writingTrigger.current = trigger; focusAfterRender.current = "editor"; setWriting(stored);
+      }
       else {
         const note = await getNote(stored.noteId);
-        if (token === intent.current && note.workspace_id === workspaceId) setWriting({ kind: "edit", note });
+        if (token === intent.current && note.workspace_id === workspaceId) {
+          writingTrigger.current = trigger; focusAfterRender.current = "editor"; setWriting({ kind: "edit", note });
+        }
       }
     } catch { if (token === intent.current) setResumeError("Couldn't reopen the draft's note. Your local writing is still saved."); }
   };
@@ -80,7 +101,7 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
   };
   const open = (id: string) => { ++intent.current; setWriting(null); onOpen(id); };
 
-  const reader = noteId && <NoteReader noteId={noteId} version={version} compact={writing?.kind === "new" && writing.beside === noteId}
+  const reader = noteId && <NoteReader noteId={noteId} version={version} focusOnOpen={!writing} compact={writing?.kind === "new" && writing.beside === noteId}
     onEdit={(note) => startWriting({ kind: "edit", note })}
     onWriteBeside={(guide) => startWriting({ kind: "new", parentId: guide.parent_id, title: `Notes on ${guide.title}`, beside: guide.id, against: [{ kind: guide.kind, id: guide.id, revision: guide.revision, title: guide.title }] })} />;
 
@@ -97,7 +118,7 @@ export function LibraryStudio({ workspaceId, noteId, onOpen, showSources = false
         onNewNote={(parentId) => startWriting({ kind: "new", parentId, title: "Untitled note", beside: null })} />}
       {showSources && <SourcesView workspaceId={workspaceId} />}
     </div>
-    <div className={`studio-main${writing?.kind === "new" && writing.beside ? " is-paired" : ""}`}>
+    <div ref={mainPane} className={`studio-main${writing?.kind === "new" && writing.beside ? " is-paired" : ""}`}>
       {writing?.kind === "edit" && <NoteEditor key={writing.note.revision} target={{ kind: "edit", note: writing.note }} apply={applyWriting} workspaceId={workspaceId} onSaved={saved} onCancel={closeWriting} />}
       {writing?.kind === "new" && <>
         {writing.beside && reader}

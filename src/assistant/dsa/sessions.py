@@ -292,6 +292,9 @@ class DsaSessions:
             raise DomainError("invalid", f"Unknown step: {step}.")
         number = STEP_KEYS.index(step) + 1
         with self.db.write() as conn:
+            row = _owned(conn, ctx, row["id"])
+            if row["state"] != "active":
+                raise DomainError("session_ended", "This practice session has ended.")
             if status == "back":
                 if number > row["step"]:
                     raise DomainError("invalid", "Go back only to an earlier step.")
@@ -421,20 +424,32 @@ class DsaSessions:
 
     # What the owner records (routes)
 
-    def add_note(self, ctx: OwnerContext, session_id: str, text: str) -> dict:
-        row = self._live(ctx, session_id)
+    def _owner_write(self, ctx, session_id, kind, payload, request_id, record):
+        def mutation(conn):
+            row = _owned(conn, ctx, session_id)
+            if row["state"] != "active":
+                raise DomainError("session_ended", "This practice session has ended.")
+            record(conn, row, {"request_id": request_id} if request_id else {})
+            return {"session_id": session_id}
+        with self.db.write() as conn:
+            if request_id is None:
+                mutation(conn)
+            else:
+                apply_once(conn, ctx, request_id, f"dsa.owner.{kind}",
+                           {"session_id": session_id, **payload}, mutation, self.clock)
+        return self.get(ctx, session_id)
+
+    def add_note(self, ctx: OwnerContext, session_id: str, text: str, *, request_id: str | None = None) -> dict:
         text = str(text).strip()
         if not 1 <= len(text) <= MAX_NOTE:
             raise DomainError("invalid", f"A note is 1 to {MAX_NOTE:,} characters.")
-        with self.db.write() as conn:
-            self._event(conn, ctx, row, "note", detail=text)
-        return self.get(ctx, session_id)
+        return self._owner_write(ctx, session_id, "note", {"text": text}, request_id,
+            lambda conn, row, data: self._event(conn, ctx, row, "note", detail=text, data=data))
 
     def add_code(
         self, ctx: OwnerContext, session_id: str, *, code: str = "", verdict: str | None = None,
-        failing_input: str = "",
-    ) -> dict:  # fmt: skip
-        row = self._live(ctx, session_id)
+        failing_input: str = "", request_id: str | None = None,
+    ) -> dict:
         code = str(code).strip()
         if len(code) > MAX_CODE:
             raise DomainError("too_large", f"Code is at most {MAX_CODE:,} characters.")
@@ -442,35 +457,80 @@ class DsaSessions:
             raise DomainError("invalid", f"A verdict is one of {', '.join(OWNER_VERDICTS)}.")
         if not code and verdict is None:
             raise DomainError("invalid", "Paste code or choose a verdict.")
-        with self.db.write() as conn:
+        def record(conn, row, data):
             if code:
-                self._event(conn, ctx, row, "code", detail=code)
+                self._event(conn, ctx, row, "code", detail=code, data=data)
             if verdict is not None:
-                self._event(
-                    conn, ctx, row, "verdict", category=verdict,
-                    data={"failing_input": failing_input[:500]},
-                )  # fmt: skip
-        return self.get(ctx, session_id)
+                self._event(conn, ctx, row, "verdict", category=verdict,
+                            data={**data, "failing_input": failing_input[:500]})
+        return self._owner_write(ctx, session_id, "code",
+            {"code": code, "verdict": verdict, "failing_input": failing_input[:500]}, request_id, record)
 
     def report_case(
-        self, ctx: OwnerContext, session_id: str, case_id: str, result: str, actual: str = ""
+        self, ctx: OwnerContext, session_id: str, case_id: str, result: str, actual: str = "",
+        *, request_id: str | None = None,
     ) -> dict:
-        self.case_result(ctx, self._live(ctx, session_id), case_id, result, actual)
+        if result not in CASE_RESULTS:
+            raise DomainError("invalid", f"A result is {', '.join(CASE_RESULTS)}.")
+        def record(conn, row, data):
+            found = conn.execute("SELECT 1 FROM dsa_events WHERE session_id = ? AND kind = 'case' AND category = ?",
+                                 (session_id, case_id)).fetchone()
+            if found is None:
+                raise DomainError("not_found", f"There is no suggested case {case_id}.")
+            self._event(conn, ctx, row, "case_result", category=case_id, detail=result,
+                        data={**data, "actual": actual[:500]})
+        return self._owner_write(ctx, session_id, "case",
+            {"case_id": case_id, "result": result, "actual": actual[:500]}, request_id, record)
+
+    def move(
+        self, ctx: OwnerContext, session_id: str, action: str, step: int | None = None,
+        *, expected_step: int | None = None, expected_event_id: int | None = None,
+        request_id: str | None = None,
+    ):
+        """Owner skips compare the displayed state atomically; receipts prevent a second skip."""
+        if action == "skip":
+            self._owner_skip(ctx, session_id, expected_step, expected_event_id, request_id)
+        else:
+            row = self._live(ctx, session_id)
+            if row["mode"] != "tutor":
+                raise DomainError("invalid", "Steps are for tutor sessions.")
+            if action == "back" and step is not None and 1 <= step <= len(STEPS):
+                self.mark_step(ctx, row["thread_id"], STEP_KEYS[step - 1], "back", [], "")
+            else:
+                raise DomainError("invalid", "Skip the current step, or go back to an earlier one.")
         return self.get(ctx, session_id)
 
-    def move(self, ctx: OwnerContext, session_id: str, action: str, step: int | None = None):
-        """The owner skips the current step or goes back to an earlier one from the step rail."""
-        row = self._live(ctx, session_id)
-        if row["mode"] != "tutor":
-            raise DomainError("invalid", "Steps are for tutor sessions.")
-        if action == "skip":
-            self.mark_step(ctx, row["thread_id"], STEP_KEYS[row["step"] - 1], "skipped", [],
-                           "Skipped from the step rail.")  # fmt: skip
-        elif action == "back" and step is not None and 1 <= step <= len(STEPS):
-            self.mark_step(ctx, row["thread_id"], STEP_KEYS[step - 1], "back", [], "")
-        else:
-            raise DomainError("invalid", "Skip the current step, or go back to an earlier one.")
-        return self.get(ctx, session_id)
+    def _owner_skip(self, ctx, session_id, expected_step, expected_event_id, request_id):
+        if expected_step is None or expected_event_id is None or not request_id:
+            raise DomainError("conflict", "Refresh practice before skipping this step.")
+        receipt = {"request_id": request_id, "expected_step": expected_step,
+                   "expected_event_id": expected_event_id}
+        def mutation(conn):
+            row = _owned(conn, ctx, session_id)
+            if row["state"] != "active":
+                raise DomainError("session_ended", "This practice session has ended.")
+            if row["mode"] != "tutor":
+                raise DomainError("invalid", "Steps are for tutor sessions.")
+            last = conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM dsa_events WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()[0]
+            if row["step"] != expected_step or last != expected_event_id:
+                raise DomainError("conflict", "Practice changed on another device. Refresh before skipping.")
+            if conn.execute("SELECT 1 FROM turns WHERE thread_id = ? AND state = 'running'",
+                            (row["thread_id"],)).fetchone():
+                raise DomainError("conflict", "A reply is still running. Wait or stop it before skipping.")
+            if _skip_closed(row, _events(conn, session_id)):
+                raise DomainError("conflict", "This step is already recorded. Review progress or finish practice.")
+            self._event(conn, ctx, row, "skip", step=row["step"],
+                        detail="Skipped from the step rail.", data={**receipt, "missed": []})
+            conn.execute("UPDATE dsa_sessions SET step = ? WHERE id = ?",
+                         (min(row["step"] + 1, len(STEPS)), session_id))
+            return {"session_id": session_id}
+
+        with self.db.write() as conn:
+            apply_once(conn, ctx, request_id, "dsa.owner.skip",
+                       {"session_id": session_id, **receipt}, mutation, self.clock)
 
     def end(self, ctx: OwnerContext, session_id: str, request_id: str) -> dict:
         row = self._live(ctx, session_id)
@@ -487,7 +547,8 @@ class DsaSessions:
                 " WHERE id = ?",
                 (stamp(now), row["id"]),
             )
-            schedule_revisit(conn, ctx, row, now.date())
+            zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[0]
+            schedule_revisit(conn, ctx, row, self.clock.local_date(zone))
         self.jobs.enqueue(
             ctx,
             row["workspace_id"],
@@ -747,6 +808,14 @@ def _step_title(row, number: int) -> str:
     return PEN_PAPER_TITLES.get(key, title) if row["pen_paper"] else title
 
 
+def _skip_closed(row, events: list[dict]) -> bool:
+    marked = next((e for e in reversed(events) if e["step"] == row["step"] and e["kind"] in ("step", "skip")), None)
+    return marked is not None and not any(
+        e["kind"] == "back" and e["step"] <= row["step"] and e["id"] > marked["id"]
+        for e in events
+    )
+
+
 def step_states(row, events: list[dict]) -> list[dict]:
     states = []
     for number, (key, _) in enumerate(STEPS, start=1):
@@ -901,6 +970,8 @@ def session_json(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "language": row["language"],
         "state": row["state"],
         "step": row["step"] if row["mode"] == "tutor" else None,
+        "controls": {"coordinated_tutoring": row["mode"] == "interview" and row["state"] == "active", "owner_receipts": True, "guarded_skip": row["mode"] == "tutor",
+                     "skip_available": row["mode"] == "tutor" and row["state"] == "active" and not _skip_closed(row, events)},
         "steps": step_states(row, events) if row["mode"] == "tutor" else [],
         "events": visible,
         "cases": _cases(events),

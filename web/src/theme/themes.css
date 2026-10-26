@@ -5,7 +5,9 @@
 :root { color: var(--text); background: var(--paper); color-scheme: light dark; font-family: var(--font-body); }
 html[data-mode="light"] { color-scheme: light; }
 html[data-mode="dark"] { color-scheme: dark; }
-html, body { overflow-x: clip; }
+/* The app owns its scroll panes. Leaving root overflow-y visible lets long
+   Settings content create a second scroll range outside the viewport. */
+html, body { overflow: clip; overscroll-behavior: none; }
 h1, h2, h3, h4 { font-style: normal; overflow-wrap: anywhere; min-width: 0; }
 .page-header h1, .workspace-header h1, .brand-name, .boot-card h1, .onboarding-header h1,
 .decisions .page-header h2, .workshops .page-header h2 {
@@ -150,9 +152,6 @@ html[data-skin="atelier"] .thread-column { flex-direction: row; flex-wrap: wrap;
 html[data-skin="atelier"] .thread-list { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 1; }
 html[data-skin="atelier"] .thread-link { white-space: nowrap; }
 html[data-skin="atelier"] .thread-column .column-label { display: none; }
-html[data-skin="atelier"] .thread-form { grid-template-columns: minmax(140px, 1fr) minmax(180px, 1fr); align-items: start; }
-html[data-skin="atelier"] .thread-form > label:not(.sr-only) { grid-column: 1 / -1; }
-html[data-skin="atelier"] .thread-form > .notice { grid-column: 1 / -1; }
 html[data-skin="atelier"] .card { background: transparent; border-width: 0 0 1px; }
 
 /* Garden: wide margins and rounded, separate writing surfaces. */
@@ -161,6 +160,11 @@ html[data-skin="garden"] .page-header h1 { font-size: 36px; }
 html[data-skin="garden"] .settings-section { border: 1px solid var(--line); background: var(--surface); padding: 24px; border-radius: var(--radius-card); }
 html[data-skin="garden"] .message-assistant { border: 0; background: var(--surface); padding: 20px; border-radius: var(--radius-card); }
 html[data-skin="garden"] .rail { background: var(--paper); padding-top: 32px; }
+
+/* Focus overrides structural skins as well as the default side rail. */
+html[data-skin] .app.is-chat-focused { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+html[data-skin] .workspace.workspace-focused { padding: 0; gap: 0; }
+html[data-skin] .conversation-area.threads-hidden { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 
 @media (max-width: 760px) {
   html[data-skin] .page-header { grid-template-columns: minmax(0, 1fr); }

@@ -20,3 +20,13 @@ it("shows a named loading state while the section is opening", () => {
   render(<DeferredPanel name="test settings" load={load}>{(module) => <p>{module.value}</p>}</DeferredPanel>);
   expect(screen.getByRole("status").textContent).toContain("Loading test settings…");
 });
+it("never passes the previous route's module to a new renderer", async () => {
+  const first = async () => ({ value: "First route" });
+  const second = () => new Promise<{ value: string }>(() => {});
+  const view = render(<DeferredPanel name="first" load={first}>{module => <p>{module.value}</p>}</DeferredPanel>);
+  await screen.findByText("First route");
+  const renderSecond = vi.fn((module: { value: string }) => <p>{module.value}</p>);
+  view.rerender(<DeferredPanel name="second" load={second}>{renderSecond}</DeferredPanel>);
+  expect(renderSecond).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toContain("Loading second…");
+});

@@ -8,6 +8,7 @@ import { useStoredDraft } from "../../drafts";
 import { Link, paths, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
+import { useRevealedFormFocus } from "../../ui/useRevealedFormFocus";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { MaterialRefLink } from "../sources/MaterialRefLink";
 import { CommissionCard } from "../today/CommissionCard";
@@ -67,9 +68,11 @@ export function PracticeView({ workspaceId }: { workspaceId: string }) {
   const repairs = (attempts ?? []).map((a) => a.repair).filter((r): r is Repair => r?.state === "suggested");
 
   return <section className="page practice" aria-labelledby={headingId}>
-    <header className="page-header"><h2 id={headingId} className="sr-only">Practice</h2></header>
-    <p><Link to={paths.dsaSetup(workspaceId)}>Practise a DSA problem</Link></p>
-    <p><Link to={labRequested ? paths.view(workspaceId, "practice") : paths.lab(workspaceId, "")}>{labRequested ? "Close scenario labs" : "Open scenario labs"}</Link></p>
+    <header className="page-header"><h2 id={headingId}>Practice</h2></header>
+    <nav className="practice-activities" aria-label="Practice activities">
+      <Link className="button button-outline" to={paths.dsaSetup(workspaceId)}>Practise a DSA problem</Link>
+      <Link className="button button-outline" to={labRequested ? paths.view(workspaceId, "practice") : paths.lab(workspaceId, "")}>{labRequested ? "Close scenario labs" : "Open scenario labs"}</Link>
+    </nav>
     {labRequested && <DeferredPanel name="scenario labs" load={loadLabs}>{({ LabsPanel }) => <LabsPanel key={workspaceId} workspaceId={workspaceId} labId={labId} runId={runId} />}</DeferredPanel>}
     {(recallId || misconceptionId || exerciseId) && <p>Opened from a specific practice reference. <Link to={paths.view(workspaceId, "practice")}>Show all practice</Link></p>}
     {exerciseId && <PreparedExercise key={`${workspaceId}:${exerciseId}`} workspaceId={workspaceId} exerciseId={exerciseId} />}
@@ -235,6 +238,7 @@ function RepairAnswer({ attempt, onRevised }: { attempt: Attempt; onRevised: () 
   const matches = draft.value.base === attempt.answer;
   const { answer, requestId } = matches ? draft.value : initial.current;
   const [mode, setMode] = useState<"idle" | "improve" | "confirm">(draft.recovered && matches && answer !== attempt.answer ? "improve" : "idle");
+  const { contentRef, triggerRef } = useRevealedFormFocus(mode === "improve");
   const [rewrite, setRewrite] = useState<AnswerRewrite | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -271,9 +275,9 @@ function RepairAnswer({ attempt, onRevised }: { attempt: Attempt; onRevised: () 
     finally { writer.current = null; if (!controller.signal.aborted) setBusy(false); }
   };
 
-  return <div className="repair-answer">
+  return <div ref={contentRef} className="repair-answer">
     {tried && <p className="muted">You've improved this answer; your new version is in the list.</p>}
-    {mode === "idle" && <div className="card-actions">
+    {mode === "idle" && <div ref={triggerRef} className="card-actions">
       <Button type="button" variant="outline" disabled={busy} onClick={() => setMode("improve")}>Improve this answer</Button>
       <Button type="button" busy={busy} onClick={() => (tried ? void show(false) : setMode("confirm"))}>Show me a better version</Button>
     </div>}

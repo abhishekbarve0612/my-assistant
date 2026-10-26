@@ -1,0 +1,18 @@
+.connections-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); }
+.connections-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.connection { border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius-control); background: var(--surface); padding: var(--space-3) var(--space-4); display: grid; gap: 6px; min-width: 0; }
+.connection.is-ok { border-left-color: var(--success-line); }
+.connection.is-problem { border-left-color: var(--danger); background: var(--danger-surface); }
+.connection.is-untested { border-left-color: var(--warning-line); }
+.connection-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.connection-head h3 { margin: 0; font-size: 15px; }
+.connection-state { font-size: 12px; font-weight: 500; color: var(--muted); }
+.connection.is-ok .connection-state { color: var(--success); }
+.connection.is-problem .connection-state { color: var(--danger); }
+.connection p { margin: 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.connection-times { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); color: var(--muted); }
+.connection-error { color: var(--danger); }
+.connection-fix { color: var(--text); }
+.connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: 4px; }
+.connections-note { font-size: 13px; margin-top: var(--space-3); }
+@media (forced-colors: active) { .connection { border: 1px solid canvastext; } }

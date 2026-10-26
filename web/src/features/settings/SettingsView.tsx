@@ -19,6 +19,7 @@ const loadSpendingSettings = () => import("./SpendingSettings");
 const loadSpeechSettings = () => import("./SpeechSettings");
 const loadCaptureSettings = () => import("./CaptureSettings");
 const loadMailSettings = () => import("./MailSettings");
+const loadConnectionsHealth = () => import("./ConnectionsHealth");
 const loadResearchSettings = () => import("./ResearchSettings");
 const loadDebriefSettings = () => import("../debrief/DebriefSettings");
 
@@ -43,7 +44,7 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
 const SETTING_SECTIONS = [
   ["settings-reply-name", "Your name"], ["settings-models", "Models"], ["settings-voice", "Voice"], ["settings-how-the-assistant-talks-to-you", "Preferences"],
   ["settings-editors", "Editors"], ["settings-daily-debrief", "Daily debrief"], ["settings-spending", "Spending"], ["settings-web-research", "Web research"], ["settings-source-folders", "Source folders"],
-  ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"],
+  ["settings-connection-health", "Connection health"], ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"],
 ] as const;
 
 export function SettingsView({ providerMode, onDataChanged }: { providerMode: Health["provider_mode"]; onDataChanged?: () => void }) {
@@ -74,7 +75,8 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><DeferredPanel name="research settings" load={loadResearchSettings}>{({ ResearchSettings }) => <ResearchSettings />}</DeferredPanel></Section>
     <SourceFoldersSection />
     </SettingsGroup>
-    <SettingsGroup title="Connections" description="Phone setup, reminders, mail and browser capture">
+    <SettingsGroup title="Connections" description="Health of every connection, phone setup, reminders, mail and browser capture">
+    <Section title="Connection health" intro="Each outside service the assistant uses: whether it works, when it last did, and how to fix it."><DeferredPanel name="connection health" load={loadConnectionsHealth}>{({ ConnectionsHealth }) => <ConnectionsHealth />}</DeferredPanel></Section>
     <PhoneSetup />
     <PhoneNotificationsSection />
     <CalendarSection />

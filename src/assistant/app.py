@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
+from assistant.connections import routes as connection_routes
 from assistant.agent import jobs as agent_jobs
 from assistant.agent import model_routes
 from assistant.agent.catalog import Catalog
@@ -399,6 +400,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(dsa_routes.router)
     api.include_router(debrief_routes.router)
     api.include_router(practice_routes.router)
+    api.include_router(connection_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

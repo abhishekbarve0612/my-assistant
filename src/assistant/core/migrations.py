@@ -1946,6 +1946,20 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE voice_settings ADD COLUMN live_interrupt INTEGER NOT NULL DEFAULT 1
         """,
     ),
+    (
+        # Connections health (connections/): the latest result of each on-demand test.
+        1120,
+        """
+        CREATE TABLE connection_checks (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            ok_at TEXT,
+            error_at TEXT,
+            error TEXT,
+            PRIMARY KEY (owner_id, key)
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

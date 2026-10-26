@@ -40,6 +40,7 @@ import { FakeWorkshops } from "./fakeWorkshops";
 import { FakeLearning } from "./fakeLearning";
 import { FakeModels } from "./fakeModels";
 import { FakeVoice } from "./fakeVoice";
+import { FakeConnections } from "./fakeConnections";
 import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
@@ -114,6 +115,7 @@ export class FakeServer {
   costs: CostReport = { days: 30, total_usd: "0.00", by_model: [], lines: [] };
   readonly modelSettings = new FakeModels();
   readonly voice = new FakeVoice();
+  readonly connections = new FakeConnections();
   readonly ownerControls = new FakeOwnerControls(this);
   readonly materialWorkflows = new FakeMaterialWorkflows(this);
   profile: Profile;
@@ -299,6 +301,8 @@ export class FakeServer {
     if (modelResponse) return modelResponse;
     const voiceResponse = this.voice.route(method, path, body);
     if (voiceResponse) return voiceResponse;
+    const connectionResponse = this.connections.route(method, path);
+    if (connectionResponse) return connectionResponse;
     const materialResponse = this.materialWorkflows.route(method, path, query, body);
     if (materialResponse) return materialResponse;
     const ownerResponse = this.ownerControls.route(method, path, query, body);

@@ -67,6 +67,7 @@ EXCLUDED = {
     "leetcode_state": "LeetCode fetch bookkeeping (daily count, back-off, list age)",
     "ide_devices": "editor keys are credentials; pair the editor again after a restore",
     "ide_files": "short-lived copies of files that live in his own project folder",
+    "connection_checks": "the latest connection test results; run the tests again",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

@@ -4,12 +4,15 @@
 `python -m assistant backup` writes a backup; `restore <archive>` puts one back (stop the
 app first). See docs/operations/backup-restore.md. `python -m assistant leetcode-check 485`
 checks that LeetCode problems can be fetched from this computer, without saving anything.
+`python -m assistant autostart install [--speech]` starts it with the Mac (see
+lifecycle/autostart.py).
 """
 
 import argparse
 import asyncio
 import getpass
 import logging
+import sys
 import threading
 from pathlib import Path
 
@@ -19,6 +22,7 @@ from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.jobs.worker import run_worker
+from assistant.lifecycle.autostart import Autostart, AutostartError
 from assistant.lifecycle.backup import RestoreError, create_backup, restore_backup
 
 
@@ -37,6 +41,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("practice-stamp", help="record that project tasks fit their code as it is now")
     restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
     restore.add_argument("archive", type=Path)
+    auto = sub.add_parser("autostart", help="start with the Mac and restart after a crash")
+    auto.add_argument("action", choices=["install", "status", "start", "stop", "remove"])
+    auto.add_argument("--speech", action="store_true", help="also run the mlx-audio server")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -58,11 +65,30 @@ def main(argv: list[str] | None = None) -> None:
         except FileNotFoundError as exc:
             parser.error(f"{exc}; check ASSISTANT_DATA_DIR")
         return
+    if command == "autostart":
+        try:
+            autostart(Autostart(settings), args.action, speech=args.speech)
+        except AutostartError as exc:
+            parser.error(str(exc))
+        return
     if command == "restore":
+        # A running assistant would keep writing to the database being replaced.
+        auto = Autostart(settings)
+        running = sys.platform == "darwin" and any(
+            state.startswith("running") for state in auto.status().values()
+        )
+        if running:
+            auto.stop()
+        if running:
+            print("Stopped the assistant for the restore; it starts again afterwards.")
         try:
             report = restore_backup(settings, args.archive)
         except RestoreError as exc:
+            if running:
+                auto.start()
             parser.error(f"restore refused, nothing was changed: {exc}")
+        if running:
+            auto.start()
         print(f"Restored {report['restored']}.")
         if report["previous_backup"]:
             print(f"The data it replaced was backed up to {report['previous_backup']}.")
@@ -141,6 +167,28 @@ def link_telegram(settings: Settings, parser: argparse.ArgumentParser) -> None:
     owner = services.identity.ensure_local_owner()
     made = services.telegram_links.new_code(OwnerContext(owner_id=owner, auth_session_id="cli"))
     print(f"Send this to your bot within ten minutes:  {made['send']}")
+
+
+def autostart(auto: Autostart, action: str, *, speech: bool) -> None:
+    if action == "install":
+        for path in auto.install(speech=speech):
+            print(f"Installed and started {path}")
+        print(f"It now starts at login and after a crash. Logs: {auto.settings.data_dir}/logs/")
+    elif action == "status":
+        found = auto.status()
+        for label, state in found.items():
+            print(f"{label}: {state}")
+        if not found:
+            print("Not installed.")
+    elif action == "start":
+        print("Started " + ", ".join(auto.start()))
+    elif action == "stop":
+        stopped = auto.stop()
+        print("Stopped " + ", ".join(stopped) if stopped else "Not installed.")
+        print("It starts again at the next login, or with `autostart start`.")
+    else:
+        removed = auto.remove()
+        print("Removed " + ", ".join(removed) if removed else "Not installed.")
 
 
 def init_owner(settings: Settings, parser: argparse.ArgumentParser) -> None:

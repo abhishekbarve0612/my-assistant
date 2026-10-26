@@ -31,6 +31,23 @@ uv run python -m assistant run                       # API and worker on http://
 Open http://127.0.0.1:8000. In demo mode replies are scripted and free, so you can click
 through everything before adding any keys.
 
+**Start it with the Mac.** Once it works, let macOS run it instead of a Terminal window:
+
+```sh
+uv run python -m assistant autostart install            # add --speech for the voice server
+uv run python -m assistant autostart status             # running (pid …), or why not
+```
+
+It then starts at login and again ten seconds after a crash; `autostart stop` stops it until
+the next login (`start` brings it back), and `autostart remove` undoes it. Logs are in
+`data/logs/assistant.log`. After changing `.env` or pulling new code, run
+`autostart stop` then `autostart start`. A `restore` stops and restarts it by itself. Don't
+also run `python -m assistant run` in a Terminal while it's on: both want port 8000.
+
+The assistant makes a backup by itself every night after 3am, keeping 14; Settings > Backups
+shows the last one. To keep copies off the Mac, see
+[backups](backup-restore.md#nightly-backups).
+
 ## 2. Settings in `.env`
 
 ```sh

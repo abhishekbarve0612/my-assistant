@@ -52,6 +52,7 @@ REQUIRED = {
     "debrief",
     "ide_nudge",
     "practice_draft",
+    "job_skills",
 }
 
 
@@ -72,6 +73,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "misconceptions",
         "mail_extract",
         "debrief",
+        "job_skills",
         "day_note",
         "week_note",
         "ide_nudge",

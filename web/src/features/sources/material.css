@@ -12,3 +12,7 @@
 .material-section { border-top: 1px solid var(--line); padding-top: 16px; }
 .material-text { font-family: var(--font-reading); font-size: 17px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-material { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* "Recall questions" sits under the source's details; its status wraps below it. */
+.source-list .make-recall { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.source-list .make-recall .button { padding-inline: 0; }
+.make-recall [role="status"]:empty { display: none; }

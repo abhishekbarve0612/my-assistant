@@ -206,6 +206,12 @@ export class FakeLearning {
     }
 
     // Recall.
+    if ((match = m(/^\/workspaces\/([^/]+)\/recall-items\/from$/)) && method === "POST") {
+      const origin = { kind: body?.kind === "note" ? "my_note" : "source_location", id: String(body?.id) };
+      if (this.recall.some((r) => r.origin.id === origin.id)) return error(409, "conflict", "Questions from this version were already proposed. Edit it, or look in Recall for the ones waiting for your OK.");
+      for (let n = 1; n <= 3; n++) this.recall.push({ id: `recall-from-${origin.id}-${n}`, workspace_id: match[1], question: `Question ${n} from your material?`, answer_hint: "From the text.", origin, interval_days: 1, due_on: null, state: "proposed" });
+      return json({ job_id: `job-recall-${origin.id}`, state: "queued" }, 202);
+    }
     if ((match = m(/^\/workspaces\/([^/]+)\/recall-items$/))) {
       return json({ items: this.recall.filter((r) => r.workspace_id === match![1] && (!query.get("state") || r.state === query.get("state"))) });
     }

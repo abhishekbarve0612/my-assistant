@@ -236,8 +236,11 @@ async def _run_recall(job: Job, runtime: JobRuntime) -> dict:
     refs = job.payload.get("refs") or []
     query = job.payload.get("query", "")
     note = job.payload.get("note")
-    if note is not None:  # a finished study guide: questions across its sections
+    source = job.payload.get("source")
+    if note is not None:  # a study guide or one of the owner's notes: across its sections
         chunks = _guide_chunks(runtime.service.db, job.ctx, note)
+    elif source is not None:  # one source, asked for from its page
+        chunks = _source_chunks(runtime.service.db, job.ctx, source)
     else:
         chunks = _chunks(runtime, job.ctx, job.workspace_id, query, refs)
     if not chunks:
@@ -291,9 +294,6 @@ def _guide_chunks(db, ctx: OwnerContext, note: dict) -> list[dict]:
             " WHERE note_id = ? AND revision_id = ? ORDER BY rowid",
             (note["id"], note["revision"]),
         ).fetchall()
-    if len(rows) > GUIDE_RECALL_CHUNKS:
-        step = len(rows) / GUIDE_RECALL_CHUNKS
-        rows = [rows[int(i * step)] for i in range(GUIDE_RECALL_CHUNKS)]
     return [
         {
             "kind": note["kind"],
@@ -303,8 +303,42 @@ def _guide_chunks(db, ctx: OwnerContext, note: dict) -> list[dict]:
             "heading": row["heading"],
             "text": row["text"],
         }
-        for row in rows
+        for row in _spread(rows)
     ]
+
+
+def _source_chunks(db, ctx: OwnerContext, source: dict) -> list[dict]:
+    """Chunks of one revision of a live source, evenly spaced through it."""
+    with db.read() as conn:
+        live = conn.execute(
+            "SELECT 1 FROM sources WHERE id = ? AND owner_id = ? AND state != 'deleted'",
+            (source["id"], ctx.owner_id),
+        ).fetchone()
+        if live is None:
+            return []
+        rows = conn.execute(
+            "SELECT location_id, heading, text FROM source_chunks"
+            " WHERE source_id = ? AND revision_id = ? ORDER BY ordinal",
+            (source["id"], source["revision"]),
+        ).fetchall()
+    return [
+        {
+            "kind": "source",
+            "source_id": source["id"],
+            "revision": source["revision"],
+            "location_id": row["location_id"],
+            "heading": row["heading"],
+            "text": row["text"],
+        }
+        for row in _spread(rows)
+    ]
+
+
+def _spread(rows: list) -> list:
+    if len(rows) > GUIDE_RECALL_CHUNKS:
+        step = len(rows) / GUIDE_RECALL_CHUNKS
+        rows = [rows[int(i * step)] for i in range(GUIDE_RECALL_CHUNKS)]
+    return rows
 
 
 def _publish_recall(job: Job, result: dict):

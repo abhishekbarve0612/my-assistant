@@ -5,6 +5,7 @@ import type { Source, SourceFolder, SourceLocation } from "../../api/contracts";
 import { useStoredDraft } from "../../drafts";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
+import { MakeRecall } from "../recall/MakeRecall";
 import { Dialog } from "../../ui/Dialog";
 import { Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
@@ -150,6 +151,7 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
     {!!sources?.length && <ul className="source-list">{sources.map((source) => <li key={source.id}>
       <Button type="button" className="source-name source-read" aria-label={`Read ${source.name}`} onClick={() => setInspecting(source)}>{source.name}</Button>
       <small>{KIND[source.kind]} · {source.folder_id ? `From ${folderPath(source.folder_id) ?? "a source folder"}` : "Uploaded"}</small>
+      <MakeRecall workspaceId={workspaceId} kind="source" id={source.id} name={source.name} />
       {!source.folder_id && <Button type="button" className="source-remove" busy={busy === source.id} disabled={locked || refreshing} onClick={() => { setRemoveNotice(null); setRemoving({ source, requestId: newRequestId() }); }} aria-label={`Remove ${source.name}`}>Remove</Button>}
     </li>)}</ul>}
     {sources !== null && <details className="source-add material-disclosure" open={draft.recovered && !!(draft.value.text || draft.value.name) || undefined}><summary ref={summary}>Add material</summary>

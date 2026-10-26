@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from assistant.identity.routes import Owner
 from assistant.learning.models import AttemptInput
 from assistant.learning.recall import RecallService
+from assistant.learning.recall_from import RecallFrom
 from assistant.learning.service import LearningService
 
 RequestId = Field(min_length=1, max_length=128)
@@ -148,6 +149,20 @@ def usefulness(body: Signal, ctx: Owner, request: Request) -> dict:
 def propose_recall(workspace_id: str, body: ProposeRecall, ctx: Owner, request: Request) -> dict:
     items = recall(request).propose(ctx, workspace_id, body.items, body.origin, body.request_id)
     return {"items": [item.to_json() for item in items]}
+
+
+class RecallFromMaterial(Body):
+    kind: Literal["note", "source"]
+    id: str = Field(min_length=1, max_length=128)
+    request_id: str = RequestId
+
+
+@router.post("/workspaces/{workspace_id}/recall-items/from", status_code=202)
+def recall_from(workspace_id: str, body: RecallFromMaterial, ctx: Owner, request: Request) -> dict:
+    """Queue 3-5 recall questions from one note or source, proposed for the owner's OK."""
+    services = request.app.state.services
+    made = RecallFrom(services.recall.db, services.recall.clock, services.jobs)
+    return made.queue(ctx, workspace_id, body.kind, body.id, body.request_id)
 
 
 @router.get("/workspaces/{workspace_id}/recall-items")

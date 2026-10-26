@@ -5,6 +5,7 @@ import { navigate, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { MakeRecall } from "../recall/MakeRecall";
 import { ReviewPanel } from "../review/ReviewPanel";
 import { KIND_LABEL } from "./LibraryBrowser";
 
@@ -80,6 +81,7 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
         <Button aria-pressed={compactReading} onClick={() => setCompactReading(value => !value)}>Compact reading</Button>
         <a className="button button-ghost" href={noteDownloadUrl(note.id, revision)} download><Icon name="download" size={18} />Download</a>
         {note.kind === "my_note" && onEdit && isCurrent && !note.trashed && <Button type="button" variant="outline" onClick={() => onEdit(note)}><Icon name="pen" size={18} />Edit</Button>}
+        {isCurrent && !note.trashed && <MakeRecall key={note.current_revision} workspaceId={note.workspace_id} kind="note" id={note.id} name={note.title} />}
         {note.kind === "study_guide" && onWriteBeside && !note.trashed && <Button type="button" variant="outline" onClick={() => onWriteBeside({ ...note, revision })}><Icon name="pen" size={18} />Write my note on this</Button>}
       </div>
     </header>

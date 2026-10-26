@@ -308,6 +308,9 @@ export const listRecall = (workspaceId: string, state?: RecallItem["state"]) =>
   request<{ items: RecallItem[] }>("GET", `/workspaces/${enc(workspaceId)}/recall-items${state ? `?state=${state}` : ""}`).then((r) => r.items);
 export const dueRecall = (workspaceId?: string) =>
   request<{ items: RecallItem[] }>("GET", `/recall-items/due${workspaceId ? `?workspace_id=${enc(workspaceId)}` : ""}`).then((r) => r.items);
+/** Queues 3-5 recall questions from one note or source, proposed for the owner's OK. */
+export const recallFrom = (workspaceId: string, kind: "note" | "source", id: string) =>
+  request<{ job_id: string; state: string }>("POST", `/workspaces/${enc(workspaceId)}/recall-items/from`, mutation({ kind, id }));
 export const decideRecall = (itemId: string, decision: "accept" | "dismiss") =>
   request<RecallItem>("POST", `/recall-items/${enc(itemId)}/${decision}`, mutation({}));
 export const recordRecall = (itemId: string, passed: boolean, more: { result?: RecallResult; hints?: number; confidence?: "low" | "ok" | "high" } = {}) =>

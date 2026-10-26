@@ -590,6 +590,42 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    # The skills a job posting asks for (jobprep/): each quoted from the posting.
+    "job_skills": _object(
+        {
+            "role": _text(200),
+            "skills": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": _object(
+                    {
+                        "name": _text(80),
+                        "kind": {
+                            "type": "string",
+                            "enum": [
+                                "dsa",
+                                "java_spring",
+                                "lld",
+                                "hld",
+                                "hr",
+                                "screening",
+                                "other",
+                            ],
+                        },  # fmt: skip
+                        "must": {"type": "boolean"},
+                        "keywords": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 6,
+                            "items": _text(40),
+                        },
+                        "quote": _text(200),
+                    }
+                ),
+            },
+        }
+    ),
 }
 for _schema in SCHEMAS.values():
     check_schema(_schema)
@@ -636,6 +672,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "mail_extract": ("mail_extract", "light", 800, "mentor", True),
     # Learning records only: personal (Me) records never reach the debrief.
     "debrief": ("debrief", "light", 1_200, "coach", False),
+    # Reads one pasted job posting; sees no records (jobprep/jobs.py).
+    "job_skills": ("job_skills", "light", 1_500, "coach", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -746,7 +784,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     location_ids?}; study_guide and guide_section {citable: [(source_id, location_id)]};
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
-    (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py).
+    (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
+    job_skills {posting} (squashed).
     """
     problems: list[str] = []
     name = policy_.name
@@ -766,6 +805,11 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     elif name == "feedback":
         if data["quote"] and data["quote"] not in inputs["answer"]:
             problems.append("quote is not in the owner's answer")
+    elif name == "job_skills":
+        posting = inputs["posting"]
+        for i, skill in enumerate(data["skills"]):
+            if squash(skill["quote"]) not in posting:
+                problems.append(f"skills[{i}] quotes words that are not in the posting")
     elif name == "recall":
         allowed = set(inputs["location_ids"])
         for i, item in enumerate(data["items"]):

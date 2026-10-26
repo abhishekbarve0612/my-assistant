@@ -31,6 +31,7 @@ from assistant.interview import feedback
 from assistant.interview import imports as _interview_imports  # noqa: F401 - the import job
 from assistant.interview import sessions as interviews
 from assistant.interview.bank import QuestionBank
+from assistant.jobprep import jobs as _jobprep  # noqa: F401 - registers the job prep job
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
 from assistant.learning import exercises as _exercises  # noqa: F401 - exercise jobs

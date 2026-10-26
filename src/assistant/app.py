@@ -66,6 +66,8 @@ from assistant.interview.bank import QuestionBank
 from assistant.interview.feedback import InterviewFeedback
 from assistant.interview.readiness import InterviewReadiness
 from assistant.interview.sessions import InterviewSessions
+from assistant.jobprep import routes as jobprep_routes
+from assistant.jobprep.service import JobPreps
 from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.labs import routes as lab_routes
@@ -190,6 +192,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         study_sessions=StudySessions(db, clock),
         budgets=BudgetService(db, clock),
         jobs=JobService(db, clock),
+        job_preps=JobPreps(db, clock, JobService(db, clock)),
         library=LibraryService(db, clock, blobs),
         coaching=CoachingService(db, clock),
         weekly_checkins=WeeklyCheckIns(db, clock, JobService(db, clock)),
@@ -401,6 +404,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(debrief_routes.router)
     api.include_router(practice_routes.router)
     api.include_router(connection_routes.router)
+    api.include_router(jobprep_routes.router)
     app.include_router(api)
     _serve_web(app, settings.web_dist)
     _start_telegram(app)

@@ -1981,6 +1981,31 @@ MIGRATIONS: list[tuple[int, str]] = [
         1140,
         "ALTER TABLE turns ADD COLUMN spoken_seconds REAL",
     ),
+    (
+        # Prep for a specific job (jobprep/): a posting, its gap map, and a 1-3 week plan.
+        1150,
+        """
+        CREATE TABLE job_preps (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            company TEXT,
+            description TEXT NOT NULL,
+            weeks INTEGER NOT NULL CHECK (weeks BETWEEN 1 AND 3),
+            state TEXT NOT NULL CHECK (state IN ('analysing', 'ready', 'failed')),
+            found_by TEXT CHECK (found_by IN ('model', 'list')),
+            role TEXT,
+            skills_json TEXT NOT NULL DEFAULT '[]',
+            plan_json TEXT NOT NULL DEFAULT '[]',
+            goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL,
+            problem TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX job_preps_owner ON job_preps (owner_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

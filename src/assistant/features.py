@@ -15,6 +15,7 @@ from assistant.coaching import lookback
 from assistant.coaching import service as coaching
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
+from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion import summary as evening
 from assistant.companion.push import PushChannel, build_push
 from assistant.continuity import refs
@@ -159,6 +160,31 @@ def _telegram_evening(ctx: WorkerContext) -> None:
 
 
 register_periodic("telegram.evening", 60, _telegram_evening)
+
+
+def _telegram_weekly(ctx: WorkerContext) -> None:
+    """On Sunday evening, send the week's check-in and numbers to the linked chat."""
+    bot = build_bot(ctx.settings)
+    if bot is None:
+        return
+    digests = TelegramDigests(ctx.db, ctx.clock, bot)
+    live_note = agent_jobs.live_model("light", "week_note") is not None
+    jobs = JobService(ctx.db, ctx.clock) if live_note else None
+    checkins = WeeklyCheckIns(ctx.db, ctx.clock, jobs)
+    with ctx.db.read() as conn:
+        owners = [row[0] for row in conn.execute("SELECT owner_id FROM telegram_links")]
+    for owner_id in owners:
+        try:
+            digests.weekly(
+                OwnerContext(owner_id=owner_id, auth_session_id="worker:telegram"),
+                checkins,
+                live_note,
+            )
+        except Exception:  # noqa: BLE001 - one owner's failure must not stop the others
+            log.exception("telegram weekly message failed")
+
+
+register_periodic("telegram.weekly", 5 * 60, _telegram_weekly)
 
 
 def _tick_reminders(ctx: WorkerContext) -> None:

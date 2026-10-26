@@ -1,4 +1,4 @@
-"""The morning plan and the evening summary, sent to the linked Telegram chat.
+"""The morning plan, the evening summary and the Sunday week, sent to the linked Telegram chat.
 
 The morning message follows the morning prompt: once today's plans are made, it lists each
 workspace's plan. The evening message waits for the assistant's note on the day (written by
@@ -15,11 +15,13 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from assistant.coaching.service import owner_timezone
+from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion.summary import EveningSummaries
 from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import OwnerContext
 from assistant.core.db import Database
 from assistant.reminders.scheduler import in_quiet_hours, owner_settings
+from assistant.telegram import weekly as week
 from assistant.telegram.service import TelegramBot, linked_chat
 
 log = logging.getLogger(__name__)
@@ -83,6 +85,32 @@ class TelegramDigests:
             self._mark(ctx, "evening", day)  # nothing to say, or too late to say it
             return False
         return self._send(ctx, chat, "evening", day, evening_text(summary))
+
+    def weekly(self, ctx: OwnerContext, checkins: WeeklyCheckIns, live_note: bool = True) -> bool:
+        """At the weekly check-in time, make this week's check-in and send it with its numbers."""
+        with self.db.read() as conn:
+            chat = linked_chat(conn, ctx.owner_id)
+            if chat is None:
+                return False
+            zone = ZoneInfo(owner_timezone(conn, ctx))
+            if not week.is_time(self.clock.now(), zone, owner_settings(conn, ctx)):
+                return False
+            day = self._today(conn, ctx)
+            if _sent(conn, ctx, "weekly", day):
+                return False
+            quiet = self._quiet(conn, ctx)
+        if quiet:
+            self._mark(ctx, "weekly", day)  # too late to say it today
+            return False
+        checkin = checkins.create(ctx, f"telegram-week:{day}")
+        waited = self.clock.now() - datetime.fromisoformat(checkin["created_at"]) >= NOTE_WAIT
+        if checkin["note"] is None and live_note and not waited:
+            return False  # the note is on its way
+        monday = datetime.fromisoformat(checkin["week_start"]).date()
+        with self.db.read() as conn:
+            numbers = week.week_numbers(conn, ctx, monday, zone)
+            before = week.week_numbers(conn, ctx, monday - timedelta(days=7), zone)
+        return self._send(ctx, chat, "weekly", day, week.weekly_text(checkin, numbers, before))
 
     def _send(self, ctx: OwnerContext, chat: int, kind: str, day: str, text: str) -> bool:
         if not self._mark(ctx, kind, day):

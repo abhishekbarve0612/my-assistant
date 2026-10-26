@@ -1960,6 +1960,22 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # The Sunday week message (telegram/weekly.py) is sent once a week, like the others.
+        1130,
+        """
+        CREATE TABLE telegram_sent_new (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('morning', 'evening', 'weekly')),
+            local_date TEXT NOT NULL,
+            sent_at TEXT NOT NULL,
+            PRIMARY KEY (owner_id, kind, local_date)
+        );
+        INSERT INTO telegram_sent_new SELECT owner_id, kind, local_date, sent_at FROM telegram_sent;
+        DROP TABLE telegram_sent;
+        ALTER TABLE telegram_sent_new RENAME TO telegram_sent
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

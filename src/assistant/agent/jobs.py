@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from assistant.agent.contracts import (
     SERVER_TOOL_MAX_USES,
@@ -30,7 +31,7 @@ from assistant.agent.policies import policy
 from assistant.agent.structured import StructuredResult, run_policy
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.models import ActionDraft
-from assistant.coaching.service import CoachingService
+from assistant.coaching.service import CoachingService, owner_timezone
 from assistant.coaching.weekly import WORD_WEEK, WeeklyCheckIns
 from assistant.coaching.weekly import save_note as save_week_note
 from assistant.companion.summary import WORD_DAY, EveningSummaries
@@ -43,6 +44,7 @@ from assistant.jobs.service import Job, JobService
 from assistant.learning.recall import insert_proposals
 from assistant.learning.service import LearningService
 from assistant.retrieval.service import RetrievalService
+from assistant.telegram.weekly import week_numbers
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces.service import SettingsService
 
@@ -441,6 +443,7 @@ async def _run_word_week(job: Job, runtime: JobRuntime) -> dict:
             for p in checkin["proposals"]
             if p["state"] == "suggested"
         ],
+        "practice": _week_practice(db, job.ctx, checkin["week_start"]),
     }
     message = "This week's record, as data:\n" + json.dumps(record, ensure_ascii=False)
     result = await call_policy(job, runtime, "week_note", message)
@@ -448,6 +451,16 @@ async def _run_word_week(job: Job, runtime: JobRuntime) -> dict:
         return SKIPPED
     save_week_note(db, job.ctx, checkin["id"], result.data["note"])
     return {"note": result.data["note"]}
+
+
+def _week_practice(db, ctx: OwnerContext, week_start: str) -> dict:
+    """The week in numbers, with last week's beside it (telegram/weekly.py)."""
+    monday = date.fromisoformat(week_start)
+    with db.read() as conn:
+        zone = ZoneInfo(owner_timezone(conn, ctx))
+        this_week = week_numbers(conn, ctx, monday, zone)
+        last_week = week_numbers(conn, ctx, monday - timedelta(days=7), zone)
+    return {"this_week": this_week, "last_week_total": last_week["total"]}
 
 
 def _owner_name(db, clock, ctx: OwnerContext) -> str | None:

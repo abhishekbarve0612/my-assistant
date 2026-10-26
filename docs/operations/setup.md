@@ -351,6 +351,9 @@ Good to know:
 - Each morning, after the morning prompt, the chat gets today's plan; each evening it gets the
   evening summary with the assistant's note. Once a day each, never in quiet hours, and
   personal (Me) work is not listed. The worker sends these, so keep it running.
+- On Sunday at the weekly check-in time (19:00 by default, in Settings > Reminders) it sends
+  the week: this week's check-in, how many days you practised, each kind of practice counted,
+  and last week's total beside it. No model is needed; with one, the check-in's note leads.
 - Telegram's servers see these messages. Keep anything you'd rather not share with Telegram
   in the app.
 

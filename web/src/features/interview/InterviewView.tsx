@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
+import { JobPrepView } from "./JobPrepView";
 import { QuestionBank } from "./QuestionBank";
 import { ReadinessPanel } from "./ReadinessPanel";
 import { SessionView } from "./SessionView";
@@ -20,6 +21,7 @@ export function InterviewView({ route, data }: { route: InterviewRoute; data: Sh
   const tabs = [
     { id: "home", label: "Practice", to: paths.interview },
     { id: "questions", label: "Question bank", to: paths.questions },
+    { id: "jobs", label: "Job prep", to: paths.jobPreps },
   ];
   return <section className="page interview">
     <header className="page-header">
@@ -29,7 +31,9 @@ export function InterviewView({ route, data }: { route: InterviewRoute; data: Sh
         {tabs.map((tab) => <Link key={tab.id} to={tab.to} className="tab" aria-current={route.view === tab.id ? "page" : undefined}>{tab.label}</Link>)}
       </nav>
     </header>
-    {route.view === "questions" ? <QuestionBank data={data} /> : <InterviewHome data={data} />}
+    {route.view === "questions" ? <QuestionBank data={data} />
+      : route.view === "jobs" ? <JobPrepView prepId={route.prepId} data={data} />
+      : <InterviewHome data={data} />}
   </section>;
 }
 

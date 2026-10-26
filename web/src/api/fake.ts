@@ -41,6 +41,7 @@ import { FakeLearning } from "./fakeLearning";
 import { FakeModels } from "./fakeModels";
 import { FakeVoice } from "./fakeVoice";
 import { FakeConnections } from "./fakeConnections";
+import { FakeJobPreps } from "./fakeJobPreps";
 import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
@@ -116,6 +117,7 @@ export class FakeServer {
   readonly modelSettings = new FakeModels();
   readonly voice = new FakeVoice();
   readonly connections = new FakeConnections();
+  readonly jobPreps = new FakeJobPreps();
   readonly ownerControls = new FakeOwnerControls(this);
   readonly materialWorkflows = new FakeMaterialWorkflows(this);
   profile: Profile;
@@ -303,6 +305,8 @@ export class FakeServer {
     if (voiceResponse) return voiceResponse;
     const connectionResponse = this.connections.route(method, path);
     if (connectionResponse) return connectionResponse;
+    const jobPrepResponse = this.jobPreps.route(method, path, body);
+    if (jobPrepResponse) return jobPrepResponse;
     const materialResponse = this.materialWorkflows.route(method, path, query, body);
     if (materialResponse) return materialResponse;
     const ownerResponse = this.ownerControls.route(method, path, query, body);

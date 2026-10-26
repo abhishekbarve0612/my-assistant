@@ -48,6 +48,7 @@ export type Route =
   | { area: "onboarding" }
   | { area: "inbox" }
   | { area: "interview"; view: "home" | "questions"; sessionId: null }
+  | { area: "interview"; view: "jobs"; sessionId: null; prepId: string | null }
   | { area: "interview"; view: "session"; sessionId: string }
   | { area: "dsa"; threadId: string | null }
   | { area: "settings" }
@@ -72,6 +73,7 @@ export function parseRoute(path: string): Route {
       return { area: "library", noteId: second === "notes" && third ? third : null, folderId: second === "folders" && third ? third : null };
     case "interview":
       if (second === "questions") return { area: "interview", view: "questions", sessionId: null };
+      if (second === "jobs") return { area: "interview", view: "jobs", sessionId: null, prepId: third ?? null };
       if (second === "sessions" && third) return { area: "interview", view: "session", sessionId: third };
       return { area: "interview", view: "home", sessionId: null };
     case "dsa":
@@ -101,6 +103,8 @@ export const paths = {
   interview: "/interview",
   questions: "/interview/questions",
   interviewSession: (id: string) => `/interview/sessions/${encodeURIComponent(id)}`,
+  jobPreps: "/interview/jobs",
+  jobPrep: (id: string) => `/interview/jobs/${encodeURIComponent(id)}`,
 };
 
 /** An anchor that navigates in-app, keeping modified clicks (new tab, etc.) native. */

@@ -20,6 +20,7 @@ const loadSpeechSettings = () => import("./SpeechSettings");
 const loadCaptureSettings = () => import("./CaptureSettings");
 const loadMailSettings = () => import("./MailSettings");
 const loadConnectionsHealth = () => import("./ConnectionsHealth");
+const loadBackupSettings = () => import("./BackupSettings");
 const loadResearchSettings = () => import("./ResearchSettings");
 const loadDebriefSettings = () => import("../debrief/DebriefSettings");
 
@@ -44,7 +45,7 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
 const SETTING_SECTIONS = [
   ["settings-reply-name", "Your name"], ["settings-models", "Models"], ["settings-voice", "Voice"], ["settings-how-the-assistant-talks-to-you", "Preferences"],
   ["settings-editors", "Editors"], ["settings-daily-debrief", "Daily debrief"], ["settings-spending", "Spending"], ["settings-web-research", "Web research"], ["settings-source-folders", "Source folders"],
-  ["settings-connection-health", "Connection health"], ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"],
+  ["settings-connection-health", "Connection health"], ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"], ["settings-backups", "Backups"],
 ] as const;
 
 export function SettingsView({ providerMode, onDataChanged }: { providerMode: Health["provider_mode"]; onDataChanged?: () => void }) {
@@ -83,7 +84,8 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     <Section title="Gmail" intro="Bills, renewals, interviews and deadlines from one Gmail label become suggested to-dos. Only what was found is kept (with the line it came from), never the email itself."><DeferredPanel name="Gmail settings" load={loadMailSettings}>{({ MailSettings }) => <MailSettings />}</DeferredPanel></Section>
     <Section title="Capture from the browser" intro="A bookmarklet saves the page you're reading, or the text you selected, into a workspace as a source. Each browser gets its own capture key, which you can revoke here."><DeferredPanel name="capture settings" load={loadCaptureSettings}>{({ CaptureSettings }) => <CaptureSettings />}</DeferredPanel></Section>
     </SettingsGroup>
-    <SettingsGroup title="Data" description="Remembered facts, exports and deletion"><OwnerSettings onDataChanged={onDataChanged} /></SettingsGroup>
+    <SettingsGroup title="Data" description="Remembered facts, exports, deletion and nightly backups"><OwnerSettings onDataChanged={onDataChanged} />
+      <Section title="Backups" intro="A full copy of the database and files, made every night."><DeferredPanel name="backup settings" load={loadBackupSettings}>{({ BackupSettings }) => <BackupSettings />}</DeferredPanel></Section></SettingsGroup>
   </section>;
 }
 

@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     # Who push services can contact about this sender (the VAPID "sub" claim): a mailto: or
     # https: address. Defaults to the phone host's https address.
     push_contact: str | None = None
+    # Nightly backups (lifecycle/nightly.py): once a day at or after this local hour, into
+    # this folder (default <data_dir>/backups; an iCloud Drive folder keeps a copy off the
+    # Mac), keeping the newest `backup_keep`. "off" as the folder turns them off.
+    backup_dir: str | None = None
+    backup_hour: int = Field(default=3, ge=0, le=23)
+    backup_keep: int = Field(default=14, ge=1, le=365)
     # The built web app (`npm run build` in web/). Served at / when the folder exists.
     web_dist: Path = Path("web/dist")
     # Project tasks (practice/): where starter folders are made, one per task he takes. The
@@ -132,7 +138,7 @@ class Settings(BaseSettings):
         "primary_model", "conversation_model", "background_model", "light_model",
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
-        "openrouter_api_key", "brave_api_key", "searxng_url", "tavily_api_key",
+        "openrouter_api_key", "brave_api_key", "searxng_url", "tavily_api_key", "backup_dir",
         mode="before",
     )  # fmt: skip
     @classmethod

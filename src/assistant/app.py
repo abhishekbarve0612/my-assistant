@@ -11,7 +11,6 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # Feature modules register job handlers and cross-module hooks when imported.
 from assistant import features  # noqa: F401
-from assistant.connections import routes as connection_routes
 from assistant.agent import jobs as agent_jobs
 from assistant.agent import model_routes
 from assistant.agent.catalog import Catalog
@@ -33,6 +32,7 @@ from assistant.companion import routes as companion_routes
 from assistant.companion.push import PushChannel, build_push
 from assistant.companion.summary import EveningSummaries
 from assistant.config import Settings
+from assistant.connections import routes as connection_routes
 from assistant.continuity import routes as continuity_routes
 from assistant.continuity.memory import MemoryService
 from assistant.continuity.profile import ProfileService

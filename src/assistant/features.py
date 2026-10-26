@@ -43,6 +43,7 @@ from assistant.library import review
 from assistant.library.blobs import BlobStore
 from assistant.library.service import note_ref_available
 from assistant.lifecycle import export as _export  # noqa: F401 - registers the export job
+from assistant.lifecycle import nightly
 from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mail import jobs as mail_jobs
 from assistant.mail.service import build_mail
@@ -256,6 +257,16 @@ def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
 
 
 register_periodic("lifecycle.sweep_orphan_blobs", 24 * 60 * 60, _sweep_orphan_blobs)
+
+
+def _nightly_backup(ctx: WorkerContext) -> None:
+    """Back up once a day at or after ASSISTANT_BACKUP_HOUR, keeping the newest few."""
+    now = ctx.clock.now()
+    if nightly.due(ctx.settings, now):
+        nightly.run(ctx.settings, now)
+
+
+register_periodic("lifecycle.nightly_backup", 10 * 60, _nightly_backup)
 
 # With a live model, the bookmark policy writes session bookmarks; the fallback stays for
 # demo mode and refused budgets.

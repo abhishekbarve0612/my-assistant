@@ -15,6 +15,24 @@ live database row that a restore replaces.
 Copy backups somewhere other than the Mac (an external disk or your own cloud drive). They
 are not encrypted, so keep them where only you can read them.
 
+## Nightly backups
+
+The worker makes the same backup by itself once a day, at or after `ASSISTANT_BACKUP_HOUR`
+(default 3, local time). A Mac asleep then backs up when it next runs. They go to
+`ASSISTANT_BACKUP_DIR` (default `data/backups`), named `nightly-<time>.zip`, and the newest
+`ASSISTANT_BACKUP_KEEP` (default 14) are kept; backups you made by hand are never deleted.
+
+```sh
+# .env: keep a copy off the Mac in iCloud Drive
+ASSISTANT_BACKUP_DIR=~/Library/Mobile Documents/com~apple~CloudDocs/assistant-backups
+```
+
+`ASSISTANT_BACKUP_DIR=off` turns them off. Settings > Backups shows the folder, the last
+backup and its size, and has "Back up now"; Connection health shows a problem when the last
+one failed or none has been made for two days (`GET`/`POST /api/v1/maintenance/backups`).
+A backup is written under a temporary name and renamed when complete, so a slow cloud folder
+never holds a half-written file under a backup's name.
+
 ## Restore
 
 Stop the app (API and worker) first, then:

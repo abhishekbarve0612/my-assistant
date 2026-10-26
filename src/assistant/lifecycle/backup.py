@@ -40,12 +40,14 @@ def database_path(settings: Settings) -> Path:
     return settings.data_dir / "assistant.sqlite3"
 
 
-def create_backup(settings: Settings, label: str = "backup") -> Path:
-    """Write a backup zip to `<data_dir>/backups/` and return its path."""
+def create_backup(
+    settings: Settings, label: str = "backup", target_dir: Path | None = None
+) -> Path:
+    """Write a backup zip to `target_dir` (default `<data_dir>/backups/`) and return its path."""
     source = database_path(settings)
     if not source.exists():
         raise FileNotFoundError(f"no database at {source}")
-    target_dir = settings.data_dir / "backups"
+    target_dir = target_dir or settings.data_dir / "backups"
     target_dir.mkdir(parents=True, exist_ok=True)
     moment = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = target_dir / f"{label}-{moment}.zip"
@@ -85,7 +87,10 @@ def create_backup(settings: Settings, label: str = "backup") -> Path:
                 "files": files,
             }
             archive.writestr("manifest.json", json.dumps(manifest, indent=1, sort_keys=True))
-        shutil.move(partial, target)
+        # Move in under a temporary name, so a half-copied file (a slow cloud folder) never
+        # looks like a finished backup.
+        shutil.move(partial, target.with_suffix(".part"))
+        target.with_suffix(".part").replace(target)
     return target
 
 

@@ -64,6 +64,7 @@ class Connections:
                 self._push(conn, ctx),
                 _with_check(self._search(), checks),
                 self._editor(conn, ctx),
+                self._backup(),
             ]
         problems = sum(1 for item in items if item["state"] == "problem")
         return {
@@ -379,6 +380,26 @@ class Connections:
             "Paired." if row["used"] else "Paired, but no folder linked yet.",
             row["used"],
             link="/settings#settings-editors",
+        )
+
+    def _backup(self) -> dict:
+        from assistant.lifecycle import nightly
+
+        settings = self.ports.settings
+        state, summary = nightly.health(settings, self.clock.now())
+        info = nightly.state(settings)
+        return _item(
+            "backup",
+            "Nightly backup",
+            state,
+            summary,
+            info["last_at"],
+            info["last_error_at"],
+            info["last_error"],
+            fix="Check the backup folder exists and has space, then use Back up now."
+            if state == "problem"
+            else "Set ASSISTANT_BACKUP_DIR to a folder, or leave it unset for data/backups.",
+            link="/settings#settings-backups",
         )
 
     # Tests

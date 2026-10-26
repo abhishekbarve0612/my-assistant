@@ -303,3 +303,31 @@ def test_feedback_through_the_api(app, services, ctx, workspace, questions, cloc
         with pytest.raises(DomainError):
             services.interview_feedback.dispute_score(ctx, "nope", "x", "d2")
     asyncio.run(services.conversations.aclose())
+
+
+def test_feedback_is_told_which_answers_were_spoken(
+    services, app, ctx, workspace, questions, clock, models
+):
+    session = interview(services, app, ctx, workspace)
+    services.interviews.next_question(ctx, session["id"], "n1")
+    say(app, ctx, session, "so um slow and fast pointers and when fast ends slow is the middle")
+    with app.state.db.write() as conn:
+        # The second answer came from live voice mode.
+        conn.execute(
+            "UPDATE turns SET spoken = 1 WHERE id = (SELECT turn_id FROM messages"
+            " WHERE text LIKE 'so um%')"
+        )
+    services.interviews.end(ctx, session["id"], "e1")
+    model = live(
+        app, clock, ctx, models,
+        {"questions": [
+            scores(questions[0], [3, 3, 2, 2, 3], "flipping each next pointer"),
+            scores(questions[1], [4, 4, 3, 3, 4], "slow is the middle"),
+        ]},
+    )  # fmt: skip
+    services.interview_feedback.enqueue_due(ctx)
+    run_jobs(services)
+    prompt = model.requests[0].messages[0].content[0]["text"]
+    first, second = prompt.split('number="2"')
+    assert "speech-to-text" not in first
+    assert "speech-to-text" in second

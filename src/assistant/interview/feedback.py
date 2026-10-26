@@ -305,7 +305,8 @@ def _questions(
         "SELECT * FROM interview_events WHERE session_id = ? ORDER BY id", (session["id"],)
     ).fetchall()
     messages = conn.execute(
-        "SELECT ordinal, role, text FROM messages WHERE thread_id = ? ORDER BY ordinal",
+        "SELECT m.ordinal, m.role, m.text, t.spoken FROM messages m"
+        " LEFT JOIN turns t ON t.id = m.turn_id WHERE m.thread_id = ? ORDER BY m.ordinal",
         (session["thread_id"],),
     ).fetchall()
     items = []
@@ -344,6 +345,8 @@ def _questions(
                     ("Owner" if m["role"] == "user" else "Interviewer", m["text"]) for m in lines
                 ],
                 "answer": "\n\n".join(m["text"] for m in lines if m["role"] == "user"),
+                # Answered aloud in live voice mode: the answer is a speech-to-text transcript.
+                "spoken": any(m["role"] == "user" and m["spoken"] for m in lines),
                 "help": {
                     "hints": sum(1 for e in mine if e["kind"] == "hint"),
                     "clarifications": sum(1 for e in mine if e["kind"] == "clarification"),
@@ -352,6 +355,13 @@ def _questions(
             }
         )
     return items
+
+
+SPOKEN_NOTE = (
+    "The owner answered aloud; their lines are a speech-to-text transcript. Don't score"
+    " transcription slips, missing punctuation or filler words. Judge the substance, and"
+    " how clearly they explained it out loud."
+)
 
 
 def _help_line(help_: dict) -> str:
@@ -379,6 +389,8 @@ def _message(
         if item["reference_notes"]:
             lines.append(f"Reference notes (for judging only): {item['reference_notes']}")
         lines.append(_help_line(item["help"]))
+        if item.get("spoken"):
+            lines.append(SPOKEN_NOTE)
         lines.append("Transcript:\n" + transcript[-MAX_TRANSCRIPT:])
         lines.append("</question>")
         parts.append("\n".join(lines))

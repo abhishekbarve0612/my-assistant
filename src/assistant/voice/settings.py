@@ -1,4 +1,4 @@
-"""The owner's voice preferences (migration 901)."""
+"""The owner's voice preferences (migrations 901 and 1110)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,22 @@ from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import OwnerContext
 from assistant.core.db import Database
 
-DEFAULTS = {"enabled": False, "voice": None, "speed": 1.0, "auto_read": False, "language": None}
+DEFAULTS = {
+    "enabled": False,
+    "voice": None,
+    "speed": 1.0,
+    "auto_read": False,
+    "language": None,
+    # Live voice mode: the pause that ends the owner's turn, the quiet that turns live mode
+    # off (longer in interviews, where thinking out loud has gaps), and whether speaking over
+    # a reply interrupts it.
+    "live_pause_ms": 1400,
+    "live_idle_seconds": 35,
+    "live_interview_idle_seconds": 90,
+    "live_interrupt": True,
+}
+COLUMNS = tuple(DEFAULTS)
+FLAGS = {"enabled", "auto_read", "live_interrupt"}
 
 
 class VoiceSettings:
@@ -17,33 +32,22 @@ class VoiceSettings:
     def get(self, ctx: OwnerContext) -> dict:
         with self.db.read() as conn:
             row = conn.execute(
-                "SELECT enabled, voice, speed, auto_read, language FROM voice_settings"
-                " WHERE owner_id = ?",
+                f"SELECT {', '.join(COLUMNS)} FROM voice_settings WHERE owner_id = ?",
                 (ctx.owner_id,),
             ).fetchone()
         if row is None:
             return dict(DEFAULTS)
-        return {
-            "enabled": bool(row["enabled"]),
-            "voice": row["voice"],
-            "speed": row["speed"],
-            "auto_read": bool(row["auto_read"]),
-            "language": row["language"],
-        }
+        return {name: bool(row[name]) if name in FLAGS else row[name] for name in COLUMNS}
 
     def update(self, ctx: OwnerContext, changes: dict) -> dict:
         merged = {**self.get(ctx), **changes}
+        values = [int(merged[n]) if n in FLAGS else merged[n] for n in COLUMNS]
+        updates = ", ".join(f"{n} = excluded.{n}" for n in COLUMNS)
         with self.db.write() as conn:
             conn.execute(
-                "INSERT INTO voice_settings (owner_id, enabled, voice, speed, auto_read,"
-                " language, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT(owner_id) DO UPDATE SET enabled = excluded.enabled,"
-                " voice = excluded.voice, speed = excluded.speed,"
-                " auto_read = excluded.auto_read, language = excluded.language,"
-                " updated_at = excluded.updated_at",
-                (
-                    ctx.owner_id, int(merged["enabled"]), merged["voice"], merged["speed"],
-                    int(merged["auto_read"]), merged["language"], stamp(self.clock.now()),
-                ),
-            )  # fmt: skip
+                f"INSERT INTO voice_settings (owner_id, {', '.join(COLUMNS)}, updated_at)"
+                f" VALUES (?, {', '.join('?' for _ in COLUMNS)}, ?)"
+                f" ON CONFLICT(owner_id) DO UPDATE SET {updates}, updated_at = excluded.updated_at",
+                (ctx.owner_id, *values, stamp(self.clock.now())),
+            )
         return merged

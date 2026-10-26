@@ -19,7 +19,7 @@ it("reads a reply only when asked and keeps code and URLs out of speech", async 
   const browser = browserSpeech(); const user = userEvent.setup();
   const { fake } = renderApp("/", {}, (fake) => {
     const { workspace, thread } = seedThread(fake);
-    fake.voice.settings = { enabled: true, auto_read: true, voice: null, speed: 1.25, language: "hi" };
+    fake.voice.settings = { ...fake.voice.settings, enabled: true, auto_read: true, voice: null, speed: 1.25, language: "hi" };
     fake.addMessage(thread.id, "assistant", "# A mutex\n\nA **lock**. [Reference](https://example.test).\n\n```java\nsecretCode();\n```", "tutor");
     return `/workspaces/${workspace.id}/threads/${thread.id}`;
   });

@@ -1934,6 +1934,18 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE mail_links ADD COLUMN problem_at TEXT
         """,
     ),
+    (
+        # Live voice mode: turns the owner spoke, and how the live loop listens (voice/live).
+        1110,
+        """
+        ALTER TABLE turns ADD COLUMN spoken INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE voice_settings ADD COLUMN live_pause_ms INTEGER NOT NULL DEFAULT 1400;
+        ALTER TABLE voice_settings ADD COLUMN live_idle_seconds INTEGER NOT NULL DEFAULT 35;
+        ALTER TABLE voice_settings ADD COLUMN live_interview_idle_seconds INTEGER NOT NULL
+            DEFAULT 90;
+        ALTER TABLE voice_settings ADD COLUMN live_interrupt INTEGER NOT NULL DEFAULT 1
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -1,7 +1,13 @@
 import { request, UNAUTHENTICATED } from "./client";
 import { ApiError } from "./errors";
 
-export interface VoicePreferences { enabled: boolean; voice: string | null; speed: number; auto_read: boolean; language: string | null }
+export interface VoicePreferences {
+  enabled: boolean; voice: string | null; speed: number; auto_read: boolean; language: string | null;
+  /** Live voice mode: the pause that ends a spoken turn, the quiet that ends live mode, and speaking over a reply. */
+  live_pause_ms: number; live_idle_seconds: number; live_interview_idle_seconds: number; live_interrupt: boolean;
+}
+export const LIVE_DEFAULTS = { live_pause_ms: 1400, live_idle_seconds: 35, live_interview_idle_seconds: 90, live_interrupt: true } as const;
+const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 export interface VoiceStatus { server: { configured: boolean; reachable: boolean; voices: { id: string; label: string }[]; fallback: "browser" | null }; settings: VoicePreferences }
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 function invalid(): never { throw new ApiError({ code: "voice_contract", message: "The voice response could not be read. Reload voice settings and try again." }); }
@@ -9,7 +15,11 @@ function preferences(value: unknown): VoicePreferences {
   const data = record(value);
   if (!data || typeof data.enabled !== "boolean" || typeof data.auto_read !== "boolean" || typeof data.speed !== "number" || !Number.isFinite(data.speed) || data.speed < .5 || data.speed > 2
     || !(data.voice === null || typeof data.voice === "string") || !(data.language === null || typeof data.language === "string")) return invalid();
-  return { enabled: data.enabled, voice: data.voice as string | null, speed: data.speed, auto_read: data.auto_read, language: data.language as string | null };
+  // A server from before live voice mode has no live settings: use the defaults.
+  const live = { ...LIVE_DEFAULTS, ...Object.fromEntries(Object.keys(LIVE_DEFAULTS).filter((key) => key in data).map((key) => [key, data[key]])) };
+  if (!whole(live.live_pause_ms, 600, 5000) || !whole(live.live_idle_seconds, 10, 600) || !whole(live.live_interview_idle_seconds, 10, 900) || typeof live.live_interrupt !== "boolean") return invalid();
+  return { enabled: data.enabled, voice: data.voice as string | null, speed: data.speed, auto_read: data.auto_read, language: data.language as string | null,
+    live_pause_ms: live.live_pause_ms, live_idle_seconds: live.live_idle_seconds, live_interview_idle_seconds: live.live_interview_idle_seconds, live_interrupt: live.live_interrupt };
 }
 export async function getVoiceStatus(signal?: AbortSignal): Promise<VoiceStatus> {
   const data = record(await request<unknown>("GET", "/voice", undefined, signal));
@@ -45,12 +55,14 @@ export async function speakReply(text: string, settings: VoicePreferences, signa
   if (!audio.size || !audio.type.startsWith("audio/")) throw new ApiError({ code: "voice_failed", message: "The speech service did not return playable audio." });
   return audio;
 }
-export async function transcribeAudio(audio: Blob, language: string | null, signal?: AbortSignal): Promise<string> {
+/** `prompt` lists words the speech may contain, for servers that take a vocabulary hint. */
+export async function transcribeAudio(audio: Blob, language: string | null, signal?: AbortSignal, prompt?: string): Promise<string> {
   if (!audio.size || audio.size > 25 * 1024 * 1024) throw new ApiError({ code: "too_large", message: "Record a shorter message, up to 25 MB." });
   const form = new FormData();
   const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : audio.type.includes("wav") ? "wav" : "webm";
   form.append("audio", audio, `speech.${extension}`);
   if (language) form.append("language", language);
+  if (prompt?.trim()) form.append("prompt", prompt.trim().slice(-600));
   const data = record(await (await audioRequest("transcribe", form, false, signal)).json());
   if (!data || typeof data.text !== "string") return invalid();
   return data.text.trim();

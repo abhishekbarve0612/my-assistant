@@ -1,8 +1,8 @@
-import type { VoicePreferences, VoiceStatus } from "./voice";
+import { LIVE_DEFAULTS, type VoicePreferences, type VoiceStatus } from "./voice";
 
 /** Isolated fixtures for voice controls; live audio always comes from the actual backend. */
 export class FakeVoice {
-  settings: VoicePreferences = { enabled: false, voice: null, speed: 1, auto_read: false, language: null };
+  settings: VoicePreferences = { enabled: false, voice: null, speed: 1, auto_read: false, language: null, ...LIVE_DEFAULTS };
   server: VoiceStatus["server"] = { configured: false, reachable: false, voices: [], fallback: "browser" };
   transcript = "An example spoken draft";
   route(method: string, path: string, body: Record<string, unknown> | null): Response | null {

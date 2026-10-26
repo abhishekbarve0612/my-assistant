@@ -37,7 +37,7 @@ from assistant.agent.contracts import (
 )
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.policies import for_role, reply_tokens
-from assistant.agent.prompts import prompt, volatile_text
+from assistant.agent.prompts import prompt, spoken_text, volatile_text
 from assistant.conversations import events
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
@@ -136,15 +136,17 @@ class ConversationService:
         message: str,
         request_id: str,
         role: str | None = None,
+        spoken: bool = False,
     ) -> dict:
-        """Create the turn and start its reply. Must be called on the running event loop."""
+        """Create the turn and start its reply. Must be called on the running event loop.
+        A `spoken` turn came from live voice mode, and its reply is read aloud."""
         loop = asyncio.get_running_loop()
         text = message.strip()
         if not text or len(text) > MAX_MESSAGE_CHARS:
             raise DomainError("invalid", f"A message needs 1 to {MAX_MESSAGE_CHARS} characters.")
         if role is not None and role not in get_args(ThreadRole):
             raise DomainError("invalid", f"Unknown role: {role}.")
-        payload = {"thread_id": thread_id, "text": text, "role": role}
+        payload = {"thread_id": thread_id, "text": text, "role": role, "spoken": spoken}
         created = False
 
         def mutation(conn: sqlite3.Connection) -> dict:
@@ -168,8 +170,8 @@ class ConversationService:
             turn_id, message_id = uuid.uuid4().hex, uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
-                " state, study_session_id, user_message_id, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
+                " state, study_session_id, user_message_id, spoken, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)",
                 (
                     turn_id,
                     ctx.owner_id,
@@ -179,6 +181,7 @@ class ConversationService:
                     role or thread["role"],
                     session_id,
                     message_id,
+                    int(spoken),
                     now,
                 ),
             )
@@ -478,6 +481,7 @@ class TurnHandle:
         self._stop = service._stops.get(turn_id) or asyncio.Event()
         self._layers: tuple[str, str] | None = None
         self.user_message_id: str = turn["user_message_id"]
+        self.spoken: bool = bool(turn["spoken"])
 
     # State
 
@@ -609,6 +613,8 @@ class TurnHandle:
         system.append(SystemBlock(volatile_text(local_now), "volatile"))
         if volatile:
             system.append(SystemBlock(volatile, "volatile"))
+        if self.spoken:
+            system.append(SystemBlock(spoken_text(self.role), "volatile"))
         system += [SystemBlock(text, "volatile") for text in extra_volatile]
         return ModelRequest(
             system=system,

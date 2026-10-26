@@ -17,7 +17,7 @@ until you set up the phone (step 8), and no passphrase is needed while it stays 
 | 7. Google | Calendar reminders and Gmail suggestions | A Google Cloud project |
 | 8. Phone | The app on Android and iPhone | Tailscale |
 | 9. Optional extras | Free web search, source folders, capture extension or bookmarklet | See each |
-| 10. Voice | Read replies aloud, talk instead of typing | About 2 GB of disk |
+| 10. Voice | Read replies aloud, talk instead of typing, live voice | About 2 GB of disk |
 
 ## 1. Install and run
 
@@ -254,7 +254,7 @@ browser choose Set up the Chrome extension and paste the key in the extension's 
 `extension/README.md`. It works in Chrome, Edge, Brave and Arc; keep the bookmarklet for the
 phone.
 
-## 10. Voice: read aloud and push-to-talk
+## 10. Voice: read aloud, push-to-talk and live voice
 
 Voice runs on the Mac for free: Kokoro reads replies aloud and Whisper writes down what you
 say. One local server does both, and the phone uses it through the app, so audio never leaves
@@ -287,6 +287,16 @@ your devices. Without it, the app can still read aloud with the browser's own (f
 Read-aloud only, with no speech-to-text: [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)
 (`./start-gpu_mac.sh`, also on port 8880) works the same way; set
 `ASSISTANT_TTS_MODEL=kokoro`. The phone's keyboard dictation then covers talking.
+
+**Live voice.** With the speech server running and voice enabled, a waveform button appears
+next to the microphone in every chat: a hands-free conversation that listens, sends what you
+say when you pause, speaks the reply as it is written, and listens again. Say "stop listening"
+or press End; it also turns off after 35 seconds of quiet (90 in interviews). In an interview
+it reads each question aloud, and "next question", "a hint", "pause" and "repeat the question"
+work as spoken controls. Settings > Voice has the pause length, the quiet times, and whether
+speaking over a reply interrupts it. On speakers, if replies stop by themselves, the
+microphone is hearing them: use headphones, or turn interrupting off and tap Interrupt. On the
+phone, live voice stops when the screen locks or the app goes to the background.
 
 Hindi voices are `hf_alpha`, `hf_beta`, `hm_omega` and `hm_psi`. They haven't been tried with
 mlx-audio yet; if Hindi sounds wrong, tell me which server and voice you used. The API is in

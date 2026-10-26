@@ -18,6 +18,7 @@ const paths = {
   me: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
   inbox: <><path d="M3 13h5l1.5 3h5L16 13h5" /><path d="M5 5h14l2 8v6H3v-6Z" /></>,
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
+  live: <path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12M23 11v2" />,
   logout: <><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></>,
   thread: <><path d="M4 5h16v11H9l-5 4Z" /></>,
   pen: <><path d="m4 20 4-1 11-11-3-3L5 16Z" /><path d="m14 7 3 3" /></>,

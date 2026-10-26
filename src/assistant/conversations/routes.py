@@ -18,6 +18,8 @@ class StartTurn(BaseModel):
     text: str
     role: ThreadRole | None = None
     request_id: str = RequestId
+    # Said aloud in live voice mode: the reply is spoken back, so it is written to be heard.
+    spoken: bool = False
 
 
 class StopTurn(BaseModel):
@@ -39,7 +41,9 @@ def list_messages(thread_id: str, ctx: Owner, request: Request) -> dict:
 # Async routes: turns start on, and are woken from, the server's event loop.
 @router.post("/threads/{thread_id}/turns", status_code=201)
 async def start_turn(thread_id: str, body: StartTurn, ctx: Owner, request: Request) -> dict:
-    return conversations(request).start(ctx, thread_id, body.text, body.request_id, role=body.role)
+    return conversations(request).start(
+        ctx, thread_id, body.text, body.request_id, role=body.role, spoken=body.spoken
+    )
 
 
 @router.get("/turns/{turn_id}")

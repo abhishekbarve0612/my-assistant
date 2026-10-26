@@ -18,6 +18,10 @@ import { useRecordedInput } from "./useRecordedInput";
 import { useMicrophoneOwner } from "./useMicrophoneOwner";
 import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import { EditorLink } from "../editors/EditorLink";
+import { LivePanel } from "../voice/LivePanel";
+import { liveSupported } from "../voice/microphone";
+import type { LiveCommand } from "../voice/speakAsWritten";
+import { useLiveVoice, type LiveReply } from "../voice/useLiveVoice";
 import "./conversation-experience.css";
 
 export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
@@ -35,11 +39,21 @@ export const ROLE_LABELS: Record<ThreadRole, string> = {
 
 const MAX_MESSAGE = 8000;
 
+/** What a page adds to live voice mode in its conversation (the interview's question and commands). */
+export interface ConversationLive {
+  /** Words the speech may contain, to help transcription. */
+  vocabulary?: string;
+  /** Spoken commands beyond "stop listening"; true when handled. */
+  onCommand?: (command: LiveCommand) => boolean | Promise<boolean>;
+  /** Read aloud once per key while live voice is on (the current interview question). */
+  announcement?: { key: string; text: string };
+}
+
 /**
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel }: {
+export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel, live }: {
   thread: Thread; providerMode: Health["provider_mode"]; closed?: string; sendLocked?: string; active?: boolean; onThreadsChanged?: () => void;
   fixedRole?: ThreadRole; afterMessage?: (item: ChatItem) => ReactNode; onTurnState?: (running: boolean) => void;
   sessionTools?: ReactNode;
@@ -48,6 +62,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   onMessageOrdinals?: (ordinals: string) => void;
   outcomesVisible?: boolean;
   headerActions?: ReactNode; contextLabel?: string;
+  live?: ConversationLive;
 }) {
   const turns = useTurns(thread.id);
   const [role, setRole] = useState<ThreadRole>(thread.role);
@@ -72,7 +87,38 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const voice = useReplySpeech(active);
   const recording = useRecordedInput(!!voice.data?.settings.enabled && voice.data.server.configured && voice.data.server.reachable && !voice.data.server.fallback,
     voice.data?.settings.language ?? null, (text) => setDraft((previous) => previous ? `${previous.trimEnd()} ${text}` : text));
-  const claimMicrophone = useMicrophoneOwner(`chat:${thread.id}`, () => { recording.cancel(); speech.cancel(); voice.stop(); });
+  const claimMicrophone = useMicrophoneOwner(`chat:${thread.id}`, () => { recording.cancel(); speech.cancel(); voice.stop(); liveVoice.end(); });
+  const interview = (fixedRole ?? thread.role) === "interviewer";
+  const latestReply = useMemo<LiveReply | null>(() => {
+    const item = [...(turns.items ?? [])].reverse().find((i) => i.role === "assistant");
+    return item ? { key: item.key, text: item.text, done: item.state !== "streaming" } : null;
+  }, [turns.items]);
+  const server = voice.data?.server;
+  const liveAvailable = !!voice.data?.settings.enabled && !!server?.configured && server.reachable && !server.fallback && liveSupported();
+  const liveVoice = useLiveVoice({
+    available: liveAvailable, active, closed, settings: voice.data?.settings ?? null, interview, latestReply,
+    send: (text) => { following.current = true; setAtLatest(true); return turns.send(text, fixedRole ?? role, true); },
+    stopReply: () => { void turns.stop(); },
+    vocabulary: live?.vocabulary,
+    onCommand: (command) => {
+      if (command === "repeat_question" && live?.announcement) { liveVoice.say(live.announcement.text); return true; }
+      return live?.onCommand?.(command) ?? false;
+    },
+    onUnsent: (text) => setDraft((previous) => previous ? `${previous.trimEnd()} ${text}` : text),
+  });
+  const startLive = () => {
+    claimMicrophone(); speech.cancel(); recording.cancel(); voice.stop();
+    following.current = true; setAtLatest(true);
+    void liveVoice.start();
+  };
+  // Live voice reads the interview's question once when it reaches it.
+  const announced = useRef(new Set<string>());
+  const announcement = live?.announcement;
+  useEffect(() => {
+    if (!announcement || liveVoice.phase !== "listening" || announced.current.has(announcement.key)) return;
+    announced.current.add(announcement.key);
+    liveVoice.say(announcement.text);
+  }, [announcement?.key, announcement?.text, liveVoice.phase, liveVoice.say]);
   useEffect(() => { if (!active || closed || sendLocked || turns.sending || turns.running) recording.cancel(); }, [active, closed, sendLocked, turns.sending, turns.running, recording.cancel]);
   useEffect(() => { if (recording.supported) speech.cancel(); }, [recording.supported, speech.cancel]);
   const streamingReplies = useRef(new Set<string>());
@@ -80,9 +126,9 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     for (const item of turns.items ?? []) {
       if (item.role !== "assistant") continue;
       if (item.state === "streaming") streamingReplies.current.add(item.key);
-      else if (streamingReplies.current.delete(item.key) && item.state === "complete" && voice.data?.settings.enabled && voice.data.settings.auto_read && active) void voice.play(item.key, item.text);
+      else if (streamingReplies.current.delete(item.key) && item.state === "complete" && voice.data?.settings.enabled && voice.data.settings.auto_read && active && !liveVoice.live) void voice.play(item.key, item.text);
     }
-  }, [turns.items, voice.data, voice.play, active]);
+  }, [turns.items, voice.data, voice.play, active, liveVoice.live]);
   useEffect(() => { if (turns.sending || turns.running) voice.stop(); }, [turns.sending, turns.running, voice.stop]);
   const tooLong = Array.from(draft).length > MAX_MESSAGE;
   const proposed = useProposedActions(thread.workspace_id, turns.items);
@@ -116,7 +162,6 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     // An interview thread answers only as the interviewer, and nothing else does.
     if (last?.answeredAs && last.answeredAs !== "interviewer" && thread.role !== "interviewer") setRole(last.answeredAs);
   }, [turns.items, thread.role, fixedRole]);
-  const interview = (fixedRole ?? thread.role) === "interviewer";
 
   const submit = async () => {
     if (!active || closed || sendLocked || !draft.trim() || tooLong) return;
@@ -188,9 +233,11 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     }}>Jump to latest</Button></div>}
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
 
-    {(voice.error || voice.notice) && <div className="voice-notices">
+    {(voice.error || voice.notice || liveVoice.error || liveVoice.notice) && <div className="voice-notices">
       {voice.error && <Notice notice={{ message: voice.error, action: { label: "Dismiss voice notice", run: voice.clearError } }} />}
+      {liveVoice.error && <Notice notice={{ message: liveVoice.error, action: { label: "Dismiss live voice notice", run: liveVoice.clearError } }} />}
       {voice.notice && <p className="voice-status muted" role="status">{voice.notice}</p>}
+      {liveVoice.notice && <p className="voice-status muted" role="status">{liveVoice.notice}</p>}
     </div>}
     {closed ? <div className="composer-closed"><p className="muted">{closed}</p>{turns.running && <Button variant="outline" onClick={() => void turns.stop()}>Stop reply</Button>}</div> : <div className="composer-area">
       {recording.error && <Notice notice={{ message: recording.error, action: { label: "Dismiss recording notice", run: recording.clearError } }} />}
@@ -198,7 +245,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
         {turns.notice.settingsLink && <> <Link to={turns.notice.settingsLink.to}>{turns.notice.settingsLink.label}</Link>.</>}
       </Notice>}
-      <form className="composer" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      {liveVoice.live ? <LivePanel live={liveVoice} interview={interview} interruptBySpeaking={voice.data?.settings.live_interrupt !== false} />
+      : <form className="composer" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className={`composer-input${tooLong ? " is-invalid" : ""}`}>
           <label htmlFor={`message-${thread.id}`} className="sr-only">Message</label>
           <textarea id={`message-${thread.id}`} ref={input} rows={1} value={draft} disabled={!!sendLocked} placeholder={interview ? "Answer the interviewer…" : `Message your ${ROLE_LABELS[fixedRole ?? role].toLowerCase()}…`}
@@ -208,6 +256,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
             : speech.supported && <Button type="button" className={`icon-button${speech.active ? " is-recording" : ""}`} aria-pressed={speech.active} aria-label={speech.active ? "Stop dictation" : "Dictate"} disabled={busy || !active} onClick={() => { claimMicrophone(); voice.stop(); speech.toggle(); }}>
             <Icon name="mic" />
           </Button>}
+          {liveAvailable && <Button type="button" className="icon-button live-button" aria-label="Start live voice" title="Live voice: talk hands-free" disabled={busy || !active || turns.items === null} onClick={startLive}><Icon name="live" /></Button>}
           {turns.running
             ? <Button type="button" variant="outline" className="stop-button" onClick={() => void turns.stop()}><Icon name="stop" size={18} />Stop</Button>
             : <Button type="submit" variant="primary" className="send-button" aria-label="Send" busy={turns.sending} disabled={!draft.trim() || tooLong || busy || turns.items === null || turns.loadError !== null}><Icon name="send" /></Button>}
@@ -216,8 +265,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
           {sendLocked ? <span role="status">{sendLocked}</span> : tooLong ? <span className="field-error">Use {MAX_MESSAGE.toLocaleString()} characters or fewer.</span>
             : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
         </p>
-      </form>
-      <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice">Voice settings</Link>
+      </form>}
+      <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : liveAvailable ? "Local voice · Live voice ready" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice">Voice settings</Link>
         {!voice.data && !voice.loading && <Button onClick={() => void voice.reload()}>Retry voice</Button>}
       </div>
       {recording.active && <p className="voice-status muted" role="status">{recording.status === "starting" ? "Opening microphone…" : recording.status === "recording" ? "Recording… Finish recording to add words to your draft." : "Transcribing… Your message will stay in the draft for review."}</p>}

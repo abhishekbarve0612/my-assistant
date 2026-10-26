@@ -1,5 +1,6 @@
 """Voice mode for the web app: read a reply aloud, write down what the owner said, and the
-owner's voice settings. Audio goes to and from the local speech server only."""
+owner's voice settings, including live voice mode's. Audio goes to and from the local speech
+server only."""
 
 from typing import Annotated, Literal
 
@@ -37,6 +38,11 @@ class PutVoiceSettings(BaseModel):
     auto_read: bool | None = None
     # An ISO 639-1 hint for speech to text ("en", "hi"); null lets the model detect it.
     language: str | None = Field(default=None, max_length=8)
+    # Live voice mode (see VoiceSettings.DEFAULTS).
+    live_pause_ms: int | None = Field(default=None, ge=600, le=5_000)
+    live_idle_seconds: int | None = Field(default=None, ge=10, le=600)
+    live_interview_idle_seconds: int | None = Field(default=None, ge=10, le=900)
+    live_interrupt: bool | None = None
 
 
 def _server(request: Request) -> SpeechServer:
@@ -57,6 +63,8 @@ async def voice_status(ctx: Owner, request: Request) -> dict:
 @router.put("/settings/voice")
 def put_voice_settings(body: PutVoiceSettings, ctx: Owner, request: Request) -> dict:
     changes = body.model_dump(exclude_unset=True)
+    # Only nullable fields may be cleared; a null elsewhere means "leave it".
+    changes = {k: v for k, v in changes.items() if v is not None or k in ("voice", "language")}
     return _settings(request).update(ctx, changes)
 
 
@@ -85,8 +93,12 @@ async def transcribe(
     request: Request,
     audio: Annotated[UploadFile, File()],
     language: Annotated[str | None, Form(max_length=8)] = None,
+    # Words the speech may contain (the topic, the last reply's terms), for servers that
+    # take a vocabulary prompt. Live voice mode sends it; servers without one ignore it.
+    prompt: Annotated[str | None, Form(max_length=600)] = None,
 ) -> dict:
-    """What the owner said, as text, for the web app to put in the message box."""
+    """What the owner said, as text, for the web app to put in the message box (or, in live
+    voice mode, to send as the owner's turn)."""
     data = await audio.read(MAX_AUDIO_BYTES + 1)
     if len(data) > MAX_AUDIO_BYTES:
         raise DomainError("too_large", "That recording is too long.")
@@ -98,5 +110,6 @@ async def transcribe(
         audio.filename or "speech.webm",
         audio.content_type or "application/octet-stream",
         lang,
+        prompt=prompt,
     )
     return {"text": text}

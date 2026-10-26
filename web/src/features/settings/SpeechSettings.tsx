@@ -7,6 +7,11 @@ import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { useStoredDraft } from "../../drafts";
 import "./speech-settings.css";
 
+const LIVE_PAUSES = [1000, 1400, 2000, 3000];
+const LIVE_IDLE = [20, 35, 60, 120];
+const LIVE_INTERVIEW_IDLE = [60, 90, 120, 180];
+const seconds = (value: number) => value >= 60 && value % 60 === 0 ? `${value / 60} min` : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} s`;
+
 interface VoiceDraft { base: VoicePreferences; value: VoicePreferences }
 const isPreferences = (value: unknown): value is VoicePreferences => {
   if (!value || typeof value !== "object") return false;
@@ -115,6 +120,27 @@ export function SpeechSettings() {
           </select></Field>
           <label className="speech-toggle"><input type="checkbox" checked={form.auto_read} onChange={(event) => edit({ auto_read: event.target.checked })} />Read new replies automatically</label>
           <p className="muted">Automatic reading applies while voice features are enabled and the conversation is visible. Earlier replies are never read automatically.</p>
+          <fieldset className="speech-live" disabled={!local}>
+            <legend>Live voice</legend>
+            <p className="muted">{local ? "A hands-free conversation: it listens, sends what you say when you pause, and speaks the reply as it is written."
+              : "Live voice needs the local speech server (setup step 10), because it writes down what you say on this Mac."}</p>
+            <div className="field-row">
+              <Field label="Pause that ends your turn" hint="Interviews wait at least 2.2 seconds."><select value={form.live_pause_ms} onChange={(event) => edit({ live_pause_ms: Number(event.target.value) })}>
+                {!LIVE_PAUSES.includes(form.live_pause_ms) && <option value={form.live_pause_ms}>{seconds(form.live_pause_ms / 1000)} (saved)</option>}
+                {LIVE_PAUSES.map((ms) => <option key={ms} value={ms}>{seconds(ms / 1000)}{ms === 1400 ? " · Default" : ""}</option>)}
+              </select></Field>
+              <Field label="Turn off after quiet" hint="Counts only while it is listening."><select value={form.live_idle_seconds} onChange={(event) => edit({ live_idle_seconds: Number(event.target.value) })}>
+                {!LIVE_IDLE.includes(form.live_idle_seconds) && <option value={form.live_idle_seconds}>{seconds(form.live_idle_seconds)} (saved)</option>}
+                {LIVE_IDLE.map((s) => <option key={s} value={s}>{seconds(s)}{s === 35 ? " · Default" : ""}</option>)}
+              </select></Field>
+              <Field label="In interviews, turn off after"><select value={form.live_interview_idle_seconds} onChange={(event) => edit({ live_interview_idle_seconds: Number(event.target.value) })}>
+                {!LIVE_INTERVIEW_IDLE.includes(form.live_interview_idle_seconds) && <option value={form.live_interview_idle_seconds}>{seconds(form.live_interview_idle_seconds)} (saved)</option>}
+                {LIVE_INTERVIEW_IDLE.map((s) => <option key={s} value={s}>{seconds(s)}{s === 90 ? " · Default" : ""}</option>)}
+              </select></Field>
+            </div>
+            <label className="speech-toggle"><input type="checkbox" checked={form.live_interrupt} onChange={(event) => edit({ live_interrupt: event.target.checked })} />Interrupt a reply by speaking over it</label>
+            <p className="muted">If replies stop by themselves on speakers, the microphone is hearing them: use headphones or turn this off and tap Interrupt instead.</p>
+          </fieldset>
           <div className="form-actions"><Button type="submit" variant="primary" busy={saving} disabled={!dirty}>Save voice settings</Button>
             {dirty && <Button variant="outline" onClick={() => { setForm(data.settings); draft.clear(); setNotice(null); setStatus(""); }}>Discard voice changes</Button>}
             <span className="save-status" role="status">{status || (dirty ? "Unsaved voice changes" : "")}</span>

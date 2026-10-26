@@ -1,4 +1,4 @@
-"""Voice mode, phase 1: push-to-talk.
+"""Voice mode: push-to-talk (phase 1) and live voice mode (phase 2).
 
 The owner speaks, a local speech-to-text model writes it down, the assistant answers as
 usual, and a local text-to-speech model reads the answer aloud. Both run in a speech server
@@ -6,6 +6,11 @@ on the Mac that speaks OpenAI's audio API (`/v1/audio/speech` and
 `/v1/audio/transcriptions`): mlx-audio's server (Kokoro and Whisper on Apple Silicon) or
 Kokoro-FastAPI. Nothing is paid and no audio leaves the Mac. With no server, the app says
 so, and the web app can fall back to the browser's own speech.
+
+Live voice mode (phase 2) is a loop in the web app built on the same two calls: it listens,
+sends a clip when the owner pauses, and speaks the reply sentence by sentence while it is
+still being written. The only server-side parts are the turn's `spoken` flag (replies written
+to be heard) and the owner's live settings.
 
 Speech is not model work: it needs no budget and runs in demo mode too.
 """
@@ -160,12 +165,20 @@ class SpeechServer:
         return chunks()
 
     async def transcribe(
-        self, audio: bytes, filename: str, content_type: str, language: str | None
+        self,
+        audio: bytes,
+        filename: str,
+        content_type: str,
+        language: str | None,
+        *,
+        prompt: str | None = None,
     ) -> str:
         self._require()
         data = {"model": self.config.stt_model, "response_format": "json"}
         if language:
             data["language"] = language
+        if prompt and prompt.strip():
+            data["prompt"] = prompt.strip()
         try:
             response = await self._http().post(
                 "audio/transcriptions",

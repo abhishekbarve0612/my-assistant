@@ -5,7 +5,7 @@ import { Link, paths } from "../../router";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
-import { ConversationView } from "../conversation/ConversationView";
+import { ConversationView, type ConversationLive } from "../conversation/ConversationView";
 import { EditorLink } from "../editors/EditorLink";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { KIND_TITLES } from "./kinds";
@@ -138,6 +138,19 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     <div className="interview-tools-content">{interviewTools}</div>
   </details>;
 
+  // Spoken interviews: live voice reads each question aloud and takes spoken controls.
+  const spoken: ConversationLive | undefined = running ? {
+    vocabulary: [KIND_TITLES[session.kind], session.topic, session.question?.text].filter(Boolean).join(". "),
+    announcement: session.question ? { key: `${session.id}:${session.question.id}`, text: `Question ${session.question_number}. ${session.question.text}` } : undefined,
+    onCommand: async (command) => {
+      if (command === "next") { await act("next"); return true; }
+      if (command === "pause") { await act("pause"); return true; }
+      // The hint is recorded, then the request itself is sent so the interviewer gives it.
+      if (command === "hint" && session.hint_policy !== "none") await act("hint");
+      return false;
+    },
+  } : undefined;
+
   return <section ref={pane} className={`page interview-session${live ? " is-live" : ""}`} aria-label={`${KIND_TITLES[session.kind]} interview`}>
     <header className="interview-bar">
       <div className="interview-bar-title">
@@ -157,8 +170,8 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     {session.state === "paused" && <p className="muted">The clock is stopped. Resume when you're ready; messages wait until then.</p>}
     {!live && <p className="muted" role="status">{endText(session)}</p>}
     <div className="interview-conversation">
-      <ConversationView key={thread.id} thread={thread} providerMode={mode} sessionTools={sessionTools}
-        emptyState={live ? <EmptyState title="Answer in your own words">Use the question above. Ask for clarification if you need it.</EmptyState> : undefined}
+      <ConversationView key={thread.id} thread={thread} providerMode={mode} sessionTools={sessionTools} live={spoken}
+        emptyState={live ? <EmptyState title="Answer in your own words">Use the question above. Ask for clarification if you need it. To answer out loud, start live voice beside the message box.</EmptyState> : undefined}
         outcomesVisible={session.state === "ended" || session.mode === "practice"}
         closed={session.state === "ended" ? "The interview has ended, so its conversation is read-only." : session.state === "paused" ? "The interview is paused. Resume to continue your answer; your draft is kept." : undefined} />
     </div>

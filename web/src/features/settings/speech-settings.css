@@ -5,3 +5,7 @@
 .speech-toggle input { width: 18px; height: 18px; flex: none; accent-color: var(--focus); }
 .speech-fields > .muted { font-size: 13px; line-height: 1.7; }
 .speech-settings > h2 { scroll-margin-top: var(--space-5); }
+.speech-live { border: 1px solid var(--line); border-radius: var(--radius-control); margin: 0; padding: var(--space-4); min-width: 0; display: grid; gap: var(--space-3); }
+.speech-live legend { padding-inline: var(--space-2); font-weight: 600; font-size: 14px; }
+.speech-live > .muted { margin: 0; font-size: 13px; line-height: 1.7; }
+.speech-live[disabled] { opacity: .7; }

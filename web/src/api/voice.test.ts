@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getVoiceStatus, saveVoiceSettings, speakReply, transcribeAudio } from "./voice";
+import { LIVE_DEFAULTS, getVoiceStatus, saveVoiceSettings, speakReply, transcribeAudio } from "./voice";
 
 afterEach(() => vi.unstubAllGlobals());
+// An older server's settings, without live voice mode's: the defaults fill them in.
 const settings = { enabled: false, voice: null, speed: 1, auto_read: false, language: null };
+const full = { ...settings, ...LIVE_DEFAULTS };
 it("reads the documented voice server and settings", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ server: { configured: false, reachable: false, voices: [], fallback: "browser" }, settings })));
   expect(await getVoiceStatus()).toMatchObject({ settings, server: { fallback: "browser" } });
@@ -16,7 +18,7 @@ it("saves voice fields without changing model settings", async () => {
 it("reads audio as a blob with the mutation header", async () => {
   const fetcher = vi.fn().mockResolvedValue(new Response("MP3", { headers: { "Content-Type": "audio/mpeg" } }));
   vi.stubGlobal("fetch", fetcher);
-  expect((await speakReply("A reply", settings)).type).toBe("audio/mpeg");
+  expect((await speakReply("A reply", full)).type).toBe("audio/mpeg");
   expect(fetcher).toHaveBeenCalledWith("/api/v1/voice/speak", expect.objectContaining({ credentials: "same-origin", headers: expect.objectContaining({ "X-Assistant-Request": "1" }) }));
 });
 it("uploads one recording as multipart and returns its transcript", async () => {
@@ -31,7 +33,7 @@ it("uploads one recording as multipart and returns its transcript", async () => 
 });
 it("keeps the server's explicit browser fallback on speech failures", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ code: "voice_unavailable", message: "Speech is stopped.", details: { fallback: "browser" } }, { status: 503 })));
-  await expect(speakReply("Read", settings)).rejects.toMatchObject({ code: "voice_unavailable", details: { fallback: "browser" } });
+  await expect(speakReply("Read", full)).rejects.toMatchObject({ code: "voice_unavailable", details: { fallback: "browser" } });
 });
 it("rejects malformed settings rather than enabling voice by default", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ server: {}, settings: { enabled: "yes" } })));

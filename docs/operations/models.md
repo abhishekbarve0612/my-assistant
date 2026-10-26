@@ -106,6 +106,15 @@ Voice mode is free and local: a speech server on the Mac with OpenAI's audio API
 Push-to-talk is: record in the browser, `POST /voice/transcribe`, put the text in the message
 box (or send it), and `POST /voice/speak` with the reply when it completes.
 
+Live voice mode (phase 2, `web/src/features/voice/`) is a hands-free loop in the web app over
+the same two calls. It listens with the microphone, finds where you start and stop talking
+(no model needed), sends a 16 kHz WAV clip to `/voice/transcribe` when you pause, and starts
+the turn with `"spoken": true` (see below). It then speaks each finished sentence of the
+reply with `/voice/speak` while the reply is still streaming, and goes back to listening.
+While you talk it also transcribes the audio so far every couple of seconds, so your words
+show as you speak. It needs the local speech server; it is not offered with the browser
+fallback.
+
 ### `GET /api/v1/voice`
 
 ```json
@@ -116,7 +125,9 @@ box (or send it), and `POST /voice/speak` with the reply when it completes.
     "voices": [{"id": "af_heart", "label": "Heart (US English, female)"}],
     "fallback": null
   },
-  "settings": {"enabled": false, "voice": null, "speed": 1.0, "auto_read": false, "language": null}
+  "settings": {"enabled": false, "voice": null, "speed": 1.0, "auto_read": false, "language": null,
+               "live_pause_ms": 1400, "live_idle_seconds": 35,
+               "live_interview_idle_seconds": 90, "live_interrupt": true}
 }
 ```
 
@@ -127,7 +138,11 @@ box (or send it), and `POST /voice/speak` with the reply when it completes.
 
 Any of `enabled`, `voice` (a voice id; `null` uses `ASSISTANT_TTS_VOICE`), `speed` (0.5 to
 2.0), `auto_read` (read each reply when it completes) and `language` (`"en"`, `"hi"`, or
-`null` to detect). Fields left out keep their value. Returns the settings.
+`null` to detect). Live voice mode: `live_pause_ms` (600 to 5,000; the pause that ends your
+turn; interviews use at least 2,200), `live_idle_seconds` (10 to 600; quiet while listening
+that turns live voice off), `live_interview_idle_seconds` (10 to 900; the same in interviews)
+and `live_interrupt` (speaking over a reply stops it). Fields left out keep their value; a
+`null` clears only `voice` or `language`. Returns the settings.
 
 ### `POST /api/v1/voice/speak`
 
@@ -139,9 +154,20 @@ characters after cleaning (`413 too_large`): read a long reply in parts.
 
 ### `POST /api/v1/voice/transcribe`
 
-Multipart form: `audio` (the recording, for example `audio/webm` from `MediaRecorder`, at most
-25 MB) and an optional `language`. Returns `{"text": "..."}`.
+Multipart form: `audio` (the recording, for example `audio/webm` from `MediaRecorder` or
+`audio/wav` from live voice, at most 25 MB), an optional `language`, and an optional `prompt`
+(at most 600 characters of words the speech may contain, passed to servers that take a
+vocabulary hint; mlx-audio's Whisper currently ignores it). Returns `{"text": "..."}`.
 
 Errors for both: `409 voice_not_configured` (speech is off), `503 voice_unavailable` (the
 server isn't running), `502 voice_failed` (the server refused). The first two carry
 `details.fallback = "browser"`.
+
+### Spoken turns
+
+`POST /api/v1/threads/{id}/turns` takes `"spoken": true` for a message said in live voice
+mode. The reply's request then carries a volatile system block asking for a reply written to
+be heard (short, no lists or code, the message is a transcript); the interviewer gets its own
+version (`agent/prompts/spoken.md`, `spoken_interviewer.md`). The flag is kept on the turn
+(migration 1110, `turns.spoken`), and interview feedback is told which answers were spoken,
+so transcription slips and filler aren't scored.

@@ -3,11 +3,12 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "../../../testing";
+import { LIVE_DEFAULTS } from "../../../api/voice";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 function setup(local = true) {
   const { fake } = renderApp("/settings");
-  let saved = { enabled: false, voice: null as string | null, speed: 1, auto_read: false, language: null as string | null };
+  let saved = { enabled: false, voice: null as string | null, speed: 1, auto_read: false, language: null as string | null, ...LIVE_DEFAULTS };
   let fail = false;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).endsWith("/settings/voice")) {
@@ -31,7 +32,7 @@ it("saves voice, speed, language and automatic reading only after explicit submi
   expect(server.saved().enabled).toBe(false);
   await user.click(within(section).getByRole("button", { name: "Save voice settings" }));
   await within(section).findByText("Voice settings saved.");
-  expect(server.saved()).toEqual({ enabled: true, voice: "af_heart", speed: 1.25, auto_read: true, language: "hi" });
+  expect(server.saved()).toEqual({ enabled: true, voice: "af_heart", speed: 1.25, auto_read: true, language: "hi", ...LIVE_DEFAULTS });
 });
 it("keeps a refused voice selection available for correction", async () => {
   const user = userEvent.setup();
@@ -71,4 +72,23 @@ it("does not restore a voice draft over settings changed elsewhere", async () =>
   await user.click(screen.getByRole("link", { name: "Settings" }));
   expect((await screen.findByLabelText("Speaking speed") as HTMLSelectElement).value).toBe("0.75");
   await screen.findByText(/Saved voice settings changed elsewhere/);
+});
+
+it("saves live voice timing and interruption with the other voice settings", async () => {
+  const user = userEvent.setup();
+  const server = setup();
+  const section = await screen.findByRole("region", { name: "Voice" });
+  await user.selectOptions(await within(section).findByLabelText("Pause that ends your turn"), "2000");
+  await user.selectOptions(within(section).getByLabelText("Turn off after quiet"), "60");
+  await user.selectOptions(within(section).getByLabelText("In interviews, turn off after"), "120");
+  await user.click(within(section).getByLabelText("Interrupt a reply by speaking over it"));
+  await user.click(within(section).getByRole("button", { name: "Save voice settings" }));
+  await within(section).findByText("Voice settings saved.");
+  expect(server.saved()).toMatchObject({ live_pause_ms: 2000, live_idle_seconds: 60, live_interview_idle_seconds: 120, live_interrupt: false });
+});
+it("explains that live voice needs the local speech server", async () => {
+  setup(false);
+  const section = await screen.findByRole("region", { name: "Voice" });
+  expect(await within(section).findByText(/Live voice needs the local speech server/)).toBeTruthy();
+  expect((within(section).getByLabelText("Turn off after quiet")).matches(":disabled")).toBe(true);
 });

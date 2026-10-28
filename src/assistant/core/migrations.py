@@ -2032,7 +2032,13 @@ MIGRATIONS: list[tuple[int, str]] = [
             report_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
-        CREATE INDEX note_builds_note ON note_builds (note_id, created_at)
+        CREATE INDEX note_builds_note ON note_builds (note_id, created_at);
+        CREATE TABLE note_reads (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            note_id TEXT PRIMARY KEY REFERENCES library_nodes(id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL,
+            read_at TEXT NOT NULL
+        )
         """,
     ),
 ]

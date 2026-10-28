@@ -12,7 +12,7 @@ from assistant.jobs.worker import run_once
 from assistant.library.blobs import BlobStore
 from assistant.library.preview import sanitize
 from assistant.library.service import LibraryService
-from assistant.notes import engine, extractive, render, sketch, spec
+from assistant.notes import binder, engine, extractive, render, sketch, spec
 from assistant.notes.service import NotesService
 from assistant.sources.models import SourceInput
 from assistant.sources.service import SourceService
@@ -286,3 +286,67 @@ async def test_deleting_a_source_drops_the_points_read_from_it(db, clock, owner,
         conn.execute("DELETE FROM sources WHERE id = ?", (source.source_id,))
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM note_points").fetchone()[0] == 0
+
+
+# The binder
+
+BASICS = b"# Hash functions\n\nA hash function maps a key to a number in a fixed range quickly."
+
+
+async def made(owner, notes, jobs, source_id: str) -> str:
+    job = notes.make(owner, "workspace-a", [source_id], uuid.uuid4().hex)
+    assert await run_once(jobs, HANDLERS, "w1")
+    return jobs.get(owner, job.id).result["note_id"]
+
+
+def shape(db, note_id: str, **fields) -> None:
+    with db.write() as conn:
+        spec = json.loads(
+            conn.execute(
+                "SELECT spec_json FROM note_builds WHERE note_id = ?", (note_id,)
+            ).fetchone()[0]
+        )
+        spec.update(fields)
+        conn.execute(
+            "UPDATE note_builds SET spec_json = ? WHERE note_id = ?", (json.dumps(spec), note_id)
+        )
+
+
+async def test_the_binder_orders_links_and_merges_the_glossary(
+    db,
+    clock,
+    owner,
+    setup,
+    tmp_path,
+):
+    notes, jobs, library, source = setup
+    sources = SourceService(db, clock, library.blobs, data_dir=tmp_path / "appdata")
+    other = sources.ingest(
+        owner, "workspace-a", SourceInput("markdown", "basics.md", BASICS), uuid.uuid4().hex
+    )
+    ring = await made(owner, notes, jobs, source.source_id)
+    hashing = await made(owner, notes, jobs, other.source_id)
+    ring_terms = [{"term": "Ring", "meaning": "a circle"}, {"term": "Hash", "meaning": "a number"},
+                  {"term": "Bucket", "meaning": "a slot"}]  # fmt: skip
+    shape(db, ring, builds_on=["hash functions"], difficulty="hard", glossary=ring_terms)
+    shape(db, hashing, difficulty="easy", glossary=ring_terms[1:])
+    data = binder.binder(db, owner, "workspace-a")
+    assert [n["id"] for n in data["notes"]] == [hashing, ring]
+    assert {"from": hashing, "to": ring, "why": "builds on hash functions"} in data["links"]
+    hash_entry = next(g for g in data["glossary"] if g["term"] == "Hash")
+    assert set(hash_entry["notes"]) == {ring, hashing}
+    assert all(n["unread"] for n in data["notes"])
+    assert data["notes"][1]["recall"]["proposed"] >= 1
+    page = binder.page(data, "Binder")
+    assert "Unit map" in page and "Reading order" in page and "not read yet" in page
+
+
+async def test_reading_a_note_then_changing_it_shows_it_as_new(db, clock, owner, setup):
+    notes, jobs, library, source = setup
+    note = await made(owner, notes, jobs, source.source_id)
+    binder.mark_read(db, clock, owner, note)
+    first = binder.binder(db, owner, "workspace-a")["notes"][0]
+    assert not first["unread"] and not first["new_since_read"]
+    with db.write() as conn:
+        conn.execute("UPDATE library_nodes SET current_revision_id = 'newer' WHERE id = ?", (note,))
+    assert binder.binder(db, owner, "workspace-a")["notes"][0]["new_since_read"]

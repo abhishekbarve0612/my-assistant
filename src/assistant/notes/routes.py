@@ -9,8 +9,8 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from assistant.identity.routes import Owner
-from assistant.library.preview import SANDBOX_POLICY
-from assistant.notes import forms
+from assistant.library.preview import SANDBOX_POLICY, standard_page
+from assistant.notes import binder, forms
 from assistant.notes.service import NotesService
 
 RequestId = Field(min_length=1, max_length=128)
@@ -98,3 +98,24 @@ async def note_form(
     data = await asyncio.to_thread(forms.pdf, page)
     attachment = f'attachment; filename="{_filename(title, "pdf")}"'
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": attachment})
+
+
+@router.get("/workspaces/{workspace_id}/notes/binder")
+def get_binder(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    return binder.binder(request.app.state.db, ctx, workspace_id)
+
+
+@router.get("/workspaces/{workspace_id}/notes/binder/page")
+def binder_page(workspace_id: str, ctx: Owner, request: Request) -> Response:
+    data = binder.binder(request.app.state.db, ctx, workspace_id)
+    body = binder.page(data, "Your binder")
+    return Response(
+        standard_page("Binder", body),
+        media_type="text/html",
+        headers={"Content-Security-Policy": SANDBOX_POLICY},
+    )
+
+
+@router.post("/notes/{note_id}/read")
+def mark_read(note_id: str, ctx: Owner, request: Request) -> dict:
+    return binder.mark_read(request.app.state.db, request.app.state.clock, ctx, note_id)

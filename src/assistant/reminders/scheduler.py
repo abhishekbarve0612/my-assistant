@@ -41,6 +41,8 @@ log = logging.getLogger(__name__)
 
 # A reminder more than this late was missed (the Mac slept or the app was closed).
 GRACE = timedelta(minutes=10)
+# A catch-up item drops off this long after it first showed, so the card never turns into debt.
+CATCH_UP_KEEP = timedelta(days=2)
 HORIZON_DAYS = 7
 MAX_SNOOZE_MINUTES = 240
 ACTION_OPTIONS = ["shrink", "defer", "drop"]
@@ -179,7 +181,7 @@ class ReminderScheduler:
             ).fetchone()
             if missed:
                 items = json.loads(card["items_json"]) if card else []
-                items += [_card_item(Reminder.from_row(row)) for row in missed]
+                items += [_card_item(Reminder.from_row(row), now) for row in missed]
                 if card is None:
                     card_id = uuid.uuid4().hex
                     conn.execute(
@@ -200,6 +202,8 @@ class ReminderScheduler:
                 card = conn.execute(
                     "SELECT * FROM catch_up_cards WHERE id = ?", (card_id,)
                 ).fetchone()
+            if card is not None:
+                card = self._drop_stale(conn, card, now)
         if card is None:
             return None
         return {
@@ -207,6 +211,53 @@ class ReminderScheduler:
             "items": json.loads(card["items_json"]),
             "created_at": card["created_at"],
         }
+
+    @staticmethod
+    def _drop_stale(
+        conn: sqlite3.Connection, card: sqlite3.Row, now: datetime
+    ) -> sqlite3.Row | None:
+        """Leave out items shown for longer than CATCH_UP_KEEP; an emptied card is closed."""
+        items = json.loads(card["items_json"])
+        cutoff = now - CATCH_UP_KEEP
+        kept = [
+            item
+            for item in items
+            # Items saved before added_at existed age from the card's creation.
+            if datetime.fromisoformat(item.get("added_at") or card["created_at"]) >= cutoff
+        ]
+        if len(kept) == len(items):
+            return card
+        return _save_items(conn, card["id"], kept, now)
+
+    def dismiss_catch_up_item(
+        self, ctx: OwnerContext, card_id: str, reminder_id: str, request_id: str
+    ) -> dict:
+        """Take one item off the card for good; the last one closes the card."""
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = conn.execute(
+                "SELECT * FROM catch_up_cards WHERE id = ? AND owner_id = ?",
+                (card_id, ctx.owner_id),
+            ).fetchone()
+            if row is None:
+                raise DomainError("not_found", "That catch-up card was not found.")
+            items = json.loads(row["items_json"])
+            kept = [item for item in items if item["reminder_id"] != reminder_id]
+            if len(kept) == len(items):
+                raise DomainError("not_found", "That item is no longer on the card.")
+            _save_items(conn, card_id, kept, self.clock.now())
+            return {"id": card_id, "reminder_id": reminder_id, "dismissed": True}
+
+        with self.db.write() as conn:
+            return apply_once(
+                conn,
+                ctx,
+                request_id,
+                "reminders.dismiss_item",
+                {"card": card_id, "reminder": reminder_id},
+                mutation,
+                self.clock,
+            )
 
     def dismiss_catch_up(self, ctx: OwnerContext, card_id: str, request_id: str) -> dict:
         def mutation(conn: sqlite3.Connection) -> dict:
@@ -627,8 +678,26 @@ def _actions_delivered_on(
     return row[0]
 
 
-def _card_item(reminder: Reminder) -> dict:
+def _save_items(
+    conn: sqlite3.Connection, card_id: str, items: list[dict], now: datetime
+) -> sqlite3.Row | None:
+    """Write the card's items; with none left the card is closed and None returned."""
+    if items:
+        conn.execute(
+            "UPDATE catch_up_cards SET items_json = ? WHERE id = ?", (json.dumps(items), card_id)
+        )
+        return conn.execute("SELECT * FROM catch_up_cards WHERE id = ?", (card_id,)).fetchone()
+    conn.execute(
+        "UPDATE catch_up_cards SET items_json = '[]', dismissed_at = COALESCE(dismissed_at, ?)"
+        " WHERE id = ?",
+        (stamp(now), card_id),
+    )
+    return None
+
+
+def _card_item(reminder: Reminder, now: datetime) -> dict:
     return {
+        "added_at": stamp(now),
         "reminder_id": reminder.id,
         "target_kind": reminder.target_kind,
         "target_id": reminder.target_id,

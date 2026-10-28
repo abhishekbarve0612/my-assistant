@@ -75,6 +75,13 @@ def dismiss(card_id: str, body: RequestOnly, ctx: Owner, request: Request) -> di
     return reminders(request).dismiss_catch_up(ctx, card_id, body.request_id)
 
 
+@router.post("/reminders/catch-up/{card_id}/items/{reminder_id}/dismiss")
+def dismiss_item(
+    card_id: str, reminder_id: str, body: RequestOnly, ctx: Owner, request: Request
+) -> dict:
+    return reminders(request).dismiss_catch_up_item(ctx, card_id, reminder_id, body.request_id)
+
+
 @router.post("/reminders/{reminder_id}/snooze")
 def snooze(reminder_id: str, body: Snooze, ctx: Owner, request: Request) -> dict:
     return reminders(request).snooze(ctx, reminder_id, body.minutes, body.request_id).to_json()

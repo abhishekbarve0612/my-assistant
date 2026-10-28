@@ -240,6 +240,32 @@ def test_a_missed_reminder_never_nags(scheduler, coaching, owner, clock, spy):
     assert spy.delivered == []
 
 
+def test_catch_up_items_drop_off_after_two_days(scheduler, coaching, owner, clock, spy):
+    todo(coaching, owner, "Task", ist(22, 11), "t1")
+    scheduler.plan(owner, clock.now())
+    card = scheduler.tick(owner, at(clock, ist(22, 15)))["catch_up"]
+    assert card["items"][0]["added_at"]
+    assert scheduler.catch_up(owner, ist(24, 14))["id"] == card["id"]
+    # Two days after it first showed, the item and its card are gone; nothing is carried over.
+    assert scheduler.catch_up(owner, ist(24, 16)) is None
+    assert scheduler.catch_up(owner, ist(25, 9)) is None
+
+
+def test_dismissing_one_catch_up_item_sticks(scheduler, coaching, owner, clock, spy):
+    todo(coaching, owner, "First", ist(22, 11), "t1")
+    todo(coaching, owner, "Second", ist(22, 12), "t2")
+    scheduler.plan(owner, clock.now())
+    card = scheduler.tick(owner, at(clock, ist(22, 15)))["catch_up"]
+    first, second = (item["reminder_id"] for item in card["items"])
+    scheduler.dismiss_catch_up_item(owner, card["id"], first, "d1")
+    scheduler.dismiss_catch_up_item(owner, card["id"], first, "d1")  # same request, same result
+    assert [i["reminder_id"] for i in scheduler.catch_up(owner, clock.now())["items"]] == [second]
+    with pytest.raises(DomainError):
+        scheduler.dismiss_catch_up_item(owner, card["id"], first, "d2")
+    scheduler.dismiss_catch_up_item(owner, card["id"], second, "d3")
+    assert scheduler.catch_up(owner, clock.now()) is None
+
+
 def test_finished_todo_withdraws_its_reminder(scheduler, coaching, owner, clock, spy):
     item = todo(coaching, owner, "Task", ist(22, 11), "t1")
     scheduler.plan(owner, clock.now())

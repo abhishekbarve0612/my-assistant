@@ -41,17 +41,19 @@
 .learning-context .field { max-width: 660px; }
 .learning-activities > h2 { font-size: 20px; }
 .activity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
-[data-activity="logic"] { --activity-ink: var(--activity-logic-ink); --activity-surface: var(--activity-logic-surface); }
-[data-activity="conversation"] { --activity-ink: var(--activity-conversation-ink); --activity-surface: var(--activity-conversation-surface); }
-[data-activity="project"] { --activity-ink: var(--activity-project-ink); --activity-surface: var(--activity-project-surface); }
-[data-activity="lab"] { --activity-ink: var(--activity-lab-ink); --activity-surface: var(--activity-lab-surface); }
-[data-activity="workshop"] { --activity-ink: var(--activity-workshop-ink); --activity-surface: var(--activity-workshop-surface); }
+[data-activity="logic"] { --activity-ink: var(--activity-logic-ink); --activity-surface: var(--activity-logic-surface); --activity-action: var(--activity-logic-action); }
+[data-activity="conversation"] { --activity-ink: var(--activity-conversation-ink); --activity-surface: var(--activity-conversation-surface); --activity-action: var(--activity-conversation-action); }
+[data-activity="project"] { --activity-ink: var(--activity-project-ink); --activity-surface: var(--activity-project-surface); --activity-action: var(--activity-project-action); }
+[data-activity="lab"] { --activity-ink: var(--activity-lab-ink); --activity-surface: var(--activity-lab-surface); --activity-action: var(--activity-lab-action); }
+[data-activity="workshop"] { --activity-ink: var(--activity-workshop-ink); --activity-surface: var(--activity-workshop-surface); --activity-action: var(--activity-workshop-action); }
 .activity-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-5); }
+html[data-skin] .learning-page .activity-card { background: var(--activity-surface); color: var(--activity-ink); }
 .activity-heading { display: grid; gap: var(--space-3); }
-.activity-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-control); color: var(--activity-ink); background: var(--activity-surface); }
+.activity-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-control); color: var(--activity-ink); background: var(--activity-action); }
 .activity-heading h3 { font-size: 17px; font-weight: 600; line-height: 1.4; }
 .activity-card > p { font-size: 14px; line-height: 1.65; }
-.activity-card > .button { margin-top: auto; justify-content: space-between; width: 100%; text-align: left; }
+.activity-card > .button { margin-top: auto; justify-content: space-between; width: 100%; text-align: left; color: var(--activity-ink); background: var(--activity-action); border-color: var(--activity-ink); }
+.activity-card > .button:hover { color: var(--activity-ink); background: var(--activity-surface); border-color: var(--activity-ink); text-decoration: underline; }
 .activity-card > .button > svg { transform: rotate(-90deg); flex: none; }
 .learning-help { border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .learning-help summary { cursor: pointer; min-height: 44px; align-content: center; font-size: 14px; }
@@ -70,8 +72,8 @@
 .material-welcome .muted { color: var(--activity-logic-ink); }
 .studio .sources .save-status:empty { display: none; }
 
-/* Preset geometry stays intentional; accents do not turn open pages into boxes. */
-html[data-skin="vellum"] .activity-card, html[data-skin="atelier"] .activity-card { border-radius: 0; border-width: 0 0 1px; background: transparent; padding-inline: 0; }
+/* Open presets retain their rules and square geometry, with the owner's fuller soft tints. */
+html[data-skin="vellum"] .activity-card, html[data-skin="atelier"] .activity-card { border-radius: 0; border-width: 0 0 1px; padding-inline: var(--space-4); }
 html[data-skin="brutal"] .learning-context, html[data-skin="brutal"] .material-welcome { border: 2px solid var(--text); }
 html[data-skin="grid"] .learning-context { border-color: var(--control-line); }
 @media (min-width: 1200px) and (min-height: 700px) {

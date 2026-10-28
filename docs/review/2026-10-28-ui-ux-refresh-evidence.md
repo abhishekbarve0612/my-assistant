@@ -61,6 +61,12 @@ The tool's original spend ledger reported the following exact identities:
 
 Read-only account spend queries returned all three as sponsored with zero recorded charged microdollars. Conversion cost evidence is `legacy_unknown`; the draft's is `provider_reported`. This reports the returned charge records, not a guarantee about unsettled billing. Local alignment/closeout kits recorded no purchases. Raw account evidence stays in `/tmp/assistant-ui-ux-design-spend.json` and `/tmp/assistant-ui-ux-design-extra-spend.json`.
 
+## Soft-color follow-up
+
+The owner preferred the fuller pastel surfaces in reference images B and D. Activity cards now carry their category color across the complete surface, with a slightly deeper related fill for buttons and icon tiles and matching readable ink. Vellum and Atelier retain their ruled geometry with these soft fills. No interaction or route changed.
+
+Verification for this color-only follow-up: all 19 existing contrast/activity checks passed, including the added button-label/focus contrast assertions in all sixteen preset/mode combinations; production build passed with the same existing bundle warning. At 375×740, all sixteen rendered theme/mode states retained filled cards, five scoped action links and zero horizontal main overflow. The owner's Grid/Light appearance was restored after the check. Updated captures: `/tmp/assistant-pastel-desktop.jpg`, `/tmp/assistant-pastel-phone.jpg`; state evidence: `/tmp/assistant-pastel-matrix.json`. The earlier 614-test result above belongs to the preceding behavior implementation; the full suite was not rerun for this color-only change.
+
 ## Isolation and limits
 
 CodeGraph was initialized in this worktree with owner approval: 865 files. No index or data in the original checkout was rebuilt. Existing frontend dependencies are reused through an ignored directory link; no dependency was installed. The branch's ignore rule accepts both a dependency folder and link.

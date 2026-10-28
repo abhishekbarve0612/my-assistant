@@ -27,6 +27,8 @@
   --activity-project-ink: #845117; --activity-project-surface: #fff1d9;
   --activity-lab-ink: #21665f; --activity-lab-surface: #e5f4ef;
   --activity-workshop-ink: #616326; --activity-workshop-surface: #f2f2de;
+  --activity-logic-action: #d4e8f3; --activity-conversation-action: #dfe8cc;
+  --activity-project-action: #f7e2ba; --activity-lab-action: #cee9e1; --activity-workshop-action: #e6e8c5;
 }
 :root[data-mode="dark"], [data-skin][data-mode="dark"] {
   --paper: #181d17; --surface: #20271e; --text: #edf1e7; --muted: #bac5ae;
@@ -43,6 +45,8 @@
   --activity-project-ink: #efc180; --activity-project-surface: #382d1e;
   --activity-lab-ink: #a7dcd1; --activity-lab-surface: #19332f;
   --activity-workshop-ink: #d6daa0; --activity-workshop-surface: #30321c;
+  --activity-logic-action: #24465c; --activity-conversation-action: #3c4c28;
+  --activity-project-action: #504027; --activity-lab-action: #264b42; --activity-workshop-action: #474b29;
 }
 
 [data-skin="vellum"] {

@@ -31,6 +31,9 @@ for (const theme of THEMES) for (const mode of ["light", "dark"]) {
       expect(contrast(tokens[`activity-${category}-ink`], surface), `${category} label`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(tokens.text, surface), `${category} body`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(tokens.focus, surface), `${category} focus`).toBeGreaterThanOrEqual(3);
+      const action = tokens[`activity-${category}-action`];
+      expect(contrast(tokens[`activity-${category}-ink`], action), `${category} action label`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tokens.focus, action), `${category} action focus`).toBeGreaterThanOrEqual(3);
     }
     for (const background of ["paper", "surface", "selected"]) expect(contrast(tokens.focus, tokens[background]), `focus on ${background}`).toBeGreaterThanOrEqual(3);
   });

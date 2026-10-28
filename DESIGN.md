@@ -31,6 +31,8 @@ rounded:
 
 ## Approved UI/UX refinement — 28 October 2026
 
+Color follow-up: the owner preferred the fuller pale card treatments in reference candidates B and D. Activity surfaces now carry their category tint across the whole card, with a slightly deeper related shade on setup buttons and icon tiles. Category ink colors the text; hover returns the button to the lighter card shade with an underline. Shared opaque `--activity-<category>-action` tokens provide independently checked light/dark button colors. Vellum/Atelier keep ruled, square geometry while also receiving the soft fills. This is a color-only continuation on the same isolated branch.
+
 The owner approved the coordinated refinement in `docs/superpowers/specs/2026-10-28-ui-ux-refresh-design.md` and additionally requested color. It is developed on `codex/ui-ux-refresh`, with a separate demo preview; the original checkout/view remains unchanged.
 
 Navigation groups existing destinations into Your day, Learning and Practice, keeping Workspaces and Settings reachable. Studio renders those groups inline in its masthead. Today uses compact empty plans and workspace shortcuts; only saved bookmarks appear as resume points. Matching suggestions have deliberate focus shortcuts. Acceptance stays distinct from fitting a task into today's plan, and updates do not remount minutes forms.

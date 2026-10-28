@@ -8,6 +8,7 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
   const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [decidedId, setDecidedId] = useState<string | null>(null);
   const reading = useRef(0);
   const writing = useRef(false);
   const alive = useRef(true);
@@ -35,6 +36,7 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
       const next = await transitionAction(action, state);
       if (!alive.current) return;
       setItems(previous => previous?.map(item => item.id === next.id ? next : item) ?? null);
+      setDecidedId(next.id);
       if (state === "accepted") onAccepted();
     } catch (failure) {
       if (alive.current) setError(failure instanceof ApiError ? failure.message : "Couldn't save that. Check suggestions before trying again.");
@@ -44,7 +46,7 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
     }
   };
   const workspaceIds = new Set(workspaces?.map(w => w.id));
-  return { items: items?.filter(item => workspaceIds.has(item.workspace_id)) ?? null, readError, error, busy, reload, decide };
+  return { items: items?.filter(item => workspaceIds.has(item.workspace_id)) ?? null, readError, error, busy, decidedId, reload, decide };
 }
 
 export type TodaySuggestions = ReturnType<typeof useTodaySuggestions>;

@@ -64,4 +64,11 @@ it("focuses the matching suggestion and preserves an unrelated minutes edit afte
   await waitFor(() => expect(within(systems).queryByRole("link", { name: "See suggestions" })).toBeNull());
   expect(await within(systems).findByRole("button", { name: "Fit into today" })).toBeTruthy();
   expect(within(systems).queryByRole("list", { name: "Plan for Systems" })).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Sketch the election" })));
+});
+
+it("does not promise a saved resume point when only workspace shortcuts exist", async () => {
+  renderApp("/today", {}, fake => { fake.addWorkspace("Systems"); });
+  await screen.findByRole("region", { name: "Your workspaces" });
+  expect(screen.queryByRole("heading", { name: "Pick up where you left off" })).toBeNull();
 });

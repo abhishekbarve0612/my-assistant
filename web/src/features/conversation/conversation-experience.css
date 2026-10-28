@@ -1,10 +1,10 @@
 .messages > .empty-state { margin: 0 auto; padding: var(--space-4) var(--space-2); }
-.conversation-heading { flex: 1 1 160px; min-width: 0; }
+.conversation-heading { flex: 1 1 100%; min-width: 0; }
 .conversation-workspace { display: block; margin-bottom: var(--space-1); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .conversation-header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 .conversation-bar .conversation-role-select { display: grid; width: 142px; }
 .conversation-header-controls > .button { padding-inline: var(--space-3); }
-.conversation-layout-actions { display: flex; align-items: center; gap: var(--space-1); }
+.conversation-layout-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 .conversation-layout-actions > .button { padding-inline: var(--space-3); }
 .dialog.thread-settings-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
 .thread-settings-dialog[open] { display: flex; flex-direction: column; }

@@ -1,5 +1,16 @@
 # V1 interaction contract
 
+## Approved UI/UX refinement — 28 October 2026
+
+Source: owner-approved `docs/superpowers/specs/2026-10-28-ui-ux-refresh-design.md`, including the explicit color addition. All existing route, ownership, spending and recovery rules below still apply.
+
+- PrimaryNav exposes the same destinations in visible Your day/Learning/Practice groups. Studio's masthead renders them inline. Active-route and inbox-count semantics remain unchanged.
+- Today has one suggestion-read owner for cards and matching-workspace shortcuts. A shortcut focuses that suggestion's heading without accepting it. Failed reads show retry, with stale suggestion actions disabled. Confirmed acceptance refreshes plan/action reads without automatic scheduling; Fit into today remains explicit. The decision keeps readable confirmation and focus in its card. Open minutes forms retain their input and DOM across unrelated updates.
+- Bookmark failures are named per workspace. Confirmed absence is a workspace shortcut, not a saved resume point. Other confirmed resume cards stay available after a partial failure.
+- Activity links require an explicitly chosen, still-available workspace. They open canonical setup routes and never start work. One shared prerequisite replaces repeated inactive-card instructions. Color has matching text/icon identity and no grading meaning.
+- SourcesView alone owns source reads and writes. Its optional collection-state callback is presentation-only; parent guidance uses confirmed empty data. The promoted Add material action opens/focuses the existing mounted form and never uploads or imports automatically. Global Library retains `showSources=false`. Existing upload/paste/note drafts, exact versions and sandboxed readers remain intact.
+- Conversation layout changes retain existing component identity, unsent drafts, stream subscription, Focus restoration, session tools, clocks and lifecycle locks. Shared controls keep their existing accessible names and 44px minimum targets.
+
 Authority: `docs/superpowers/specs/2026-10-22-personal-assistant-design.md` §§6–10. Visual theme tokens live in `web/src/theme/tokens.css`; shared spacing lives in `web/src/styles.css`. DESIGN.md records preset typography and layout.
 
 | Capability | Canonical owner | Behavior |

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError, decideSuggestion, dueRecall, getBookmark, listActions, mentorSuggestions, openTodayPlan, savePlan, transitionAction,
 } from "../../api/client";
@@ -35,7 +35,9 @@ export function TodayView({ data }: { data: ShellData }) {
   const [shown, setShown] = useState(0);
   useRefreshWhenShown(useCallback(() => setShown((n) => n + 1), []));
   const refreshKey = `${today}:${version}:${shown}`;
-  const suggestions = useTodaySuggestions(data.workspaces, refreshKey, refresh);
+  const [acceptedVersion, setAcceptedVersion] = useState(0);
+  const accepted = useCallback(() => setAcceptedVersion(n => n + 1), []);
+  const suggestions = useTodaySuggestions(data.workspaces, refreshKey, accepted);
   const date = clock.timezone ? new Intl.DateTimeFormat(undefined, { timeZone: clock.timezone, weekday: "long", day: "numeric", month: "long" }).format(clock.now) : "Checking your date…";
 
   return <section className="page today">
@@ -44,7 +46,7 @@ export function TodayView({ data }: { data: ShellData }) {
     <ActiveProjectSession hideWhenEmpty />
     <ResumeSection workspaces={data.workspaces} refreshKey={shown} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
-    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}`} workspace={workspace} refreshKey={refreshKey}
+    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}`} workspace={workspace} refreshKey={`${refreshKey}:${acceptedVersion}`}
       suggestion={!suggestions.readError ? suggestions.items?.find(item => item.workspace_id === workspace.id && item.state === "suggested") : undefined} />)}
     {!!data.workspaces?.length && <SuggestedSection workspaces={data.workspaces} suggestions={suggestions} />}
     <PersonalSection key={`${today}:${shown}`} />
@@ -85,7 +87,7 @@ function ResumeSection({ workspaces, refreshKey }: { workspaces: Workspace[] | n
   }, [workspaces, refreshKey, retry]);
 
   return <section className="today-section" aria-labelledby="resume-heading">
-    <h2 id="resume-heading">Pick up where you left off</h2>
+    <h2 id="resume-heading">{bookmarks?.size === 0 && failures.length === 0 && !!workspaces?.length ? "Your workspaces" : "Pick up where you left off"}</h2>
     {(workspaces === null || (workspaces.length > 0 && bookmarks === null)) && <Loading />}
     {workspaces?.length === 0 && <EmptyState title="Nothing to resume yet"
       action={<Link className="button button-primary" to="/workspaces">Start a workspace</Link>}>
@@ -100,9 +102,8 @@ function ResumeSection({ workspaces, refreshKey }: { workspaces: Workspace[] | n
         <ResumeCard workspace={workspace} bookmark={bookmarks.get(workspace.id)!} />
       </li>)}
       </ul>}
-      {bookmarks.size === 0 && failures.length === 0 && workspaces.length > 0 && <p className="muted resume-empty">Choose a workspace to pick up a conversation.</p>}
-      {workspaces.some(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)) && <section className="workspace-shortcuts" aria-label="Your workspaces">
-        <h3>Your workspaces</h3><ul>{workspaces.filter(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)).map(workspace => <li key={workspace.id}>
+      {workspaces.some(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)) && <section className="workspace-shortcuts" aria-label={bookmarks.size > 0 || failures.length > 0 ? "Your workspaces" : undefined}>
+        {(bookmarks.size > 0 || failures.length > 0) && <h3>Your workspaces</h3>}<ul>{workspaces.filter(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)).map(workspace => <li key={workspace.id}>
           <Link to={paths.workspace(workspace.id)}><Icon name="workspace" size={18} /><span>{workspace.title}</span></Link>
         </li>)}</ul>
       </section>}
@@ -266,7 +267,10 @@ function MinutesForm({ initial, onSave, onCancel }: { initial?: number; onSave: 
 
 /** Learning work the assistant suggested. It is never shown as accepted until the owner says so. */
 function SuggestedSection({ workspaces, suggestions }: { workspaces: Workspace[]; suggestions: TodaySuggestions }) {
-  const { items, busy, readError, error, reload, decide } = suggestions;
+  const { items, busy, readError, error, reload, decide, decidedId } = suggestions;
+  useLayoutEffect(() => {
+    if (decidedId) document.getElementById(suggestionHeadingId(decidedId))?.focus({ preventScroll: true });
+  }, [decidedId]);
   if (items?.length === 0 && !readError) return null;
   const title = (id: string) => workspaces.find((w) => w.id === id)?.title;
 

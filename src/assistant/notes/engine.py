@@ -249,7 +249,9 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
             return {"skipped": "cancelled"}
     if spec is None:
         spec, found = extractive.build(material, _title(material))
-    built = report(spec, found, unread)
+    built = {**report(spec, found, unread), "style": payload.get("figure_style") or "hand"}
+    named = set(CITE.findall(json.dumps(spec, ensure_ascii=False)))
+    used = {p["id"]: p for p in found if p["id"] in named}  # kept so other forms can cite
     page = render.render(
         spec, {p["id"]: p for p in found}, built, payload.get("figure_style") or "hand"
     )
@@ -283,12 +285,12 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
         "left_out": len(built["left_out"]),
         "known": len(built["known"]),
         "unread_chunks": unread,
-        STAGED: (library.prepare(operation), library, clock, now, spec, built),
+        STAGED: (library.prepare(operation), library, clock, now, spec, used, built),
     }
 
 
 def _publish(job: Job, result: dict):
-    staged, library, clock, now, spec, built = result.pop(STAGED, (None,) * 6)
+    staged, library, clock, now, spec, cited, built = result.pop(STAGED, (None,) * 7)
 
     def publish(conn) -> None:
         if staged is None:
@@ -299,7 +301,8 @@ def _publish(job: Job, result: dict):
         result.update(note_id=saved.id, note_revision=saved.note_revision, href=saved.href)
         conn.execute(
             "INSERT INTO note_builds (id, owner_id, workspace_id, note_id, note_revision, job_id,"
-            " spec_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " spec_json, points_json, report_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 uuid.uuid4().hex,
                 job.owner_id,
@@ -308,6 +311,7 @@ def _publish(job: Job, result: dict):
                 saved.note_revision,
                 job.id,
                 json.dumps(spec, ensure_ascii=False),
+                json.dumps(cited, ensure_ascii=False),
                 json.dumps(built, ensure_ascii=False),
                 now,
             ),

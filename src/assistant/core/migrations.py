@@ -2028,6 +2028,7 @@ MIGRATIONS: list[tuple[int, str]] = [
             note_revision TEXT NOT NULL,
             job_id TEXT,
             spec_json TEXT NOT NULL,
+            points_json TEXT NOT NULL,
             report_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );

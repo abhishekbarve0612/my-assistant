@@ -26,9 +26,10 @@ _MARK = re.compile(r"\[\[(key|def|trap):\s*(.+?)\]\]")
 class Citations:
     """Numbers citations in order of first use, and lists the points they stand for."""
 
-    def __init__(self, points: dict[str, dict]) -> None:
+    def __init__(self, points: dict[str, dict], key: list[str] | None = None) -> None:
         self.points = points
         self.order: list[str] = []
+        self.key = key  # answers collected for an answer key (the printed form), or None
 
     def number(self, pid: str) -> int | None:
         if pid not in self.points:
@@ -123,6 +124,14 @@ def block_html(block: dict, cites: Citations, style: str) -> str:
         return f'<div class="example"><p class="label">{heading}</p><ol>{steps}</ol></div>'
     if kind == "check":
         label = CHECK_KINDS.get(block["variant"], "Check yourself")
+        if cites.key is not None:
+            # On paper the answer goes to the key at the end, with room to write first.
+            cites.key.append(inline(block["answer"], cites))
+            n = len(cites.key)
+            return (
+                f'<div class="check-print"><p><span class="label">{label} · Q{n}</span>'
+                f' {text}</p><div class="answer-lines"></div></div>'
+            )
         return (
             f'<details class="check"><summary>{_doodle("check")}<span class="label">{label}'
             f"</span> {text}</summary><p>{inline(block['answer'], cites)}</p></details>"
@@ -143,10 +152,13 @@ def _marks_used(spec: dict) -> bool:
     return False
 
 
-def render(spec: dict, points: dict[str, dict], report: dict, style: str = "hand") -> str:
+def render(
+    spec: dict, points: dict[str, dict], report: dict, style: str = "hand", printed: bool = False
+) -> str:
     """The note's HTML: head, contents, sections, the learning tail, sources, and what was
-    left out."""
-    cites = Citations(points)
+    left out. `printed` lays it out for paper: checks leave room to answer and their answers
+    move to a key at the end; interview answers and flashcards are shown open."""
+    cites = Citations(points, [] if printed else None)
     out: list[str] = ['<header class="note-head">']
     if _marks_used(spec):
         out.append(
@@ -223,9 +235,19 @@ def render(spec: dict, points: dict[str, dict], report: dict, style: str = "hand
             for g in spec["glossary"]
         )
         out.append("</dl></section>")
+    if cites.key:
+        out.append(
+            '<section class="answer-key" id="answer-key"><h2>Answer key</h2><ol>'
+            + "".join(f"<li>{answer}</li>" for answer in cites.key)
+            + "</ol></section>"
+        )
     out.append(_sources(cites))
     out.append(_footer(spec, report))
-    return "\n".join(out)
+    page = "\n".join(out)
+    if printed:
+        page = page.replace('<details class="qa">', '<details class="qa" open>')
+        page = page.replace('<details class="card">', '<details class="card" open>')
+    return page
 
 
 def _sources(cites: Citations) -> str:

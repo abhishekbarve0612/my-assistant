@@ -34,6 +34,7 @@ ATTRIBUTES = {
     "th": {"colspan", "rowspan", "scope"},
     "ol": {"start", "reversed"},
     "time": {"datetime"},
+    "details": {"open"},
 }
 # SVG only as an image: in an <img> it cannot run scripts or load anything (notes/sketch.py).
 _DATA_IMAGE = re.compile(
@@ -53,7 +54,8 @@ CLASSES = {
     "nav": {"note-toc"},
     "figure": {"sketch"},
     "img": {"doodle"},
-    "div": {"example"},
+    "div": {"example", "check-print", "answer-lines"},
+    "section": {"added", "answer-key", "sheet"},
     "details": {"check", "qa", "card"},
     "sup": {"cite"},
     "table": {"compare"},
@@ -142,8 +144,15 @@ ol.sources q { color: var(--muted); }
 .src-where { color: var(--muted); }
 .note-footer { border-top: 1px solid var(--rule); margin-top: 2em; padding-top: 1em;
   font-size: 0.92em; }
+.check-print { border: 1px solid var(--rule); border-radius: 8px; padding: 0.6em 1em;
+  margin: 0 0 1em; }
+.answer-lines { height: 3.2em; border-bottom: 1px dashed var(--rule); }
+.answer-key { border-top: 2px solid var(--rule); margin-top: 2em; }
+.sheet { columns: 2 18em; column-gap: 2em; font-size: 0.92em; }
+.sheet > * { break-inside: avoid; }
 @media print { details { break-inside: avoid; } details > p { display: block; }
-  .note-toc { display: none; } .sticky { box-shadow: none; } }
+  .note-toc { display: none; } .sticky { box-shadow: none; }
+  .answer-key { break-before: page; } figure, aside, table { break-inside: avoid; } }
 """
 
 

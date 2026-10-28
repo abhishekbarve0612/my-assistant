@@ -134,17 +134,21 @@ class NotesService:
         """How a note was made: its last build's report and spec."""
         with self.db.read() as conn:
             row = conn.execute(
-                "SELECT note_revision, job_id, spec_json, report_json, created_at FROM note_builds"
+                "SELECT note_revision, job_id, spec_json, points_json, report_json, created_at"
+                " FROM note_builds"
                 " WHERE note_id = ? AND owner_id = ? ORDER BY created_at DESC LIMIT 1",
                 (note_id, ctx.owner_id),
             ).fetchone()
         if row is None:
             raise DomainError("not_found", "That note was not made from sources.")
+        report = json.loads(row["report_json"])
         return {
             "note_id": note_id,
             "note_revision": row["note_revision"],
             "job_id": row["job_id"],
             "created_at": row["created_at"],
-            "report": json.loads(row["report_json"]),
+            "report": report,
+            "style": report.get("style", "hand"),
             "spec": json.loads(row["spec_json"]),
+            "points": json.loads(row["points_json"]),
         }

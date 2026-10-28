@@ -1,11 +1,16 @@
-"""Notes routes: make a note from sources, estimate it first, and see how one was built."""
+"""Notes routes: make a note from sources, estimate it first, see how one was built, and get
+it in other forms (printable page, PDF, one-page sheet, Anki deck, listen script)."""
 
+import asyncio
+import re
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from assistant.identity.routes import Owner
+from assistant.library.preview import SANDBOX_POLICY
+from assistant.notes import forms
 from assistant.notes.service import NotesService
 
 RequestId = Field(min_length=1, max_length=128)
@@ -59,3 +64,37 @@ def estimate(workspace_id: str, body: Estimate, ctx: Owner, request: Request) ->
 @router.get("/notes/{note_id}/build")
 def build(note_id: str, ctx: Owner, request: Request) -> dict:
     return notes(request).build(ctx, note_id)
+
+
+def _filename(title: str, extension: str) -> str:
+    stem = re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-").lower()[:60] or "note"
+    return f"{stem}.{extension}"
+
+
+@router.get("/notes/{note_id}/forms/{form}", response_model=None)
+async def note_form(
+    note_id: str,
+    form: Literal["print", "pdf", "sheet", "anki", "listen"],
+    ctx: Owner,
+    request: Request,
+) -> Response | dict:
+    built = notes(request).build(ctx, note_id)
+    title = built["spec"]["title"]
+    page_headers = {"Content-Security-Policy": SANDBOX_POLICY}
+    if form == "listen":
+        return {"title": title, "parts": forms.listen(built)}
+    if form == "anki":
+        attachment = f'attachment; filename="{_filename(title, "txt")}"'
+        return Response(
+            forms.anki(built),
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": attachment},
+        )
+    if form == "sheet":
+        return Response(forms.sheet(built), media_type="text/html", headers=page_headers)
+    page = forms.print_page(built)
+    if form == "print":
+        return Response(page, media_type="text/html", headers=page_headers)
+    data = await asyncio.to_thread(forms.pdf, page)
+    attachment = f'attachment; filename="{_filename(title, "pdf")}"'
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": attachment})

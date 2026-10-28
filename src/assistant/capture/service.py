@@ -173,6 +173,7 @@ class CaptureService:
             "characters": len(text),
             "kind": kind,
             "chunks": result.chunks,
+            "similar_to": result.similar_to,
         }
 
 

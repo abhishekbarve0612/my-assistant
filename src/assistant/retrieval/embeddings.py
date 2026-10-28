@@ -150,12 +150,14 @@ def missing(conn: sqlite3.Connection, model: str, limit: int) -> list[tuple[str,
     """(kind, key, owner, text) for current chunks and finished messages without a vector."""
     rows = conn.execute(
         f"SELECT 'source' AS kind, {CHUNK_KEY} AS item_key, c.owner_id,"
-        " c.heading || char(10) || c.text AS text"
+        # The document's title and heading path go with the text: "where" is meaning too.
+        " s.name || char(10) || c.heading || char(10) || c.text AS text"
         " FROM source_chunks c JOIN sources s ON s.id = c.source_id"
         " WHERE c.revision_id = s.current_revision_id AND s.state = 'active'"
         " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'source'"
         f"  AND e.item_key = {CHUNK_KEY} AND e.model = ?)"
-        f" UNION ALL SELECT 'note', {CHUNK_KEY}, c.owner_id, c.heading || char(10) || c.text"
+        f" UNION ALL SELECT 'note', {CHUNK_KEY}, c.owner_id,"
+        " n.title || char(10) || c.heading || char(10) || c.text"
         " FROM note_chunks c JOIN library_nodes n ON n.id = c.note_id"
         " WHERE c.revision_id = n.current_revision_id"
         " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'note'"

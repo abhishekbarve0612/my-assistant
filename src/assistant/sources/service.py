@@ -16,6 +16,7 @@ any other request can name a path to read.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -261,7 +262,15 @@ class SourceService:
             result = apply_once(
                 conn, ctx, request_id, "source.ingest", payload, mutation, self.clock
             )
-        return IngestionResult(**result)
+        ingested = IngestionResult(**result)
+        if ingested.changed:
+            with self.db.read() as conn:
+                similar = similar_source(
+                    conn, ctx, workspace_id, ingested.source_id, prepared.chunks
+                )
+            if similar:
+                ingested = dataclasses.replace(ingested, similar_to=similar)
+        return ingested
 
     def list_sources(self, ctx: OwnerContext, workspace_id: str) -> list[dict]:
         """Sources visible in a workspace: its uploads and its linked folders' files."""
@@ -501,3 +510,38 @@ def source_ref_available(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict)
         (ref["revision"], ref["id"]),
     ).fetchone()
     return revision is not None
+
+
+# A new source this much inside an existing one (or the reverse) is the same text saved again.
+SAME_TEXT = 0.8
+
+
+def similar_source(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    workspace_id: str,
+    source_id: str,
+    chunks: list[Chunk],
+) -> dict | None:
+    """Another visible source with nearly the same text (a page saved twice, a syndicated
+    copy, an excerpt of a longer source), so the owner can keep just one."""
+    from assistant.retrieval.diversity import containment, shingles
+
+    mine = shingles(" ".join(c.text for c in chunks))
+    if len(mine) < 20:
+        return None
+    rows = conn.execute(
+        "SELECT s.id, s.name, group_concat(c.text, ' ') AS text FROM sources s"
+        " JOIN source_chunks c ON c.revision_id = s.current_revision_id"
+        " WHERE s.owner_id = ? AND s.state = 'active' AND s.id != ? AND "
+        + VISIBLE_IN_WORKSPACE
+        + " GROUP BY s.id",
+        (ctx.owner_id, source_id, workspace_id, workspace_id),
+    ).fetchall()
+    best = None
+    for row in rows:
+        theirs = shingles(row["text"] or "")
+        overlap = max(containment(mine, theirs), containment(theirs, mine))
+        if overlap >= SAME_TEXT and (best is None or overlap > best["overlap"]):
+            best = {"source_id": row["id"], "name": row["name"], "overlap": round(overlap, 2)}
+    return best

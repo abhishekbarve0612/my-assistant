@@ -52,6 +52,8 @@ class IngestionResult:
     revision: str
     changed: bool
     chunks: int
+    # Another source with nearly the same text, when there is one (service.similar_source).
+    similar_to: dict | None = None
 
     def to_json(self) -> dict:
         return asdict(self)

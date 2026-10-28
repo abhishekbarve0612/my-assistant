@@ -29,7 +29,7 @@ from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.library.service import note_is_live
-from assistant.retrieval import embeddings
+from assistant.retrieval import diversity, embeddings
 from assistant.retrieval.citations import lookup
 from assistant.sources.service import VISIBLE_IN_WORKSPACE
 
@@ -106,6 +106,14 @@ _CANDIDATES = (
 )
 
 
+@dataclass(frozen=True)
+class _AsHit:
+    """A chunk already in the pack, in the shape diversity.pick compares."""
+
+    text: str
+    source_id: str
+
+
 class RetrievalService:
     def __init__(
         self, db: Database, clock: Clock, embedder: embeddings.Embedder | None = None
@@ -127,7 +135,10 @@ class RetrievalService:
             _workspace(conn, ctx, workspace_id)
             if not words:
                 return []
-            hits = self._search(conn, ctx, workspace_id, query, words, limit)
+            # A few spare hits, so dropping repeats of the same text still fills the page.
+            wide = min(limit * 2, MAX_SEARCH_LIMIT)
+            found = self._search(conn, ctx, workspace_id, query, words, wide)
+            hits = diversity.without_duplicates(found, text=lambda h: h.text)[:limit]
         if not hits:
             # Misses are kept so V2 can measure whether embeddings would help.
             with self.db.write() as conn:
@@ -193,7 +204,17 @@ class RetrievalService:
                     if found:
                         add({**found, "reason": "referenced"})
             if words and len(picked) < limit:
-                for hit in self._search(conn, ctx, workspace_id, query, words, limit):
+                # Three times as many candidates as places, then varied picks among them.
+                wide = min(limit * 3, MAX_SEARCH_LIMIT)
+                hits = self._search(conn, ctx, workspace_id, query, words, wide)
+                chosen = diversity.pick(
+                    hits,
+                    limit - len(picked),
+                    text=lambda h: h.text,
+                    source=lambda h: h.source_id,
+                    taken=[_AsHit(p["text"], p["source_id"]) for p in picked],
+                )
+                for hit in chosen:
                     found = lookup(conn, ctx, hit.source_id, hit.revision, hit.location_id)
                     if found:
                         add({**found, "reason": "search", "score": hit.score})

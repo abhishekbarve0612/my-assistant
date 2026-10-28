@@ -97,6 +97,7 @@ class ResearchService:
             "revision": result.revision,
             "changed": result.changed,
             "chunks": result.chunks,
+            "similar_to": result.similar_to,
             "name": page.name,
             "url": page.origin["final_url"],
         }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../../testing";
 
@@ -14,4 +14,19 @@ it("moves keyboard focus to the new screen and updates the tab title", async () 
   await screen.findByRole("heading", { name: "Settings", level: 1 });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
   expect(document.title).toBe("Settings · Assistant");
+});
+
+it("groups the existing destinations while retaining their routes and active state", async () => {
+  renderApp("/learn");
+  const nav = await screen.findByRole("navigation", { name: "Primary" });
+  const daily = within(nav).getByRole("group", { name: "Your day" });
+  const learning = within(nav).getByRole("group", { name: "Learning" });
+  const practice = within(nav).getByRole("group", { name: "Practice" });
+  expect(within(daily).getByRole("link", { name: "Today" }).getAttribute("href")).toBe("/today");
+  expect(within(daily).getByRole("link", { name: "Me" }).getAttribute("href")).toBe("/me");
+  expect(within(learning).getByRole("link", { name: "Library" }).getAttribute("href")).toBe("/library");
+  expect(within(learning).getByRole("link", { name: "Learning activities" }).getAttribute("aria-current")).toBe("page");
+  for (const [name, path] of [["Interview", "/interview"], ["DSA practice", "/dsa"], ["Project practice", "/projects"]]) {
+    expect(within(practice).getByRole("link", { name }).getAttribute("href")).toBe(path);
+  }
 });

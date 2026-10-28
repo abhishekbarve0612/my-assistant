@@ -12,8 +12,9 @@ it("requires an explicit workspace then links each native activity without start
   render(<LearnView data={data} />);
   expect(screen.queryByRole("link", { name: "Solve a DSA problem" })).toBeNull();
   expect(screen.getByText(/Choose a workspace to open an activity/)).toBeTruthy();
+  expect(screen.queryAllByText("Choose a learning workspace above.")).toHaveLength(0);
   await userEvent.selectOptions(screen.getByLabelText("Learning workspace"), "java/work");
-  const links = { "Solve a DSA problem": "/dsa?workspace=java%2Fwork", "Rehearse an interview": "/interview?workspace=java%2Fwork", "Build a project task": "/projects?workspace=java%2Fwork", "Explore scenario labs": "/workspaces/java%2Fwork/practice?lab=", "Follow a workshop": "/workspaces/java%2Fwork/workshops", "Open workspace conversation": "/workspaces/java%2Fwork" };
+  const links = { "Open DSA setup": "/dsa?workspace=java%2Fwork", "Open interview setup": "/interview?workspace=java%2Fwork", "Explore project tasks": "/projects?workspace=java%2Fwork", "Open scenario labs": "/workspaces/java%2Fwork/practice?lab=", "Open workshops": "/workspaces/java%2Fwork/workshops", "Open workspace conversation": "/workspaces/java%2Fwork" };
   for (const [name, path] of Object.entries(links)) expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(path);
   expect(listProjectSessions).toHaveBeenCalledTimes(1);
 });
@@ -30,9 +31,9 @@ it("keeps missing and failed workspace reads explicit and retries only on click"
 it("removes scoped destinations when the chosen workspace disappears", async () => {
   const view = render(<LearnView data={data} />);
   await userEvent.selectOptions(screen.getByLabelText("Learning workspace"), "java/work");
-  expect(screen.getByRole("link", { name: "Follow a workshop" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open workshops" })).toBeTruthy();
   view.rerender(<LearnView data={{ ...data, workspaces: [] }} />);
-  expect(screen.queryByRole("link", { name: "Follow a workshop" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open workshops" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open workspace conversation" })).toBeNull();
   expect(screen.getByRole("option", { name: "Workspace unavailable" })).toBeTruthy();
 });

@@ -5,16 +5,54 @@
 export const MAX_TEXT = 2_000_000;
 export const DEFAULT_APP = "http://127.0.0.1:8000";
 
+/** Defuddle (MIT, vendor/defuddle.js) is injected before grabPage, which uses its global. */
+export const DEFUDDLE = "vendor/defuddle.js";
+
 /**
  * Read the page in the tab. Runs inside the page (chrome.scripting serialises it), so it must
  * not use anything from this module. It reads what you see, so signed-in pages work too: the
- * selection if there is one, otherwise the article, main area or body text. Nothing else.
+ * selection if there is one, otherwise the article, main area or body text. Alongside the
+ * text it sends the same part as HTML (the selection's own markup, or the article Defuddle
+ * finds), so headings, lists, code and tables survive. Nothing else.
  */
 export function grabPage() {
-  const selected = String(globalThis.getSelection?.() || "").trim();
+  const MAX = 2_000_000;
+  const selection = globalThis.getSelection?.();
+  const selected = String(selection || "").trim();
+  let html = "";
+  let meta = {};
+  if (selected && selection.rangeCount) {
+    const box = document.createElement("div");
+    for (let i = 0; i < selection.rangeCount; i += 1) box.appendChild(selection.getRangeAt(i).cloneContents());
+    html = box.innerHTML;
+  } else if (typeof globalThis.Defuddle === "function") {
+    try {
+      const found = new globalThis.Defuddle(document.cloneNode(true), { url: location.href }).parse();
+      html = found.content || "";
+      meta = { author: found.author || "", published: found.published || "", site: found.site || "" };
+    } catch {
+      html = "";
+    }
+  }
   const root = document.querySelector("article") || document.querySelector("main") || document.body;
   const text = selected || (root ? root.innerText : "") || "";
-  return { url: location.href, title: document.title, text: text.slice(0, 2_000_000), selection: !!selected };
+  return {
+    url: location.href,
+    title: document.title,
+    text: text.slice(0, MAX),
+    html: html.length <= MAX ? html : "",
+    meta,
+    selection: !!selected,
+  };
+}
+
+/** Run grabPage in a tab, with Defuddle loaded first (a page that refuses it still works). */
+export async function readTab(tabId) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: [DEFUDDLE] });
+  } catch { /* the plain text still comes through */ }
+  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: grabPage });
+  return result;
 }
 
 /** The app's address as an origin, or null when it isn't an http(s) address. */
@@ -82,6 +120,8 @@ export function saveCapture(app, key, page, workspaceId, requestId, fetchImpl) {
     url: page.url,
     title: (page.title || "").slice(0, 1000),
     text: page.text,
+    ...(page.html ? { html: page.html } : {}),
+    ...(page.meta && Object.keys(page.meta).length ? { meta: page.meta } : {}),
     selection: !!page.selection,
     request_id: requestId,
   }, fetchImpl);

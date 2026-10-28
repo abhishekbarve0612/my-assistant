@@ -32,7 +32,14 @@ from assistant.jobs.service import Job, JobService
 from assistant.jobs.worker import WorkerContext, register_periodic
 from assistant.library.blobs import BlobStore
 from assistant.sources.models import MAX_UPLOAD_BYTES, ScanReport, SourceFolder
-from assistant.sources.service import SCAN_JOB, Prepared, current_hash, kind_for, prepare
+from assistant.sources.service import (
+    SCAN_JOB,
+    Prepared,
+    current_hash,
+    kind_for,
+    prepare,
+    stored_kind,
+)
 from assistant.sources.service import record_revision as _record
 from assistant.sources.web_notes import WebNotesError, WebNotesReader
 
@@ -107,7 +114,7 @@ class FolderScanner:
                     {"path": origin["path"], "reason": "unreadable", "detail": str(exc)}
                 )
                 continue
-            plan.files.append(_File(key, name, kind, origin, digest, prepared))
+            plan.files.append(_File(key, name, stored_kind(kind), origin, digest, prepared))
         return plan
 
     def _plain(self, root: Path, plan: ScanPlan):
@@ -125,7 +132,7 @@ class FolderScanner:
                 kept.append(d)
             dirnames[:] = kept
             for name in sorted(filenames):
-                if name.startswith(".") or kind_for(name) is None:
+                if name.startswith(".") or kind_for(name) in (None, "image"):
                     continue
                 path = here / name
                 rel = path.relative_to(root).as_posix()

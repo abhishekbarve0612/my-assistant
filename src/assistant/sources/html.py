@@ -41,6 +41,24 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")[:80]
 
 
+PATH_SEPARATOR = " › "
+MAX_HEADING = 300
+
+
+def heading_path(parents: list[str], text: str) -> str:
+    """A heading with the headings above it, "Sharding › Shard key › Hot spots", so a chunk
+    says where it sits. Long paths keep their nearest headings."""
+    parts = [*parents, text]
+    while len(parts) > 1 and len(PATH_SEPARATOR.join(parts)) > MAX_HEADING:
+        parts.pop(0)
+    return PATH_SEPARATOR.join(parts)[:MAX_HEADING]
+
+
+def own_heading(heading: str) -> str:
+    """The last part of a heading path: the section's own heading."""
+    return heading.rsplit(PATH_SEPARATOR, 1)[-1]
+
+
 class _Sections:
     """Collects blocks under the heading they appear beneath."""
 
@@ -48,15 +66,20 @@ class _Sections:
         self.sections: list[tuple[str, str, list[str]]] = [("top", title, [])]
         self.used: set[str] = {"top"}
         self.inline: list[str] = []
+        self.stack: list[tuple[int, str]] = []  # (level, text) of the open headings
 
-    def heading(self, text: str, anchor: str | None) -> None:
+    def heading(self, text: str, anchor: str | None, level: int = 1) -> None:
         self.flush()
         base = anchor or slug(text) or "section"
         location, n = base, 2
         while location in self.used:
             location, n = f"{base}-{n}", n + 1
         self.used.add(location)
-        self.sections.append((location, text, []))
+        while self.stack and self.stack[-1][0] >= level:
+            self.stack.pop()
+        path = heading_path([t for _, t in self.stack], text)
+        self.stack.append((level, text))
+        self.sections.append((location, path, []))
 
     def add(self, text: str) -> None:
         self.inline.append(text)
@@ -81,7 +104,13 @@ class _Sections:
         ]
 
 
-def extract_html(data: bytes) -> list[ExtractedSection]:
+def extract_html(data: bytes, *, web: bool = False) -> list[ExtractedSection]:
+    """Sections of an HTML document. With `web`, only the page's main content (sources/web.py)
+    is read when it can be found, so menus, sidebars and comments stay out."""
+    if web:
+        from assistant.sources.web import main_content
+
+        data = main_content(data) or data
     soup = BeautifulSoup(_decode(data), "html5lib")
     title_tag = soup.find("title")
     title = " ".join(title_tag.get_text().split()) if title_tag else ""
@@ -111,7 +140,9 @@ def extract_html(data: bytes) -> list[ExtractedSection]:
                          if not isinstance(c, Tag) or c.name.lower() not in _SKIP).split()
             )  # fmt: skip
             if text:
-                sections.heading(text[:300], child.get("id") or _inner_anchor(inline))
+                sections.heading(
+                    text[:MAX_HEADING], child.get("id") or _inner_anchor(inline), int(name[1])
+                )
             for block in blocks:
                 walk_one(block)
         elif name == "pre":
@@ -173,10 +204,10 @@ def extract_markdown(data: bytes) -> list[ExtractedSection]:
                 code.append(lines[i])
                 i += 1
             sections.block("\n".join(code))
-        elif heading := re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line):
+        elif heading := re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line):
             sections.block("\n".join(paragraph))
             paragraph = []
-            sections.heading(heading.group(1), None)
+            sections.heading(heading.group(2)[:MAX_HEADING], None, len(heading.group(1)))
         elif not line.strip():
             sections.block("\n".join(paragraph))
             paragraph = []

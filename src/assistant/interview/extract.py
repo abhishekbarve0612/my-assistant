@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from assistant.sources.html import own_heading
 from assistant.sources.models import ExtractedSection
 
 KINDS = ("dsa", "java_spring", "lld", "hld", "hr", "screening", "unsorted")
@@ -112,8 +113,8 @@ def extract_questions(sections: list[ExtractedSection]) -> list[Candidate]:
             found.append(Candidate(text, section.heading, section.location_id))
 
     for section in sections:
-        if section.heading.strip().endswith("?"):
-            add(_LIST_MARK.sub("", section.heading), section)
+        if own_heading(section.heading).strip().endswith("?"):
+            add(_LIST_MARK.sub("", own_heading(section.heading)), section)
         for raw in section.text.split("\n"):
             line = raw.strip()
             if not line or _ANSWER_MARK.match(line):
@@ -161,5 +162,7 @@ def classify(text: str, *context: str) -> str:
 
 
 def topic_for(heading: str, source_name: str) -> str:
-    topic = heading.strip().rstrip("?:").strip() or re.sub(r"\.[^.]+$", "", source_name)
+    topic = own_heading(heading).strip().rstrip("?:").strip() or re.sub(
+        r"\.[^.]+$", "", source_name
+    )
     return re.sub(r"\s+", " ", topic)[:120]

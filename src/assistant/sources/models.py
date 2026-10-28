@@ -3,12 +3,14 @@
 from dataclasses import asdict, dataclass, field
 
 SOURCE_KINDS = ("html", "markdown", "text", "pdf")
+# Accepted as input and recorded as the HTML it converts to (sources/docx.py).
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 FOLDER_KINDS = ("web_notes", "plain")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024  # one HTML, Markdown, or text document
 MAX_PDF_PAGES = 100
 # Bump when extraction or chunking changes, so stored chunks say how they were made.
-EXTRACTION_VERSION = 1
+EXTRACTION_VERSION = 2  # 2: main content of web pages, heading paths, PDF layout
 
 
 @dataclass(frozen=True)

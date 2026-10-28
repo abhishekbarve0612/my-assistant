@@ -1,0 +1,25 @@
+<html><head><title>Sharding explained | DevBlog</title>
+<meta name="author" content="Asha Rao"><meta property="article:published_time" content="2025-03-14">
+<link rel="canonical" href="https://devblog.example.com/sharding-explained"></head>
+<body>
+<header class="site-header"><a href="/">DevBlog</a><nav><a href="/a">Articles</a><a href="/b">About</a></nav></header>
+<div id="cookie-banner">We use cookies to improve your experience. Accept all cookies?</div>
+<main><article>
+<h1>Sharding explained</h1>
+<p>Sharding splits one table's rows across several machines, so each machine holds a slice and serves only that slice. It is the usual answer once a single database cannot keep up with writes.</p>
+<h2 id="shard-key">Choosing a shard key</h2>
+<p>The shard key decides which machine a row lives on. A good key spreads writes evenly and keeps the queries you run most often on one shard.</p>
+<h3>Hot spots</h3>
+<p>If you shard by signup date, every new user lands on the newest shard, and that one machine takes all the writes.</p>
+<pre><code>def shard_for(user_id, shards):
+    return hash(user_id) % shards
+</code></pre>
+<h2>Strategies</h2>
+<table><tr><th>Strategy</th><th>Good for</th></tr><tr><td>Range</td><td>Range scans</td></tr><tr><td>Hash</td><td>Even spread</td></tr></table>
+<ul><li>Range sharding keeps neighbours together.</li><li>Hash sharding spreads load evenly.</li></ul>
+</article>
+<aside class="related"><h3>Related posts</h3><ul><li><a href="/x">Ten tips for Kubernetes</a></li><li><a href="/y">Why we love Rust</a></li></ul></aside>
+<section id="comments"><h3>3 comments</h3><div class="comment"><p>Great post, thanks!!</p></div><div class="comment"><p>First!</p></div></section>
+</main>
+<footer><p>© 2025 DevBlog. All rights reserved. Privacy policy. Terms.</p><p>Subscribe to our newsletter for weekly updates.</p></footer>
+</body></html>

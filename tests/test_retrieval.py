@@ -50,7 +50,7 @@ def test_finds_the_section_it_came_from(sources, retrieval, owner):
     hits = retrieval.search(owner, "workspace-a", "middle compare")
     assert hits[0].source_id == guide.source_id
     assert hits[0].location_id == "the-loop"
-    assert hits[0].heading == "The loop"
+    assert hits[0].heading == "Binary search › The loop"  # the heading path
     assert hits[0].revision == guide.revision
 
 

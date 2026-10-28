@@ -36,7 +36,8 @@ def test_current_location_resolves_to_its_section(sources, citations, owner):
     assert "mutex" in found["text"]
     assert found["current"] is True
     assert found["href"] == f"/sources/{made.source_id}/locations/locks?revision={made.revision}"
-    assert citations.resolve_citation(owner, made.source_id, None, "waits")["heading"] == "Waits"
+    waits = citations.resolve_citation(owner, made.source_id, None, "waits")
+    assert waits["heading"] == "Locks › Waits"  # its heading path
 
 
 def test_older_revision_resolves_when_cited(sources, citations, owner):

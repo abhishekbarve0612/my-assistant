@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Save to assistant",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Save the page you're reading, or the text you selected, into your assistant as a source.",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "action": { "default_title": "Save to assistant", "default_popup": "popup.html" },

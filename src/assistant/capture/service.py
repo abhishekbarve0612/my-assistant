@@ -13,11 +13,13 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
+from html import escape
 from urllib.parse import urlsplit
 
 from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
+from assistant.sources.html import extract_html
 from assistant.sources.models import MAX_DOCUMENT_BYTES, SourceInput
 from assistant.sources.service import SourceService
 
@@ -127,8 +129,15 @@ class CaptureService:
         text: str,
         selection: bool,
         request_id: str,
+        html: str | None = None,
+        meta: dict | None = None,
     ) -> dict:
-        """Save exactly the previewed text as a source, with the page as its provenance."""
+        """Save exactly the previewed part as a source, with the page as its provenance.
+
+        With `html` (the same part, already cleaned in the browser), the source keeps its
+        headings, lists, code and tables; when that HTML has no readable text, the plain text
+        is saved instead.
+        """
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise DomainError("invalid", "Only web pages (http or https) can be captured.")
@@ -138,19 +147,22 @@ class CaptureService:
         if len(data) > MAX_DOCUMENT_BYTES:
             raise DomainError("too_large", "That is more than 2 MiB of text. Select a part of it.")
         name = " ".join(title.split())[:MAX_TITLE] or parts.hostname
-        source = SourceInput(
-            kind="text",
-            name=name,
-            data=data,
-            origin={
-                "type": "capture",
-                "kind": "url",
-                "url": url,
-                "title": title[:MAX_TITLE],
-                "selection": selection,
-                "captured_at": stamp(self.clock.now()),
-            },
-        )
+        origin = {
+            "type": "capture",
+            "kind": "url",
+            "url": url,
+            "title": title[:MAX_TITLE],
+            "selection": selection,
+            "captured_at": stamp(self.clock.now()),
+            **_page_meta(meta),
+        }
+        kind = "text"
+        markup = (html or "").strip().encode()
+        if markup and len(markup) <= MAX_DOCUMENT_BYTES and _readable(markup):
+            # Cleaned in the browser already, so it is read whole, not guessed at again.
+            data, kind = _document(title, markup), "html"
+            origin["cleaned"] = True
+        source = SourceInput(kind=kind, name=name, data=data, origin=origin)
         result = self.sources.ingest(ctx, workspace_id, source, request_id)
         return {
             "source_id": result.source_id,
@@ -159,4 +171,31 @@ class CaptureService:
             "name": name,
             "url": url,
             "characters": len(text),
+            "kind": kind,
+            "chunks": result.chunks,
         }
+
+
+_META = {"author": "author", "published": "date", "site": "sitename"}
+
+
+def _page_meta(meta: dict | None) -> dict:
+    if not isinstance(meta, dict):
+        return {}
+    return {
+        ours: " ".join(value.split())[:300]
+        for theirs, ours in _META.items()
+        if isinstance(value := meta.get(theirs), str) and value.strip()
+    }
+
+
+def _readable(markup: bytes) -> bool:
+    try:
+        return any(s.text.strip() for s in extract_html(markup))
+    except DomainError:
+        return False
+
+
+def _document(title: str, markup: bytes) -> bytes:
+    head = f"<head><title>{escape(' '.join(title.split())[:MAX_TITLE])}</title></head>"
+    return b"<html>" + head.encode() + b"<body>" + markup + b"</body></html>"

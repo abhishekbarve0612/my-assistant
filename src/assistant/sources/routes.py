@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from assistant.core.contracts import DomainError
 from assistant.identity.routes import Owner
-from assistant.sources.models import MAX_UPLOAD_BYTES, SourceInput
+from assistant.sources.models import DOCX_TYPE, MAX_UPLOAD_BYTES, SourceInput
 from assistant.sources.service import DEFAULT_SCAN_INTERVAL_S, SourceService, kind_for
 
 RequestId = Field(min_length=1, max_length=128)
@@ -60,9 +60,12 @@ async def add_source(
             "text/markdown": "markdown",
             "text/plain": "text",
             "application/pdf": "pdf",
+            DOCX_TYPE: "docx",
+            "image/png": "image",
+            "image/jpeg": "image",
         }.get((file.content_type or "").split(";")[0])
         if kind is None:
-            raise DomainError("invalid", "Use an HTML, Markdown, text, or PDF file.")
+            raise DomainError("invalid", "Use an HTML, Markdown, text, PDF, or Word (.docx) file.")
         origin = {"filename": file.filename}
     else:
         data = text.encode()

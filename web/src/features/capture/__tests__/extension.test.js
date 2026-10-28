@@ -16,10 +16,26 @@ describe("the capture extension", () => {
     expect(grabPage()).toMatchObject({ text: "a majority", selection: true });
   });
 
+  it("sends the article as HTML from Defuddle, and a selection with its own markup", () => {
+    document.title = "Raft";
+    document.body.innerHTML = "<nav>Menu</nav><article><h2>Votes</h2><p>Leaders need a majority.</p></article>";
+    Object.defineProperty(HTMLElement.prototype, "innerText", { configurable: true, get() { return this.textContent; } });
+    vi.stubGlobal("getSelection", () => "");
+    vi.stubGlobal("Defuddle", class {
+      constructor(doc) { this.doc = doc; }
+      parse() { return { content: this.doc.querySelector("article").innerHTML, author: "Ongaro" }; }
+    });
+    expect(grabPage()).toMatchObject({ html: "<h2>Votes</h2><p>Leaders need a majority.</p>", meta: { author: "Ongaro" } });
+    const range = document.createRange();
+    range.selectNode(document.querySelector("h2"));
+    vi.stubGlobal("getSelection", () => ({ toString: () => "Votes", rangeCount: 1, getRangeAt: () => range }));
+    expect(grabPage()).toMatchObject({ text: "Votes", html: "<h2>Votes</h2>", selection: true });
+  });
+
   it("is self-contained, so Chrome can run it inside the page", () => {
     // chrome.scripting serialises the function: it may not use anything from its module.
     const source = grabPage.toString();
-    for (const name of ["MAX_TEXT", "call(", "normaliseApp", "chrome."]) expect(source).not.toContain(name);
+    for (const name of ["MAX_TEXT", "DEFUDDLE", "call(", "normaliseApp", "chrome."]) expect(source).not.toContain(name);
   });
 
   it("checks addresses and pages", () => {

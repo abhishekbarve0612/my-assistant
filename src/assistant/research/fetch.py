@@ -26,7 +26,7 @@ import httpcore
 import httpx
 
 from assistant.core.contracts import DomainError
-from assistant.sources.models import SourceInput
+from assistant.sources.models import DOCX_TYPE, SourceInput
 
 MAX_BYTES = 2 * 1024 * 1024
 TIMEOUT_SECONDS = 15.0
@@ -40,6 +40,7 @@ TYPES = {
     "text/x-markdown": "markdown",
     "text/plain": "text",
     "application/pdf": "pdf",
+    DOCX_TYPE: "docx",
 }
 REDIRECTS = {301, 302, 303, 307, 308}
 USER_AGENT = "PersonalAssistant/1 (saving a page the owner asked for)"
@@ -225,7 +226,7 @@ class PublicFetcher:
         if kind is None:
             raise DomainError(
                 "fetch_unsupported_type",
-                "Only web pages, Markdown, plain text, and PDFs can be saved.",
+                "Only web pages, Markdown, plain text, PDFs, and Word files can be saved.",
                 details={"content_type": content_type},
             )
         declared = response.headers.get("content-length", "")

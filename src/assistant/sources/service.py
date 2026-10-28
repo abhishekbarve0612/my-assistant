@@ -30,6 +30,8 @@ from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.jobs.service import Job, JobService
 from assistant.library.blobs import BlobStore
+from assistant.sources import ocr
+from assistant.sources.docx import docx_to_html
 from assistant.sources.html import chunk_sections, extract_html, extract_markdown, extract_text
 from assistant.sources.models import (
     EXTRACTION_VERSION,
@@ -54,6 +56,10 @@ _EXTENSIONS = {
     ".markdown": "markdown",
     ".txt": "text",
     ".pdf": "pdf",
+    ".docx": "docx",
+    ".png": "image",
+    ".jpg": "image",
+    ".jpeg": "image",
 }
 
 
@@ -61,10 +67,13 @@ def kind_for(name: str) -> str | None:
     return _EXTENSIONS.get(Path(name).suffix.lower())
 
 
-def extract(kind: str, data: bytes) -> list[Chunk]:
-    """Size checks, then extraction and chunking. Raises a clear DomainError on refusal."""
-    if kind not in SOURCE_KINDS:
-        raise DomainError("invalid", "Use an HTML, Markdown, text, or PDF file.")
+def extract(kind: str, data: bytes, *, web: bool = False) -> list[Chunk]:
+    """Size checks, then extraction and chunking. Raises a clear DomainError on refusal.
+
+    `web` marks a page saved from the web: only its main content is read (sources/web.py).
+    """
+    if kind not in SOURCE_KINDS:  # a Word file arrives here already converted to HTML
+        raise DomainError("invalid", "Use an HTML, Markdown, text, PDF, or Word (.docx) file.")
     if len(data) > MAX_UPLOAD_BYTES:
         raise DomainError("too_large", "A source file must be 10 MiB or smaller.")
     if kind != "pdf" and len(data) > MAX_DOCUMENT_BYTES:
@@ -73,8 +82,9 @@ def extract(kind: str, data: bytes) -> list[Chunk]:
         )
     if not data.strip():
         raise DomainError("invalid", "This document is empty.")
+    if kind == "html":
+        return chunk_sections(extract_html(data, web=web))
     extractor = {
-        "html": extract_html,
         "markdown": extract_markdown,
         "text": extract_text,
         "pdf": extract_pdf,
@@ -92,11 +102,33 @@ class Prepared:
     chunks: list[Chunk]
 
 
-def prepare(blobs: BlobStore, kind: str, data: bytes) -> Prepared:
-    chunks = extract(kind, data)
+def is_web(origin: dict) -> bool:
+    """A page that came from the web (a saved URL or a browser capture) and still has its
+    menus and sidebars, as opposed to the owner's own file or HTML already cleaned in the
+    browser."""
+    if origin.get("cleaned"):
+        return False
+    return origin.get("kind") == "url" or origin.get("type") == "capture"
+
+
+def stored_kind(kind: str) -> str:
+    """The kind a source is recorded as: a Word file is kept as the HTML it converts to, and a
+    photographed page as the text recognised in it."""
+    return {"docx": "html", "image": "text"}.get(kind, kind)
+
+
+def prepare(blobs: BlobStore, kind: str, data: bytes, *, web: bool = False) -> Prepared:
+    # The hash is of the file as given, so an unchanged Word file is recognised as unchanged.
+    content_hash = hashlib.sha256(data).hexdigest()
+    if kind == "docx":
+        data = docx_to_html(data)
+    elif kind == "image":
+        data = ocr.image_text(data)
+    kind = stored_kind(kind)
+    chunks = extract(kind, data, web=web)
     # The blob goes in before the metadata that refers to it.
     digest = blobs.put(data)
-    return Prepared(hashlib.sha256(data).hexdigest(), digest, len(data), chunks)
+    return Prepared(content_hash, digest, len(data), chunks)
 
 
 def record_revision(
@@ -179,7 +211,7 @@ class SourceService:
         name = " ".join(source.name.split())
         if not name or len(name) > MAX_NAME:
             raise DomainError("invalid", f"A source name needs 1 to {MAX_NAME} characters.")
-        prepared = prepare(self.blobs, source.kind, source.data)
+        prepared = prepare(self.blobs, source.kind, source.data, web=is_web(source.origin))
         payload = {
             "workspace_id": workspace_id,
             "kind": source.kind,
@@ -209,14 +241,18 @@ class SourceService:
                 conn.execute(
                     "INSERT INTO sources (id, owner_id, workspace_id, kind, name, origin_json,"
                     " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-                    (source_id, ctx.owner_id, workspace_id, source.kind, name,
+                    (source_id, ctx.owner_id, workspace_id, stored_kind(source.kind), name,
                      json.dumps({"type": "upload", **source.origin}), now, now),
                 )  # fmt: skip
             else:
                 source_id = row["id"]
                 conn.execute(
                     "UPDATE sources SET kind = ?, origin_json = ? WHERE id = ?",
-                    (source.kind, json.dumps({"type": "upload", **source.origin}), source_id),
+                    (
+                        stored_kind(source.kind),
+                        json.dumps({"type": "upload", **source.origin}),
+                        source_id,
+                    ),
                 )
             revision = record_revision(conn, ctx, source_id, prepared, now)
             return IngestionResult(source_id, revision, True, len(prepared.chunks)).to_json()

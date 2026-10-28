@@ -59,6 +59,7 @@ from assistant.research import service as _research  # noqa: F401 - the study gu
 from assistant.retrieval import embeddings
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
+from assistant.sources import reextract as _source_reextract  # noqa: F401 - re-read old sources
 from assistant.sources.service import source_ref_available
 from assistant.telegram import digests as telegram_digests
 from assistant.telegram.digests import TelegramDigests

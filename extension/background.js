@@ -1,5 +1,5 @@
 // The right-click menu: save the selected text straight to the workspace used last.
-import { capturable, grabPage, loadSettings, newRequestId, saveCapture } from "./lib.js";
+import { capturable, readTab, loadSettings, newRequestId, saveCapture } from "./lib.js";
 
 const MENU = "save-selection";
 
@@ -23,7 +23,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
   try {
     if (!capturable(tab.url)) throw new Error("This page can't be captured.");
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: grabPage });
+    const result = await readTab(tab.id);
     const page = result.selection ? result : { ...result, text: info.selectionText || "", selection: true };
     if (!page.text.trim()) throw new Error("Nothing selected.");
     await saveCapture(settings.app, settings.key, page, settings.workspaceId, newRequestId());

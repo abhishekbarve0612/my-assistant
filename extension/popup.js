@@ -1,4 +1,4 @@
-import { CaptureError, capturable, grabPage, listWorkspaces, loadSettings, newRequestId, saveCapture, saveSettings } from "./lib.js";
+import { CaptureError, capturable, readTab, listWorkspaces, loadSettings, newRequestId, saveCapture, saveSettings } from "./lib.js";
 
 const root = document.getElementById("app");
 const el = (tag, props = {}, ...children) => {
@@ -22,7 +22,7 @@ async function main() {
   }
   let page;
   try {
-    [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: grabPage });
+    page = await readTab(tab.id);
   } catch {
     show(el("p", { textContent: "Chrome didn't let the extension read this page." }));
     return;

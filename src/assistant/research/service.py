@@ -28,6 +28,7 @@ from assistant.library.service import LibraryService
 from assistant.research.fetch import PublicFetcher
 from assistant.retrieval.service import RetrievalService
 from assistant.sources.service import SourceService, extract
+from assistant.sources.web import page_metadata
 
 PREPARE_STUDY_GUIDE = "prepare_study_guide"
 STAGED = "_staged"  # run hands the staged guide to publish; never stored
@@ -45,7 +46,7 @@ def _refuse_script_shells(page) -> None:
     if page.kind != "html" or len(page.data) < SHELL_PAGE_BYTES:
         return
     try:
-        readable = sum(len(chunk.text) for chunk in extract(page.kind, page.data))
+        readable = sum(len(chunk.text) for chunk in extract(page.kind, page.data, web=True))
     except DomainError:
         return  # ingest gives the proper refusal
     if readable < SHELL_TEXT_CHARS:
@@ -86,6 +87,10 @@ class ResearchService:
                 )
             page = dataclasses.replace(page, origin={**page.origin, "url": url})
         _refuse_script_shells(page)
+        if page.kind == "html":
+            # Author, date, site and canonical link, where the page says; the URL stays ours.
+            found = {k: v for k, v in page_metadata(page.data).items() if k != "title"}
+            page = dataclasses.replace(page, origin={**page.origin, **found})
         result = self.sources.ingest(ctx, workspace_id, page, request_id)
         return {
             "source_id": result.source_id,

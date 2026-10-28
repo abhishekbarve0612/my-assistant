@@ -22,6 +22,10 @@ class Capture(BaseModel):
     url: str = Field(min_length=1, max_length=4000)
     title: str = Field(default="", max_length=1000)
     text: str = Field(min_length=1, max_length=2_100_000)
+    # The same part as HTML (the extension's Defuddle article, or the selection's markup), so
+    # headings, code and tables survive; and what the page says about itself.
+    html: str | None = Field(default=None, max_length=2_100_000)
+    meta: dict[str, str] | None = None
     selection: bool = False
     request_id: str = RequestId
 
@@ -68,6 +72,8 @@ def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
         url=body.url,
         title=body.title,
         text=body.text,
+        html=body.html,
+        meta=body.meta,
         selection=body.selection,
         request_id=body.request_id,
     )

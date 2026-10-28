@@ -1,6 +1,6 @@
 # UI/UX refresh proposal
 
-Date: 28 October 2026. Status: proposed; implementation awaits owner approval.
+Date: 28 October 2026. Status: approved by the owner, with an additional request to explore color.
 Branch: `codex/ui-ux-refresh`. Base: `7fd9f1504cfb3c6fea35bc7226f5fa6bead48f96`.
 
 ## Intent and scope
@@ -80,7 +80,7 @@ Reply-role explanatory text may sit behind its existing settings/help surface wh
 
 Use existing tokens, typefaces, semantic colors, buttons, forms, notices, disclosures and dialogs. Improve hierarchy through canonical spacing, consistent heading/body separation, readable card insets and aligned action rows. Do not impose uniform card boxes on presets whose design deliberately uses ruled or open sections. Reserve strong button emphasis for the current primary action in each section.
 
-No new palette, preset, decorative illustration, raster background, font download or automatic animation. Long labels wrap; long code/tables keep local overflow. Keyboard focus remains visible and not hidden behind sticky UI. Honor reduced motion and forced colors. English remains the UI language.
+Owner addition after approval: add restrained color using distinct activity accents and tinted navigation/empty-state surfaces. Keep the primary action tied to each preset's existing primary color. Activity colors label categories, never assessment or success. Define shared light/dark category tokens in tokens.css with readable foreground/surface pairs; preserve existing semantic status tokens. Pair colors with an icon and activity name. No new preset, decorative illustration, raster background, font download or automatic animation. Long labels wrap; long code/tables keep local overflow. Keyboard focus remains visible and not hidden behind sticky UI. Honor reduced motion and forced colors. English remains the UI language.
 
 ## Ownership and invariants
 
@@ -110,7 +110,7 @@ Resolve exact file ownership against current source during implementation; no re
 
 All tracked edits and review artifacts belong to the isolated `codex/ui-ux-refresh` checkout. Do not switch or edit the original main checkout, restart the original preview, navigate its current browser tab to a replacement, or submit existing demo drafts. Any revised preview uses a separate port and a clearly labeled separate tab after approval. No merge, deployment or publication is implied.
 
-Before implementation, obtain owner approval of this proposal. After approval, write the implementation plan and carry the approved work through verification. Builder discretion covers exact CSS layout, small shared presentational helpers and regression organization within the contracts above. API redesign, automatic workspace choice, renamed routes and new domain features require a revised proposal.
+Owner approval was received on 28 October, including the additional color exploration. Write the implementation plan and carry the approved work through verification. Builder discretion covers exact CSS layout, small shared presentational helpers and regression organization within the contracts above. API redesign, automatic workspace choice, renamed routes and new domain features require a revised proposal.
 
 ## Independent builder check
 

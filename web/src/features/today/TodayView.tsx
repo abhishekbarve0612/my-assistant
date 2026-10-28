@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   ApiError, decideSuggestion, dueRecall, getBookmark, listActions, mentorSuggestions, openTodayPlan, savePlan, transitionAction,
 } from "../../api/client";
@@ -18,6 +18,7 @@ import { useOwnerTime } from "./useLocalDate";
 import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import { DsaRevisit } from "../dsa/DsaRevisit";
 import { DeferredPanel } from "../../ui/DeferredPanel";
+import { suggestionHeadingId, useTodaySuggestions, type TodaySuggestions } from "./useTodaySuggestions";
 const loadDebriefToday = () => import("../debrief/DebriefToday");
 
 /**
@@ -33,16 +34,19 @@ export function TodayView({ data }: { data: ShellData }) {
   // Coming back to the page after a while reloads every section, catch-up card included.
   const [shown, setShown] = useState(0);
   useRefreshWhenShown(useCallback(() => setShown((n) => n + 1), []));
+  const refreshKey = `${today}:${version}:${shown}`;
+  const suggestions = useTodaySuggestions(data.workspaces, refreshKey, refresh);
   const date = clock.timezone ? new Intl.DateTimeFormat(undefined, { timeZone: clock.timezone, weekday: "long", day: "numeric", month: "long" }).format(clock.now) : "Checking your date…";
 
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
     <ActiveProjectSession hideWhenEmpty />
-    <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
+    <ResumeSection workspaces={data.workspaces} refreshKey={shown} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
-    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}:${version}:${shown}`} workspace={workspace} />)}
-    {!!data.workspaces?.length && <SuggestedSection key={`suggested:${version}:${shown}`} workspaces={data.workspaces} />}
+    {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}`} workspace={workspace} refreshKey={refreshKey}
+      suggestion={!suggestions.readError ? suggestions.items?.find(item => item.workspace_id === workspace.id && item.state === "suggested") : undefined} />)}
+    {!!data.workspaces?.length && <SuggestedSection workspaces={data.workspaces} suggestions={suggestions} />}
     <PersonalSection key={`${today}:${shown}`} />
     <EveningSummaryCard key={`evening:${today}:${shown}`} />
     <DeferredPanel name="daily debrief" load={loadDebriefToday}>{({ DebriefToday }) => <DebriefToday key={`debrief:${today}:${shown}`} onPlanChanged={refresh} />}</DeferredPanel>
@@ -65,16 +69,20 @@ function useRefreshWhenShown(refresh: () => void, afterMs = 30_000) {
   }, [refresh, afterMs]);
 }
 
-function ResumeSection({ workspaces }: { workspaces: Workspace[] | null }) {
+function ResumeSection({ workspaces, refreshKey }: { workspaces: Workspace[] | null; refreshKey: number }) {
   const [bookmarks, setBookmarks] = useState<Map<string, Bookmark> | null>(null);
+  const [failures, setFailures] = useState<string[]>([]);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!workspaces) return;
     let live = true;
-    Promise.all(workspaces.map((w) => getBookmark(w.id).catch(() => null))).then((found) => {
-      if (live) setBookmarks(new Map(found.flatMap((b, i) => (b ? [[workspaces[i].id, b] as const] : []))));
+    Promise.allSettled(workspaces.map((w) => getBookmark(w.id))).then((found) => {
+      if (!live) return;
+      setBookmarks(new Map(found.flatMap((result, i) => result.status === "fulfilled" && result.value ? [[workspaces[i].id, result.value] as const] : [])));
+      setFailures(found.flatMap((result, i) => result.status === "rejected" ? [workspaces[i].id] : []));
     });
     return () => { live = false; };
-  }, [workspaces]);
+  }, [workspaces, refreshKey, retry]);
 
   return <section className="today-section" aria-labelledby="resume-heading">
     <h2 id="resume-heading">Pick up where you left off</h2>
@@ -83,18 +91,27 @@ function ResumeSection({ workspaces }: { workspaces: Workspace[] | null }) {
       action={<Link className="button button-primary" to="/workspaces">Start a workspace</Link>}>
       Make a workspace for what you're learning, then ask your first question.
     </EmptyState>}
-    {workspaces && bookmarks && workspaces.length > 0 && <ul className="card-list resume-list">
-      {workspaces.map((workspace) => <li key={workspace.id}>
-        {bookmarks.has(workspace.id)
-          ? <ResumeCard workspace={workspace} bookmark={bookmarks.get(workspace.id)!} />
-          : <Link className="card card-link" to={paths.workspace(workspace.id)}><Icon name="workspace" /><span>{workspace.title}</span></Link>}
+    {workspaces && bookmarks && <>
+      {failures.map(id => <Notice key={id} notice={{ message: `Couldn't load the resume point for ${workspaces.find(w => w.id === id)?.title}.`, action: {
+        label: `Retry resume for ${workspaces.find(w => w.id === id)?.title}`, run: () => setRetry(n => n + 1),
+      } }} />)}
+      {bookmarks.size > 0 && <ul className="card-list resume-list">
+      {workspaces.filter(workspace => bookmarks.has(workspace.id)).map((workspace) => <li key={workspace.id}>
+        <ResumeCard workspace={workspace} bookmark={bookmarks.get(workspace.id)!} />
       </li>)}
-    </ul>}
+      </ul>}
+      {bookmarks.size === 0 && failures.length === 0 && workspaces.length > 0 && <p className="muted resume-empty">Choose a workspace to pick up a conversation.</p>}
+      {workspaces.some(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)) && <section className="workspace-shortcuts" aria-label="Your workspaces">
+        <h3>Your workspaces</h3><ul>{workspaces.filter(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)).map(workspace => <li key={workspace.id}>
+          <Link to={paths.workspace(workspace.id)}><Icon name="workspace" size={18} /><span>{workspace.title}</span></Link>
+        </li>)}</ul>
+      </section>}
+    </>}
   </section>;
 }
 
 /** One workspace's plan for today. Opening it again returns the same plan, so nothing doubles. */
-function WorkspaceDay({ workspace }: { workspace: Workspace }) {
+function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Workspace; refreshKey: string; suggestion?: Action }) {
   const headingId = useId();
   const [plan, setPlan] = useState<DailyPlan | null>(null);
   const [actions, setActions] = useState<Map<string, Action>>(new Map());
@@ -104,8 +121,10 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const reading = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++reading.current;
     setError(null);
     try {
       const [opened, all, due] = await Promise.all([
@@ -114,19 +133,19 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
           throw failure;
         }),
         listActions(workspace.id),
-        dueRecall(workspace.id).then((items) => { setRecallError(null); return items; }).catch(() => {
-          setRecallError("Couldn't load due recall. Your plan is still available."); return null;
-        }),
+        dueRecall(workspace.id).catch(() => null),
       ]);
+      if (request !== reading.current) return;
       setActions(new Map(all.map((a) => [a.id, a])));
       if (due) setRecall(new Map(due.map((r) => [r.id, r])));
+      setRecallError(due ? null : "Couldn't load due recall. Your plan is still available.");
       setPlan(opened);
       setNeedsMinutes(opened === null);
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "Couldn't open today's plan.");
+      if (request === reading.current) setError(failure instanceof ApiError ? failure.message : "Couldn't open today's plan.");
     }
   }, [workspace.id]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { ++reading.current; }; }, [load, refreshKey]);
 
   const save = async (minutes: number, revision: string | null) => {
     const saved = await savePlan(workspace.id, minutes, revision).catch(async (failure) => {
@@ -174,7 +193,7 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
   };
   const missed = (plan?.missed ?? []).map((id) => actions.get(id)).filter((a): a is Action => !!a && (a.state === "accepted" || a.state === "in_progress"));
 
-  return <section className="today-section workspace-day" aria-labelledby={headingId}>
+  return <section className={`today-section workspace-day${plan?.items.length === 0 && !editing ? " workspace-day-empty" : ""}`} aria-labelledby={headingId}>
     <div className="day-head">
       <h2 id={headingId}>{workspace.title}</h2>
       {plan && !editing && <p className="muted">{plan.available_minutes} minutes today · <button type="button" className="link-button" onClick={() => setEditing(true)}>Change</button></p>}
@@ -186,8 +205,16 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
     {plan && <>
       {planned.length === 0
         ? <div className="day-empty">
-          <p className="muted">{plan.available_minutes === 0 ? "Nothing is planned today, and that's fine." : "Nothing fits today's time yet. Accept a suggestion, or ask for one in a conversation."}</p>
-          {plan.available_minutes > 0 && <Link className="button button-outline" to={paths.workspace(workspace.id)}>Open conversation</Link>}
+          <p className="muted">{plan.available_minutes === 0 ? "Nothing is planned today, and that's fine." : "No tasks on today's plan yet."}</p>
+          <div className="day-empty-actions">
+            {plan.available_minutes > 0 && <Link className="button button-outline" to={paths.workspace(workspace.id)}>Open conversation</Link>}
+            {suggestion && <a className="button" href={`#${suggestionHeadingId(suggestion.id)}`} onClick={event => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              const heading = document.getElementById(suggestionHeadingId(suggestion.id));
+              heading?.focus({ preventScroll: true }); heading?.scrollIntoView({ block: "nearest" });
+            }}>See suggestions</a>}
+          </div>
         </div>
         : <ol className="plan-list" aria-label={`Plan for ${workspace.title}`}>
           {planned.map((item, index) => <li key={item.action_id ?? `review-${index}`} className={`plan-item slot-${item.slot}`}>
@@ -238,38 +265,26 @@ function MinutesForm({ initial, onSave, onCancel }: { initial?: number; onSave: 
 }
 
 /** Learning work the assistant suggested. It is never shown as accepted until the owner says so. */
-function SuggestedSection({ workspaces }: { workspaces: Workspace[] }) {
-  const [items, setItems] = useState<Action[]>([]);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    listActions(undefined, "suggested").then((found) => setItems(found.filter((a) => !a.personal && !a.planned_on)), () => setItems([]));
-  }, []);
-  if (!items.length) return null;
-
-  const decide = async (action: Action, state: "accepted" | "dropped") => {
-    setBusy(action.id); setError(null);
-    try {
-      const next = await transitionAction(action, state);
-      setItems((previous) => previous.map((a) => (a.id === next.id ? next : a)));
-    } catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't save that."); }
-    finally { setBusy(null); }
-  };
+function SuggestedSection({ workspaces, suggestions }: { workspaces: Workspace[]; suggestions: TodaySuggestions }) {
+  const { items, busy, readError, error, reload, decide } = suggestions;
+  if (items?.length === 0 && !readError) return null;
   const title = (id: string) => workspaces.find((w) => w.id === id)?.title;
 
   return <section className="today-section" aria-labelledby="suggested-heading">
     <h2 id="suggested-heading">Suggested by the assistant</h2>
-    <p className="muted">These aren't on your plan until you accept them.</p>
+    <p className="muted">Accept a task to keep it, then use Fit into today to add it to your plan.</p>
+    <Notice notice={readError ? { message: readError, action: { label: "Retry suggestions", run: () => void reload() } } : null} />
+    {items === null && !readError && <Loading label="Loading suggestions…" />}
     <ul className="card-list single">
-      {items.map((action) => <li key={action.id}>
+      {items?.map((action) => <li key={action.id}>
         <article className="card suggestion" aria-label={action.title}>
-          <div className="commission-head"><h3>{action.title}</h3>
+          <div className="commission-head"><h3 id={suggestionHeadingId(action.id)} tabIndex={-1}>{action.title}</h3>
             <span className="state-label state-suggested">{action.state === "suggested" ? "Suggested" : action.state === "accepted" ? "Accepted" : "Not now"}</span></div>
           <p className="eyebrow">{title(action.workspace_id)} · about {action.minutes} min</p>
           {action.reason && <p className="card-reason">{action.reason}</p>}
           {action.state === "suggested" && <div className="card-actions">
-            <Button type="button" variant="primary" busy={busy === action.id} disabled={busy !== null} onClick={() => void decide(action, "accepted")}>Accept</Button>
-            <Button type="button" disabled={busy !== null} onClick={() => void decide(action, "dropped")}>Not now</Button>
+            <Button type="button" variant="primary" busy={busy === action.id} disabled={busy !== null || !!readError} onClick={() => void decide(action, "accepted")}>Accept</Button>
+            <Button type="button" disabled={busy !== null || !!readError} onClick={() => void decide(action, "dropped")}>Not now</Button>
           </div>}
         </article>
       </li>)}

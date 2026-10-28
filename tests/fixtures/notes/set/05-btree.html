@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>B+tree indexes</title></head><body><article>
+<h1>B+tree indexes</h1>
+<h2>The shape of the tree</h2>
+<p>A B+tree keeps keys sorted in wide nodes. Internal nodes hold only keys and child pointers; all values, or row pointers, live in the leaves. Leaves are linked to each other, which makes range scans a walk along the leaf level.</p>
+<h2>Fan-out and depth</h2>
+<p>With 16 KB pages and small keys, an internal node can hold hundreds of children. A fan-out of 500 means a tree of depth 3 can address 125,000,000 rows, so most lookups touch only three or four pages.</p>
+<table><tr><th>Depth</th><th>Rows reachable (fan-out 500)</th></tr><tr><td>2</td><td>250000</td></tr><tr><td>3</td><td>125000000</td></tr></table>
+<h2>Inserts and splits</h2>
+<p>When a leaf is full, it splits into two half-full leaves and the middle key moves up into the parent. Splits can cascade to the root, which is the only way the tree grows taller. Sequential keys fill pages neatly; random UUID keys cause many more splits and half-empty pages.</p>
+<h2>Using an index well</h2>
+<p>A composite index on (a, b) helps queries that filter on a, or on a and b, but not queries that filter only on b. An index that contains every column a query needs is called covering, and the query never reads the table itself.</p>
+</article></body></html>

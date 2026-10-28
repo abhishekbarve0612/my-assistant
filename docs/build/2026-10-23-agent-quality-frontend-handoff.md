@@ -445,3 +445,54 @@ Tasks the assistant writes (added 2026-10-24, later the same day)
   where another design would fit; with `module`, that module's files and their roles). Show
   it on the project page as "How it fits together" (rendered Markdown, collapsible), and on a
   module's view with `module` set.
+
+## 16. Notes made from sources (added 2026-10-28)
+
+A teacher's note from one to eight sources: points read with exact quotes, then a note with the
+assistant's own marks (highlights, sticky notes, margin remarks, sketches, worked examples,
+checks, bookmarks), flashcards proposed as recall questions. The note is an ordinary study
+guide in the library and renders in the existing reader (the sanitizer already keeps its
+classes), so the reader needs no change. Backend in `src/assistant/notes/`; plan at
+https://claude.ai/artifact/3njWYoMHKm4yuTk8xXYpkg. Routes under `/api/v1`, signed in as usual.
+
+Make notes (Sources page: select sources, then "Make notes"; also on one source's row)
+- Before asking: `POST /workspaces/{ws}/notes/estimate {source_ids}` -> `{characters, chunks,
+  unread_chunks, already_read_chunks, calls, shape ("one call" | "outline and sections"),
+  upper_bound_usd (null when not priced), models, live, minutes_to_read}`. Show "About N calls,
+  at most $X" when `live`, else "No model is set up: the note will be the sources' own
+  sentences, arranged by heading."
+- Ask: `POST /workspaces/{ws}/notes/make {source_ids, focus?, length (short|standard|deep),
+  figure_style (hand|clean), no_rush?, request_id}` -> 202 `{job}`. A small form: focus (one
+  line, e.g. "for interviews"), length, sketch style. Follow the job as other jobs; when it
+  succeeds `result` has `{note_id, href, title, sections, points, cited, left_out, known,
+  recall_proposed, made_by}`. Toast: "Your notes on <title> are ready" -> open the note.
+- Adding to a note it made: the same call with `target_note_id` and `input_revision` (the
+  note's current revision); only notes the assistant made can be added to.
+
+On a note made from sources (`GET /notes/{note_id}/build` -> `{report, spec, points, style,
+note_revision, job_id, created_at}`; 404 means it wasn't made from sources: hide these)
+- A "More" menu with: Print with answer key (`GET /notes/{id}/forms/print`, open in a new
+  tab), Download PDF (`.../forms/pdf`; 422 `pdf_unavailable` means no Chrome: show its message),
+  One-page sheet (`.../forms/sheet`, new tab), Anki deck (`.../forms/anki`, a download),
+  Listen (`.../forms/listen` -> `{title, parts: [text]}`; play the parts one after another
+  through the existing read-aloud (`POST /voice/speak`), or the browser's speech as fallback).
+- Send to Web Notes: `POST /notes/{id}/web-notes {folder_id?}` -> `{page_id, path, created,
+  folder_id, written_at}`. Toast: "Saved to Web Notes › From assistant. Review it there, then
+  run npm run library to publish." A second send updates the same page (its old HTML stays in
+  Web Notes history). 404 means no Web Notes folder is added under Sources: say so.
+- Report panel (small, under the note): `report.left_out` ("What this note leaves out"),
+  `report.known` ("Already in your notes"), `report.unread_chunks` (only when > 0).
+- Mark as read: `POST /notes/{id}/read` when the note has been open for ~20 seconds.
+
+Binder (Library: a "Binder" view for the workspace)
+- `GET /workspaces/{ws}/notes/binder` -> `{notes: [{id, title, href, minutes, difficulty,
+  summary, builds_on, sections, made_by, built_at, read_at, unread, new_since_read, recall:
+  {proposed, active, reviews}}], links: [{from, to, why}], glossary: [{term, meaning, notes:
+  [id]}], total_minutes}`. `notes` is already in suggested reading order. Show each with its
+  time and difficulty, a "New" or "Not read" chip, and recall progress.
+- `GET /workspaces/{ws}/notes/binder/page` is the same as a ready page (unit map sketch,
+  reading order, shared glossary) for the reader iframe, if a page is quicker than a view.
+
+Elsewhere, already wired
+- Chat: the `make_notes` tool (source ids or up to five links, saved first).
+- Extension 1.2.0: the popup has "Save and make notes"; capture returns `notes_job_id`.

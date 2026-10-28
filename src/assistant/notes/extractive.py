@@ -53,9 +53,25 @@ def points(material: list[dict]) -> list[dict]:
     return found
 
 
-def _top(point: dict) -> str:
-    heading = point["heading"].split(PATH_SEPARATOR)[0].strip()
-    return heading or point["title"] or "Notes"
+def _parts(point: dict) -> list[str]:
+    return [p.strip() for p in point["heading"].split(PATH_SEPARATOR) if p.strip()]
+
+
+def _level(found: list[dict]) -> int:
+    """The first heading level at which the points differ: a page with one title heading is
+    sectioned by the headings under it."""
+    deepest = max((len(_parts(p)) for p in found), default=0)
+    for level in range(deepest):
+        if len({tuple(_parts(p)[: level + 1]) for p in found}) > 1:
+            return level
+    return 0
+
+
+def _section(point: dict, level: int) -> str:
+    parts = _parts(point)
+    if not parts:
+        return point["title"] or "Notes"
+    return parts[min(level, len(parts) - 1)]
 
 
 def _block(kind: str, **fields) -> dict:
@@ -69,11 +85,14 @@ def build(material: list[dict], title: str) -> tuple[dict, list[dict]]:
     """(note spec, its points) from the material alone."""
     found = points(material)
     groups: dict[str, list[dict]] = {}
+    level = _level(found)
+    if level > 0 and _parts(found[0]):
+        title = _parts(found[0])[0]  # the page's own title heading, shared by every point
     for point in found:
-        groups.setdefault(_top(point), []).append(point)
+        groups.setdefault(_section(point, level), []).append(point)
     sections = []
     for heading, group in list(groups.items())[:MAX_SECTIONS]:
-        first, rest = group[0], group[1:8]
+        first, rest = group[0], group[1:12]
         blocks = [_block("para", text=f"{first['quote']} [^{first['id']}]")]
         if rest:
             blocks.append(_block("list", items=[f"{p['quote']} [^{p['id']}]" for p in rest]))

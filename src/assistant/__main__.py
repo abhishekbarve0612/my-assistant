@@ -39,6 +39,15 @@ def main(argv: list[str] | None = None) -> None:
     check.add_argument("problem", nargs="?", default="485")
     sub.add_parser("practice-check", help="check every project task still fits its code")
     sub.add_parser("practice-stamp", help="record that project tasks fit their code as it is now")
+    notes = sub.add_parser(
+        "notes-check", help="make a note from each source in a folder and check it"
+    )
+    notes.add_argument("folder", nargs="?", type=Path, help="defaults to the built-in check set")
+    notes.add_argument("--out", type=Path, default=Path("notes-check"))
+    notes.add_argument(
+        "--live", action="store_true", help="use the configured models (costs money)"
+    )
+    notes.add_argument("--budget", type=float, default=2.0, help="dollars the live run may spend")
     restore = sub.add_parser("restore", help="restore a backup (stop the app first)")
     restore.add_argument("archive", type=Path)
     auto = sub.add_parser("autostart", help="start with the Mac and restart after a crash")
@@ -55,6 +64,13 @@ def main(argv: list[str] | None = None) -> None:
     if command == "telegram-link":
         link_telegram(settings, parser)
         return
+    if command == "notes-check":
+        from assistant.notes import check as notes_check
+
+        folder = args.folder or notes_check.DEFAULT_SET
+        found = notes_check.run(folder, args.out, live=args.live, budget_usd=args.budget)
+        print((args.out / "report.md").read_text())
+        raise SystemExit(1 if any(r.get("problems") for r in found) else 0)
     if command in ("practice-check", "practice-stamp"):
         raise SystemExit(practice_catalog(settings, stamp=command == "practice-stamp"))
     if command == "leetcode-check":

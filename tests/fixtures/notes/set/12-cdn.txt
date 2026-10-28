@@ -1,0 +1,9 @@
+Content delivery networks
+
+A content delivery network keeps copies of content on edge servers close to users. A request is routed to a nearby edge, usually by DNS or anycast, which cuts round-trip time.
+
+When the edge has the object, it is a cache hit and the origin is not contacted. On a miss, the edge fetches from the origin, stores the object according to its Cache-Control headers, and serves it.
+
+Static assets with content hashes in their file names can be cached for a year, because a new version gets a new name. HTML pages usually get short lifetimes or are revalidated with ETags.
+
+Purging removes objects from every edge, but it can take seconds to minutes to reach all locations, so versioned file names are safer than purges for deployments.

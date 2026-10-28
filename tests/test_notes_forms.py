@@ -110,9 +110,9 @@ def test_make_estimate_build_and_forms_through_the_app(app):
     assert printed.status_code == 200 and "Answer key" in printed.text
     assert "sandbox" in printed.headers["content-security-policy"]
     deck = client.get(f"/api/v1/notes/{note_id}/forms/anki")
-    assert deck.headers["content-disposition"].endswith('hashing-md.txt"')
+    assert deck.headers["content-disposition"].endswith('consistent-hashing.txt"')
     listen = client.get(f"/api/v1/notes/{note_id}/forms/listen").json()
-    assert listen["parts"] and listen["title"] == "hashing.md"
+    assert listen["parts"] and listen["title"] == "Consistent hashing"
     assert client.get(f"/api/v1/notes/{note_id}/forms/poster").status_code == 422
 
 
@@ -149,3 +149,17 @@ def test_a_note_goes_to_web_notes_as_a_draft_and_updates_in_place(app, tmp_path)
     assert first["page_id"] == second["page_id"]
     page = (root / first["path"]).read_text()
     assert page.startswith("<!doctype html") and "Virtual nodes" in page
+
+
+def test_the_check_set_runs_without_a_model(tmp_path):
+    from assistant.notes import check
+
+    folder = tmp_path / "set"
+    folder.mkdir()
+    (folder / "hashing.md").write_bytes(ARTICLE)
+    (folder / "skip.bin").write_bytes(b"\0")
+    results = check.run(folder, tmp_path / "out")
+    (row,) = results
+    assert row["file"] == "hashing.md" and row["problems"] == [] and row["sections"] == 2
+    assert (tmp_path / "out" / "hashing.html").exists()
+    assert "| hashing.md | 2 |" in (tmp_path / "out" / "report.md").read_text()

@@ -53,6 +53,11 @@ REQUIRED = {
     "ide_nudge",
     "practice_draft",
     "job_skills",
+    "note_points",
+    "notes_outline",
+    "notes_section",
+    "notes_finish",
+    "notes_compose",
 }
 
 
@@ -77,6 +82,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "day_note",
         "week_note",
         "ide_nudge",
+        "note_points",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {

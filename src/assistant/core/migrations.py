@@ -2006,6 +2006,34 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX job_preps_owner ON job_preps (owner_id, created_at)
         """,
     ),
+    (
+        # Notes made from sources (notes/): points read from each chunk, kept so a chunk is
+        # read once, and each made note's structured form and its coverage report.
+        1160,
+        """
+        CREATE TABLE note_points (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL REFERENCES source_revisions(id) ON DELETE CASCADE,
+            location_id TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            points_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (revision_id, location_id, version)
+        );
+        CREATE TABLE note_builds (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            note_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE,
+            note_revision TEXT NOT NULL,
+            job_id TEXT,
+            spec_json TEXT NOT NULL,
+            report_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX note_builds_note ON note_builds (note_id, created_at)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

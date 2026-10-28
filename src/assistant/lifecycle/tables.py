@@ -33,7 +33,7 @@ OWNER_TABLES = {
     "voice_settings", "memory_proposals", "lab_runs", "dsa_problems", "dsa_briefs",
     "dsa_sessions", "dsa_events", "dsa_revisits", "debriefs", "debrief_feedback",
     "debrief_settings", "ide_links", "ide_events", "ide_settings", "practice_sessions",
-    "practice_wishes", "practice_drafts", "job_preps",
+    "practice_wishes", "practice_drafts", "job_preps", "note_builds",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
@@ -68,6 +68,7 @@ EXCLUDED = {
     "ide_devices": "editor keys are credentials; pair the editor again after a restore",
     "ide_files": "short-lived copies of files that live in his own project folder",
     "connection_checks": "the latest connection test results; run the tests again",
+    "note_points": "points read from source chunks; read again when a note is next made",
 }
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.

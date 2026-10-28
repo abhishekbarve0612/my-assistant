@@ -26,6 +26,8 @@ from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
 from assistant.continuity.memory import MEMORY_KINDS
 from assistant.core.contracts import DomainError
+from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
+from assistant.notes.spec import problems as note_problems
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ _ACTION = _object(
 )
 
 SCHEMAS: dict[str, dict] = {
+    # Notes made from sources (notes/spec.py): points, outline, sections, finish, or all in one.
+    **NOTE_SCHEMAS,
     "daily_proposal": _object(
         {
             "primary": _ACTION,
@@ -674,6 +678,13 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "debrief": ("debrief", "light", 1_200, "coach", False),
     # Reads one pasted job posting; sees no records (jobprep/jobs.py).
     "job_skills": ("job_skills", "light", 1_500, "coach", False),
+    # Notes from sources (notes/engine.py): points are read on the light tier and cached;
+    # the writing calls are the conversation tier's.
+    "note_points": ("note_points", "light", 3_000, "tutor", False),
+    "notes_outline": ("notes_outline", "conversation", 3_000, "tutor", False),
+    "notes_section": ("notes_section", "conversation", 5_000, "tutor", False),
+    "notes_finish": ("notes_finish", "conversation", 2_500, "tutor", False),
+    "notes_compose": ("notes_compose", "conversation", 12_000, "tutor", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -869,6 +880,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             quote = squash(mark["quote"])
             if not quote or quote not in inputs["answer"]:
                 problems.append(f"marks[{i}] quote is not in the owner's answer")
+    elif name in NOTE_SCHEMAS:
+        problems += note_problems(name, data, inputs)
     elif name in {"study_guide", "guide_section"}:
         allowed = {tuple(c) for c in inputs.get("citable", [])}
         for i, citation in enumerate(data["citations"]):

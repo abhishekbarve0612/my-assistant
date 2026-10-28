@@ -33,6 +33,7 @@ SALVAGE = {
     "recall": "items",
     "note_review": "marks",
     "question_extract": "questions",
+    "note_points": "points",
 }
 REPAIR = (
     "That JSON was rejected for these reasons:\n{problems}\n"

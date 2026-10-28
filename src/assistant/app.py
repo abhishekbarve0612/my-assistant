@@ -96,6 +96,8 @@ from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
+from assistant.notes import routes as notes_routes
+from assistant.notes.service import NotesService
 from assistant.practice import routes as practice_routes
 from assistant.practice.service import PracticeService
 from assistant.prep import routes as prep_routes
@@ -233,6 +235,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Scenario labs: exact what-if models; a prediction before a run counts as practice.
     services.labs = LabService(db, clock, services.learning)
     services.research = ResearchService(services.sources, services.jobs)
+    services.notes = NotesService(db, clock, services.jobs)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
     services.web_research = WebResearch(
         db,
@@ -389,6 +392,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
+    api.include_router(notes_routes.router)
     api.include_router(mail_routes.router)
     api.include_router(capture_routes.router)
     api.include_router(ide_routes.router)

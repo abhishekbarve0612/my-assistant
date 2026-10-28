@@ -184,6 +184,8 @@ export class FakeServer {
     return `${prefix}${++this.ids}`;
   }
 
+  personalThread: Thread | null = null;
+
   addWorkspace(title: string): Workspace {
     const workspace = { id: this.nextId("w"), title, created_at: this.now() };
     this.workspaces.push(workspace);
@@ -309,6 +311,11 @@ export class FakeServer {
     if (jobPrepResponse) return jobPrepResponse;
     const materialResponse = this.materialWorkflows.route(method, path, query, body);
     if (materialResponse) return materialResponse;
+    if (path === "/me/space" && method === "POST") {
+      // The personal space: hidden from the workspace list, one mentor thread.
+      this.personalThread ??= this.addThread(this.nextId("personal"), "Me", "mentor");
+      return json({ workspace_id: this.personalThread.workspace_id, thread: this.personalThread });
+    }
     const ownerResponse = this.ownerControls.route(method, path, query, body);
     if (ownerResponse) return ownerResponse;
 

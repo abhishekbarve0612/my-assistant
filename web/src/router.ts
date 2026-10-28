@@ -40,6 +40,7 @@ export function navigate(path: string, { replace = false } = {}) {
 export type Route =
   | { area: "projects"; sessionId: string | null }
   | { area: "today" }
+  | { area: "chat" }
   | { area: "learn" }
   | { area: "workspaces" }
   | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice" | "decisions" | "workshops"; threadId: string | null }
@@ -78,6 +79,7 @@ export function parseRoute(path: string): Route {
       return { area: "interview", view: "home", sessionId: null };
     case "dsa":
       return { area: "dsa", threadId: second === "threads" && third ? third : null };
+    case "chat":
     case "learn":
     case "me":
     case "onboarding":
@@ -92,6 +94,7 @@ export function parseRoute(path: string): Route {
 export const paths = {
   projectSession: (id: string) => `/projects/sessions/${encodeURIComponent(id)}`,
   lab: (workspaceId: string, labId: string, runId?: string) => `${paths.view(workspaceId, "practice")}?${new URLSearchParams({ lab: labId, ...(runId ? { run: runId } : {}) })}`,
+  chat: "/chat",
   dsa: "/dsa",
   dsaThread: (threadId: string) => `/dsa/threads/${encodeURIComponent(threadId)}`,
   dsaSetup: (workspaceId: string, problemId?: string) => `/dsa?${new URLSearchParams({ workspace: workspaceId, ...(problemId ? { problem: problemId } : {}) })}`,

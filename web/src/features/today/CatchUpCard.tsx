@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, dismissCatchUp, getCatchUp, listActions, shrinkAction, transitionAction } from "../../api/client";
+import { ApiError, dismissCatchUp, dismissCatchUpItem, getCatchUp, listActions, shrinkAction, transitionAction } from "../../api/client";
 import type { Action, CatchUpCard as Card, CatchUpItem } from "../../api/contracts";
 import { Link, paths } from "../../router";
 import { Button } from "../../ui/Button";
@@ -48,6 +48,12 @@ export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
     }
   };
 
+  const dismiss = async (item: CatchUpItem) => {
+    setError(null);
+    try { await dismissCatchUpItem(card.id, item.reminder_id); mark(item, "Dismissed"); }
+    catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't dismiss that. Try again."); }
+  };
+
   const clear = async () => {
     try { await dismissCatchUp(card.id); setCard(null); }
     catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't clear the card."); }
@@ -72,7 +78,7 @@ export function CatchUpCard({ onChanged }: { onChanged: () => void }) {
               {item.options.includes("defer") && <Button type="button" disabled={!action || !clock.today} onClick={() => void act(item, "defer")}>Not today</Button>}
               {item.options.includes("drop") && <Button type="button" disabled={!action} onClick={() => void act(item, "drop")}>Drop</Button>}
               {item.options.includes("open") && <Link className="button button-outline" to={item.target_kind === "weekly_checkin" || !item.workspace_id ? "/me" : paths.workspace(item.workspace_id)}>Open</Link>}
-              {item.options.includes("dismiss") && <Button type="button" onClick={() => mark(item, "Dismissed")}>Dismiss</Button>}
+              {item.options.includes("dismiss") && <Button type="button" onClick={() => void dismiss(item)}>Dismiss</Button>}
             </span>}
         </li>;
       })}

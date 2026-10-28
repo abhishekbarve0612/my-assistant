@@ -159,6 +159,11 @@ export class FakeLearning {
     // Reminders.
     if (path === "/reminders/catch-up") return json({ card: this.catchUp });
     if ((match = m(/^\/reminders\/catch-up\/([^/]+)\/dismiss$/))) { this.catchUp = null; return json({ ok: true }); }
+    if ((match = m(/^\/reminders\/catch-up\/([^/]+)\/items\/([^/]+)\/dismiss$/))) {
+      const items = this.catchUp?.items.filter((item) => item.reminder_id !== match![2]) ?? [];
+      this.catchUp = this.catchUp && items.length ? { ...this.catchUp, items } : null;
+      return json({ ok: true });
+    }
     if (path === "/reminders/settings") {
       if (method === "GET") return json(this.reminderSettings);
       const { request_id: _id, ...changes } = body ?? {};

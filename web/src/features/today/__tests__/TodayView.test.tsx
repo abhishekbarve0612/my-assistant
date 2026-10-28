@@ -93,13 +93,35 @@ describe("Today", () => {
     expect(fake.learning.plans.values().next().value!.revisions).toBe(1);
   });
 
+  it("sends a question from Today straight into Talk", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/today", {}, (fake) => { seed(fake); });
+    await user.type(await screen.findByLabelText("Ask anything"), "What should I do tonight?{Enter}");
+    await waitFor(() => expect(window.location.pathname).toBe("/chat"));
+    expect(fake.personalThread?.role).toBe("mentor");
+    expect(await screen.findByText("What should I do tonight?")).toBeTruthy();
+  });
+
+  it("sends a workspace question into that workspace's newest ordinary thread", async () => {
+    const user = userEvent.setup();
+    let threadId = "";
+    renderApp("/today", {}, (fake) => { const w = seed(fake); threadId = fake.addThread(w.id, "Raft", "tutor").id; });
+    await user.selectOptions(await screen.findByLabelText("Where to ask"), "Distributed systems");
+    await user.type(screen.getByLabelText("Ask anything"), "What is a term?");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(window.location.pathname).toMatch(new RegExp(`/threads/${threadId}$`)));
+  });
+
   it("asks for today's minutes and plans only what fits a 10-minute day", async () => {
     const user = userEvent.setup();
     renderApp("/today", {}, (fake) => {
       const workspace = seed(fake, null);
       fake.actions.push(sampleAction({ id: "c2", workspace_id: workspace.id, kind: "commitment", state: "accepted", title: "Explain one term change", minutes: 10 }));
     });
-    await user.type(await screen.findByLabelText("Minutes today"), "10");
+    const minutes = await screen.findByLabelText("Minutes today");
+    expect((minutes as HTMLInputElement).value).toBe("30"); // a real value, so one click plans the day
+    await user.clear(minutes);
+    await user.type(minutes, "10");
     await user.click(screen.getByRole("button", { name: "Plan my day" }));
     const list = await plan();
     expect(within(list).getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["Explain one term change"]);

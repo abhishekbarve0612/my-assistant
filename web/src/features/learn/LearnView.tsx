@@ -7,7 +7,9 @@ import type { ShellData } from "../workspaces/WorkspaceShell";
 
 /** Optional native activity shortcuts; opening the page never starts learning work. */
 export function LearnView({ data }: { data: ShellData }) {
-  const [workspaceId, setWorkspaceId] = useState("");
+  const [chosen, setWorkspaceId] = useState("");
+  // With a single workspace there is nothing to choose, so it is picked for you.
+  const workspaceId = chosen || (data.workspaces?.length === 1 ? data.workspaces[0].id : "");
   const workspace = data.workspaces?.find((w) => w.id === workspaceId);
   const query = workspace ? new URLSearchParams({ workspace: workspace.id }).toString() : "";
   const activities = [
@@ -20,7 +22,7 @@ export function LearnView({ data }: { data: ShellData }) {
   return <section className="page" aria-labelledby="learn-title">
     <header className="page-header"><h1 id="learn-title">Learning activities</h1><p>Start with a conversation about what you're learning. When a focused activity would help, you can open one here. Choosing an activity opens its setup; it doesn't start a session.</p></header>
     <details className="today-section"><summary>Which activity should I choose?</summary><p>A conversation helps you understand or plan. An attempt records your own answer and its feedback. A workshop breaks a task into guided steps. A project task gives you a copied code folder to work in. A debrief helps you look back at a real event and decide what to practise next.</p><p>Use Tab and Shift+Tab to move between controls. Escape closes app dialogs. In chat, Enter sends and Shift+Enter adds a line; text composition stays in the editor.</p></details>
-    <ActiveProjectSession />
+    <ActiveProjectSession hideWhenEmpty />
     <section className="today-section" aria-label="Choose learning context"><h2>Your learning workspace</h2><p>A workspace keeps conversations and learning work together around a topic or goal.</p>
       <Notice notice={data.workspacesError ? { message: data.workspacesError, action: { label: "Retry workspaces", run: () => void data.reloadWorkspaces() } } : null} />
       {data.workspaces === null && !data.workspacesError && <Loading label="Loading workspaces…" />}

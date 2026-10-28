@@ -608,6 +608,8 @@ export interface CatchUpItem {
   workspace_id: string | null;
   title: string;
   due_at: string;
+  /** When it first showed on the card; it drops off two days later. */
+  added_at?: string;
   /** shrink/defer/drop for actions (done with the action routes); open/dismiss for others. */
   options: string[];
 }

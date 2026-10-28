@@ -8,8 +8,13 @@ import { listProjectSessions } from "../../../api/projectPractice";
 vi.mock("../../../api/projectPractice", () => ({ listProjectSessions: vi.fn().mockResolvedValue({ items: [], active: null }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const data = { workspaces: [{ id: "java/work", title: "Java" }], workspacesError: null, reloadWorkspaces: vi.fn(), providerMode: "demo", addWorkspace: vi.fn() } as unknown as ShellData;
-it("requires an explicit workspace then links each native activity without starting anything", async () => {
+const two = { ...data, workspaces: [{ id: "java/work", title: "Java" }, { id: "sys", title: "Systems" }] } as unknown as ShellData;
+it("picks the only workspace without asking", () => {
   render(<LearnView data={data} />);
+  expect(screen.getByRole("link", { name: "Follow a workshop" }).getAttribute("href")).toBe("/workspaces/java%2Fwork/workshops");
+});
+it("requires an explicit workspace then links each native activity without starting anything", async () => {
+  render(<LearnView data={two} />);
   expect(screen.queryByRole("link", { name: "Solve a DSA problem" })).toBeNull();
   expect(screen.getByText(/Choose a workspace to open an activity/)).toBeTruthy();
   await userEvent.selectOptions(screen.getByLabelText("Learning workspace"), "java/work");

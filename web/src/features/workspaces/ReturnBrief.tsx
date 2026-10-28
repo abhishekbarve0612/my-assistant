@@ -28,6 +28,9 @@ function ReturnBriefForWorkspace({ workspaceId }: { workspaceId: string }) {
   if (closed || (!brief && !notice && !loading)) return null;
   if (!brief) return <section className="return-brief" aria-label="Return brief"><Notice notice={notice}/>{loading && <Loading label="Loading return brief…"/>}<Button type="button" onClick={() => setClosed(true)}>Close</Button></section>;
 
+  const empty = !brief.next_step && !brief.intentions.length && !brief.parked_count && !brief.recall_due && !brief.upcoming.length && !brief.prepared.length;
+  // "Welcome back" with nothing under it is noise; show it only when there is something to say.
+  if (empty && !notice) return null;
   const away = brief.away_days >= 1 ? `${brief.away_days} day${brief.away_days === 1 ? "" : "s"}` : "a while";
   return <section className="return-brief" aria-label="Welcome back">
     <Notice notice={notice}/>

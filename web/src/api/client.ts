@@ -288,6 +288,9 @@ export const listReminders = (state?: Reminder["state"], signal?: AbortSignal) =
   request<{ items: Reminder[] }>("GET", `/reminders${state ? `?state=${state}` : ""}`, undefined, signal).then((r) => r.items);
 export const getCatchUp = () => request<{ card: CatchUpCard | null }>("GET", "/reminders/catch-up").then((r) => r.card);
 export const dismissCatchUp = (cardId: string) => request<unknown>("POST", `/reminders/catch-up/${enc(cardId)}/dismiss`, mutation({}));
+/** Takes one item off the catch-up card for good, so it doesn't come back on the next visit. */
+export const dismissCatchUpItem = (cardId: string, reminderId: string) =>
+  request<unknown>("POST", `/reminders/catch-up/${enc(cardId)}/items/${enc(reminderId)}/dismiss`, mutation({}));
 export const getReminderSettings = (signal?: AbortSignal) => request<ReminderSettings>("GET", "/reminders/settings", undefined, signal);
 export const patchReminderSettings = (changes: Partial<ReminderSettings>, requestId?: string, signal?: AbortSignal) =>
   request<ReminderSettings>("PATCH", "/reminders/settings", mutation(changes, requestId), signal);

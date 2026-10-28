@@ -777,3 +777,13 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .workspace.workspace-focused { padding: 0; gap: 0; }
 .workspace-focused .workspace-body.view-conversation .conversation-area { flex: 1; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .workspace-focused .conversation-bar { border-bottom: 1px solid var(--line); }
+
+/* Today: the ask box, and the Talk page that shares the workspace conversation layout. */
+.ask-box { display: grid; gap: 10px; margin-bottom: 28px; padding: 14px 16px }
+.ask-box textarea { width: 100%; resize: vertical; min-height: 56px; border: 0; background: transparent; font: inherit; font-size: 16px; color: inherit; padding: 4px 0 }
+.ask-box textarea:focus { outline: none }
+.ask-box:focus-within { border-color: var(--primary) }
+.ask-box-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap }
+.ask-box-row select { background: var(--surface); border: 1px solid var(--control-line); border-radius: 10px; padding: 8px 10px; min-height: 44px; max-width: 100%; flex: 0 1 auto }
+.talk .workspace-header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap }
+.talk-note { margin: 0 }

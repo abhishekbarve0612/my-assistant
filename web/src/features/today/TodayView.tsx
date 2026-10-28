@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
+import { AskBox } from "./AskBox";
 import { CatchUpCard } from "./CatchUpCard";
 import { EveningSummaryCard } from "./EveningSummaryCard";
 import { CommissionCard } from "./CommissionCard";
@@ -38,6 +39,7 @@ export function TodayView({ data }: { data: ShellData }) {
   return <section className="page today">
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
+    <AskBox workspaces={data.workspaces} />
     <ActiveProjectSession hideWhenEmpty />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
@@ -216,7 +218,8 @@ function WorkspaceDay({ workspace }: { workspace: Workspace }) {
 
 function MinutesForm({ initial, onSave, onCancel }: { initial?: number; onSave: (minutes: number) => Promise<void>; onCancel?: () => void }) {
   const id = useId();
-  const [value, setValue] = useState(initial === undefined ? "" : String(initial));
+  // Start from a real value, not a placeholder, so "Plan my day" works with one click.
+  const [value, setValue] = useState(String(initial ?? 30));
   const [busy, setBusy] = useState(false);
   const minutes = Number(value);
   const valid = value.trim() !== "" && Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440;
@@ -230,7 +233,7 @@ function MinutesForm({ initial, onSave, onCancel }: { initial?: number; onSave: 
     <p>How many minutes do you have today?</p>
     <div className="inline-form compact">
       <label htmlFor={id} className="sr-only">Minutes today</label>
-      <input id={id} type="number" inputMode="numeric" min={0} max={1440} step={5} value={value} onChange={(e) => setValue(e.target.value)} placeholder="30" />
+      <input id={id} type="number" inputMode="numeric" min={0} max={1440} step={5} value={value} onChange={(e) => setValue(e.target.value)} />
       <Button type="submit" variant="primary" busy={busy} disabled={!valid}>Plan my day</Button>
       {onCancel && <Button type="button" onClick={onCancel}>Cancel</Button>}
     </div>

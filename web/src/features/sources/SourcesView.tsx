@@ -11,6 +11,7 @@ import { Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import "./material.css";
 import { PublicUrlForm } from "./PublicUrlForm";
+import { useRevealedFormFocus } from "../../ui/useRevealedFormFocus";
 
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const ACCEPT = ".html,.htm,.md,.markdown,.txt,.pdf";
@@ -20,7 +21,12 @@ const validDraft = (value: unknown): value is MaterialDraft => !!value && typeof
   && "name" in value && typeof value.name === "string" && "requestId" in value && typeof value.requestId === "string" && !!value.requestId;
 
 /** Material stays scoped to this workspace; saved mutations and list refreshes recover independently. */
-export function SourcesView({ workspaceId }: { workspaceId: string }) {
+export type SourceCollectionState = "loading" | "empty" | "ready" | "error";
+export function SourcesView({ workspaceId, revealRequest = 0, onCollectionState }: {
+  workspaceId: string;
+  revealRequest?: number;
+  onCollectionState?: (state: SourceCollectionState) => void;
+}) {
   const headingId = useId();
   const [sources, setSources] = useState<Source[] | null>(null);
   const [folders, setFolders] = useState<SourceFolder[]>([]);
@@ -32,6 +38,9 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
   const [foldersLoading, setFoldersLoading] = useState(true);
   const initial = useRef<MaterialDraft>({ text: "", name: "", requestId: newRequestId() });
   const draft = useStoredDraft(`source-paste:${workspaceId}`, initial.current, validDraft);
+  const [addOpen, setAddOpen] = useState(draft.recovered && !!(draft.value.text || draft.value.name));
+  const revealed = useRevealedFormFocus<HTMLDetailsElement>(addOpen, revealRequest);
+  useEffect(() => { if (revealRequest > 0) setAddOpen(true); }, [revealRequest]);
   const draftRef = useRef(draft); draftRef.current = draft;
   const [inspecting, setInspecting] = useState<Source | null>(null);
   const [removing, setRemoving] = useState<{ source: Source; requestId: string } | null>(null);
@@ -45,6 +54,9 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const summary = useRef<HTMLElement>(null);
   const formElement = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    onCollectionState?.(sourceNotice ? "error" : refreshing || sources === null ? "loading" : sources.length ? "ready" : "empty");
+  }, [sources, sourceNotice, refreshing, onCollectionState]);
 
   const refreshSources = useCallback(async (afterSave = false) => {
     reader.current?.abort(); const controller = new AbortController(); reader.current = controller;
@@ -154,7 +166,7 @@ export function SourcesView({ workspaceId }: { workspaceId: string }) {
       <MakeRecall workspaceId={workspaceId} kind="source" id={source.id} name={source.name} />
       {!source.folder_id && <Button type="button" className="source-remove" busy={busy === source.id} disabled={locked || refreshing} onClick={() => { setRemoveNotice(null); setRemoving({ source, requestId: newRequestId() }); }} aria-label={`Remove ${source.name}`}>Remove</Button>}
     </li>)}</ul>}
-    {sources !== null && <details className="source-add material-disclosure" open={draft.recovered && !!(draft.value.text || draft.value.name) || undefined}><summary ref={summary}>Add material</summary>
+    {sources !== null && <details ref={revealed.contentRef} className="source-add material-disclosure" open={addOpen} onToggle={event => setAddOpen(event.currentTarget.open)}><summary ref={summary}>Add material</summary>
       <PublicUrlForm workspaceId={workspaceId} onSaved={() => void refreshSources(true)} />
       <div className="field"><label htmlFor={`${headingId}-file`}>Upload a file</label>
         <input id={`${headingId}-file`} type="file" accept={ACCEPT} disabled={locked || !!pendingFile} onChange={(e) => void pick(e)} aria-describedby={`${headingId}-limits`} />

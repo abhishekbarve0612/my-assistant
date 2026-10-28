@@ -350,3 +350,19 @@ async def test_reading_a_note_then_changing_it_shows_it_as_new(db, clock, owner,
     with db.write() as conn:
         conn.execute("UPDATE library_nodes SET current_revision_id = 'newer' WHERE id = ?", (note,))
     assert binder.binder(db, owner, "workspace-a")["notes"][0]["new_since_read"]
+
+
+async def test_chat_can_make_notes_from_sources(owner, setup):
+    from types import SimpleNamespace
+
+    from assistant.notes.tools import notes_tools
+
+    notes, jobs, library, source = setup
+    (tool,) = notes_tools(SimpleNamespace(notes=notes))
+    call = SimpleNamespace(ctx=owner, workspace_id="workspace-a", request_id="tool:c1")
+    started = await tool.handler(call, {"source_ids": [source.source_id], "focus": "interviews"})
+    assert started["started"] and "demo mode" in started["note"]
+    job = jobs.get(owner, started["job_id"])
+    assert job.kind == "make_notes" and job.payload["focus"] == "interviews"
+    nothing = await tool.handler(call, {"urls": ["https://example.com/a"]})
+    assert nothing["started"] is False and nothing["failed"]

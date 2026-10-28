@@ -136,3 +136,13 @@ def test_the_browser_extension_can_save_from_its_own_origin_with_a_token_only(se
         headers={**bearer(token), **extension},
     )
     assert other.status_code == 403
+
+
+def test_save_and_make_notes_queues_a_note_from_the_capture(setup):
+    app, client, workspace = setup
+    token = device(client)["token"]
+    saved = capture(client, token, workspace, make_notes=True).json()
+    ctx = app.state.services.identity.local_context()
+    job = app.state.services.jobs.get(ctx, saved["notes_job_id"])
+    assert job.kind == "make_notes" and job.payload["source_ids"] == [saved["source_id"]]
+    assert "notes_job_id" not in capture(client, token, workspace, request_id="cap-2").json()

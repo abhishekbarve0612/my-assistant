@@ -114,3 +114,38 @@ def test_make_estimate_build_and_forms_through_the_app(app):
     listen = client.get(f"/api/v1/notes/{note_id}/forms/listen").json()
     assert listen["parts"] and listen["title"] == "hashing.md"
     assert client.get(f"/api/v1/notes/{note_id}/forms/poster").status_code == 422
+
+
+def test_a_note_goes_to_web_notes_as_a_draft_and_updates_in_place(app, tmp_path):
+    from test_notes_web_notes import library
+
+    services = app.state.services
+    ctx = services.identity.local_context()
+    workspace = services.workspaces.create(ctx, "Systems", "w1")["id"]
+    source = services.sources.ingest(
+        ctx, workspace, SourceInput("markdown", "hashing.md", ARTICLE), uuid.uuid4().hex
+    )
+    client = TestClient(app)
+    made = client.post(
+        f"/api/v1/workspaces/{workspace}/notes/make",
+        json={"source_ids": [source.source_id], "request_id": "m1"},
+        headers=HEADERS,
+    ).json()
+    run_jobs(services)
+    note_id = services.jobs.get(ctx, made["job"]["id"]).result["note_id"]
+    missing = client.post(f"/api/v1/notes/{note_id}/web-notes", json={}, headers=HEADERS)
+    assert missing.status_code == 404
+    (tmp_path / "web-notes-repo").mkdir()
+    root = library(tmp_path / "web-notes-repo")
+    with app.state.db.write() as conn:
+        conn.execute(
+            "INSERT INTO source_folders (id, owner_id, path, kind, scan_interval_s, created_at)"
+            " VALUES ('f1', ?, ?, 'web_notes', 3600, '2026-10-28T00:00:00Z')",
+            (ctx.owner_id, str(root)),
+        )
+    first = client.post(f"/api/v1/notes/{note_id}/web-notes", json={}, headers=HEADERS).json()
+    second = client.post(f"/api/v1/notes/{note_id}/web-notes", json={}, headers=HEADERS).json()
+    assert first["created"] and not second["created"]
+    assert first["page_id"] == second["page_id"]
+    page = (root / first["path"]).read_text()
+    assert page.startswith("<!doctype html") and "Virtual nodes" in page

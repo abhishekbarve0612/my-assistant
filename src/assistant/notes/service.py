@@ -3,15 +3,19 @@ note was built."""
 
 from __future__ import annotations
 
+import html
 import json
 import math
+from pathlib import Path
 
 from assistant.agent import jobs as agent_jobs
 from assistant.agent.policies import policy
+from assistant.core.clock import stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.jobs.service import Job, JobService
-from assistant.notes import engine, points
+from assistant.library.preview import standard_page
+from assistant.notes import engine, points, render, web_notes
 from assistant.notes.sketch import STYLES
 from assistant.usage.pricing import quote
 from assistant.workspaces.service import SettingsService
@@ -152,3 +156,43 @@ class NotesService:
             "spec": json.loads(row["spec_json"]),
             "points": json.loads(row["points_json"]),
         }
+
+    def to_web_notes(self, ctx: OwnerContext, note_id: str, folder_id: str | None = None) -> dict:
+        """Write the note into the owner's Web Notes library as a draft page (or update the
+        draft written before), for them to review, move and publish."""
+        built = self.build(ctx, note_id)
+        with self.db.read() as conn:
+            prior = conn.execute(
+                "SELECT folder_id, page_id FROM note_drafts WHERE note_id = ? AND owner_id = ?",
+                (note_id, ctx.owner_id),
+            ).fetchone()
+            folder_id = folder_id or (prior["folder_id"] if prior else None)
+            query = (
+                "SELECT id, path FROM source_folders WHERE owner_id = ? AND kind = 'web_notes'"
+                " AND removed_at IS NULL"
+            )
+            params: tuple = (ctx.owner_id,)
+            if folder_id:
+                query += " AND id = ?"
+                params += (folder_id,)
+            folder = conn.execute(query + " ORDER BY created_at LIMIT 1", params).fetchone()
+        if folder is None:
+            raise DomainError(
+                "not_found",
+                "Add your Web Notes folder under Sources first; the draft goes into its Library.",
+            )
+        title = built["spec"]["title"]
+        body = render.render(built["spec"], built["points"], built["report"], built["style"])
+        page = standard_page(title, f"<h1>{html.escape(title)}</h1>{body}")
+        page_id = prior["page_id"] if prior and prior["folder_id"] == folder["id"] else None
+        written = web_notes.write_draft(Path(folder["path"]), title, page, page_id)
+        now = stamp(self.clock.now())
+        with self.db.write() as conn:
+            conn.execute(
+                "INSERT INTO note_drafts (owner_id, note_id, folder_id, page_id, path, written_at)"
+                " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (note_id) DO UPDATE SET"
+                " folder_id = excluded.folder_id, page_id = excluded.page_id,"
+                " path = excluded.path, written_at = excluded.written_at",
+                (ctx.owner_id, note_id, folder["id"], written["page_id"], written["path"], now),
+            )
+        return {**written, "folder_id": folder["id"], "written_at": now}

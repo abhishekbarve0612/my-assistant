@@ -463,6 +463,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         "accept_suggestion",
         "run_lab",
         "start_study_guide",
+        "make_notes",
         "open_problem",
         "start_practice",
         "find_project_task",

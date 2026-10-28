@@ -65,6 +65,7 @@ _STUDY = frozenset(
         "read_library_page",
         "write_study_guide",
         "start_study_guide",
+        "make_notes",
         "record_attempt",
         "quiz_me",
         "recall_result",
@@ -893,6 +894,10 @@ def default_registry(services) -> ToolRegistry:
         from assistant.practice.tools import practice_tools
 
         tools += practice_tools(services)
+    if hasattr(services, "notes"):
+        from assistant.notes.tools import notes_tools
+
+        tools += notes_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

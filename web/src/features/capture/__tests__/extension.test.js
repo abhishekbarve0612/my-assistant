@@ -57,6 +57,13 @@ describe("the capture extension", () => {
     expect(JSON.parse(init.body)).toEqual({ workspace_id: "w1", url: "https://a.example", title: "A", text: "Body", selection: false, request_id: "r1" });
   });
 
+  it("asks for notes only when the owner chose Save and make notes", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ source_id: "s1" }), { status: 201 }));
+    const page = { url: "https://a.example", title: "A", text: "Body", selection: false };
+    await saveCapture("http://127.0.0.1:8000", "key-1", page, "w1", "r1", fetchImpl, { makeNotes: true });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).make_notes).toBe(true);
+  });
+
   it("explains a revoked key and an app that isn't running", async () => {
     const revoked = vi.fn(async () => new Response("{}", { status: 401 }));
     await expect(call("http://x.test", "k", "GET", "/capture/workspaces", undefined, revoked)).rejects.toMatchObject({ code: "unauthenticated" });

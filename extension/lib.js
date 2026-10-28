@@ -114,7 +114,7 @@ export async function call(app, key, method, path, body, fetchImpl = globalThis.
 
 export const listWorkspaces = (app, key, fetchImpl) => call(app, key, "GET", "/capture/workspaces", undefined, fetchImpl);
 
-export function saveCapture(app, key, page, workspaceId, requestId, fetchImpl) {
+export function saveCapture(app, key, page, workspaceId, requestId, fetchImpl, { makeNotes = false } = {}) {
   return call(app, key, "POST", "/capture", {
     workspace_id: workspaceId,
     url: page.url,
@@ -123,6 +123,7 @@ export function saveCapture(app, key, page, workspaceId, requestId, fetchImpl) {
     ...(page.html ? { html: page.html } : {}),
     ...(page.meta && Object.keys(page.meta).length ? { meta: page.meta } : {}),
     selection: !!page.selection,
+    ...(makeNotes ? { make_notes: true } : {}),
     request_id: requestId,
   }, fetchImpl);
 }

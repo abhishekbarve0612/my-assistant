@@ -27,6 +27,8 @@ class Capture(BaseModel):
     html: str | None = Field(default=None, max_length=2_100_000)
     meta: dict[str, str] | None = None
     selection: bool = False
+    # "Save and make notes": a teacher's note from the saved part, made in the background.
+    make_notes: bool = False
     request_id: str = RequestId
 
 
@@ -77,6 +79,10 @@ def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
         selection=body.selection,
         request_id=body.request_id,
     )
+    notes = getattr(request.app.state.services, "notes", None)
+    if body.make_notes and notes is not None:
+        job = notes.make(ctx, body.workspace_id, [saved["source_id"]], f"{body.request_id}:notes")
+        saved["notes_job_id"] = job.id
     # A LeetCode problem page also becomes a DSA practice problem (dsa/problems.py).
     dsa = getattr(request.app.state.services, "dsa", None)
     if dsa is not None:

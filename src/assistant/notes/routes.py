@@ -28,6 +28,10 @@ class MakeNotes(BaseModel):
     request_id: str = RequestId
 
 
+class ToWebNotes(BaseModel):
+    folder_id: str | None = None
+
+
 class Estimate(BaseModel):
     source_ids: list[str] = SourceIds
 
@@ -119,3 +123,9 @@ def binder_page(workspace_id: str, ctx: Owner, request: Request) -> Response:
 @router.post("/notes/{note_id}/read")
 def mark_read(note_id: str, ctx: Owner, request: Request) -> dict:
     return binder.mark_read(request.app.state.db, request.app.state.clock, ctx, note_id)
+
+
+@router.post("/notes/{note_id}/web-notes")
+def to_web_notes(note_id: str, body: ToWebNotes, ctx: Owner, request: Request) -> dict:
+    """Write the note into the Web Notes library's "From assistant" folder as a draft."""
+    return notes(request).to_web_notes(ctx, note_id, body.folder_id)

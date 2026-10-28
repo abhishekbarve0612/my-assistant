@@ -2033,6 +2033,14 @@ MIGRATIONS: list[tuple[int, str]] = [
             created_at TEXT NOT NULL
         );
         CREATE INDEX note_builds_note ON note_builds (note_id, created_at);
+        CREATE TABLE note_drafts (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            note_id TEXT PRIMARY KEY REFERENCES library_nodes(id) ON DELETE CASCADE,
+            folder_id TEXT NOT NULL REFERENCES source_folders(id) ON DELETE CASCADE,
+            page_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            written_at TEXT NOT NULL
+        );
         CREATE TABLE note_reads (
             owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
             note_id TEXT PRIMARY KEY REFERENCES library_nodes(id) ON DELETE CASCADE,

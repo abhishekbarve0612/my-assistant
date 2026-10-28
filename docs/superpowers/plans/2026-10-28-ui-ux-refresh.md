@@ -1,6 +1,6 @@
 # UI/UX refresh implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Make the existing learning loop easier to navigate, with clear next actions, better layout and purposeful color.
 
@@ -33,10 +33,10 @@
 
 **Interfaces:** Consume listActions/getBookmark/transitionAction and existing daily-plan APIs. Produce a Today-owned suggestions state `{items: Action[] | null, error: string | null, reload(): Promise<void>, decide(action: Action, state: "accepted" | "dropped"): Promise<void>, busy: string | null}`. WorkspaceDay receives actionable suggestions and an action refresh signal while preserving mounted local form state.
 
-- [ ] Write regressions for failed/retried suggestions and partial bookmark failures, correct-workspace anchor focus, acceptance not scheduling, and minutes draft identity across suggestion/debrief refresh.
-- [ ] Run the focused new tests and confirm failures reflect missing behavior.
-- [ ] Implement one suggestions read boundary, explicit retry, partial bookmark recovery, compact empty rows and focused suggestion anchors. Refresh affected plan/action reads on confirmed transitions without auto-replan or version-key remounts.
-- [ ] Run new and existing Today/debrief tests; expected all pass. Commit the task.
+- [x] Write regressions for failed/retried suggestions and partial bookmark failures, correct-workspace anchor focus, acceptance not scheduling, and minutes draft identity across suggestion/debrief refresh.
+- [x] Run the focused new tests and confirm failures reflect missing behavior.
+- [x] Implement one suggestions read boundary, explicit retry, partial bookmark recovery, compact empty rows and focused suggestion anchors. Refresh affected plan/action reads on confirmed transitions without auto-replan or version-key remounts.
+- [x] Run new and existing Today/debrief tests; expected all pass. Commit the task.
 
 ### Task 2: Navigation, activities and color roles
 
@@ -44,10 +44,10 @@
 
 **Interfaces:** Preserve ShellData and all routes. Add class/data hooks for grouped nav and category accents; category tokens provide opaque readable ink/surface pairs in light/dark, independent of status tokens. Keep activity selection owned by LearnView.
 
-- [ ] Add behavioral tests for grouped destinations/current-state preservation and a single prerequisite instruction with explicit workspace setup links; extend contrast assertions for actual category pair usage.
-- [ ] Run behavioral regressions before implementation; expected failure for missing groups/repeated instructions.
-- [ ] Group visible navigation, simplify the activity picker/intro/cards, add labeled icon accents and intentional color surfaces. Preserve Studio masthead structure and explicit selection.
-- [ ] Run navigation/activity/appearance tests; expected all pass. Commit the task.
+- [x] Add behavioral tests for grouped destinations/current-state preservation and a single prerequisite instruction with explicit workspace setup links; extend contrast assertions for actual category pair usage.
+- [x] Run behavioral regressions before implementation; expected failure for missing groups/repeated instructions.
+- [x] Group visible navigation, simplify the activity picker/intro/cards, add labeled icon accents and intentional color surfaces. Preserve Studio masthead structure and explicit selection.
+- [x] Run navigation/activity/appearance tests; expected all pass. Commit the task.
 
 ### Task 3: Material entry points with stable editing
 
@@ -55,10 +55,10 @@
 
 **Interfaces:** SourcesView continues owning source reads/writes; optional callbacks expose confirmed source availability and an externally requested reveal without duplicating reads. LibraryBrowser retains the single New note action. LibraryStudio positions existing children without conditionally changing their parent/type.
 
-- [ ] Add regressions for Material's empty entry point, explicit reveal/focus with no upload call, failed/loading sources, global Library's existing source boundary and recovered/open editor identity.
-- [ ] Run new tests before implementation; expected failures for missing empty entry/reveal behavior.
-- [ ] Promote Add material within workspace Material; keep New note canonical, source drafts/forms mounted, and global Library note-centered with a scoped Material link. Keep reading/editing primary and supporting tools compact.
-- [ ] Run Library/source tests; expected all pass. Commit the task.
+- [x] Add regressions for Material's empty entry point, explicit reveal/focus with no upload call, failed/loading sources, global Library's existing source boundary and recovered/open editor identity.
+- [x] Run new tests before implementation; expected failures for missing empty entry/reveal behavior.
+- [x] Promote Add material within workspace Material; keep New note canonical, source drafts/forms mounted, and global Library note-centered with a scoped Material link. Keep reading/editing primary and supporting tools compact.
+- [x] Run Library/source tests; expected all pass. Commit the task.
 
 ### Task 4: Workspace/chat layout refinement
 
@@ -66,9 +66,9 @@
 
 **Interfaces:** No state/transport change. Existing role, settings, thread visibility, New thread and Focus controls remain mounted with current labels and semantics.
 
-- [ ] Reuse existing Focus, conversation, DSA and regular-interview identity/lock regressions; add a behavioral regression only if a new markup/state change warrants it.
-- [ ] Make the title row and wrapping controls stable across intermediate and phone widths; retain canonical viewport/scroll ownership.
-- [ ] Run relevant workspace/conversation/session tests; expected all pass. Commit after browser geometry checks confirm the intended layout.
+- [x] Reuse existing Focus, conversation, DSA and regular-interview identity/lock regressions; add a behavioral regression only if a new markup/state change warrants it.
+- [x] Make the title row and wrapping controls stable across intermediate and phone widths; retain canonical viewport/scroll ownership.
+- [x] Run relevant workspace/conversation/session tests; expected all pass. Commit after browser geometry checks confirm the intended layout.
 
 ### Task 5: Verify the whole branch and document outcomes
 
@@ -76,10 +76,10 @@
 
 **Interfaces:** Tokens remain owned by theme/tokens.css, experience layout by shared CSS, preset structure by theme/themes.css. No backend contract changes.
 
-- [ ] Run typecheck, full frontend suite with NODE_OPTIONS=--no-experimental-webstorage and maxWorkers=2, production build and strict premium static audit; expected all pass.
-- [ ] Inspect changed workflows in the separate preview: Today acceptance/retry, activity selection, Material reveal/editor recovery and chat Focus/settings. Batch desktop/phone and theme checks; fix functional defects and confirm once.
-- [ ] Record actual checks, counts, screenshots and limits. Obtain a fresh whole-branch independent code review; fix important findings with behavioral regressions and rerun the suite.
-- [ ] Commit verified changes, retain the isolated branch/worktree and separate preview for the owner. Do not merge, deploy, push or replace the current view.
+- [x] Run typecheck, full frontend suite with NODE_OPTIONS=--no-experimental-webstorage and maxWorkers=2, production build and strict premium static audit; expected all pass.
+- [x] Inspect changed workflows in the separate preview: Today acceptance/retry, activity selection, Material reveal/editor recovery and chat Focus/settings. Batch desktop/phone and theme checks; fix functional defects and confirm once.
+- [x] Record actual checks, counts, screenshots and limits. Obtain a fresh whole-branch independent code review; fix important findings with behavioral regressions and rerun the suite.
+- [x] Commit verified changes, retain the isolated branch/worktree and separate preview for the owner. Do not merge, deploy, push or replace the current view.
 
 ## Execution record
 

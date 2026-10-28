@@ -8,19 +8,30 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
   const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [decidedId, setDecidedId] = useState<string | null>(null);
   const reading = useRef(0);
   const writing = useRef(false);
+  const readActive = useRef(false);
+  const queuedRead = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; ++reading.current; }; }, []);
   const reload = useCallback(async () => {
+    if (writing.current) { queuedRead.current = true; return; }
     const request = ++reading.current;
-    setReadError(null);
+    readActive.current = true; setRefreshing(true);
     try {
       const found = await listActions(undefined, "suggested");
-      if (alive.current && reading.current === request) setItems(found.filter(a => !a.personal && !a.planned_on));
+      if (alive.current && reading.current === request && !writing.current) {
+        const fresh = found.filter(a => !a.personal && !a.planned_on);
+        // Keep this visit's confirmed decisions readable and focusable during reconciliation.
+        setItems(previous => [...fresh, ...(previous ?? []).filter(item => item.state !== "suggested" && !fresh.some(next => next.id === item.id))]);
+        setReadError(null);
+      }
     } catch {
       if (alive.current && reading.current === request) setReadError("Couldn't load suggestions. Your existing plans are still available.");
+    } finally {
+      if (alive.current && reading.current === request) { readActive.current = false; setRefreshing(false); }
     }
   }, []);
   useEffect(() => {
@@ -29,7 +40,7 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
   }, [workspaces, refreshKey, reload]);
 
   const decide = async (action: Action, state: "accepted" | "dropped") => {
-    if (writing.current || readError) return;
+    if (writing.current || readActive.current || readError) return;
     writing.current = true; ++reading.current;
     setBusy(action.id); setError(null);
     try {
@@ -39,14 +50,18 @@ export function useTodaySuggestions(workspaces: Workspace[] | null, refreshKey: 
       setDecidedId(next.id);
       if (state === "accepted") onAccepted();
     } catch (failure) {
-      if (alive.current) setError(failure instanceof ApiError ? failure.message : "Couldn't save that. Check suggestions before trying again.");
+      if (alive.current) {
+        setError(failure instanceof ApiError ? failure.message : "Couldn't save that. Check suggestions before trying again.");
+        setReadError("Couldn't confirm the change. Reload suggestions before deciding again.");
+      }
     } finally {
-      writing.current = false;
+      ++reading.current; writing.current = false;
       if (alive.current) setBusy(null);
+      if (alive.current && queuedRead.current) { queuedRead.current = false; void reload(); }
     }
   };
   const workspaceIds = new Set(workspaces?.map(w => w.id));
-  return { items: items?.filter(item => workspaceIds.has(item.workspace_id)) ?? null, readError, error, busy, decidedId, reload, decide };
+  return { items: items?.filter(item => workspaceIds.has(item.workspace_id)) ?? null, readError, error, busy, refreshing, decidedId, reload, decide };
 }
 
 export type TodaySuggestions = ReturnType<typeof useTodaySuggestions>;

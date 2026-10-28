@@ -47,7 +47,7 @@ export function TodayView({ data }: { data: ShellData }) {
     <ResumeSection workspaces={data.workspaces} refreshKey={shown} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}`} workspace={workspace} refreshKey={`${refreshKey}:${acceptedVersion}`}
-      suggestion={!suggestions.readError ? suggestions.items?.find(item => item.workspace_id === workspace.id && item.state === "suggested") : undefined} />)}
+      suggestion={!suggestions.readError && !suggestions.refreshing ? suggestions.items?.find(item => item.workspace_id === workspace.id && item.state === "suggested") : undefined} />)}
     {!!data.workspaces?.length && <SuggestedSection workspaces={data.workspaces} suggestions={suggestions} />}
     <PersonalSection key={`${today}:${shown}`} />
     <EveningSummaryCard key={`evening:${today}:${shown}`} />
@@ -123,8 +123,14 @@ function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Worksp
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const reading = useRef(0);
+  const writing = useRef(false);
+  const refreshQueued = useRef(false);
+  const alive = useRef(true);
+  const [planBusy, setPlanBusy] = useState(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; ++reading.current; }; }, []);
 
   const load = useCallback(async () => {
+    if (writing.current) { refreshQueued.current = true; return; }
     const request = ++reading.current;
     setError(null);
     try {
@@ -136,28 +142,41 @@ function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Worksp
         listActions(workspace.id),
         dueRecall(workspace.id).catch(() => null),
       ]);
-      if (request !== reading.current) return;
+      if (!alive.current || request !== reading.current || writing.current) return;
       setActions(new Map(all.map((a) => [a.id, a])));
       if (due) setRecall(new Map(due.map((r) => [r.id, r])));
       setRecallError(due ? null : "Couldn't load due recall. Your plan is still available.");
       setPlan(opened);
       setNeedsMinutes(opened === null);
     } catch (failure) {
-      if (request === reading.current) setError(failure instanceof ApiError ? failure.message : "Couldn't open today's plan.");
+      if (alive.current && request === reading.current) setError(failure instanceof ApiError ? failure.message : "Couldn't open today's plan.");
     }
   }, [workspace.id]);
   useEffect(() => { void load(); return () => { ++reading.current; }; }, [load, refreshKey]);
 
   const save = async (minutes: number, revision: string | null) => {
-    const saved = await savePlan(workspace.id, minutes, revision).catch(async (failure) => {
-      if (!(failure instanceof ApiError && failure.code === "stale_revision")) throw failure;
-      const latest = await openTodayPlan(workspace.id);
-      return savePlan(workspace.id, minutes, latest.revision);
-    });
-    setActions(new Map((await listActions(workspace.id)).map((a) => [a.id, a])));
-    setPlan(saved);
-    setNeedsMinutes(false);
-    return saved;
+    if (writing.current) throw new Error("Today's plan is still being saved.");
+    writing.current = true; ++reading.current; setPlanBusy(true);
+    try {
+      const saved = await savePlan(workspace.id, minutes, revision).catch(async (failure) => {
+        if (!(failure instanceof ApiError && failure.code === "stale_revision")) throw failure;
+        const latest = await openTodayPlan(workspace.id);
+        return savePlan(workspace.id, minutes, latest.revision);
+      });
+      if (!alive.current) return saved;
+      setPlan(saved); setNeedsMinutes(false);
+      try {
+        const latestActions = await listActions(workspace.id);
+        if (alive.current) setActions(new Map(latestActions.map(a => [a.id, a])));
+      } catch {
+        if (alive.current) setError("Your plan was saved, but its tasks couldn't refresh. Retry to check them.");
+      }
+      return saved;
+    } finally {
+      ++reading.current; writing.current = false;
+      if (alive.current) setPlanBusy(false);
+      if (alive.current && refreshQueued.current) { refreshQueued.current = false; void load(); }
+    }
   };
 
   const setMinutes = async (minutes: number) => {
@@ -166,7 +185,7 @@ function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Worksp
     catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't plan the day."); }
   };
 
-  const update = (action: Action) => setActions((previous) => new Map(previous).set(action.id, action));
+  const update = (action: Action) => { ++reading.current; setActions((previous) => new Map(previous).set(action.id, action)); };
 
   // A smaller version is a change to the accepted plan, so it gets a new, visible plan revision.
   const shrunk = async (action: Action) => {
@@ -197,7 +216,7 @@ function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Worksp
   return <section className={`today-section workspace-day${plan?.items.length === 0 && !editing ? " workspace-day-empty" : ""}`} aria-labelledby={headingId}>
     <div className="day-head">
       <h2 id={headingId}>{workspace.title}</h2>
-      {plan && !editing && <p className="muted">{plan.available_minutes} minutes today · <button type="button" className="link-button" onClick={() => setEditing(true)}>Change</button></p>}
+      {plan && !editing && <p className="muted">{plan.available_minutes} minutes today · <button type="button" className="link-button" disabled={planBusy} onClick={() => setEditing(true)}>Change</button></p>}
     </div>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     <Notice notice={recallError ? { message: recallError, action: { label: "Retry due recall", run: () => void load() } } : null} />
@@ -228,7 +247,7 @@ function WorkspaceDay({ workspace, refreshKey, suggestion }: { workspace: Worksp
         </ol>}
       {waiting.length > 0 && <p className="muted waiting">
         {waiting.length === 1 ? `“${waiting[0].title}” isn't` : `${waiting.length} accepted tasks aren't`} on today's plan yet.{" "}
-        <button type="button" className="link-button" onClick={() => void replan()}>Fit into today</button>
+        <button type="button" className="link-button" disabled={planBusy} onClick={() => void replan()}>Fit into today</button>
       </p>}
       <p className="save-status" role="status">{status}</p>
       {missed.length > 0 && <div className="missed">
@@ -267,7 +286,7 @@ function MinutesForm({ initial, onSave, onCancel }: { initial?: number; onSave: 
 
 /** Learning work the assistant suggested. It is never shown as accepted until the owner says so. */
 function SuggestedSection({ workspaces, suggestions }: { workspaces: Workspace[]; suggestions: TodaySuggestions }) {
-  const { items, busy, readError, error, reload, decide, decidedId } = suggestions;
+  const { items, busy, readError, error, reload, decide, decidedId, refreshing } = suggestions;
   useLayoutEffect(() => {
     if (decidedId) document.getElementById(suggestionHeadingId(decidedId))?.focus({ preventScroll: true });
   }, [decidedId]);
@@ -279,6 +298,7 @@ function SuggestedSection({ workspaces, suggestions }: { workspaces: Workspace[]
     <p className="muted">Accept a task to keep it, then use Fit into today to add it to your plan.</p>
     <Notice notice={readError ? { message: readError, action: { label: "Retry suggestions", run: () => void reload() } } : null} />
     {items === null && !readError && <Loading label="Loading suggestions…" />}
+    {items !== null && refreshing && <p className="muted" role="status">Refreshing suggestions…</p>}
     <ul className="card-list single">
       {items?.map((action) => <li key={action.id}>
         <article className="card suggestion" aria-label={action.title}>
@@ -287,8 +307,8 @@ function SuggestedSection({ workspaces, suggestions }: { workspaces: Workspace[]
           <p className="eyebrow">{title(action.workspace_id)} · about {action.minutes} min</p>
           {action.reason && <p className="card-reason">{action.reason}</p>}
           {action.state === "suggested" && <div className="card-actions">
-            <Button type="button" variant="primary" busy={busy === action.id} disabled={busy !== null || !!readError} onClick={() => void decide(action, "accepted")}>Accept</Button>
-            <Button type="button" disabled={busy !== null || !!readError} onClick={() => void decide(action, "dropped")}>Not now</Button>
+            <Button type="button" variant="primary" busy={busy === action.id} disabled={busy !== null || refreshing || !!readError} onClick={() => void decide(action, "accepted")}>Accept</Button>
+            <Button type="button" disabled={busy !== null || refreshing || !!readError} onClick={() => void decide(action, "dropped")}>Not now</Button>
           </div>}
         </article>
       </li>)}

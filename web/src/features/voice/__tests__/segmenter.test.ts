@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Segmenter, downsample, encodeWav } from "../segmenter";
+import { Segmenter, downsample, encodeWav, looksComplete } from "../segmenter";
 
 const RATE = 16_000;
 const FRAME = 320; // 20 ms
@@ -64,5 +64,32 @@ describe("audio helpers", () => {
     const wav = encodeWav(new Float32Array([0, 1, -1]), 16_000);
     expect(wav.type).toBe("audio/wav");
     expect(wav.size).toBe(50);
+  });
+});
+
+describe("looksComplete", () => {
+  it("ends a turn on a finished sentence but not on a word that leads on", () => {
+    expect(looksComplete("Explain how a B tree splits a page.")).toBe(true);
+    expect(looksComplete("What is the difference between a mutex and a semaphore?")).toBe(true);
+    expect(looksComplete("I think it is because.")).toBe(false);
+    expect(looksComplete("So the cache sits in front of the database and")).toBe(false);
+    expect(looksComplete("Okay so,")).toBe(false);
+    expect(looksComplete("Yes.")).toBe(false);
+    expect(looksComplete("Let me think...")).toBe(false);
+    expect(looksComplete("Haan bhai samajh gaya matlab.")).toBe(false);
+  });
+});
+
+describe("silence", () => {
+  it("counts the quiet in the turn being heard", () => {
+    const seg = new Segmenter({ sampleRate: 16_000, pauseMs: 1400 });
+    const loud = new Float32Array(1600).fill(0.2), quiet = new Float32Array(1600);
+    for (let i = 0; i < 4; i++) seg.push(loud);
+    expect(seg.hearing).toBe(true);
+    expect(seg.silence).toBe(0);
+    for (let i = 0; i < 6; i++) seg.push(quiet);
+    expect(seg.silence).toBeCloseTo(600);
+    seg.push(loud);
+    expect(seg.silence).toBe(0);
   });
 });

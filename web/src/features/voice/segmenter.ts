@@ -55,6 +55,8 @@ export class Segmenter {
   }
 
   get hearing() { return this.utterance !== null; }
+  /** How long it has been quiet in the turn being heard, in ms. */
+  get silence() { return this.utterance ? this.quietMs : 0; }
   set pauseMs(value: number) { this.options.pauseMs = value; }
 
   /** Feed one frame of mono samples; returns what happened. */
@@ -123,6 +125,22 @@ export class Segmenter {
       this.preRollSamples -= this.preRoll.shift()!.length;
     }
   }
+}
+
+// Words a sentence doesn't end on: a pause after them is a breath, not the end of a turn.
+const TRAILING = new Set(`and but or so because then the a an to of with like um uh er hmm
+  if when which that is are was my your for in on at about matlab aur ki ke ka toh ya`.split(/\s+/));
+
+/**
+ * Whether a live transcript reads as a finished thought: at least three words, ending on
+ * sentence punctuation, and not on a word that leads somewhere ("and", "because", "um").
+ * Used to end a turn after a short pause instead of the full one (whole-app plan R9).
+ */
+export function looksComplete(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.split(/\s+/).length < 3 || /(\.\.\.|…|,)$/.test(trimmed) || !/[.?!]$/.test(trimmed)) return false;
+  const last = trimmed.replace(/[.?!]+$/, "").split(/\s+/).pop()!.toLowerCase().replace(/[^\p{L}']/gu, "");
+  return !TRAILING.has(last);
 }
 
 function join(frames: Float32Array[], total: number): Float32Array {

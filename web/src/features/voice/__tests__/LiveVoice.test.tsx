@@ -202,3 +202,28 @@ it("ends live voice when the interview is paused by voice", async () => {
   expect(await screen.findByText(/Live voice stopped\. The interview is paused/)).toBeTruthy();
   expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy();
 });
+
+it("ends the turn after a short pause when the sentence is finished", async () => {
+  const user = userEvent.setup();
+  const { requests, fake } = open();
+  fake.voice.transcript = "What is a mutex and when do I need one?";
+  await user.click(await screen.findByRole("button", { name: "Start live voice" }));
+  await screen.findByRole("region", { name: "Live voice" });
+  quiet(400); say(900); quiet(600);
+  await waitFor(() => expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(true));
+  expect(requests.find((r) => r.path.endsWith("/turns"))!.body).toMatchObject({ text: "What is a mutex and when do I need one?" });
+});
+
+it("waits out the full pause when the words lead on", async () => {
+  const user = userEvent.setup();
+  const { requests, fake } = open();
+  fake.voice.transcript = "So a mutex is like a lock and";
+  await user.click(await screen.findByRole("button", { name: "Start live voice" }));
+  await screen.findByRole("region", { name: "Live voice" });
+  quiet(400); say(900); quiet(600);
+  await waitFor(() => expect(requests.filter((r) => r.path === "/voice/transcribe").length).toBeGreaterThan(0));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(false);
+  quiet(900);
+  await waitFor(() => expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(true));
+});

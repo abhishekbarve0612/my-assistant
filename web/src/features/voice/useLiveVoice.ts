@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/errors";
 import { speakReply, transcribeAudio, type VoicePreferences } from "../../api/voice";
 import { LIVE_RATE, newAudioContext, openMicrophone, unlockedAudio, type Microphone } from "./microphone";
-import { Segmenter, encodeWav, type SegmentEvent } from "./segmenter";
+import { Segmenter, encodeWav, looksComplete, type SegmentEvent } from "./segmenter";
 import { liveCommand, nextPiece, type LiveCommand } from "./speakAsWritten";
 
 /**
@@ -41,6 +41,9 @@ export interface LiveVoiceOptions {
 }
 
 const PARTIAL_EVERY_MS = 2200;
+// After this much quiet, the words so far are checked; a finished sentence ends the turn
+// without waiting out the full pause (whole-app plan R9). Interviews always wait.
+const EARLY_END_MS = 500;
 const PARTIAL_MAX_SECONDS = 45;
 const IDLE_WARNING_MS = 10_000;
 const END_TEXT: Record<Exclude<LiveEnd, "owner" | "error" | "closed">, string> = {
@@ -78,6 +81,8 @@ export function useLiveVoice(options: LiveVoiceOptions) {
   const lastActivity = useRef(0);
   const partialAt = useRef(0);
   const partialBusy = useRef(false);
+  // The utterance whose current quiet was already checked for a finished sentence.
+  const checkedQuiet = useRef(-1);
   const transcribing = useRef<AbortController | null>(null);
   const browserVoice = useRef(false);
   // The reply this loop is waiting for: the first assistant reply that isn't `before`.
@@ -336,19 +341,28 @@ export function useLiveVoice(options: LiveVoiceOptions) {
         if (left <= 0) { end("idle"); return; }
         setIdleLeft(left <= IDLE_WARNING_MS ? Math.ceil(left / 1000) : null);
       } else setIdleLeft(null);
-      if (phaseRef.current === "hearing" && !partialBusy.current && now - partialAt.current >= PARTIAL_EVERY_MS) {
+      const quiet = seg.silence;
+      const early = !opts.current.interview && quiet >= EARLY_END_MS && checkedQuiet.current !== utterance.current;
+      if (phaseRef.current === "hearing" && !partialBusy.current && (early || now - partialAt.current >= PARTIAL_EVERY_MS)) {
         const heard = seg.snapshot();
         if (!heard || heard.length > PARTIAL_MAX_SECONDS * LIVE_RATE) return;
         partialAt.current = now; partialBusy.current = true;
+        if (early) checkedQuiet.current = utterance.current;
         const id = utterance.current;
         transcribeAudio(encodeWav(heard, LIVE_RATE), opts.current.settings?.language ?? null, undefined, opts.current.vocabulary)
-          .then((text) => { if (mine === session.current && id === utterance.current && phaseRef.current === "hearing") setPartial(text); })
+          .then((text) => {
+            if (mine !== session.current || id !== utterance.current || phaseRef.current !== "hearing") return;
+            setPartial(text);
+            // Still quiet and the sentence is finished: end the turn now.
+            if (early && segmenter.current && segmenter.current.silence >= EARLY_END_MS && looksComplete(text)) sendNow();
+          })
           .catch(() => undefined)
           .finally(() => { partialBusy.current = false; });
       }
+      if (quiet === 0 && checkedQuiet.current === utterance.current) checkedQuiet.current = -1;
     }, 120);
     return () => window.clearInterval(tick);
-  }, [phase, end]);
+  }, [phase, end, sendNow]);
 
   // Settings can change while live (the pause length).
   useEffect(() => { if (segmenter.current && options.settings) segmenter.current.pauseMs = pauseFor(options); }, [options.settings?.live_pause_ms, options.interview]);

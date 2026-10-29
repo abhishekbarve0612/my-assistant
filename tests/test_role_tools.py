@@ -43,3 +43,46 @@ def test_a_call_to_a_tool_the_role_lacks_is_refused():
     assert outcome["ok"] is False and outcome["error"]["code"] == "unknown_tool"
     ok = asyncio.run(registry.execute(ctx, "w1", "c2", "save_bookmark", {}, role="tutor"))
     assert ok == {"ok": True, "result": {"ran": "save_bookmark"}}
+
+
+def test_study_roles_see_groups_whose_actions_run_the_tools():
+    """Whole-app plan R7: a study thread sees a handful of groups, each with an action."""
+    from assistant.agent.tools import group_tools
+
+    def tool(name, props, required=(), effect="read"):
+        schema = {"type": "object", "properties": props, "required": list(required),
+                  "additionalProperties": False}  # fmt: skip
+        return Tool(name, f"{name} tool", schema, lambda call, args: {"ran": name, **args},
+                    effect=effect, summary=lambda a: f"Ran {name}")  # fmt: skip
+
+    members = [
+        tool("quiz_me", {"limit": {"type": "integer", "minimum": 1, "maximum": 10}}),
+        tool("record_attempt", {"prompt": {"type": "string", "maxLength": 50},
+                                "answer": {"type": "string"}}, ["prompt", "answer"], "write"),
+    ]  # fmt: skip
+    registry = ToolRegistry(members + group_tools(members))
+    assert [t.name for t in registry.definitions("study")] == ["practice"]
+    assert [t.name for t in registry.definitions("mentor")] == []
+    practice = registry.get("practice")
+    assert practice.input_schema["properties"]["action"]["enum"] == ["quiz_me", "record_attempt"]
+    assert "record_attempt(prompt, answer)" in practice.description
+    assert practice.effect == "write"
+    assert registry.read_only("practice", {"action": "quiz_me"})
+    assert not registry.read_only("practice", {"action": "record_attempt"})
+    assert registry.describe("practice", {"action": "quiz_me"}) == "Ran quiz_me"
+
+    def run(name, arguments):
+        ctx = OwnerContext(owner_id="o", auth_session_id="s")
+        return asyncio.run(registry.execute(ctx, "w1", "c1", name, arguments, role="study"))
+
+    assert run("practice", {"action": "quiz_me", "limit": 3}) == {
+        "ok": True, "result": {"ran": "quiz_me", "limit": 3}
+    }  # fmt: skip
+    wrong = run("practice", {"action": "quiz_me", "answer": "x"})
+    assert (
+        wrong["error"]["code"] == "invalid_arguments"
+        and "quiz_me(limit?)" in wrong["error"]["message"]
+    )
+    missing = run("practice", {"action": "record_attempt", "prompt": "Q"})
+    assert missing["error"]["code"] == "invalid_arguments"
+    assert run("quiz_me", {})["ok"]  # an older turn's call by the tool's own name still runs

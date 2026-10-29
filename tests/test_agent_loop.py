@@ -438,6 +438,12 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
     assert set(names) == {
         "learning_map",
         "learn_step",
+        # The study roles' groups over the tools above (whole-app plan R7).
+        "material",
+        "write",
+        "practice",
+        "plan",
+        "project",
         "list_library",
         "park_tangent",
         "propose_action",

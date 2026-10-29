@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from assistant.agent.policies import OutputRejected, check_output, policy, squash
-from assistant.agent.tools import ROLE_TOOLS
+from assistant.agent.tools import GROUPS, ROLE_TOOLS
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
@@ -562,7 +562,7 @@ def test_role_tools():
     assert {"mark_step", "record_hint", "record_check"} <= ROLE_TOOLS["dsa_tutor"]
     assert "search_web" not in ROLE_TOOLS["dsa_tutor"]
     assert {"raise_flag", "suggest_case"} <= ROLE_TOOLS["interviewer"]
-    assert {"open_problem", "start_practice"} <= ROLE_TOOLS["study"]
+    assert {"open_problem", "start_practice"} <= set(GROUPS["practice"][1])
 
 
 def test_the_open_problem_tool_explains_a_failure(services, ctx, workspace):

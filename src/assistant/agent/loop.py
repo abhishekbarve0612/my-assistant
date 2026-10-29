@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 
 from assistant.agent import care
 from assistant.agent.contracts import ModelMessage
-from assistant.agent.tools import WEB_TOOLS, ToolRegistry
+from assistant.agent.tools import GROUP_OF, WEB_TOOLS, ToolRegistry
 from assistant.conversations.service import Runner, TurnHandle, care_chat, direct_chat
 from assistant.core.contracts import DomainError
 from assistant.ide.tools import IDE_TOOLS
@@ -66,6 +66,10 @@ RETRY_DELAY_SECONDS = 1.0
 # What a small local model is offered (Capabilities.compact): the everyday core, by role.
 COMPACT_TOOLS = frozenset(
     {
+        # The study roles' groups (tools.py GROUPS) that hold the tools below.
+        "plan",
+        "material",
+        "practice",
         "today",
         "set_reminder",
         "accept_suggestion",
@@ -99,22 +103,21 @@ def research_tools(model) -> list[str]:
 
 
 def agent_runner(
-    registry: ToolRegistry, limits: Limits | None = None, web=None, ide=None, learn=None
+    registry: ToolRegistry, limits: Limits | None = None, web=None, ide=None
 ) -> Runner:
     """`web` (research/web.py) decides per turn whether research uses the provider's tools,
     Brave through the app's own tools, or nothing. `ide` (ide/service.py) says whether the
-    thread has an editor folder it may read; without one its tools are not offered. `learn`
-    (maps/learn.py) says whether the thread is in Learn mode; only then is learn_step offered."""
+    thread has an editor folder it may read; without one its tools are not offered."""
 
     async def run(handle: TurnHandle) -> None:
-        await run_agent(handle, registry, limits or Limits(), web, ide, learn)
+        await run_agent(handle, registry, limits or Limits(), web, ide)
 
     run.registry = registry  # type: ignore[attr-defined]
     return run
 
 
 async def run_agent(
-    handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None, ide=None, learn=None
+    handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None, ide=None
 ) -> None:
     if care.classify(handle.user_text()):
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
@@ -143,8 +146,6 @@ async def run_agent(
     hidden = frozenset() if mode == "search" else frozenset(WEB_TOOLS)
     if ide is None or not ide.linked(handle.ctx, handle.thread_id):
         hidden |= IDE_TOOLS
-    if learn is None or learn.for_thread(handle.ctx, handle.thread_id) is None:
-        hidden |= {"learn_step"}
     tools = registry.definitions(handle.role, hidden=hidden)
     if compact:
         tools = [t for t in tools if t.name in COMPACT_TOOLS]
@@ -251,6 +252,10 @@ async def run_agent(
         for index, call in enumerate(result.tool_calls):
             call_id, name = call.get("id", ""), call.get("name", "")
             arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+            if name not in offered and GROUP_OF.get(name) in offered:
+                # A grouped tool called by its own name, as in an older turn: run it as the
+                # group's action.
+                name, arguments = GROUP_OF[name], {"action": name, **arguments}
             key = json.dumps([name, arguments], sort_keys=True)
             outcome = None
             if call_id in results_by_id:
@@ -298,7 +303,7 @@ async def run_agent(
                 role=handle.role,
             )
             handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
-            if not registry.read_only(name):
+            if not registry.read_only(name, arguments):
                 handle.note(_note(summary, outcome))
             return outcome
 
@@ -347,8 +352,8 @@ def _groups(planned: list, registry: ToolRegistry) -> list[list]:
     """Consecutive read-only calls form one group, run together; each write is its own."""
     groups: list[list] = []
     for item in planned:
-        reads = registry.read_only(item[2])
-        if reads and groups and registry.read_only(groups[-1][-1][2]):
+        reads = registry.read_only(item[2], item[3])
+        if reads and groups and registry.read_only(groups[-1][-1][2], groups[-1][-1][3]):
             groups[-1].append(item)
         else:
             groups.append([item])

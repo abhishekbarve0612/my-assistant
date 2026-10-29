@@ -303,9 +303,9 @@ def test_at_most_three_drafts_are_written_at_once(services, ctx, workspace):
 
 
 def test_the_draft_tool_and_tour_carry_the_map(services, ctx, workspace):
-    from assistant.agent.tools import ROLE_TOOLS, ToolCall, default_registry
+    from assistant.agent.tools import ToolCall, allowed, default_registry
 
-    assert "draft_project_task" in ROLE_TOOLS["study"]
+    assert allowed("study", "draft_project_task")
     registry = default_registry(services)
     call = ToolCall(ctx=ctx, workspace_id=workspace, call_id="c1")
     out = registry.get("draft_project_task").handler(

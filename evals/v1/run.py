@@ -396,7 +396,15 @@ async def run_turn_case(
         care=CARE_REPLY in reply or "14416" in prompt,
         dispatches=len(model.requests),
         charged_microusd=charged,
-        tools={t.name for t in first.tools} if first else set(),
+        # A grouped tool (agent/tools.py GROUPS) offers its members as actions.
+        tools={
+            name
+            for t in (first.tools if first else [])
+            for name in [
+                t.name,
+                *t.input_schema.get("properties", {}).get("action", {}).get("enum", []),
+            ]
+        },
         max_output_tokens=first.max_output_tokens if first else 0,
         counts=counts,
     )

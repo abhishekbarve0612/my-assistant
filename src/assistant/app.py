@@ -292,8 +292,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(
-        default_registry(services), web=services.web_research, ide=services.ide,
-        learn=services.learn,
+        default_registry(services), web=services.web_research, ide=services.ide
     )
     services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)

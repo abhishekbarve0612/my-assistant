@@ -57,38 +57,44 @@ MAX_RESULT_CHARS = 16_000  # a whole page read (MAX_PAGE_CHARS) plus its details
 # The tools each thread role is offered (V4 task H3; per role since the agent quality
 # review). A role not listed gets every tool.
 _DAY = {"today", "set_reminder", "propose_action", "accept_suggestion", "propose_memory"}
+# Study roles see their tools in a few groups, each taking an `action` that names the tool it
+# runs (whole-app plan R7): fewer, clearer choices for the model, and one tool list for every
+# turn of a thread. The tools keep their names and checks; other roles still see them alone.
+GROUPS: dict[str, tuple[str, list[str]]] = {
+    "material": (
+        "Their material: the workspace, library, sources and earlier conversations.",
+        ["workspace_overview", "list_library", "read_library_page", "search_sources",
+         "read_source", "search_conversations", "save_web_page"],
+    ),
+    "write": (
+        "Writing study guides and notes for them to keep.",
+        ["write_study_guide", "start_study_guide", "make_notes"],
+    ),
+    "practice": (
+        "Practice: recall questions, recorded answers, labs and DSA problems.",
+        ["quiz_me", "recall_result", "record_attempt", "run_lab", "open_problem",
+         "start_practice"],
+    ),
+    "plan": (
+        "Their day and continuity: today, reminders, proposals that wait for their OK,"
+        " bookmarks and tangents.",
+        ["today", "set_reminder", "propose_action", "accept_suggestion", "propose_memory",
+         "propose_preference", "save_bookmark", "park_tangent"],
+    ),
+    "project": (
+        "Project tasks in practice codebases: one module with code taken out to write.",
+        ["find_project_task", "start_project_task", "tour_module", "save_practice_wish",
+         "draft_project_task"],
+    ),
+}  # fmt: skip
 _STUDY = frozenset(
-    _DAY
+    set(GROUPS)
     | {
-        "workspace_overview",
-        "list_library",
-        "read_library_page",
-        "write_study_guide",
-        "start_study_guide",
-        "make_notes",
-        "record_attempt",
-        "quiz_me",
-        "recall_result",
-        "save_bookmark",
-        "search_sources",
-        "read_source",
-        "save_web_page",
-        "search_web",
-        "read_web_page",
-        "park_tangent",
-        "propose_preference",
-        "search_conversations",
-        "run_lab",
         "learning_map",
         "learn_step",
-        "open_problem",
-        "start_practice",
-        # Project tasks (practice/): a practice codebase with a module's code taken out.
-        "find_project_task",
-        "start_project_task",
-        "tour_module",
-        "save_practice_wish",
-        "draft_project_task",
+        # The web, offered only when research goes through the app's own search.
+        "search_web",
+        "read_web_page",
         # The linked editor folder (ide/), offered only when this thread has one.
         "ide_files",
         "ide_read_file",
@@ -156,6 +162,8 @@ class Tool:
     effect: Effect = "read"
     # A short, owner-facing description of a call, for the activity line.
     summary: Callable[[dict], str] | None = None
+    # A group's tools by action name (GROUPS); the group's effect is its widest.
+    actions: dict[str, Tool] | None = None
 
     @property
     def definition(self) -> ToolDefinition:
@@ -176,14 +184,19 @@ def _error(code: str, message: str) -> dict:
 
 # Every tool some role is offered. A tool outside this set (a new or test tool) reaches every
 # role except the interviewer, whose list is exact.
-KNOWN_TOOLS = frozenset().union(*ROLE_TOOLS.values())
+KNOWN_TOOLS = frozenset().union(*ROLE_TOOLS.values(), *(members for _, members in GROUPS.values()))
 EXACT_ROLES = {"interviewer", "dsa_tutor"}
 
 
+GROUP_OF = {member: group for group, (_, members) in GROUPS.items() for member in members}
+
+
 def allowed(role: str | None, name: str) -> bool:
+    """Whether a call may run. A grouped tool also runs by its own name, so a call copied
+    from an older turn in the history still works."""
     if role not in ROLE_TOOLS:
         return True
-    if name in ROLE_TOOLS[role]:
+    if name in ROLE_TOOLS[role] or GROUP_OF.get(name) in ROLE_TOOLS[role]:
         return True
     return name not in KNOWN_TOOLS and role not in EXACT_ROLES
 
@@ -214,11 +227,19 @@ class ToolRegistry:
         return [
             self._tools[name].definition
             for name in sorted(self._tools)
-            if allowed(role, name) and name not in hidden
+            if allowed(role, name) and name not in hidden and not self._in_group(role, name)
         ]
 
-    def read_only(self, name: str) -> bool:
+    def _in_group(self, role: str | None, name: str) -> bool:
+        """A grouped tool is shown to a role that has its group only as the group's action."""
+        group = GROUP_OF.get(name)
+        tools = ROLE_TOOLS.get(role or "", frozenset())
+        return group in self._tools and group in tools and name not in tools
+
+    def read_only(self, name: str, arguments: dict | None = None) -> bool:
         tool = self._tools.get(name)
+        if tool is not None and tool.actions and arguments:
+            tool = tool.actions.get(arguments.get("action", ""))
         return tool is not None and tool.effect == "read"
 
     def describe(self, name: str, arguments: dict) -> str:
@@ -918,4 +939,92 @@ def default_registry(services) -> ToolRegistry:
         service = getattr(services, name, None)
         if service is not None:
             tools += build(service)
-    return ToolRegistry(tools)
+    return ToolRegistry(tools + group_tools(tools))
+
+
+_WIDTH = {"read": 0, "propose": 1, "write": 2}
+
+
+def _merge(name: str, key: str, a: dict, b: dict) -> dict:
+    """One property shared by two tools of a group: the looser of the two. Each tool's own
+    schema is still checked when its action runs."""
+    if a == b:
+        return a
+    if a.get("type") != b.get("type") or a.get("type") != "string":
+        raise ValueError(f"group {name}: property {key} differs in type between its tools")
+    merged = {"type": "string"}
+    if "enum" in a and "enum" in b:
+        merged["enum"] = list(dict.fromkeys(a["enum"] + b["enum"]))
+    if "minLength" in a and "minLength" in b:
+        merged["minLength"] = min(a["minLength"], b["minLength"])
+    if "maxLength" in a or "maxLength" in b:
+        merged["maxLength"] = max(a.get("maxLength", 0), b.get("maxLength", 0))
+    return merged
+
+
+def _signature(tool: Tool) -> str:
+    props = tool.input_schema.get("properties", {})
+    required = set(tool.input_schema.get("required", []))
+    params = [k if k in required else f"{k}?" for k in props]
+    return f"{tool.name}({', '.join(params)})"
+
+
+def group_tools(tools: list[Tool]) -> list[Tool]:
+    """The study roles' groups (GROUPS) over the tools registered; a member that isn't
+    registered is left out, and a group with none is not made."""
+    by_name = {t.name: t for t in tools}
+    out = []
+    for name, (intro, members) in GROUPS.items():
+        actions = {m: by_name[m] for m in members if m in by_name}
+        if not actions:
+            continue
+        properties: dict = {}
+        for tool in actions.values():
+            for key, schema in tool.input_schema.get("properties", {}).items():
+                properties[key] = (
+                    _merge(name, key, properties[key], schema) if key in properties else schema
+                )
+        lines = [f"{intro} Set action to one of these; give only that action's fields (? marks"
+                 " optional ones):"]  # fmt: skip
+        lines += [f"- {_signature(t)}: {t.description}" for t in actions.values()]
+
+        def run(call: ToolCall, arguments: dict, actions=actions):
+            tool = actions[arguments["action"]]
+            given = {k: v for k, v in arguments.items() if k != "action"}
+            unknown = set(given) - set(tool.input_schema.get("properties", {}))
+            if unknown:
+                raise DomainError(
+                    "invalid_arguments",
+                    f"{tool.name} doesn't take {', '.join(sorted(unknown))}. It takes:"
+                    f" {_signature(tool)}.",
+                )
+            problems = validate(given, tool.input_schema)
+            if problems:
+                raise DomainError("invalid_arguments", "; ".join(problems[:5]))
+            return tool.handler(call, given)
+
+        def summary(arguments: dict, actions=actions) -> str:
+            tool = actions.get(arguments.get("action", ""))
+            given = {k: v for k, v in arguments.items() if k != "action"}
+            return tool.describe(given) if tool else "Used a tool"
+
+        out.append(
+            Tool(
+                name=name,
+                description="\n".join(lines),
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "enum": list(actions)},
+                        **properties,
+                    },
+                    "required": ["action"],
+                    "additionalProperties": False,
+                },  # fmt: skip
+                handler=run,
+                effect=max((t.effect for t in actions.values()), key=_WIDTH.__getitem__),
+                summary=summary,
+                actions=actions,
+            )
+        )
+    return out

@@ -339,12 +339,12 @@ def test_study_chats_hear_of_a_fitting_task_once_and_of_an_open_one(services, ct
 
 
 def test_the_chat_tools_find_start_and_tour(services, ctx, workspace):
-    from assistant.agent.tools import ROLE_TOOLS, ToolCall, default_registry
+    from assistant.agent.tools import GROUPS, ToolCall, allowed, default_registry
 
-    assert {"find_project_task", "start_project_task", "tour_module", "save_practice_wish"} <= (
-        ROLE_TOOLS["study"]
-    )
-    assert "start_project_task" not in ROLE_TOOLS["mentor"]
+    names = ("find_project_task", "start_project_task", "tour_module", "save_practice_wish")
+    assert all(allowed("study", name) for name in names)
+    assert {"find_project_task", "start_project_task"} <= set(GROUPS["project"][1])
+    assert not allowed("mentor", "start_project_task")
     registry = default_registry(services)
 
     def call(name, arguments, call_id="x"):

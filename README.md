@@ -62,6 +62,8 @@ A live evaluation always needs an explicit cap: `uv run python -m evals.v1.run -
 
 Revision 1 of the plan is kept in `docs/archive/2026-10-22-pre-review/`. The earlier [architecture proposal](docs/architecture/2026-10-22-assistant-proposal.md) and [capability brainstorm](docs/architecture/2026-10-22-capability-brainstorm.md) preserve the exploration that came before the plan.
 
+The owner accepted the scope of a [companion evolution package](docs/superpowers/specs/2026-10-29-learning-companion-evolution-design.md) on 29 October: stronger adaptive learning, personal teaching overlays, drawing/missions, inspectable memory and personal coaching. Its three candidate plans and independent review are linked there and in the roadmap. The detailed package awaits owner review; these are planned additions, not implemented release claims.
+
 ## Source reuse
 
 The Chatty foundation was copied by `scripts/import-foundation.py` from an explicit allowlist. `docs/architecture/source-manifest.json` lists every copied file and its hash. Learning Assistant and Web Notes served as behavioural references. Web Notes folders are read, never written. The source applications and their personal data stay separate.

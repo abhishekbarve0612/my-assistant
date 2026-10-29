@@ -56,7 +56,8 @@ NEVER_MODEL_TOOLS = re.compile(
 MAX_RESULT_CHARS = 16_000  # a whole page read (MAX_PAGE_CHARS) plus its details fits
 # The tools each thread role is offered (V4 task H3; per role since the agent quality
 # review). A role not listed gets every tool.
-_DAY = {"today", "set_reminder", "propose_action", "accept_suggestion", "propose_memory"}
+_MEMORY = {"propose_memory", "update_memory", "forget_memory", "recall_memories"}
+_DAY = {"today", "set_reminder", "propose_action", "accept_suggestion"} | _MEMORY
 # Study roles see their tools in a few groups, each taking an `action` that names the tool it
 # runs (whole-app plan R7): fewer, clearer choices for the model, and one tool list for every
 # turn of a thread. The tools keep their names and checks; other roles still see them alone.
@@ -64,7 +65,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     "material": (
         "Their material: the workspace, library, sources and earlier conversations.",
         ["workspace_overview", "list_library", "read_library_page", "search_sources",
-         "read_source", "search_conversations", "save_web_page"],
+         "read_source", "search_conversations", "recent_sessions", "save_web_page"],
     ),
     "write": (
         "Writing study guides and notes for them to keep.",
@@ -81,7 +82,8 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         "Their day and continuity: today, reminders, proposals that wait for their OK,"
         " bookmarks and tangents.",
         ["today", "set_reminder", "propose_action", "accept_suggestion", "propose_memory",
-         "propose_preference", "save_bookmark", "park_tangent"],
+         "update_memory", "forget_memory", "recall_memories", "propose_preference",
+         "save_bookmark", "park_tangent"],
     ),
     "project": (
         "Project tasks in practice codebases: one module with code taken out to write.",
@@ -107,7 +109,9 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "study": _STUDY,
     "tutor": _STUDY,
     "coach": _STUDY,
-    "mentor": frozenset(_DAY | {"save_reflection", "search_conversations", "propose_about_me"}),
+    "mentor": frozenset(
+        _DAY | {"save_reflection", "search_conversations", "recent_sessions", "propose_about_me"}
+    ),
     "interviewer": frozenset(
         {
             "record_attempt",
@@ -142,6 +146,8 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
             "park_tangent",
             "propose_preference",
             "propose_memory",
+            "update_memory",
+            "recall_memories",
             "save_decision",
             "search_sources",
             "read_source",

@@ -25,6 +25,8 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from assistant.agent.tools import Tool, ToolCall
+from assistant.continuity.followups import FollowUpService as FollowUps
+from assistant.continuity.memory import own_words
 from assistant.continuity.profile import ProfileProposal
 from assistant.core.clock import stamp
 from assistant.core.contracts import DomainError, OwnerContext
@@ -379,11 +381,35 @@ def everyday_tools(services) -> list[Tool]:
         return {"id": done.id, "next_due": done.due_on}
 
     def search_conversations(call: ToolCall, arguments: dict) -> dict:
-        return {
-            "hits": find_in_conversations(
-                services, call.ctx, arguments["query"], personal(call), call.thread_id
-            )
-        }
+        from assistant.continuity.scope import owner_today
+        from assistant.continuity.when import date_range
+
+        query = arguments["query"]
+        with services.workspaces.db.read() as conn:
+            today = owner_today(conn, call.ctx, services.workspaces.clock)
+        span = date_range(query, today)
+        since, until = (span.since, span.until) if span else (None, None)
+        words = span.rest if span else query
+        sessions = find_sessions(
+            services, call.ctx, words, personal(call), since=since, until=until
+        )
+        hits = find_in_conversations(
+            services, call.ctx, words, personal(call), call.thread_id, since=since, until=until
+        )
+        out: dict = {"sessions": sessions, "hits": hits}
+        if span:
+            out["dates"] = {"from": since.isoformat(), "to": until.isoformat(),
+                            "from_phrase": span.phrase}  # fmt: skip
+        return out
+
+    def recent_sessions(call: ToolCall, arguments: dict) -> dict:
+        """The last few sessions' summaries in this scope, newest first."""
+        rows = FollowUps(services.workspaces.db, services.workspaces.clock).episodes(
+            call.ctx, level="session", personal=personal(call),
+            limit=min(int(arguments.get("count") or 5), 10),
+        )  # fmt: skip
+        return {"sessions": [{"title": r["title"], "summary": r["summary"], "from": r["starts_on"],
+                              "to": r["ends_on"]} for r in rows]}  # fmt: skip
 
     def save_decision(call: ToolCall, arguments: dict) -> dict:
         made = services.decisions.create(
@@ -410,18 +436,112 @@ def everyday_tools(services) -> list[Tool]:
         return {"id": made.id}
 
     def propose_memory(call: ToolCall, arguments: dict) -> dict:
+        # Memory research R5: what he stated himself about learning or work is saved at once
+        # (undoable for a week); inferred, personal, sensitive or about others waits for his OK.
         is_personal = personal(call) and call.role == "mentor"
-        made = services.memory.propose(
+        made = services.memory.save_or_propose(
             call.ctx,
             arguments["kind"],
             arguments["text"],
             call.request_id,
+            stated=arguments.get("basis") == "stated",
             workspace_id=call.workspace_id if arguments.get("scope") == "this_workspace" else None,
             personal=is_personal,
+            about_others=bool(arguments.get("about_others")),
             thread_id=call.thread_id,
             message_id=call.message_id,
+            event_on=arguments.get("event_on") or None,
+            valid_until=arguments.get("valid_until") or None,
         )
-        return made | {"note": "It is remembered once they confirm it."}
+        notes = {
+            "saved": "Saved. Tell them in a few words; they can undo it for a week.",
+            "already_memory": "Already remembered; nothing changed.",
+        }
+        made.pop("memory", None)
+        return made | {"note": notes.get(made["state"], "It is remembered once they confirm it.")}
+
+    def _own_memory(call: ToolCall, record_id: str) -> dict:
+        """A live memory this turn may see, else not found (never another scope's)."""
+        try:
+            record = services.memory.get(call.ctx, record_id)
+        except DomainError:
+            raise DomainError("not_found", "That memory was not found here.") from None
+        hidden = record["personal"] and not (personal(call) and call.role == "mentor")
+        elsewhere = record["workspace_id"] not in (None, call.workspace_id)
+        if hidden or elsewhere or record["retired_at"]:
+            raise DomainError("not_found", "That memory was not found here.")
+        return record
+
+    def update_memory(call: ToolCall, arguments: dict) -> dict:
+        record = _own_memory(call, arguments["id"])
+        when = {
+            "event_on": arguments.get("event_on") or None,
+            "valid_until": arguments.get("valid_until") or None,
+        }
+        if record["origin"] == "owner" or record["personal"]:
+            # His own wording, or a personal memory: the change waits for his OK.
+            return _propose_update(call, record, arguments["text"], when)
+        try:
+            # Saved at once only when his message this turn bears the new wording out.
+            new = services.memory.supersede(
+                call.ctx, record["id"], arguments["text"], call.request_id,
+                expected_revision=record["revision"], origin="auto", thread_id=call.thread_id,
+                message_id=call.message_id, **when,
+            )  # fmt: skip
+        except DomainError as exc:
+            if exc.code != "invalid":
+                raise
+            return _propose_update(call, record, arguments["text"], when)
+        return {
+            "id": new["id"],
+            "replaced": record["id"],
+            "state": "updated",
+            "note": "Updated; the old wording is kept in history and they can undo it.",
+        }
+
+    def _propose_update(call: ToolCall, record: dict, text: str, when: dict) -> dict:
+        with services.workspaces.db.read() as conn:
+            grounded = own_words(conn, call.ctx, call.thread_id, call.message_id, text)
+        made = services.memory.propose(
+            call.ctx, record["kind"], text, f"{call.request_id}:propose",
+            workspace_id=record["workspace_id"], personal=record["personal"],
+            thread_id=call.thread_id, message_id=call.message_id,
+            basis="owner_statement" if grounded else "assistant_hypothesis",
+            op="update", target_id=record["id"], source="chat", **when,
+        )  # fmt: skip
+        return made | {"note": "The change waits for their OK."}
+
+    def forget_memory(call: ToolCall, arguments: dict) -> dict:
+        record = _own_memory(call, arguments["id"])
+        done = services.memory.forget(call.ctx, record["id"], call.request_id)
+        return {"id": record["id"], "state": "forgotten",
+                "also_forgotten": len(done.get("also_forgotten", []))}  # fmt: skip
+
+    def recall_memories(call: ToolCall, arguments: dict) -> dict:
+        from assistant.continuity import recall as memory_recall
+        from assistant.continuity.scope import owner_today
+
+        can_see = personal(call) and call.role == "mentor"
+        query = (arguments.get("query") or "").strip()
+        with services.workspaces.db.read() as conn:
+            today = owner_today(conn, call.ctx, services.workspaces.clock)
+            if query:
+                found = memory_recall.recall(
+                    conn, call.ctx, call.workspace_id, can_see, today, query,
+                    clock=services.workspaces.clock, exclude=set(),
+                    embedder=embeddings.current(),
+                )  # fmt: skip
+            else:
+                found = memory_recall.sketch(
+                    conn, call.ctx, call.workspace_id, can_see, today, services.workspaces.clock
+                )
+        return {
+            "memories": [
+                {"id": m["id"], "kind": m["kind"], "text": memory_recall.line(m, today)[2:]}
+                for m in found
+            ],
+            "note": "Only what applies here. Offer to change or forget any of it.",
+        }
 
     def propose_about_me(call: ToolCall, arguments: dict) -> dict:
         if not (personal(call) and call.role == "mentor"):
@@ -548,9 +668,10 @@ def everyday_tools(services) -> list[Tool]:
         Tool(
             name="search_conversations",
             description=(
-                "Search the owner's earlier conversations by keywords, when they refer to"
-                " something discussed before. Returns matching messages with their thread and"
-                " date."
+                "Search the owner's earlier conversations when they refer to something"
+                " discussed before. Put any time phrase in the query as they said it (\"last"
+                " Tuesday\", \"yesterday\", \"on 3 Nov\"): it becomes a date range. Returns"
+                " matching session summaries first, then messages with thread and date."
             ),
             input_schema={
                 "type": "object",
@@ -560,6 +681,20 @@ def everyday_tools(services) -> list[Tool]:
             },
             handler=search_conversations,
             summary=lambda a: f"Looked back through conversations for {a.get('query', '')}"[:120],
+        ),
+        Tool(
+            name="recent_sessions",
+            description=(
+                "Summaries of the owner's last few sessions (what they worked on, newest first),"
+                " for \"where were we?\" or \"what have I been doing lately?\"."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 10}},
+                "additionalProperties": False,
+            },
+            handler=recent_sessions,
+            summary=lambda _: "Looked at recent sessions",
         ),
         Tool(
             name="save_decision",
@@ -608,9 +743,13 @@ def everyday_tools(services) -> list[Tool]:
         Tool(
             name="propose_memory",
             description=(
-                "Offer to remember a lasting fact or preference the owner stated (how they like"
-                " examples, a deadline, their tools, a constraint). It is kept only after they"
-                " confirm. Not for passing details or anything they did not say."
+                "Remember a lasting fact or preference (how they like examples, a deadline,"
+                " their tools, a constraint). basis stated: they said it themselves in this"
+                " message; keep close to their words and it is saved at once (they can undo"
+                " it). basis inferred: your reading of them; it"
+                " waits for their OK, as does anything personal or about other people. Give"
+                " event_on (YYYY-MM-DD) for a dated event and valid_until when it stops"
+                " mattering. Not for passing details."
             ),
             input_schema={
                 "type": "object",
@@ -621,13 +760,70 @@ def everyday_tools(services) -> list[Tool]:
                     },
                     "text": {"type": "string", "minLength": 1, "maxLength": 300},
                     "scope": {"type": "string", "enum": ["everywhere", "this_workspace"]},
+                    "basis": {"type": "string", "enum": ["stated", "inferred"]},
+                    "about_others": {"type": "boolean"},
+                    "event_on": {"type": "string", "maxLength": 10},
+                    "valid_until": {"type": "string", "maxLength": 10},
                 },
-                "required": ["kind", "text"],
+                "required": ["kind", "text", "basis"],
                 "additionalProperties": False,
             },
             handler=propose_memory,
             effect="propose",
-            summary=lambda a: f"Offered to remember: {a.get('text', '')}"[:120],
+            summary=lambda a: f"Remembering: {a.get('text', '')}"[:120],
+        ),
+        Tool(
+            name="update_memory",
+            description=(
+                "Change a memory when the owner says a fact changed (\"the interview moved to"
+                " Monday\"). The old wording is kept in history. Use the id from"
+                " recall_memories or the memory lines you were given."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "text": {"type": "string", "minLength": 1, "maxLength": 300},
+                    "event_on": {"type": "string", "maxLength": 10},
+                    "valid_until": {"type": "string", "maxLength": 10},
+                },
+                "required": ["id", "text"],
+                "additionalProperties": False,
+            },
+            handler=update_memory,
+            effect="write",
+            summary=lambda a: f"Updated a memory: {a.get('text', '')}"[:120],
+        ),
+        Tool(
+            name="forget_memory",
+            description=(
+                "Forget a memory, only when the owner's latest message asks you to forget or"
+                " stop remembering that exact thing. Confirm which one first if unsure."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"id": {"type": "string", "minLength": 1, "maxLength": 64}},
+                "required": ["id"],
+                "additionalProperties": False,
+            },
+            handler=forget_memory,
+            effect="write",
+            summary=lambda _: "Forgot a memory",
+        ),
+        Tool(
+            name="recall_memories",
+            description=(
+                "What you remember about the owner that applies here, with dates. Without a"
+                " query, the main ones; with one, those about it. For \"what do you remember"
+                " about me?\" or before relying on an old detail."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"query": {"type": "string", "maxLength": 300}},
+                "additionalProperties": False,
+            },
+            handler=recall_memories,
+            summary=lambda _: "Checked what it remembers",
         ),
         Tool(
             name="accept_suggestion",
@@ -694,30 +890,45 @@ def _in_quiet(at: time, start: str, end: str) -> bool:
 
 
 def find_in_conversations(
-    services, ctx: OwnerContext, query: str, personal: bool, exclude_thread: str | None
+    services,
+    ctx: OwnerContext,
+    query: str,
+    personal: bool,
+    exclude_thread: str | None,
+    *,
+    since: date | None = None,
+    until: date | None = None,
 ) -> list[dict]:
     """Messages matching the query, best first: by its words, and by meaning when a local
-    embedding model is set (the two rankings merged). Personal (Me) threads only when
+    embedding model is set (each message, and each exchange of his message with the reply;
+    the rankings merged). `since`/`until` (his own dates, inclusive) keep only that range; with
+    a range and no words, the range's messages, newest first. Personal (Me) threads only when
     `personal`."""
     words = [w for w in re.findall(r"\w+", query.lower()) if len(w) > 2 and w not in _COMMON]
-    if not words:
+    if not words and since is None:
         return []
     words = sorted(set(words), key=len, reverse=True)[:5]
-    like = " OR ".join("lower(m.text) LIKE ?" for _ in words)
     visible = (
         "SELECT m.id, m.text, m.role, m.created_at, t.title AS thread, w.title AS workspace,"
         " t.id AS thread_id FROM messages m JOIN threads t ON t.id = m.thread_id"
         " JOIN workspaces w ON w.id = t.workspace_id"
         " WHERE m.owner_id = ? AND w.archived_at IS NULL AND (w.personal = 0 OR ?)"
-        " AND m.thread_id IS NOT ? AND t.simulation=0"
+        " AND m.thread_id IS NOT ? AND t.simulation=0 AND m.created_at >= ? AND m.created_at < ?"
     )
-    scope = (ctx.owner_id, int(personal), exclude_thread)
     with services.workspaces.db.read() as conn:
         zone = _zone(conn, ctx)
-        rows = conn.execute(
-            f"{visible} AND ({like}) ORDER BY m.created_at DESC LIMIT 200",
-            (*scope, *(f"%{w}%" for w in words)),
-        ).fetchall()
+        low, high = _utc_bounds(since, until, zone)
+        scope = (ctx.owner_id, int(personal), exclude_thread, low, high)
+        if words:
+            like = " OR ".join("lower(m.text) LIKE ?" for _ in words)
+            rows = conn.execute(
+                f"{visible} AND ({like}) ORDER BY m.created_at DESC LIMIT 200",
+                (*scope, *(f"%{w}%" for w in words)),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"{visible} ORDER BY m.created_at DESC LIMIT ?", (*scope, MAX_LISTED)
+            ).fetchall()
         by_id = {row["id"]: row for row in rows}
         scored = sorted(
             rows,
@@ -727,18 +938,22 @@ def find_in_conversations(
         keyword = [row["id"] for row in scored]
         close: list[str] = []
         embedder = embeddings.current()
-        vector = embeddings.query_vector(embedder, query)
+        vector = embeddings.query_vector(embedder, query) if words else None
         if vector is not None:
-            candidates = f"SELECT 'message' AS kind, id AS item_key FROM ({visible})"
+            candidates = (
+                f"SELECT 'message' AS kind, id AS item_key FROM ({visible})"
+                f" UNION ALL SELECT 'exchange', id FROM ({visible}) WHERE role = 'assistant'"
+            )
             for key, _ in embeddings.nearest(
-                conn, embedder.model, vector, candidates, scope, MAX_LISTED * 2
+                conn, embedder.model, vector, candidates, scope + scope, MAX_LISTED * 2
             ):
                 if key not in by_id:
                     row = conn.execute(f"{visible} AND m.id = ?", (*scope, key)).fetchone()
                     if row is None:
                         continue
                     by_id[key] = row
-                close.append(key)
+                if key not in close:
+                    close.append(key)
     order = embeddings.fuse(keyword, close) if close else keyword
     hits = []
     for row in (by_id[key] for key in order[:MAX_LISTED]):
@@ -756,3 +971,65 @@ def find_in_conversations(
             }
         )
     return hits
+
+
+def find_sessions(
+    services,
+    ctx: OwnerContext,
+    query: str,
+    personal: bool,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    limit: int = 5,
+) -> list[dict]:
+    """Session summaries (episodes) matching the query or the date range, newest first:
+    searched before single messages, as LongMemEval's session-level index suggests."""
+    words = [w for w in re.findall(r"\w+", query.lower()) if len(w) > 2 and w not in _COMMON]
+    low = since.isoformat() if since else "0000-01-01"
+    high = until.isoformat() if until else "9999-12-31"
+    visible = (
+        "SELECT p.*, w.title AS workspace FROM episodes p LEFT JOIN workspaces w"
+        " ON w.id = p.workspace_id WHERE p.owner_id = ? AND (p.personal = 0 OR ?)"
+        " AND p.level = 'session' AND p.ends_on >= ? AND p.starts_on <= ?"
+    )
+    scope = (ctx.owner_id, int(personal), low, high)
+    with services.workspaces.db.read() as conn:
+        rows = conn.execute(f"{visible} ORDER BY p.ends_on DESC LIMIT 200", scope).fetchall()
+        if words:
+            def hits(row) -> int:
+                text = f"{row['title']} {row['summary']}".lower()
+                return sum(w in text for w in words)
+
+            keyword = [r["id"] for r in sorted(rows, key=hits, reverse=True) if hits(r)]
+            close = []
+            embedder = embeddings.current()
+            vector = embeddings.query_vector(embedder, query)
+            if vector is not None:
+                candidates = f"SELECT 'episode' AS kind, id AS item_key FROM ({visible})"
+                close = [k for k, _ in embeddings.nearest(
+                    conn, embedder.model, vector, candidates, scope, limit * 2)]  # fmt: skip
+            order = embeddings.fuse(keyword, close) if close else keyword
+        else:
+            order = [r["id"] for r in rows] if since else []
+        by_id = {r["id"]: r for r in rows}
+    return [
+        {"title": by_id[k]["title"], "summary": by_id[k]["summary"],
+         "workspace": by_id[k]["workspace"], "from": by_id[k]["starts_on"],
+         "to": by_id[k]["ends_on"]}
+        for k in order[:limit] if k in by_id
+    ]  # fmt: skip
+
+
+def _utc_bounds(since: date | None, until: date | None, zone: ZoneInfo) -> tuple[str, str]:
+    """His local dates as UTC ISO bounds [low, high), comparable with stored timestamps."""
+    from datetime import UTC
+
+    low = "0000"
+    high = "9999"
+    if since is not None:
+        low = datetime.combine(since, time(), zone).astimezone(UTC).isoformat()
+    if until is not None:
+        end = datetime.combine(until + timedelta(days=1), time(), zone)
+        high = end.astimezone(UTC).isoformat()
+    return low, high

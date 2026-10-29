@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     # Search by meaning: an Ollama embedding model (`ollama pull nomic-embed-text`), or "off".
     # Without it, or with Ollama stopped, search is keyword search alone.
     embeddings_model: str = "nomic-embed-text"
+    # An optional local reranker server (retrieval/rerank.py), e.g. http://127.0.0.1:8012.
+    reranker_url: str | None = None
     # DSA practice: fetch LeetCode problems the owner opens ("off" leaves paste, capture and
     # memory), at most this many requests a day.
     leetcode: Literal["on", "off"] = "on"

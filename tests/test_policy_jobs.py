@@ -192,7 +192,7 @@ async def test_bookmark_writer_uses_the_policy_or_leaves_the_fallback(db, clock,
     set_budget(db, clock, owner)
     model = live(
         reply(
-            {"resolved": ["mutexes"], "difficulty": "", "next_step": "Try select.", "remember": []}
+            {"resolved": ["mutexes"], "difficulty": "", "next_step": "Try select."}
         )
     )
     written = await agent_jobs.write_bookmark(runtime, job, inputs)
@@ -200,6 +200,5 @@ async def test_bookmark_writer_uses_the_policy_or_leaves_the_fallback(db, clock,
         "resolved": ["mutexes"],
         "difficulty": None,
         "next_step": "Try select.",
-        "remember": [],
     }
     assert "Try select" in model.requests[0].messages[0].plain_text()

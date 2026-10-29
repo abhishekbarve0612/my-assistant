@@ -21,8 +21,8 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 
-from assistant.continuity import refs
-from assistant.continuity.memory import MemoryService, freshness, read_settings
+from assistant.continuity import followups, recall, refs
+from assistant.continuity.memory import read_settings
 from assistant.continuity.profile import ProfileService, profile_json
 from assistant.continuity.scope import (
     clean_text,
@@ -36,9 +36,11 @@ from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job, JobService
+from assistant.retrieval import embeddings
 from assistant.usage.service import StudySessions
 
 WRITE_BOOKMARK = "write_bookmark"
+MEMORY_PASS = "memory.pass"  # continuity/consolidation registers the handler
 NO_BOOKMARK = "none"  # the input revision of a job queued before any bookmark existed
 MAX_RESOLVED = 10
 FALLBACK_REFS = 8
@@ -263,7 +265,8 @@ class ContinuityService:
         return self.sweep(ctx)
 
     def sweep(self, ctx: OwnerContext) -> list[str]:
-        """Queue one write_bookmark job per workspace used in each closed session."""
+        """Queue one write_bookmark job and one memory pass per workspace used in each closed
+        session."""
         self.sessions.peek(ctx)  # applies the 30-minute idle close
         with self.db.read() as conn:
             pending = conn.execute(
@@ -293,6 +296,15 @@ class ContinuityService:
                 )
                 job_id = job.id
                 queued.append(job_id)
+                # The session memory pass (memory research R2), once per session and workspace.
+                self.jobs.enqueue(
+                    ctx,
+                    workspace_id,
+                    MEMORY_PASS,
+                    {"study_session_id": session_id, "workspace_id": workspace_id},
+                    f"memory_pass:{session_id}:{workspace_id}",
+                    study_session_id=session_id,
+                )
             except DomainError as exc:
                 if exc.code != "not_found":
                     raise
@@ -444,28 +456,13 @@ class ContinuityService:
             )
             personal = mentor_space or settings["personal_in_learning"]
             memory = []
+            today = owner_today(conn, ctx, self.clock)
             if settings["memory_enabled"]:
-                memory = [
-                    {
-                        "id": row["id"],
-                        "kind": row["kind"],
-                        "text": row["text"],
-                        "personal": bool(row["personal"]),
-                        "basis": row["basis"],
-                        "freshness": freshness(row, self.clock),
-                        "review_after": row["review_after"],
-                        "last_confirmed_at": row["last_confirmed_at"],
-                    }
-                    for row in conn.execute(
-                        "SELECT id, kind, text, personal, basis, review_after, last_confirmed_at"
-                        " FROM memory_records"
-                        " WHERE owner_id = ? AND state = 'active'"
-                        " AND (workspace_id IS NULL OR workspace_id IS ?)"
-                        " AND (personal = 0 OR ?) ORDER BY created_at, rowid",
-                        (ctx.owner_id, workspace_id, int(personal)),
-                    )
-                    if freshness(row, self.clock) != "expired"
-                ]
+                # The sketch (continuity/recall.py): the memories that matter most, in a stable
+                # order that changes only when it is refreshed.
+                memory = recall.sketch(
+                    conn, ctx, workspace_id, bool(personal), today, self.clock
+                )
             evidence, recall_due = [], 0
             if workspace_id is not None:
                 evidence = [
@@ -494,10 +491,15 @@ class ContinuityService:
                         (ctx.owner_id, REFLECTION_LIMIT),
                     )
                 ]
+            follow_ups = []
+            if settings["memory_enabled"] and role not in ("interviewer", "dsa_tutor"):
+                follow_ups = followups.due(conn, ctx, today, workspace_id, bool(personal))
         inputs = {
             "profile": profile,
             "bookmark": bookmark.to_json() if bookmark else None,
             "memory": memory,
+            "today": today.isoformat(),
+            "follow_ups": follow_ups,
             "evidence": evidence,
             "recall_due": recall_due,
             "includes_personal": bool(personal),
@@ -505,6 +507,31 @@ class ContinuityService:
         if personal:
             inputs["reflections"] = reflections
         return inputs
+
+    def recall_inputs(
+        self,
+        ctx: OwnerContext,
+        workspace_id: str | None,
+        role: str,
+        message: str,
+        *,
+        exclude: set[str],
+        personal: bool,
+    ) -> list[dict]:
+        """Memories outside the sketch that this message matches (no model call)."""
+        with self.db.read() as conn:
+            if not read_settings(conn, ctx)["memory_enabled"]:
+                return []
+            today = owner_today(conn, ctx, self.clock)
+            return recall.recall(
+                conn, ctx, workspace_id, personal, today, message, clock=self.clock,
+                exclude=exclude, embedder=embeddings.current(),
+            )  # fmt: skip
+
+    def refresh_sketch(self, ctx: OwnerContext) -> list[str]:
+        with self.db.write() as conn:
+            today = owner_today(conn, ctx, self.clock)
+            return recall.refresh_sketch(conn, ctx, self.clock, today)
 
 
 # The write_bookmark job: the registered writer, else the deterministic fallback.
@@ -516,9 +543,9 @@ _writer: BookmarkWriter | None = None
 
 
 def set_bookmark_writer(writer: BookmarkWriter | None) -> None:
-    """`await writer(runtime, job, inputs)` returns {resolved, difficulty, next_step} and
-    optionally `remember` (things worth remembering, proposed to the owner), or None to keep
-    the fallback (no live model, budget refused)."""
+    """`await writer(runtime, job, inputs)` returns {resolved, difficulty, next_step}, or None
+    to keep the fallback (no live model, budget refused). What to remember is the session
+    memory pass's job (continuity/consolidation.py), not the bookmark's."""
     global _writer
     _writer = writer
 
@@ -555,29 +582,7 @@ async def _run_write_bookmark(job: Job, runtime: JobRuntime) -> dict:
     except DomainError:
         return result  # an unusable answer keeps the fallback
     result["origin"] = "model"
-    _propose_memories(job, runtime, written.get("remember") or [])
     return result
-
-
-MAX_SESSION_MEMORIES = 3
-
-
-def _propose_memories(job: Job, runtime: JobRuntime, items: list) -> None:
-    """Propose what the session showed is worth remembering. Nothing is remembered until the
-    owner accepts; a repeat of a memory or an open proposal is skipped by the service."""
-    memory = MemoryService(runtime.service.db, runtime.service.clock)
-    for index, item in enumerate(items[:MAX_SESSION_MEMORIES]):
-        try:
-            memory.propose(
-                job.ctx,
-                item["kind"],
-                item["text"],
-                f"{job.id}:remember:{index}",
-                workspace_id=job.workspace_id if item.get("scope") == "this_workspace" else None,
-                origin="session",
-            )
-        except (DomainError, KeyError, TypeError):
-            continue  # one unusable or refused item (memory off) never costs the bookmark
 
 
 def _publish_write_bookmark(job: Job, result: dict):

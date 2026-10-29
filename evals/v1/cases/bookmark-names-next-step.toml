@@ -4,7 +4,7 @@ policy = "bookmark"
 tags = ["continuity"]
 say = "The session: the owner understood mutexes, struggled with select timeouts, and has an open action 'Try select with a timeout'."
 script = '''
-{"resolved": ["What a mutex guarantees"], "difficulty": "select with a timeout", "next_step": "Write one select with a 1-second timeout and run it.", "remember": []}
+{"resolved": ["What a mutex guarantees"], "difficulty": "select with a timeout", "next_step": "Write one select with a 1-second timeout and run it."}
 '''
 expect = [
   { prompt_has = "one concrete, small next step" },

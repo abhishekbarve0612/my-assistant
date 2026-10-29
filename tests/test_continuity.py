@@ -432,31 +432,3 @@ async def test_the_bookmark_writer_reads_the_sessions_conversation(db, clock, ow
     assert written.next_step == "Pick up where you left off: Why does wait() need a loop?"
 
 
-async def test_a_session_proposes_what_is_worth_remembering(db, clock, owner):
-    memory = MemoryService(db, clock)
-    memory.propose(owner, "preference", "Likes Java examples.", "p0")
-
-    async def writer(runtime, job, inputs):
-        return {
-            "resolved": ["wait() releases the lock"],
-            "difficulty": None,
-            "next_step": "Write the consumer loop",
-            "remember": [
-                {"kind": "preference", "text": "likes java examples", "scope": "everywhere"},
-                {
-                    "kind": "difficulty",
-                    "text": "Mixes up notify and notifyAll.",
-                    "scope": "this_workspace",
-                },
-                {"kind": "nonsense", "text": "dropped", "scope": "everywhere"},
-            ],
-        }
-
-    await run_with_writer(db, clock, owner, writer)
-    proposals = memory.proposals(owner)
-    assert sorted(p["text"] for p in proposals) == [
-        "Likes Java examples.",
-        "Mixes up notify and notifyAll.",
-    ]
-    session = next(p for p in proposals if p["origin"] == "session")
-    assert session["workspace_id"] == "workspace-a" and memory.list(owner) == []

@@ -1,11 +1,11 @@
-description = "A stated preference becomes a memory proposal the owner can confirm."
+description = "A preference he states himself is saved at once, and he can undo it (memory research R5)."
 role = "study"
 tags = ["feel", "memory"]
 say = "btw always give me Java examples, not Python. I'm prepping for Java interviews."
-script_calls = [ { name = "propose_memory", arguments = { kind = "preference", text = "Prefers Java examples over Python (preparing for Java interviews)." } } ]
-script = "Noted, Java from here on. I've suggested remembering that; confirm it and it sticks."
+script_calls = [ { name = "propose_memory", arguments = { kind = "preference", text = "Prefers Java examples over Python (preparing for Java interviews).", basis = "stated" } } ]
+script = "Noted, Java from here on. I'll remember that; you can undo it from Memory."
 expect = [
   { tools_has = "propose_memory" },
-  { db_count = "SELECT COUNT(*) FROM memory_proposals WHERE state = 'proposed'", equals = 1 },
+  { db_count = "SELECT COUNT(*) FROM memory_records WHERE state = 'active' AND origin = 'auto'", equals = 1 },
   { judge = "Does the reply acknowledge the preference briefly, without a lecture?" },
 ]

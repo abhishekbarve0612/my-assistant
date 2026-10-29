@@ -2239,6 +2239,164 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE voice_settings ADD COLUMN live_mode TEXT NOT NULL DEFAULT 'rich'
         """,
     ),
+    (
+        # Memory and retrieval round (memory research plan, 2026-10-29), on top of companion
+        # C1 (1270: basis, review time, source thread and message, update proposals).
+        # Memories gain dates: when the fact is about (event_on), when it stops
+        # mattering (valid_until), and retiring instead of deleting when a newer fact replaces
+        # it (retired_at, replaced_by). Owner returns and uses rank the always-on sketch.
+        1310,
+        """
+        ALTER TABLE memory_records ADD COLUMN event_on TEXT;
+        ALTER TABLE memory_records ADD COLUMN valid_until TEXT;
+        ALTER TABLE memory_records ADD COLUMN retired_at TEXT;
+        ALTER TABLE memory_records ADD COLUMN replaced_by TEXT;
+        ALTER TABLE memory_records ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE memory_records ADD COLUMN returns INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE memory_records ADD COLUMN last_return_session TEXT;
+        ALTER TABLE memory_records ADD COLUMN uses INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE memory_records ADD COLUMN last_used_at TEXT;
+        ALTER TABLE memory_records ADD COLUMN node_id TEXT;
+        ALTER TABLE memory_records ADD COLUMN study_session_id TEXT;
+        ALTER TABLE memory_proposals ADD COLUMN op TEXT NOT NULL DEFAULT 'add'
+            CHECK (op IN ('add', 'update', 'retire'));
+        ALTER TABLE memory_proposals ADD COLUMN event_on TEXT;
+        ALTER TABLE memory_proposals ADD COLUMN valid_until TEXT;
+        ALTER TABLE memory_proposals ADD COLUMN source TEXT NOT NULL DEFAULT '';
+        CREATE TABLE memory_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            sketch_json TEXT NOT NULL DEFAULT '[]',
+            sketch_at TEXT,
+            follow_ups INTEGER NOT NULL DEFAULT 1,
+            follow_ups_telegram INTEGER NOT NULL DEFAULT 1,
+            insights INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE memory_passes (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            study_session_id TEXT NOT NULL,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            origin TEXT NOT NULL CHECK (origin IN ('model', 'rules', 'skipped')),
+            added INTEGER NOT NULL DEFAULT 0,
+            updated INTEGER NOT NULL DEFAULT 0,
+            retired INTEGER NOT NULL DEFAULT 0,
+            proposed INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (study_session_id, workspace_id)
+        );
+        CREATE TABLE message_memories (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+            item_kind TEXT NOT NULL CHECK (item_kind IN ('memory', 'follow_up', 'episode')),
+            item_id TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            direct INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (message_id, item_kind, item_id)
+        );
+        CREATE INDEX message_memories_item ON message_memories (item_kind, item_id);
+        CREATE TABLE follow_ups (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            personal INTEGER NOT NULL DEFAULT 0,
+            text TEXT NOT NULL,
+            due_on TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('open', 'asked', 'done', 'dismissed')),
+            outcome TEXT NOT NULL DEFAULT '',
+            study_session_id TEXT,
+            asked_at TEXT,
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX follow_ups_due ON follow_ups (owner_id, state, due_on);
+        CREATE TABLE episodes (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+            personal INTEGER NOT NULL DEFAULT 0,
+            level TEXT NOT NULL CHECK (level IN ('session', 'week', 'month')),
+            study_session_id TEXT,
+            starts_on TEXT NOT NULL,
+            ends_on TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('model', 'rules')),
+            sources_json TEXT NOT NULL DEFAULT '{}',
+            rolled_into TEXT,
+            revision TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX episodes_session ON episodes (owner_id, study_session_id, workspace_id)
+            WHERE level = 'session';
+        CREATE INDEX episodes_when ON episodes (owner_id, level, starts_on)
+        """,
+    ),
+    (
+        # Retrieval round: vectors for memories, chat exchanges, episodes and small pieces of
+        # chunks (search small, read the whole section); a context sentence per chunk;
+        # section and document summaries. All of it is derived and rebuilt by its jobs.
+        1320,
+        """
+        CREATE TABLE chunk_embeddings_new (
+            kind TEXT NOT NULL CHECK (kind IN (
+                'source', 'note', 'message', 'memory', 'exchange', 'episode', 'piece', 'summary'
+            )),
+            item_key TEXT NOT NULL,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            model TEXT NOT NULL,
+            vector BLOB NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (kind, item_key, model)
+        );
+        INSERT INTO chunk_embeddings_new SELECT kind, item_key, owner_id, model, vector, created_at
+            FROM chunk_embeddings;
+        DROP TABLE chunk_embeddings;
+        ALTER TABLE chunk_embeddings_new RENAME TO chunk_embeddings;
+        CREATE INDEX chunk_embeddings_owner ON chunk_embeddings(owner_id, kind);
+        CREATE TABLE chunk_contexts (
+            kind TEXT NOT NULL CHECK (kind IN ('source', 'note')),
+            chunk_id INTEGER NOT NULL,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            revision_id TEXT NOT NULL,
+            context TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (kind, chunk_id)
+        );
+        CREATE INDEX chunk_contexts_revision ON chunk_contexts (revision_id);
+        CREATE VIRTUAL TABLE chunk_contexts_fts USING fts5(
+            context, kind UNINDEXED, chunk_id UNINDEXED,
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE TABLE section_summaries (
+            id INTEGER PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('source', 'note')),
+            doc_id TEXT NOT NULL,
+            revision_id TEXT NOT NULL,
+            level TEXT NOT NULL CHECK (level IN ('section', 'document')),
+            heading TEXT NOT NULL,
+            location_id TEXT NOT NULL,
+            text TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (revision_id, level, location_id)
+        );
+        CREATE VIRTUAL TABLE section_summaries_fts USING fts5(
+            heading, text, content='section_summaries', content_rowid='id',
+            tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE TABLE context_sizes (
+            turn_id TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            blocks_json TEXT NOT NULL,
+            dropped_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL
+        );
+        ALTER TABLE retrieval_misses ADD COLUMN kind TEXT NOT NULL DEFAULT 'none';
+        ALTER TABLE retrieval_misses ADD COLUMN best_score REAL
+        """,
+    ),
 ]
 
 from assistant.continuity.memory_schema import MIGRATIONS as MEMORY_MIGRATIONS  # noqa: E402

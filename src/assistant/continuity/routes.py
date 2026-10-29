@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from assistant.continuity.followups import FollowUpService
 from assistant.continuity.memory import MemoryService
 from assistant.continuity.profile import ProfileService
 from assistant.continuity.service import Bookmark, ContinuityService
@@ -46,7 +47,33 @@ class Decide(Body):
 class EditMemory(Body):
     text: str
     expected_revision: str
+    event_on: str | None = None
+    valid_until: str | None = None
     request_id: str = RequestId
+
+
+class SupersedeMemory(Body):
+    # The fact changed: a new record replaces this one, which is kept in history.
+    text: str
+    expected_revision: str
+    event_on: str | None = None
+    valid_until: str | None = None
+    request_id: str = RequestId
+
+
+class PinMemory(Body):
+    pinned: bool
+
+
+class DecideFollowUp(Body):
+    state: str
+    outcome: str = ""
+
+
+class PatchMemorySwitches(Body):
+    follow_ups: bool | None = None
+    follow_ups_telegram: bool | None = None
+    insights: bool | None = None
 
 
 class AcceptMemory(Body):
@@ -71,6 +98,11 @@ def profiles(request: Request) -> ProfileService:
 
 def memory(request: Request) -> MemoryService:
     return request.app.state.services.memory
+
+
+def follow_ups(request: Request) -> FollowUpService:
+    services = request.app.state.services
+    return FollowUpService(services.memory.db, services.memory.clock)
 
 
 router = APIRouter()
@@ -133,8 +165,10 @@ def dismiss_proposal(proposal_id: str, body: Decide, ctx: Owner, request: Reques
 
 
 @router.get("/memory")
-def list_memory(ctx: Owner, request: Request, workspace_id: str | None = None) -> dict:
-    return {"items": memory(request).list(ctx, workspace_id)}
+def list_memory(
+    ctx: Owner, request: Request, workspace_id: str | None = None, history: bool = False
+) -> dict:
+    return {"items": memory(request).list(ctx, workspace_id, history=history)}
 
 
 @router.get("/memory-settings")
@@ -177,7 +211,77 @@ def get_memory(record_id: str, ctx: Owner, request: Request) -> dict:
 
 @router.patch("/memory/{record_id}")
 def edit_memory(record_id: str, body: EditMemory, ctx: Owner, request: Request) -> dict:
-    return memory(request).edit(ctx, record_id, body.text, body.expected_revision, body.request_id)
+    return memory(request).edit(
+        ctx, record_id, body.text, body.expected_revision, body.request_id,
+        event_on=body.event_on, valid_until=body.valid_until,
+    )  # fmt: skip
+
+
+@router.post("/memory/{record_id}/supersede")
+def supersede_memory(record_id: str, body: SupersedeMemory, ctx: Owner, request: Request) -> dict:
+    return memory(request).supersede(
+        ctx, record_id, body.text, body.request_id, expected_revision=body.expected_revision,
+        basis="owner_statement", origin="owner", event_on=body.event_on,
+        valid_until=body.valid_until,
+    )  # fmt: skip
+
+
+@router.post("/memory/{record_id}/retire")
+def retire_memory(record_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return memory(request).retire(ctx, record_id, body.request_id)
+
+
+@router.post("/memory/{record_id}/pin")
+def pin_memory(record_id: str, body: PinMemory, ctx: Owner, request: Request) -> dict:
+    return memory(request).pin(ctx, record_id, body.pinned)
+
+
+@router.post("/memory/{record_id}/undo")
+def undo_memory(record_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return memory(request).undo(ctx, record_id, body.request_id)
+
+
+@router.get("/messages/{message_id}/memory")
+def message_memory(message_id: str, ctx: Owner, request: Request) -> dict:
+    """"Why did you say that?": what a reply was shown from memory, and what it used."""
+    return {"items": memory(request).used_by(ctx, message_id)}
+
+
+@router.get("/follow-ups")
+def list_follow_ups(ctx: Owner, request: Request, all: bool = False) -> dict:
+    return {"items": follow_ups(request).list(ctx, open_only=not all)}
+
+
+@router.post("/follow-ups/{follow_up_id}")
+def decide_follow_up(
+    follow_up_id: str, body: DecideFollowUp, ctx: Owner, request: Request
+) -> dict:
+    return follow_ups(request).decide(ctx, follow_up_id, body.state, body.outcome)
+
+
+@router.get("/memory-switches")
+def get_memory_switches(ctx: Owner, request: Request) -> dict:
+    return follow_ups(request).switches(ctx)
+
+
+@router.patch("/memory-switches")
+def patch_memory_switches(body: PatchMemorySwitches, ctx: Owner, request: Request) -> dict:
+    return follow_ups(request).set_switches(ctx, body.model_dump(exclude_none=True))
+
+
+@router.get("/episodes")
+def list_episodes(
+    ctx: Owner,
+    request: Request,
+    workspace_id: str | None = None,
+    level: str | None = None,
+    personal: bool = False,
+) -> dict:
+    return {
+        "items": follow_ups(request).episodes(
+            ctx, workspace_id=workspace_id, level=level, personal=personal
+        )
+    }
 
 
 @router.delete("/memory/{record_id}")

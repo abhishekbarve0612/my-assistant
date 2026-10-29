@@ -63,6 +63,14 @@ REQUIRED = {
     "notes_section",
     "notes_finish",
     "notes_compose",
+    "memory_pass",
+    "memory_pass_me",
+    "memory_week",
+    "memory_week_me",
+    "episode_rollup",
+    "episode_rollup_me",
+    "chunk_context",
+    "section_summaries",
 }
 
 
@@ -89,6 +97,14 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "week_note",
         "ide_nudge",
         "note_points",
+        "memory_pass",
+        "memory_pass_me",
+        "memory_week",
+        "memory_week_me",
+        "episode_rollup",
+        "episode_rollup_me",
+        "chunk_context",
+        "section_summaries",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {
@@ -139,6 +155,10 @@ def test_personal_records_reach_only_mentor_policies():
         "day_note",
         "week_note",
         "rehearsal_debrief",
+        # The memory round's Me variants run only on sessions in the Me space.
+        "memory_pass_me",
+        "memory_week_me",
+        "episode_rollup_me",
     }
 
 
@@ -221,7 +241,6 @@ async def test_run_policy_reserves_and_reconciles(db, clock, owner):
         "resolved": ["mutexes"],
         "difficulty": "",
         "next_step": "Try a semaphore.",
-        "remember": [],
     }
     model = GatedModel(
         [text(json.dumps(reply)), usage(200, 30), ModelEvent("completed")], paid=True
@@ -297,7 +316,7 @@ def test_a_policy_effort_reaches_the_provider_and_chat_stays_low():
 async def test_a_rejected_result_gets_one_repair_round(db, clock, owner):
     set_budget(db, clock, owner)
     session = StudySessions(db, clock).current(owner)
-    good = {"resolved": [], "difficulty": "", "next_step": "Try a semaphore.", "remember": []}
+    good = {"resolved": [], "difficulty": "", "next_step": "Try a semaphore."}
     model = GatedModel(
         [text('{"next_step": 3}'), usage(10, 5), ModelEvent("completed")],
         [text(json.dumps(good)), usage(30, 20), ModelEvent("completed")],

@@ -89,7 +89,28 @@ Good to know:
   section and chat message a vector in the background (`GET /api/v1/search/meaning` shows
   how many are done). Search and "what did we say about..." then find things that share no
   words with the question. Set `ASSISTANT_EMBEDDINGS_MODEL=off` to turn it off; without the
-  model, or with Ollama stopped, search is keyword search as before.
+  model, or with Ollama stopped, search is keyword search as before. Memories, session
+  summaries and each exchange (your message with the reply) get vectors too.
+- Trying a better embedding model or a reranker (memory research D6). Both are optional and
+  stay only if the harder test set says they help:
+
+  ```sh
+  ollama pull qwen3-embedding:0.6b          # about 640 MB
+  # a reranker: any local server with the /rerank API, e.g. llama.cpp
+  llama-server -m Qwen3-Reranker-0.6B-Q8_0.gguf --reranking --port 8012
+  uv run python -m evals.retrieval --compare \
+    "nomic:ASSISTANT_EMBEDDINGS_MODEL=nomic-embed-text" \
+    "qwen:ASSISTANT_EMBEDDINGS_MODEL=qwen3-embedding:0.6b" \
+    "qwen+rerank:ASSISTANT_EMBEDDINGS_MODEL=qwen3-embedding:0.6b,ASSISTANT_RERANKER_URL=http://127.0.0.1:8012"
+  ```
+
+  Keep the column that wins: set `ASSISTANT_EMBEDDINGS_MODEL` (and `ASSISTANT_RERANKER_URL`)
+  in `.env`. Changing the embedding model re-embeds everything in the background, a few
+  minutes for a few thousand sections. The reranker gets 0.3 seconds per search and is
+  skipped for a minute when it doesn't answer, so a stopped server never slows search.
+- Memory checks: `uv run python -m evals.memory` plays seven multi-day stories (a preference
+  that must persist, a Me fact that must stay in Me, a fact that must expire...) and says
+  which pass. It calls no model.
 - The first reply after a while is slower, since Ollama loads the model into memory.
 - Long conversations need a bigger context than Ollama's default. If replies seem to forget
   the start of a thread, start Ollama with a larger one, for example

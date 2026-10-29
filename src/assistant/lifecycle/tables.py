@@ -44,6 +44,7 @@ OWNER_TABLES = {
     "practice_wishes", "practice_drafts", "job_preps", "note_builds", "note_reads", "note_drafts",
     "interview_score_checks", "learning_maps", "map_nodes", "map_links", "learn_sessions",
     "learn_checks", "daily_sessions", "map_breakdowns", "map_node_notes",
+    "memory_settings", "memory_passes", "message_memories", "follow_ups", "episodes",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
@@ -82,12 +83,20 @@ EXCLUDED = {
     "ide_files": "short-lived copies of files that live in his own project folder",
     "connection_checks": "the latest connection test results; run the tests again",
     "note_points": "points read from source chunks; read again when a note is next made",
+    "chunk_contexts": "derived context sentences; the contextualize job writes them again",
+    "section_summaries": "derived summaries; the summaries job writes them again",
+    "context_sizes": "per-turn context size diagnostics",
 }
+
+# Derived full-text indexes that are not exported and are rebuilt by their jobs.
+DERIVED_FTS = ("chunk_contexts_fts", "section_summaries_fts")
 
 # Full-text indexes rebuilt from source_chunks and note_chunks, with their shadow tables.
 FTS_INDEXES = ("source_chunks_fts", "source_chunks_tri", "note_chunks_fts", "note_chunks_tri")
 FTS_SHADOWS = ("", "_config", "_data", "_docsize", "_idx", "_content")
-FTS_TABLES = {f"{index}{suffix}" for index in FTS_INDEXES for suffix in FTS_SHADOWS}
+FTS_TABLES = {
+    f"{index}{suffix}" for index in FTS_INDEXES + DERIVED_FTS for suffix in FTS_SHADOWS
+}
 
 # Kept when a workspace or record is deleted: spending records without prompt text.
 LEDGER = {"budget_reservations", "budget_discrepancies", "budget_policies"}

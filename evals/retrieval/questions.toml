@@ -1,0 +1,36 @@
+# The retrieval test set (whole-app plan, phase 0): 30 questions a learner would ask over a
+# 30-section library, each with the note and section that should come back. The second half
+# is phrased differently from the notes, where word search is most likely to miss.
+questions = [
+  { q = "cache aside pattern delete key after write", source = "caching.md", heading = "Cache-aside" },
+  { q = "write-behind loses data", source = "caching.md", heading = "Write-through and write-behind" },
+  { q = "LRU vs LFU eviction", source = "caching.md", heading = "Eviction policies" },
+  { q = "hot key expires and database gets hammered", source = "caching.md", heading = "Stampedes and TTL jitter" },
+  { q = "Cache-Control headers on a CDN", source = "caching.md", heading = "CDN edge caching" },
+  { q = "how deep is a B+tree index", source = "databases.md", heading = "B+tree indexes" },
+  { q = "composite index leftmost column", source = "databases.md", heading = "Composite index order" },
+  { q = "repeatable read vs read committed", source = "databases.md", heading = "Isolation levels" },
+  { q = "SELECT FOR UPDATE deadlock", source = "databases.md", heading = "MVCC and row locks" },
+  { q = "choosing a shard key", source = "databases.md", heading = "Sharding" },
+  { q = "ReentrantLock tryLock timeout", source = "concurrency.md", heading = "synchronized and ReentrantLock" },
+  { q = "is count++ on a volatile atomic", source = "concurrency.md", heading = "volatile and visibility" },
+  { q = "ConcurrentHashMap computeIfAbsent", source = "concurrency.md", heading = "ConcurrentHashMap" },
+  { q = "bean singleton scope per request state", source = "spring_boot.md", heading = "Bean scopes" },
+  { q = "consistent hashing virtual nodes", source = "system_design.md", heading = "Consistent hashing" },
+  # Phrased differently from the notes.
+  { q = "two writers left an old value in redis", source = "caching.md", heading = "Cache-aside" },
+  { q = "many keys timing out in the same second", source = "caching.md", heading = "Stampedes and TTL jitter" },
+  { q = "why are my inserts slower after adding more indexes", source = "databases.md", heading = "B+tree indexes" },
+  { q = "index on country and city but I only filter by city", source = "databases.md", heading = "Composite index order" },
+  { q = "transaction aborted and has to be retried under the strictest level", source = "databases.md", heading = "Isolation levels" },
+  { q = "do readers block writers in postgres", source = "databases.md", heading = "MVCC and row locks" },
+  { q = "thread never sees the flag another thread set", source = "concurrency.md", heading = "volatile and visibility" },
+  { q = "executor runs out of memory under load", source = "concurrency.md", heading = "Thread pools" },
+  { q = "async chain stalls because of blocking calls on the common pool", source = "concurrency.md", heading = "CompletableFuture" },
+  { q = "calling an annotated method from the same class does nothing", source = "spring_boot.md", heading = "@Transactional proxies" },
+  { q = "why did boot create a datasource I never declared", source = "spring_boot.md", heading = "Auto-configuration" },
+  { q = "stop traffic until the service has warmed up", source = "spring_boot.md", heading = "Actuator health checks" },
+  { q = "customer charged twice when the client retried", source = "system_design.md", heading = "Idempotency keys" },
+  { q = "all clients retrying at the same moment after an outage", source = "system_design.md", heading = "Retries with backoff and jitter" },
+  { q = "course prerequisites order", source = "dsa_patterns.md", heading = "Topological sort" },
+]

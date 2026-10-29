@@ -22,7 +22,9 @@ from pathlib import Path
 HERE = Path(__file__).parent
 
 
-def check(library: Path = HERE / "library", questions: Path = HERE / "questions.toml") -> dict:
+def check(
+    library: Path = HERE / "library", questions: Path = HERE / "questions.toml", k: int = 3
+) -> dict:
     from assistant.app import create_app
     from assistant.config import Settings
     from assistant.sources.models import SourceInput
@@ -42,7 +44,7 @@ def check(library: Path = HERE / "library", questions: Path = HERE / "questions.
             names[made.source_id] = path.name
         rows = []
         for item in asked:
-            hits = services.retrieval.search(ctx, workspace, item["q"], 3)
+            hits = services.retrieval.search(ctx, workspace, item["q"], k)
             found = [(names.get(h.source_id), h.heading) for h in hits]
             want = item["source"]
             rank = next((i for i, (name, _) in enumerate(found) if name == want), None)
@@ -62,7 +64,14 @@ def check(library: Path = HERE / "library", questions: Path = HERE / "questions.
         "questions": total,
         "note_top1": share(lambda r: r["rank"] == 0),
         "section_top1": share(lambda r: r["section_rank"] == 0),
-        "section_top3": share(lambda r: r["section_rank"] is not None),
+        "section_top3": share(lambda r: r["section_rank"] is not None and r["section_rank"] < 3),
+        "section_topk": share(lambda r: r["section_rank"] is not None),
+        "mrr": round(
+            sum(1 / (r["section_rank"] + 1) for r in rows if r["section_rank"] is not None) / total,
+            3,
+        )
+        if total
+        else 0.0,  # fmt: skip
         "misses": [r for r in rows if r["section_rank"] != 0],
         "rows": rows,
     }

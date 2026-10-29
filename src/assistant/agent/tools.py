@@ -79,6 +79,7 @@ _STUDY = frozenset(
         "propose_preference",
         "search_conversations",
         "run_lab",
+        "learning_map",
         "open_problem",
         "start_practice",
         # Project tasks (practice/): a practice codebase with a module's code taken out.
@@ -898,6 +899,10 @@ def default_registry(services) -> ToolRegistry:
         from assistant.notes.tools import notes_tools
 
         tools += notes_tools(services)
+    if hasattr(services, "maps"):
+        from assistant.maps.tools import map_tools
+
+        tools += map_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),

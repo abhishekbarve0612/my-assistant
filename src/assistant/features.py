@@ -49,6 +49,7 @@ from assistant.lifecycle import nightly
 from assistant.lifecycle.maintenance import sweep_orphan_blobs
 from assistant.mail import jobs as mail_jobs
 from assistant.mail.service import build_mail
+from assistant.maps import builder as _map_builder  # noqa: F401 - the map build job
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor.service import MentorService
 from assistant.notes import engine as _notes_engine  # noqa: F401 - the make_notes job

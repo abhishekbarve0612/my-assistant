@@ -1,0 +1,23 @@
+{
+  "id": "java_spring",
+  "title": "Java and Spring Boot",
+  "summary": "Core Java through the JVM, then Spring Boot from dependency injection to data, transactions, security and testing.",
+  "nodes": [
+    {"key": "java-oop", "title": "Java language and OOP basics", "why": "Classes, interfaces, inheritance and immutability are what every later topic assumes.", "needs": [], "match": ["oop", "class", "interface", "inheritance", "polymorphism", "immutable", "equals", "hashcode"]},
+    {"key": "collections", "title": "Collections framework", "why": "Choosing List, Set, Map or Deque correctly is half of writing efficient Java.", "needs": ["java-oop"], "match": ["collections", "arraylist", "linkedlist", "treemap", "set", "deque", "list"]},
+    {"key": "hashmap-internals", "title": "HashMap internals", "why": "Buckets, hashing, resizing and treeification explain both performance and classic interview questions.", "needs": ["collections"], "match": ["hashmap", "hash map", "concurrenthashmap", "load factor", "collision"], "labs": ["hashmap"]},
+    {"key": "generics", "title": "Generics", "why": "Type parameters, wildcards and erasure show up in every API you read.", "needs": ["java-oop"], "match": ["generics", "wildcard", "type erasure"]},
+    {"key": "exceptions", "title": "Exceptions and error handling", "why": "Checked versus unchecked and try-with-resources decide how failures travel through a service.", "needs": ["java-oop"], "match": ["exception", "checked", "unchecked", "try-with-resources"]},
+    {"key": "streams", "title": "Lambdas and streams", "why": "Functional interfaces and stream pipelines are how modern Java code is written and reviewed.", "needs": ["collections", "generics"], "match": ["stream", "streams", "lambda", "functional interface", "optional"]},
+    {"key": "concurrency", "title": "Concurrency basics", "why": "Threads, executors, locks and visibility are where production bugs hide.", "needs": ["java-oop"], "match": ["thread", "concurrency", "executor", "synchronized", "volatile", "completablefuture", "lock", "deadlock"]},
+    {"key": "jvm", "title": "JVM memory and garbage collection", "why": "Heap, stack, class loading and GC explain memory leaks and pauses.", "needs": ["java-oop"], "match": ["jvm", "garbage collection", "gc", "heap", "memory leak", "class loader"]},
+    {"key": "spring-di", "title": "Spring core and dependency injection", "why": "Beans, scopes and the application context are how every Spring app is wired.", "needs": ["java-oop"], "match": ["dependency injection", "bean", "ioc", "application context", "autowired", "spring core"]},
+    {"key": "boot-autoconfig", "title": "Spring Boot auto-configuration", "why": "Starters, properties and profiles explain what Boot does for you and how to change it.", "needs": ["spring-di"], "match": ["spring boot", "auto-configuration", "autoconfiguration", "starter", "profiles", "application.properties"]},
+    {"key": "rest", "title": "REST controllers and validation", "why": "Request mapping, DTOs, validation and error responses are the surface of most services.", "needs": ["boot-autoconfig", "exceptions"], "match": ["rest", "controller", "requestmapping", "validation", "dto", "http"]},
+    {"key": "data-jpa", "title": "Spring Data JPA and Hibernate", "why": "Entities, repositories, lazy loading and N+1 queries decide how a service talks to its database.", "needs": ["boot-autoconfig", "collections"], "match": ["jpa", "hibernate", "entity", "repository", "n+1", "lazy loading", "orm"]},
+    {"key": "transactions", "title": "Transactions", "why": "@Transactional, propagation and isolation keep data correct under concurrency.", "needs": ["data-jpa", "concurrency"], "match": ["transaction", "transactional", "isolation", "propagation"]},
+    {"key": "security", "title": "Spring Security", "why": "Filters, authentication and JWTs protect every real endpoint.", "needs": ["rest"], "match": ["spring security", "authentication", "authorization", "jwt", "oauth"]},
+    {"key": "testing", "title": "Testing Spring apps", "why": "Unit tests, slices and Testcontainers let you change code without fear.", "needs": ["rest", "data-jpa"], "match": ["test", "testing", "junit", "mockito", "testcontainers"]},
+    {"key": "observability", "title": "Actuator, logging and metrics", "why": "Health checks, logs and metrics are how you know a service is working in production.", "needs": ["boot-autoconfig"], "match": ["actuator", "logging", "metrics", "observability"]}
+  ]
+}

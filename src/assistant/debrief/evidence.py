@@ -197,8 +197,31 @@ class _Reader:
                 held.add((ref["kind"], ref["id"]))
         return held
 
+    def map_topic(self, text: str) -> str | None:
+        """The active learning-map topic a record names most clearly (whole-app plan R3), so
+        the same subject counts once across modes without a list of aliases."""
+        if not hasattr(self, "_map_nodes"):
+            from assistant.maps.service import match_score
+
+            self._match = match_score
+            self._map_nodes = [
+                (row["title"], json.loads(row["match_json"]) + [row["title"]])
+                for row in self.conn.execute(
+                    "SELECT n.title, n.match_json FROM map_nodes n JOIN learning_maps m"
+                    " ON m.id = n.map_id WHERE m.owner_id = ? AND m.state = 'active'",
+                    (self.owner,),
+                )
+            ]
+        best, score = None, 3  # a match must be longer than "dp" or "bfs" alone
+        for title, words in self._map_nodes:
+            s = self._match(words, text)
+            if s > score:
+                best, score = title, s
+        return best
+
     def entry(self, **fields) -> dict:
         topic = fields.pop("topic")
+        topic = self.map_topic(f"{topic} {fields.get('label') or ''}") or topic
         return {
             **fields,
             "day": self.day(fields["at"]),

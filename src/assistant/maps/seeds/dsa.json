@@ -1,0 +1,27 @@
+{
+  "id": "dsa",
+  "title": "DSA patterns",
+  "summary": "The problem-solving patterns behind most interview problems, from arrays to dynamic programming, in the order they build on each other.",
+  "nodes": [
+    {"key": "complexity", "title": "Big-O and complexity budgets", "why": "Every pattern is chosen by what the input size allows; this is how you rule approaches in or out before coding.", "needs": [], "match": ["big o", "complexity", "time complexity", "space complexity"]},
+    {"key": "arrays-hashing", "title": "Arrays and hashing", "why": "Most problems start here: counting, lookups and prefix sums turn a nested loop into one pass.", "needs": ["complexity"], "match": ["array", "hash table", "hashing", "hash map", "hashmap", "prefix sum", "counting", "string"]},
+    {"key": "two-pointers", "title": "Two pointers", "why": "Walking from both ends or at two speeds solves sorted-array and in-place problems without extra space.", "needs": ["arrays-hashing"], "match": ["two pointers", "two pointer"]},
+    {"key": "sliding-window", "title": "Sliding window", "why": "A window that grows and shrinks finds the best substring or subarray in linear time.", "needs": ["two-pointers"], "match": ["sliding window"]},
+    {"key": "stack", "title": "Stacks and monotonic stacks", "why": "Matching brackets, next-greater elements and expression evaluation all keep a stack of what is still open.", "needs": ["arrays-hashing"], "match": ["stack", "monotonic stack", "monotonic"]},
+    {"key": "binary-search", "title": "Binary search", "why": "Halving the search space works on sorted data and on any answer you can check as too small or too big.", "needs": ["arrays-hashing"], "match": ["binary search"]},
+    {"key": "sorting", "title": "Sorting and its uses", "why": "Sorting first often makes the rest of the problem a simple scan, at O(n log n).", "needs": ["arrays-hashing"], "match": ["sorting", "sort", "merge sort", "quick sort", "counting sort"]},
+    {"key": "linked-list", "title": "Linked lists", "why": "Pointer rewiring, fast and slow pointers and dummy heads come up again in trees and graphs.", "needs": ["two-pointers"], "match": ["linked list"]},
+    {"key": "recursion", "title": "Recursion", "why": "Trees, backtracking and dynamic programming are all recursion with different bookkeeping.", "needs": ["complexity"], "match": ["recursion", "divide and conquer"]},
+    {"key": "trees", "title": "Trees and traversals", "why": "DFS and BFS on trees are the base for tries, heaps and graphs.", "needs": ["recursion", "linked-list"], "match": ["tree", "binary tree", "binary search tree", "bst", "depth-first search", "breadth-first search", "dfs", "bfs"]},
+    {"key": "heaps", "title": "Heaps and priority queues", "why": "When you keep needing the smallest or largest so far, a heap gives it in log time.", "needs": ["trees"], "match": ["heap", "priority queue", "heap (priority queue)", "top k"]},
+    {"key": "tries", "title": "Tries", "why": "Prefix search over many words is a tree keyed by characters.", "needs": ["trees"], "match": ["trie", "prefix tree"]},
+    {"key": "backtracking", "title": "Backtracking", "why": "Generating subsets, permutations and boards is recursion that undoes each choice.", "needs": ["recursion"], "match": ["backtracking", "subsets", "permutations"]},
+    {"key": "graphs", "title": "Graphs: BFS, DFS and union-find", "why": "Grids, dependencies and connectivity are graphs; BFS also gives shortest paths in unweighted graphs.", "needs": ["trees"], "match": ["graph", "union find", "union-find", "topological sort", "matrix", "grid"]},
+    {"key": "advanced-graphs", "title": "Weighted graphs and shortest paths", "why": "Dijkstra and minimum spanning trees combine graphs with heaps.", "needs": ["graphs", "heaps"], "match": ["shortest path", "dijkstra", "minimum spanning tree", "bellman"]},
+    {"key": "dp-1d", "title": "Dynamic programming in one dimension", "why": "Overlapping subproblems over a line (climbing stairs, house robber) teach state and transition.", "needs": ["recursion"], "match": ["dynamic programming", "dp", "memoization"]},
+    {"key": "dp-2d", "title": "Dynamic programming in two dimensions", "why": "Grids and two-sequence problems (edit distance, LCS) extend the same idea to a table.", "needs": ["dp-1d"], "match": ["longest common subsequence", "edit distance", "knapsack"]},
+    {"key": "greedy", "title": "Greedy choices", "why": "Some problems allow the locally best step; the skill is proving it and spotting when it fails.", "needs": ["sorting"], "match": ["greedy"]},
+    {"key": "intervals", "title": "Intervals", "why": "Merging, inserting and scheduling intervals is sorting plus a careful scan.", "needs": ["sorting", "greedy"], "match": ["interval", "intervals", "line sweep"]},
+    {"key": "bits", "title": "Bit manipulation", "why": "XOR tricks and masks solve some problems in constant space.", "needs": ["complexity"], "match": ["bit manipulation", "bitmask", "xor"]}
+  ]
+}

@@ -192,6 +192,34 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    # A learning map from his sources (maps/builder.py): topics in teaching order.
+    "map_outline": _object(
+        {
+            "title": _text(200),
+            "summary": _text(600),
+            "nodes": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 40,
+                "items": _object(
+                    {
+                        "key": _text(60),
+                        "title": _text(120),
+                        "why": _text(300),
+                        "needs": {"type": "array", "maxItems": 6, "items": _text(60)},
+                        "match": {"type": "array", "maxItems": 8, "items": _text(60)},
+                        "locations": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": _object(
+                                {"source_id": _text(64), "location_id": _text(200)}
+                            ),
+                        },
+                    }
+                ),
+            },
+        }
+    ),
     # A study guide written in sections (research/service.py): the outline first, then each
     # section from the material that matches it.
     "guide_outline": _object(
@@ -654,6 +682,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "week_note": ("week_note", "light", 600, "mentor", True),
     "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
     "guide_outline": ("guide_outline", "conversation", 1_500, "tutor", False),
+    # A learning map's topics and prerequisites from his sources (maps/builder.py).
+    "map_outline": ("map_outline", "conversation", 6_000, "tutor", False),
     "guide_section": ("guide_section", "conversation", 4_000, "tutor", False),
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
@@ -796,7 +826,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
-    job_skills {posting} (squashed).
+    job_skills {posting} (squashed); map_outline {locations: [(source_id, location_id)]}.
     """
     problems: list[str] = []
     name = policy_.name
@@ -821,6 +851,17 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         for i, skill in enumerate(data["skills"]):
             if squash(skill["quote"]) not in posting:
                 problems.append(f"skills[{i}] quotes words that are not in the posting")
+    elif name == "map_outline":
+        from assistant.maps.seeds import check_graph
+
+        allowed = {tuple(x) for x in inputs["locations"]}
+        for i, node in enumerate(data["nodes"]):
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,59}", node["key"]):
+                problems.append(f"nodes[{i}].key is not lowercase words joined by hyphens")
+            for loc in node["locations"]:
+                if (loc["source_id"], loc["location_id"]) not in allowed:
+                    problems.append(f"nodes[{i}] cites a section that was not given")
+        problems += check_graph([{"key": n["key"], "needs": n["needs"]} for n in data["nodes"]])
     elif name == "recall":
         allowed = set(inputs["location_ids"])
         for i, item in enumerate(data["items"]):

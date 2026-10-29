@@ -72,6 +72,8 @@ from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.labs import routes as lab_routes
 from assistant.labs.service import LabService
+from assistant.maps import routes as map_routes
+from assistant.maps.service import MapService
 from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
 from assistant.learning.exercises import Exercises
@@ -234,6 +236,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.learning = LearningService(db, clock, services.continuity)
     # Scenario labs: exact what-if models; a prediction before a run counts as practice.
     services.labs = LabService(db, clock, services.learning)
+    # Learning maps: a subject's topics in teaching order, the spine the study modes share.
+    services.maps = MapService(db, clock, services.retrieval)
     services.research = ResearchService(services.sources, services.jobs)
     services.notes = NotesService(db, clock, services.jobs)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
@@ -404,6 +408,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lookback_routes.router)
     api.include_router(telegram_routes.router)
     api.include_router(lab_routes.router)
+    api.include_router(map_routes.router)
     api.include_router(dsa_routes.router)
     api.include_router(debrief_routes.router)
     api.include_router(practice_routes.router)

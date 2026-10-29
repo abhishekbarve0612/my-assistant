@@ -2070,6 +2070,73 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # Whole-app plan R3: learning maps. A map is a subject's topics (nodes) with what each
+        # needs first; nodes carry his own status, resources, and links to the records that
+        # are evidence about them (recall items, DSA problems, interview questions, labs).
+        1190,
+        """
+        CREATE TABLE learning_maps (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            origin TEXT NOT NULL CHECK (origin IN ('seed', 'built', 'headings')),
+            seed_id TEXT,
+            job_id TEXT,
+            state TEXT NOT NULL CHECK (state IN ('proposed', 'active', 'dismissed')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX learning_maps_workspace ON learning_maps (owner_id, workspace_id, state);
+        CREATE TABLE map_nodes (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            map_id TEXT NOT NULL REFERENCES learning_maps(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            title TEXT NOT NULL,
+            why TEXT NOT NULL DEFAULT '',
+            position INTEGER NOT NULL,
+            match_json TEXT NOT NULL DEFAULT '[]',
+            labs_json TEXT NOT NULL DEFAULT '[]',
+            general INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'new'
+                CHECK (status IN ('new', 'learning', 'solid', 'skip')),
+            status_at TEXT,
+            UNIQUE (map_id, key)
+        );
+        CREATE TABLE map_edges (
+            map_id TEXT NOT NULL REFERENCES learning_maps(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            needs_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            PRIMARY KEY (node_id, needs_id)
+        );
+        CREATE TABLE map_resources (
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('location', 'link')),
+            source_id TEXT,
+            location_id TEXT,
+            url TEXT,
+            label TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (node_id, position)
+        );
+        CREATE TABLE map_links (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            target_kind TEXT NOT NULL CHECK (target_kind IN (
+                'recall_item', 'dsa_problem', 'interview_question', 'lab', 'misconception'
+            )),
+            target_id TEXT NOT NULL,
+            linked_by TEXT NOT NULL CHECK (linked_by IN ('match', 'owner')),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (node_id, target_kind, target_id)
+        );
+        CREATE INDEX map_links_target ON map_links (owner_id, target_kind, target_id)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

@@ -436,6 +436,7 @@ def test_app_registers_tools_for_every_merged_service(tmp_path):
         names = [d.name for d in registry.definitions()]
     assert names == sorted(names)
     assert set(names) == {
+        "learning_map",
         "list_library",
         "park_tangent",
         "propose_action",

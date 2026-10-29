@@ -2,8 +2,10 @@
 
 A source's own topic is used when it has one (a misconception's topic, an interview
 question's topic or kind, a DSA problem's pattern or first tag); otherwise the workspace
-title. Names are compared by a key: lowercase, separators as spaces, and a small fixed list
-of aliases. There is no model in this step.
+title. When an active learning map has a topic the record names (debrief/evidence.py,
+whole-app plan R3), the map's topic is used instead, so every mode counts the same subject
+under one name. Names are compared by a key: lowercase, separators as spaces, and a small
+fixed list of aliases for records no map covers. There is no model in this step.
 """
 
 from __future__ import annotations

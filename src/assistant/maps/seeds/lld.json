@@ -1,0 +1,17 @@
+{
+  "id": "lld",
+  "title": "Low-level design",
+  "summary": "Object modelling from principles to patterns, practised on classic design problems.",
+  "nodes": [
+    {"key": "oop-principles", "title": "Encapsulation, abstraction and polymorphism", "why": "Every design judgement starts from what an object hides and what it promises.", "needs": [], "match": ["oop", "encapsulation", "abstraction", "polymorphism", "inheritance", "composition"]},
+    {"key": "solid", "title": "SOLID principles", "why": "Single responsibility and dependency inversion are the most common review comments on a design.", "needs": ["oop-principles"], "match": ["solid", "single responsibility", "open closed", "liskov", "interface segregation", "dependency inversion"]},
+    {"key": "modelling", "title": "Finding entities and responsibilities", "why": "Turning a problem statement into classes, their data and their behaviour is the first step of every LLD round.", "needs": ["oop-principles"], "match": ["entities", "class diagram", "uml", "modelling", "modeling", "requirements"]},
+    {"key": "relationships", "title": "Relationships and ownership", "why": "Association, aggregation and composition decide who creates, owns and deletes what.", "needs": ["modelling"], "match": ["association", "aggregation", "relationship", "has-a", "is-a"]},
+    {"key": "creational", "title": "Creational patterns", "why": "Factory, builder and singleton control how objects come to exist.", "needs": ["solid"], "match": ["factory", "builder", "singleton", "creational", "prototype"]},
+    {"key": "structural", "title": "Structural patterns", "why": "Adapter, decorator and facade let parts fit together without rewriting them.", "needs": ["solid"], "match": ["adapter", "decorator", "facade", "proxy", "composite", "structural"]},
+    {"key": "behavioral", "title": "Behavioural patterns", "why": "Strategy, observer, state and command are how designs stay open to new cases.", "needs": ["solid"], "match": ["strategy", "observer", "state pattern", "command", "chain of responsibility", "behavioral", "behavioural", "template method"]},
+    {"key": "extensibility", "title": "Designing for change", "why": "Interviewers add a requirement halfway; good extension points make that a small change.", "needs": ["behavioral", "relationships"], "match": ["extensibility", "extensible", "extension"]},
+    {"key": "concurrency-design", "title": "Concurrency in a design", "why": "Shared state in booking and inventory systems needs locking or another way to stay correct.", "needs": ["relationships"], "match": ["thread safe", "thread-safe", "locking", "race condition", "concurrent"]},
+    {"key": "case-studies", "title": "Classic design problems", "why": "Parking lots, elevators, splitwise and rate limiters are where all the pieces get practised together.", "needs": ["extensibility", "creational", "structural"], "match": ["parking lot", "elevator", "splitwise", "vending machine", "library management", "chess", "tic tac toe", "snake and ladder", "bookmyshow", "atm"]}
+  ]
+}

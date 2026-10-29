@@ -1,0 +1,22 @@
+{
+  "id": "hld",
+  "title": "High-level design",
+  "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
+  "nodes": [
+    {"key": "requirements", "title": "Requirements and estimates", "why": "Functional needs and back-of-envelope numbers decide every later choice.", "needs": [], "match": ["requirements", "estimation", "back of the envelope", "capacity", "qps"]},
+    {"key": "client-server", "title": "Clients, servers and HTTP", "why": "Requests, latency and statelessness are the vocabulary of every design.", "needs": [], "match": ["http", "client server", "latency", "stateless", "dns", "cdn"]},
+    {"key": "api-design", "title": "API design", "why": "REST, pagination and idempotency keys shape how clients use a system safely.", "needs": ["client-server"], "match": ["api", "rest", "grpc", "pagination", "idempotency", "idempotent"]},
+    {"key": "databases", "title": "SQL and NoSQL storage", "why": "Choosing a data model and store is the most consequential decision in most designs.", "needs": ["requirements"], "match": ["database", "sql", "nosql", "schema", "data model", "key-value", "document store"]},
+    {"key": "indexing", "title": "Indexes", "why": "Indexes make reads fast and writes slower; B+trees explain why.", "needs": ["databases"], "match": ["index", "indexing", "b-tree", "b+tree"], "labs": ["btree-index"]},
+    {"key": "caching", "title": "Caching", "why": "A cache cuts latency and database load, at the price of staleness and eviction choices.", "needs": ["client-server", "databases"], "match": ["cache", "caching", "redis", "eviction", "lru", "cache invalidation"], "labs": ["cache", "cache-eviction"]},
+    {"key": "load-balancing", "title": "Load balancing and horizontal scaling", "why": "Adding servers only helps when load spreads evenly and capacity matches traffic.", "needs": ["client-server", "requirements"], "match": ["load balancer", "load balancing", "horizontal scaling", "autoscaling", "scale out"], "labs": ["server-pool"]},
+    {"key": "replication", "title": "Replication and quorums", "why": "Copies give durability and read scale; quorums decide what a read can see.", "needs": ["databases"], "match": ["replication", "replica", "quorum", "leader", "follower"], "labs": ["quorum"]},
+    {"key": "sharding", "title": "Partitioning and sharding", "why": "Splitting data across machines needs a key that spreads load and survives resizing.", "needs": ["databases", "load-balancing"], "match": ["sharding", "partitioning", "partition", "consistent hashing", "hot key"], "labs": ["consistent-hashing"]},
+    {"key": "consistency", "title": "Consistency and CAP", "why": "Strong versus eventual consistency is the trade-off behind most distributed answers.", "needs": ["replication"], "match": ["consistency", "cap theorem", "eventual consistency", "strong consistency", "pacelc"]},
+    {"key": "queues", "title": "Queues and streams", "why": "Kafka and message queues decouple producers from consumers and absorb bursts.", "needs": ["load-balancing"], "match": ["queue", "kafka", "message queue", "pub sub", "pubsub", "stream", "event driven"], "labs": ["kafka-partitions"]},
+    {"key": "rate-limiting", "title": "Rate limiting", "why": "Limits protect a service from abuse and overload; token buckets are the usual answer.", "needs": ["api-design"], "match": ["rate limit", "rate limiter", "rate limiting", "throttling", "token bucket"], "labs": ["token-bucket"]},
+    {"key": "reliability", "title": "Retries, timeouts and failure handling", "why": "Retries without backoff turn a small outage into a big one.", "needs": ["queues", "api-design"], "match": ["retry", "retries", "timeout", "circuit breaker", "backoff", "fault tolerance", "failover"], "labs": ["retries"]},
+    {"key": "observability", "title": "Monitoring and observability", "why": "Metrics, logs and traces are how a design is operated, and interviewers ask about them.", "needs": ["client-server"], "match": ["monitoring", "observability", "metrics", "tracing", "alerting"]},
+    {"key": "case-studies", "title": "Classic system design problems", "why": "URL shorteners, feeds, chat and ride sharing combine everything above under one set of numbers.", "needs": ["caching", "sharding", "queues", "consistency"], "match": ["url shortener", "news feed", "chat system", "whatsapp", "twitter", "uber", "youtube", "notification system", "design a"]}
+  ]
+}

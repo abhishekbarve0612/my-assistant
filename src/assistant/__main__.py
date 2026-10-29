@@ -35,6 +35,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
     sub.add_parser("backup", help="write a backup of the database and files")
     sub.add_parser("telegram-link", help="print a one-time code to link your Telegram chat")
+    traces = sub.add_parser("trace-review", help="write the last chat turns to a file to read")
+    traces.add_argument("--last", type=int, default=20, help="how many turns (default 20)")
+    traces.add_argument("--days", type=int, default=14, help="how far back (default 14 days)")
     check = sub.add_parser("leetcode-check", help="check that LeetCode problems can be fetched")
     check.add_argument("problem", nargs="?", default="485")
     sub.add_parser("practice-check", help="check every project task still fits its code")
@@ -63,6 +66,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if command == "telegram-link":
         link_telegram(settings, parser)
+        return
+    if command == "trace-review":
+        print(trace_review(settings, args.last, args.days))
         return
     if command == "notes-check":
         from assistant.notes import check as notes_check
@@ -173,6 +179,22 @@ async def leetcode_check(ref: str) -> int:
         print(f"  {line}")
     print("Budget: " + render(budget(problem.constraints)))
     return 0
+
+
+def trace_review(settings: Settings, last: int, days: int) -> Path:
+    """The last chat turns as Markdown under the data folder, for reading and marking."""
+    from assistant.usage.review import review
+
+    app = create_app(settings.model_copy(update={"bind_host": "127.0.0.1"}))
+    services = app.state.services
+    owner = services.identity.ensure_local_owner()
+    now = services.workspaces.clock.now()
+    with services.workspaces.db.read() as conn:
+        text = review(conn, owner, now, limit=max(1, min(last, 200)), days=max(1, days))
+    out = settings.data_dir / "reviews" / f"trace-review-{now.date().isoformat()}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    return out
 
 
 def link_telegram(settings: Settings, parser: argparse.ArgumentParser) -> None:

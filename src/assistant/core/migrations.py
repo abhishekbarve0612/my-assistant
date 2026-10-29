@@ -2137,6 +2137,53 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX map_links_target ON map_links (owner_id, target_kind, target_id)
         """,
     ),
+    (
+        1200,
+        """
+        CREATE TABLE learn_sessions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            step TEXT NOT NULL CHECK (step IN ('warm_up', 'explain', 'check', 'wrap', 'done')),
+            explains INTEGER NOT NULL DEFAULT 0,
+            notes_json TEXT NOT NULL DEFAULT '[]',
+            state TEXT NOT NULL CHECK (state IN ('active', 'ended')),
+            request_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            ended_at TEXT,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX learn_sessions_thread ON learn_sessions (owner_id, thread_id, state);
+        CREATE TABLE learn_checks (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES learn_sessions(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            question TEXT NOT NULL,
+            outcome TEXT NOT NULL CHECK (outcome IN ('right', 'partly', 'wrong')),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX learn_checks_node ON learn_checks (node_id);
+        CREATE TABLE daily_sessions (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            day TEXT NOT NULL,
+            minutes INTEGER NOT NULL,
+            plan_json TEXT NOT NULL,
+            step INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL CHECK (state IN ('planned', 'active', 'closed')),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            closed_at TEXT,
+            UNIQUE (owner_id, workspace_id, day)
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

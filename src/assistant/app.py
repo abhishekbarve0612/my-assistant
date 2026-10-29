@@ -73,6 +73,7 @@ from assistant.jobs.service import JobService
 from assistant.labs import routes as lab_routes
 from assistant.labs.service import LabService
 from assistant.maps import routes as map_routes
+from assistant.maps.learn import LearnService
 from assistant.maps.service import MapService
 from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
@@ -238,6 +239,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.labs = LabService(db, clock, services.learning)
     # Learning maps: a subject's topics in teaching order, the spine the study modes share.
     services.maps = MapService(db, clock, services.retrieval)
+    # Learn mode: a tutor thread teaching one topic in fixed steps the server keeps.
+    services.learn = LearnService(db, clock, services.maps, services.workspaces)
     services.research = ResearchService(services.sources, services.jobs)
     services.notes = NotesService(db, clock, services.jobs)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
@@ -288,7 +291,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     # The assistant's tools cover every service registered above.
     services.conversations.runner = agent_runner(
-        default_registry(services), web=services.web_research, ide=services.ide
+        default_registry(services), web=services.web_research, ide=services.ide,
+        learn=services.learn,
     )
     services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)

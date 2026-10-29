@@ -5,7 +5,8 @@ needs first, and resources to study it from. It comes from a hand-checked seed (
 is built from his own sources (builder.py), and it is only a proposal until he accepts it.
 
 Records link to nodes by the words in them (each node's `match` list) or by his own choice:
-recall items, DSA problems, interview questions, labs and misconceptions. Those links are the
+recall items, DSA problems, interview questions, labs and misconceptions; the checks he
+answers in Learn mode (learn.py) count for the topic they were on. Those links are the
 evidence about a node, read back by fixed rules, never a made-up mastery percentage:
 
     not started  nothing linked has been practised
@@ -551,6 +552,13 @@ def node_evidence(
             ).fetchone()
             if row is not None and row["state"] in ("open", "repairing"):
                 open_misconceptions += 1
+    for check in conn.execute(
+        "SELECT created_at, outcome, question FROM learn_checks WHERE node_id = ? AND owner_id = ?",
+        (node_id, ctx.owner_id),
+    ):
+        # A Learn-mode check: right is a strength, wrong a mistake, partly is practice only.
+        kind = {"right": "strength", "wrong": "mistake"}.get(check["outcome"], "partly")
+        events.append((day(check["created_at"]), kind, check["question"][:120]))
     recent = [e for e in events if e[0] >= since]
     mistakes = [e for e in recent if e[1] == "mistake"]
     strengths = [e for e in recent if e[1] == "strength"]

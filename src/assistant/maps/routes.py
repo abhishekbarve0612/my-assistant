@@ -41,6 +41,12 @@ class Status(BaseModel):
     request_id: str = RequestId
 
 
+class Learn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    thread_id: str | None = None
+    request_id: str = RequestId
+
+
 class Link(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_kind: Literal["recall_item", "dsa_problem", "interview_question", "lab", "misconception"]
@@ -103,3 +109,20 @@ def set_status(node_id: str, body: Status, ctx: Owner, request: Request) -> dict
 @router.post("/map-nodes/{node_id}/links")
 def link(node_id: str, body: Link, ctx: Owner, request: Request) -> dict:
     return maps(request).link(ctx, node_id, body.target_kind, body.target_id, body.request_id)
+
+
+@router.post("/map-nodes/{node_id}/learn", status_code=201)
+def learn(node_id: str, body: Learn, ctx: Owner, request: Request) -> dict:
+    """Learn mode on this topic, in the thread given or a new tutor thread."""
+    return request.app.state.services.learn.start(ctx, node_id, body.request_id, body.thread_id)
+
+
+@router.get("/threads/{thread_id}/learn")
+def thread_learn(thread_id: str, ctx: Owner, request: Request) -> dict:
+    return {"session": request.app.state.services.learn.for_thread(ctx, thread_id)}
+
+
+@router.post("/threads/{thread_id}/learn/end")
+def end_learn(thread_id: str, ctx: Owner, request: Request) -> dict:
+    """Back to Answer mode."""
+    return {"session": request.app.state.services.learn.end(ctx, thread_id)}

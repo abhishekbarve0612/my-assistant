@@ -99,21 +99,22 @@ def research_tools(model) -> list[str]:
 
 
 def agent_runner(
-    registry: ToolRegistry, limits: Limits | None = None, web=None, ide=None
+    registry: ToolRegistry, limits: Limits | None = None, web=None, ide=None, learn=None
 ) -> Runner:
     """`web` (research/web.py) decides per turn whether research uses the provider's tools,
     Brave through the app's own tools, or nothing. `ide` (ide/service.py) says whether the
-    thread has an editor folder it may read; without one its tools are not offered."""
+    thread has an editor folder it may read; without one its tools are not offered. `learn`
+    (maps/learn.py) says whether the thread is in Learn mode; only then is learn_step offered."""
 
     async def run(handle: TurnHandle) -> None:
-        await run_agent(handle, registry, limits or Limits(), web, ide)
+        await run_agent(handle, registry, limits or Limits(), web, ide, learn)
 
     run.registry = registry  # type: ignore[attr-defined]
     return run
 
 
 async def run_agent(
-    handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None, ide=None
+    handle: TurnHandle, registry: ToolRegistry, limits: Limits, web=None, ide=None, learn=None
 ) -> None:
     if care.classify(handle.user_text()):
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
@@ -142,6 +143,8 @@ async def run_agent(
     hidden = frozenset() if mode == "search" else frozenset(WEB_TOOLS)
     if ide is None or not ide.linked(handle.ctx, handle.thread_id):
         hidden |= IDE_TOOLS
+    if learn is None or learn.for_thread(handle.ctx, handle.thread_id) is None:
+        hidden |= {"learn_step"}
     tools = registry.definitions(handle.role, hidden=hidden)
     if compact:
         tools = [t for t in tools if t.name in COMPACT_TOOLS]

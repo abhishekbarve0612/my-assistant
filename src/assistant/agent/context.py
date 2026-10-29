@@ -145,6 +145,11 @@ class ContextPacker:
                 log.warning("today block failed for workspace %s", workspace_id, exc_info=True)
                 today = ""
             volatile = "\n\n".join(p for p in (today, volatile) if p)
+        learn = getattr(self.services, "learn", None)
+        if learn is not None and thread_id and pack["role"] in ("study", "tutor"):
+            # Learn mode's step goes last, where the model attends most (whole-app plan R4).
+            step = learn.context_block(ctx, thread_id)
+            volatile = "\n\n".join(p for p in (volatile, step) if p)
         slow = self.render_slow(pack)
         preferences = getattr(self.services, "preferences", None)
         if preferences is not None:

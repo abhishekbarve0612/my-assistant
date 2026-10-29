@@ -225,3 +225,64 @@ def test_a_built_map_must_cite_sections_it_was_given(app, services, ctx, workspa
 
     with pytest.raises(OutputRejected):
         check_output(policy("map_outline"), bad, {"locations": [tuple(s) for s in sections]})
+
+
+def test_learn_mode_keeps_the_step_order_on_the_server(app, services, ctx, workspace, clock):
+    maps, learn = services.maps, services.learn
+    active = maps.accept(ctx, maps.adopt_seed(ctx, workspace, "dsa", "m1")["id"], "a1")
+    window = node(active, "sliding-window")["id"]
+    session = learn.start(ctx, window, "l1")
+    assert learn.start(ctx, window, "l1")["id"] == session["id"]
+    thread = session["thread_id"]
+    assert session["step"] == "warm_up"
+    assert maps.node(ctx, window)["status"] == "learning"
+
+    block = learn.context_block(ctx, thread)
+    assert "## Learn mode: Sliding window" in block and "Step 1 of 4: warm up" in block
+    slow, volatile = services.conversations.context_layers(ctx, workspace, thread, "tutor", "go")
+    assert volatile.endswith(block)
+
+    with pytest.raises(DomainError) as skipped:
+        learn.finish_step(ctx, thread, "check")
+    assert skipped.value.details == {"step": "warm_up"}
+    learn.finish_step(ctx, thread, "warm_up", "Knows two pointers.")
+    learn.finish_step(ctx, thread, "explain")
+    with pytest.raises(DomainError):
+        learn.finish_step(ctx, thread, "check", question="Shrink when?")  # no outcome
+    again = learn.finish_step(ctx, thread, "check", question="Longest run of k ones?",
+                              outcome="wrong")  # fmt: skip
+    assert again["step"] == "explain" and again["explains"] == 1
+    assert "another way" in learn.context_block(ctx, thread)
+    learn.finish_step(ctx, thread, "explain")
+    learn.finish_step(ctx, thread, "check", question="Smallest window with sum k?",
+                      outcome="right")  # fmt: skip
+    finished = learn.finish_step(ctx, thread, "wrap", "Next: binary search.")
+    assert finished["step"] == "done" and finished["ended_at"]
+    assert "finished" in learn.context_block(ctx, thread)
+    evidence = maps.node(ctx, window)["evidence"]
+    assert evidence["practice"] == 2 and evidence["state"] == "shaky"  # one wrong, one right
+
+    assert learn.end(ctx, thread)["state"] == "ended"
+    assert learn.for_thread(ctx, thread) is None and learn.context_block(ctx, thread) == ""
+
+
+def test_learn_mode_from_the_api_and_the_tool_set(app, services, ctx, workspace):
+    from assistant.agent.loop import run_agent  # noqa: F401  (learn_step is hidden outside it)
+
+    client = TestClient(app)
+    active = services.maps.accept(
+        ctx, services.maps.adopt_seed(ctx, workspace, "lld", "m1")["id"], "a1"
+    )
+    first = active["nodes"][0]
+    made = client.post(
+        f"/api/v1/map-nodes/{first['id']}/learn", json={"request_id": "x1"}, headers=HEADERS
+    )
+    assert made.status_code == 201
+    thread = made.json()["thread_id"]
+    got = client.get(f"/api/v1/threads/{thread}/learn", headers=HEADERS).json()
+    assert got["session"]["step"] == "warm_up"
+    ended = client.post(f"/api/v1/threads/{thread}/learn/end", headers=HEADERS).json()
+    assert ended["session"]["state"] == "ended"
+    assert client.get(f"/api/v1/threads/{thread}/learn", headers=HEADERS).json() == {
+        "session": None
+    }

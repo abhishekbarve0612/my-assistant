@@ -34,7 +34,8 @@ OWNER_TABLES = {
     "dsa_sessions", "dsa_events", "dsa_revisits", "debriefs", "debrief_feedback",
     "debrief_settings", "ide_links", "ide_events", "ide_settings", "practice_sessions",
     "practice_wishes", "practice_drafts", "job_preps", "note_builds", "note_reads", "note_drafts",
-    "interview_score_checks", "learning_maps", "map_nodes", "map_links",
+    "interview_score_checks", "learning_maps", "map_nodes", "map_links", "learn_sessions",
+    "learn_checks", "daily_sessions",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).

@@ -80,6 +80,7 @@ _STUDY = frozenset(
         "search_conversations",
         "run_lab",
         "learning_map",
+        "learn_step",
         "open_problem",
         "start_practice",
         # Project tasks (practice/): a practice codebase with a module's code taken out.

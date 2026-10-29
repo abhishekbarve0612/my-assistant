@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, paths } from "../../router";
 import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
+import { MapPanel } from "../maps/MapPanel";
 import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 
@@ -30,6 +31,7 @@ export function LearnView({ data }: { data: ShellData }) {
       {data.workspaces?.length === 0 && <p><Link to="/workspaces">Create a workspace</Link> to keep your learning work together.</p>}
       {workspace ? <p><Link className="button button-primary" to={paths.workspace(workspace.id)}>Open workspace conversation</Link></p> : <p className="muted">Choose a workspace to open an activity with the right learning context.</p>}
     </section>
+    {workspace && <MapPanel key={workspace.id} workspaceId={workspace.id} />}
     <section className="today-section" aria-label="Native learning activities"><h2>Choose how to practise</h2><div className="card-list">{activities.map((activity) => <article className="card" key={activity.title}><h3>{activity.title}</h3><p>{activity.description}</p>{activity.href ? <Link className="button button-outline" to={activity.href}>{activity.title}</Link> : <p className="muted">Choose a learning workspace above.</p>}</article>)}</div></section>
   </section>;
 }

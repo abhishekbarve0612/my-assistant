@@ -286,3 +286,27 @@ def test_learn_mode_from_the_api_and_the_tool_set(app, services, ctx, workspace)
     assert client.get(f"/api/v1/threads/{thread}/learn", headers=HEADERS).json() == {
         "session": None
     }
+
+
+def test_the_web_fixture_has_the_shape_the_server_returns():
+    """The web app's fake server replays maps-contract.json; re-record it when this fails
+    (uv run python scripts/export-maps-contract.py)."""
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "export_maps", root / "scripts/export-maps-contract.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def shape(value):
+        if isinstance(value, dict):
+            return {k: shape(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [shape(value[0])] if value else []
+        return type(value).__name__
+
+    committed = json.loads((root / "web/src/api/__fixtures__/maps-contract.json").read_text())
+    assert shape(json.loads(module.record())) == shape(committed)

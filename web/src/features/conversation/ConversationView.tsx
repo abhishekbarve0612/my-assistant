@@ -3,6 +3,7 @@ import { listActions } from "../../api/client";
 import type { Action, Health, Thread, ThreadRole, ToolActivity } from "../../api/contracts";
 import { ActionCard } from "./ActionCard";
 import { FocusPanel } from "./FocusPanel";
+import { LearnModeBar } from "../maps/LearnModeBar";
 import { ReplyContent } from "./ReplyContent";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
@@ -207,6 +208,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     </div>
 
     {sessionTools}
+    {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={finished} />}
     {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Thread settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
     <p className="muted thread-settings-intro">{thread.title} · Settings stay available whenever you need them.</p>
     {!closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}

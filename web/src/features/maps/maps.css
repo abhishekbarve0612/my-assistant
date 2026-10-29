@@ -1,0 +1,27 @@
+.map-nodes { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.25rem; }
+.map-node { border: 1px solid var(--line); border-radius: var(--radius-control); }
+.map-node-next { border-color: var(--primary); }
+.map-node-head { display: flex; gap: 0.5rem; align-items: center; width: 100%; padding: 0.5rem 0.75rem; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; flex-wrap: wrap; }
+.map-node-title { flex: 1 1 12rem; }
+.map-node-body { padding: 0 0.75rem 0.75rem; }
+.map-chip, .map-evidence { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--selected); }
+.map-chip-solid { background: var(--success-surface); color: var(--success); }
+.map-chip-learning { background: var(--info-surface); color: var(--info); }
+.map-chip-skip { opacity: 0.6; }
+.map-evidence-shaky, .map-evidence-fading { background: var(--danger-surface); color: var(--danger); }
+.map-node-skip .map-node-title { text-decoration: line-through; opacity: 0.7; }
+.map-build, .session-close { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; margin-top: 0.75rem; }
+.map-build label, .session-close label { display: grid; gap: 0.25rem; flex: 1 1 14rem; }
+.map-status { display: inline-flex; gap: 0.25rem; align-items: center; }
+.session-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.session-length { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.session-parts { padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+.session-part-done .session-part-head strong { opacity: 0.6; }
+.session-part-current { font-weight: inherit; }
+.session-part-head { display: flex; gap: 0.5rem; justify-content: space-between; flex-wrap: wrap; }
+.session-recall { padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+.learn-bar { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--primary); border-radius: var(--radius-control); margin: 0.5rem 0; }
+.learn-steps { display: flex; gap: 0.25rem; list-style: none; padding: 0; margin: 0; flex-wrap: wrap; }
+.learn-steps li { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--selected); }
+.learn-steps li.done { opacity: 0.6; }
+.learn-steps li.current { background: var(--primary); color: var(--on-primary); }

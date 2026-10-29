@@ -121,7 +121,10 @@ class DailySessions:
                     "minutes": PRACTICE_MINUTES["interview_question"], **fading}  # fmt: skip
         labs = (learn_node or {}).get("labs") or []
         if labs:
-            return {"kind": "lab", "title": f"Predict, then run the {labs[0]} lab",
+            from assistant.labs.catalog import LABS
+
+            title = LABS[labs[0]].title if labs[0] in LABS else labs[0]
+            return {"kind": "lab", "title": f"Lab: {title} (predict first, then run it)",
                     "minutes": PRACTICE_MINUTES["lab"], "lab_id": labs[0]}  # fmt: skip
         if self.debriefs is not None:
             debrief = self.debriefs.today(ctx)

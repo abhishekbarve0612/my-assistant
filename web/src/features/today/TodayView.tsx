@@ -15,6 +15,7 @@ import { CommissionCard } from "./CommissionCard";
 import { ReadinessTodayCard } from "./ReadinessTodayCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
+import { SessionCard } from "./SessionCard";
 import { useOwnerTime } from "./useLocalDate";
 import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import { DsaRevisit } from "../dsa/DsaRevisit";
@@ -40,6 +41,7 @@ export function TodayView({ data }: { data: ShellData }) {
     <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
     <AskBox workspaces={data.workspaces} />
+    <SessionCard key={`session:${today}:${shown}`} />
     <ActiveProjectSession hideWhenEmpty />
     <ResumeSection key={`resume:${shown}`} workspaces={data.workspaces} />
     <CatchUpCard key={`catch-up:${shown}`} onChanged={refresh} />

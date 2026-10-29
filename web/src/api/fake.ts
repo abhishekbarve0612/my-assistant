@@ -45,6 +45,7 @@ import { FakeJobPreps } from "./fakeJobPreps";
 import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
+import { FakeMaps } from "./fakeMaps";
 import { FakeOwnerControls } from "./fakeOwnerControls";
 import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
 import { TERMINAL_EVENTS } from "./contracts";
@@ -130,6 +131,8 @@ export class FakeServer {
   readonly dsa: FakeDsa = new FakeDsa(this);
   readonly debrief: FakeDebrief = new FakeDebrief(this);
   readonly labs: FakeLabs = new FakeLabs(this);
+  /** Learning maps, Learn mode and today's session (whole-app plan R3-R5). */
+  readonly maps: FakeMaps = new FakeMaps(this);
   /** Misconceptions and exercises (V3 Phase C). */
   readonly adaptive: FakeAdaptive = new FakeAdaptive(this);
   /** Intentions, tangents, preferences, decisions and answer repair (V3 Phase D). */
@@ -260,6 +263,8 @@ export class FakeServer {
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
     if (path === "/labs" || path.startsWith("/labs/")) return this.labs.route(method, path, query, body);
+    const mapResponse = this.maps.route(method, path, query, body);
+    if (mapResponse) return mapResponse;
     if (path === "/evidence" || path.startsWith("/evidence/") || path === "/debriefs" || path.startsWith("/debriefs/")) return this.debrief.route(method, path, body, query);
     if (path.startsWith("/dsa/")) return this.dsa.route(method, path, query, body);
     const m = (pattern: RegExp) => path.match(pattern);

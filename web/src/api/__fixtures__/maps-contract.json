@@ -1,0 +1,586 @@
+{
+ "learn": {
+  "created_at": "2026-11-01T04:00:00.000000+00:00",
+  "ended_at": null,
+  "explains": 0,
+  "id": "5037f23a70e54d5a8e67bb935bcd6ed9",
+  "node_id": "aa1413101f024ee89054e9bb4065dbb3",
+  "notes": [],
+  "state": "active",
+  "step": "warm_up",
+  "thread_id": "e15a6df1d9284bea9ffe301f9e97f38b",
+  "workspace_id": "w1"
+ },
+ "list": {
+  "items": [
+   {
+    "counts": {
+     "learning": 1,
+     "new": 10,
+     "skip": 1,
+     "solid": 3
+    },
+    "id": "00033e8af5704f58ade09b382751bda4",
+    "next": {
+     "id": "aa1413101f024ee89054e9bb4065dbb3",
+     "title": "Indexes",
+     "why": "You're learning this now."
+    },
+    "origin": "seed",
+    "seed_id": "hld",
+    "state": "active",
+    "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
+    "title": "High-level design",
+    "workspace_id": "w1"
+   }
+  ]
+ },
+ "map": {
+  "counts": {
+   "learning": 0,
+   "new": 11,
+   "skip": 1,
+   "solid": 3
+  },
+  "id": "00033e8af5704f58ade09b382751bda4",
+  "next": {
+   "id": "aa1413101f024ee89054e9bb4065dbb3",
+   "title": "Indexes",
+   "why": "Its prerequisites are done."
+  },
+  "nodes": [
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "eb16ea70eba64cbf83ba3a27fc17e6db",
+    "key": "requirements",
+    "labs": [],
+    "needs": [],
+    "position": 0,
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "Requirements and estimates",
+    "why": "Functional needs and back-of-envelope numbers decide every later choice."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "b3adad253e5e42698d8d616b21a5574d",
+    "key": "client-server",
+    "labs": [],
+    "needs": [],
+    "position": 1,
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "Clients, servers and HTTP",
+    "why": "Requests, latency and statelessness are the vocabulary of every design."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "464d39c9cda0466fa2e2188c0f1a89b1",
+    "key": "api-design",
+    "labs": [],
+    "needs": [
+     "b3adad253e5e42698d8d616b21a5574d"
+    ],
+    "position": 2,
+    "resources": [],
+    "status": "skip",
+    "suggestion": null,
+    "title": "API design",
+    "why": "REST, pagination and idempotency keys shape how clients use a system safely."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "e41ddd6d408d4f3d8f52c877f6304686",
+    "key": "databases",
+    "labs": [],
+    "needs": [
+     "eb16ea70eba64cbf83ba3a27fc17e6db"
+    ],
+    "position": 3,
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "SQL and NoSQL storage",
+    "why": "Choosing a data model and store is the most consequential decision in most designs."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 2,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "aa1413101f024ee89054e9bb4065dbb3",
+    "key": "indexing",
+    "labs": [
+     "btree-index"
+    ],
+    "needs": [
+     "e41ddd6d408d4f3d8f52c877f6304686"
+    ],
+    "position": 4,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Indexes",
+    "why": "Indexes make reads fast and writes slower; B+trees explain why."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 2,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "8dda057868be4ac990e2b81047ea3b29",
+    "key": "caching",
+    "labs": [
+     "cache",
+     "cache-eviction"
+    ],
+    "needs": [
+     "b3adad253e5e42698d8d616b21a5574d",
+     "e41ddd6d408d4f3d8f52c877f6304686"
+    ],
+    "position": 5,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Caching",
+    "why": "A cache cuts latency and database load, at the price of staleness and eviction choices."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "48a2205cfa7f49a9b97618d9a4825762",
+    "key": "load-balancing",
+    "labs": [
+     "server-pool"
+    ],
+    "needs": [
+     "b3adad253e5e42698d8d616b21a5574d",
+     "eb16ea70eba64cbf83ba3a27fc17e6db"
+    ],
+    "position": 6,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Load balancing and horizontal scaling",
+    "why": "Adding servers only helps when load spreads evenly and capacity matches traffic."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "7c40aba85e014df1bf544c33b627fd07",
+    "key": "replication",
+    "labs": [
+     "quorum"
+    ],
+    "needs": [
+     "e41ddd6d408d4f3d8f52c877f6304686"
+    ],
+    "position": 7,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Replication and quorums",
+    "why": "Copies give durability and read scale; quorums decide what a read can see."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "f54bee4506b34110bfbb3cb3496c6f60",
+    "key": "sharding",
+    "labs": [
+     "consistent-hashing"
+    ],
+    "needs": [
+     "e41ddd6d408d4f3d8f52c877f6304686",
+     "48a2205cfa7f49a9b97618d9a4825762"
+    ],
+    "position": 8,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Partitioning and sharding",
+    "why": "Splitting data across machines needs a key that spreads load and survives resizing."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "4a72712ecabc4211b95e8a3acbb1cadb",
+    "key": "consistency",
+    "labs": [],
+    "needs": [
+     "7c40aba85e014df1bf544c33b627fd07"
+    ],
+    "position": 9,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Consistency and CAP",
+    "why": "Strong versus eventual consistency is the trade-off behind most distributed answers."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "b7dc8f9e52594a8492263da022a2f857",
+    "key": "queues",
+    "labs": [
+     "kafka-partitions"
+    ],
+    "needs": [
+     "48a2205cfa7f49a9b97618d9a4825762"
+    ],
+    "position": 10,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Queues and streams",
+    "why": "Kafka and message queues decouple producers from consumers and absorb bursts."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "4a2d6161605c415f974c637ce67b16bd",
+    "key": "rate-limiting",
+    "labs": [
+     "token-bucket"
+    ],
+    "needs": [
+     "464d39c9cda0466fa2e2188c0f1a89b1"
+    ],
+    "position": 11,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Rate limiting",
+    "why": "Limits protect a service from abuse and overload; token buckets are the usual answer."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "453f53d4ec664b708e3ffc8cd599ad85",
+    "key": "reliability",
+    "labs": [
+     "retries"
+    ],
+    "needs": [
+     "b7dc8f9e52594a8492263da022a2f857",
+     "464d39c9cda0466fa2e2188c0f1a89b1"
+    ],
+    "position": 12,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Retries, timeouts and failure handling",
+    "why": "Retries without backoff turn a small outage into a big one."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "dab797b8c8db4ff8baad114b60cc840a",
+    "key": "observability",
+    "labs": [],
+    "needs": [
+     "b3adad253e5e42698d8d616b21a5574d"
+    ],
+    "position": 13,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Monitoring and observability",
+    "why": "Metrics, logs and traces are how a design is operated, and interviewers ask about them."
+   },
+   {
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "26c5fc76ea534e76bb83a11a5a8bde3d",
+    "key": "case-studies",
+    "labs": [],
+    "needs": [
+     "8dda057868be4ac990e2b81047ea3b29",
+     "f54bee4506b34110bfbb3cb3496c6f60",
+     "b7dc8f9e52594a8492263da022a2f857",
+     "4a72712ecabc4211b95e8a3acbb1cadb"
+    ],
+    "position": 14,
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Classic system design problems",
+    "why": "URL shorteners, feeds, chat and ride sharing combine everything above under one set of numbers."
+   }
+  ],
+  "origin": "seed",
+  "seed_id": "hld",
+  "state": "active",
+  "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
+  "title": "High-level design",
+  "workspace_id": "w1"
+ },
+ "node": {
+  "evidence": {
+   "last_practised": null,
+   "linked": 2,
+   "open_misconceptions": 0,
+   "practice": 0,
+   "recall_chance": null,
+   "recent_mistakes": [],
+   "state": "not_started",
+   "words": "not started"
+  },
+  "general": false,
+  "id": "aa1413101f024ee89054e9bb4065dbb3",
+  "key": "indexing",
+  "labs": [
+   "btree-index"
+  ],
+  "learner_summary": "Topic: Indexes. His status: new; the evidence: not started.",
+  "linked": [
+   {
+    "by": "match",
+    "id": "btree-index",
+    "kind": "lab",
+    "label": "btree-index"
+   },
+   {
+    "by": "match",
+    "id": "66c160abe4ce464c96d78ab526028940",
+    "kind": "recall_item",
+    "label": "Why does an index make lookups faster?"
+   }
+  ],
+  "map_id": "00033e8af5704f58ade09b382751bda4",
+  "needs": [
+   "e41ddd6d408d4f3d8f52c877f6304686"
+  ],
+  "position": 4,
+  "resources": [
+   {
+    "found": "search",
+    "kind": "location",
+    "label": "Indexes",
+    "location_id": "indexes",
+    "source_id": "1e28e64e64064e9ea9651734fba2aafa",
+    "title": "db.md"
+   }
+  ],
+  "status": "new",
+  "suggestion": null,
+  "title": "Indexes",
+  "why": "Indexes make reads fast and writes slower; B+trees explain why.",
+  "workspace_id": "w1"
+ },
+ "seeds": {
+  "items": [
+   {
+    "id": "dsa",
+    "summary": "The problem-solving patterns behind most interview problems, from arrays to dynamic programming, in the order they build on each other.",
+    "title": "DSA patterns",
+    "topics": 20
+   },
+   {
+    "id": "hld",
+    "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
+    "title": "High-level design",
+    "topics": 15
+   },
+   {
+    "id": "java_spring",
+    "summary": "Core Java through the JVM, then Spring Boot from dependency injection to data, transactions, security and testing.",
+    "title": "Java and Spring Boot",
+    "topics": 16
+   },
+   {
+    "id": "lld",
+    "summary": "Object modelling from principles to patterns, practised on classic design problems.",
+    "title": "Low-level design",
+    "topics": 10
+   }
+  ]
+ },
+ "today_session": {
+  "closed_at": null,
+  "day": "2026-11-01",
+  "id": "91837fab19104d46b9e592cd10981864",
+  "minutes": 30,
+  "note": "",
+  "parts": [
+   {
+    "items": [
+     {
+      "chance": null,
+      "question": "Why does an index make lookups faster?",
+      "recall_id": "66c160abe4ce464c96d78ab526028940",
+      "topic": "Indexes"
+     },
+     {
+      "chance": null,
+      "question": "What does stateless mean for http servers?",
+      "recall_id": "289fde86146a41bfa60c2b0a6954b442",
+      "topic": "Clients, servers and HTTP"
+     }
+    ],
+    "kind": "warm_up",
+    "minutes": 3,
+    "title": "Warm up: 2 recall questions"
+   },
+   {
+    "kind": "learn",
+    "map_title": "High-level design",
+    "minutes": 14,
+    "node_id": "aa1413101f024ee89054e9bb4065dbb3",
+    "title": "Learn: Indexes",
+    "why": "Its prerequisites are done."
+   },
+   {
+    "kind": "lab",
+    "lab_id": "btree-index",
+    "minutes": 10,
+    "title": "Lab: B+tree index depth (predict first, then run it)"
+   },
+   {
+    "kind": "close",
+    "minutes": 1,
+    "title": "Close: one line on how it went"
+   }
+  ],
+  "state": "planned",
+  "step": 0,
+  "workspace_id": "w1"
+ }
+}

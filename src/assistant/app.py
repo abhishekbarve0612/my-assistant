@@ -23,11 +23,11 @@ from assistant.calendar.google import build_calendar
 from assistant.capture import routes as capture_routes
 from assistant.capture.service import CaptureService
 from assistant.coaching import lookback_routes, session_routes
-from assistant.coaching.session import DailySessions
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.lookback import LookBacks
 from assistant.coaching.service import CoachingService
+from assistant.coaching.session import DailySessions
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion import routes as companion_routes
 from assistant.companion.push import PushChannel, build_push
@@ -73,9 +73,6 @@ from assistant.jobs import routes as job_routes
 from assistant.jobs.service import JobService
 from assistant.labs import routes as lab_routes
 from assistant.labs.service import LabService
-from assistant.maps import routes as map_routes
-from assistant.maps.learn import LearnService
-from assistant.maps.service import MapService
 from assistant.learning import adaptive_routes
 from assistant.learning import routes as learning_routes
 from assistant.learning.exercises import Exercises
@@ -96,6 +93,11 @@ from assistant.lifecycle.maintenance import startup_checks
 from assistant.mail import jobs as mail_jobs
 from assistant.mail import routes as mail_routes
 from assistant.mail.service import build_mail
+from assistant.maps import routes as map_routes
+from assistant.maps.breakdown import Breakdowns
+from assistant.maps.learn import LearnService
+from assistant.maps.service import MapService
+from assistant.maps.topic_notes import TopicNotes
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
@@ -242,6 +244,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.maps = MapService(db, clock, services.retrieval)
     # Learn mode: a tutor thread teaching one topic in fixed steps the server keeps.
     services.learn = LearnService(db, clock, services.maps, services.workspaces)
+    # Break this down: the next level under one topic, kept as a proposal for his OK.
+    services.breakdowns = Breakdowns(db, clock, services.jobs)
     services.research = ResearchService(services.sources, services.jobs)
     services.notes = NotesService(db, clock, services.jobs)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
@@ -251,6 +255,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         BraveSearch(brave.get_secret_value()) if brave else None,
         searxng=SearxngSearch(settings.searxng_url) if settings.searxng_url else None,
         tavily=TavilySearch(tavily.get_secret_value()) if tavily else None,
+    )
+    # Notes for one map topic: its sources, or pages he picks, then the notes engine.
+    services.topic_notes = TopicNotes(
+        db, services.maps, services.notes, services.research, services.web_research
     )
     # Session purpose: an intention per thread, tangents parked for later (V3 task D1).
     services.focus = FocusService(db, clock)

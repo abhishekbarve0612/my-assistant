@@ -5,6 +5,7 @@ import { navigate, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
+import { NoteLinksPanel } from "../maps/MapGraph";
 import { MakeRecall } from "../recall/MakeRecall";
 import { ReviewPanel } from "../review/ReviewPanel";
 import { KIND_LABEL } from "./LibraryBrowser";
@@ -87,6 +88,7 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
     </header>
     {!isCurrent && <p className="callout">You're reading an earlier version. The current one is version {note.revision_number}.</p>}
     <StoredDocument key={`${note.id}:${revision}`} note={note} revision={revision} compactReading={compactReading} />
+    {isCurrent && !note.trashed && <NoteLinksPanel noteId={note.id} workspaceId={note.workspace_id} version={version} />}
     {note.kind === "my_note" && isCurrent && !note.trashed && <ReviewPanel key={note.id} note={note} onAccepted={() => void load()} />}
   </article>);
 }

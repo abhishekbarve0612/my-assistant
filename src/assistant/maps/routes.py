@@ -1,5 +1,6 @@
-"""Learning map routes: starter maps, building one from sources, a map, a topic, his status
-marks and links. Bodies carry the request ID."""
+"""Learning map routes: starter maps, building one (from sources, a goal or a missed
+question), a map, a topic, his status marks and links, breaking a topic down, notes for a
+topic, and the linked graph. Bodies carry the request ID."""
 
 from typing import Literal
 
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from assistant.identity.routes import Owner
+from assistant.maps import graph
 from assistant.maps.builder import enqueue_build
 from assistant.maps.seeds import catalogue
 from assistant.maps.service import MapService
@@ -25,8 +27,28 @@ class AdoptSeed(BaseModel):
 class Build(BaseModel):
     model_config = ConfigDict(extra="forbid")
     workspace_id: str
-    subject: str = Field(min_length=1, max_length=200)
+    subject: str = Field(min_length=1, max_length=1000)
     source_ids: list[str] = Field(default_factory=list, max_length=50)
+    made_from: Literal["sources", "goal", "question"] = "sources"
+    instruction: str = Field(default="", max_length=500)
+    request_id: str = RequestId
+
+
+class Breakdown(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field(default="", max_length=500)
+    request_id: str = RequestId
+
+
+class Pages(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    urls: list[str] = Field(min_length=1, max_length=3)
+    request_id: str = RequestId
+
+
+class TopicNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    length: Literal["short", "standard", "deep"] = "standard"
     request_id: str = RequestId
 
 
@@ -77,8 +99,9 @@ def adopt_seed(body: AdoptSeed, ctx: Owner, request: Request) -> dict:
 def build_map(body: Build, ctx: Owner, request: Request) -> dict:
     jobs = request.app.state.services.jobs
     return enqueue_build(
-        jobs, ctx, body.workspace_id, body.subject, body.request_id, body.source_ids
-    )
+        jobs, ctx, body.workspace_id, body.subject, body.request_id, body.source_ids,
+        body.made_from, body.instruction,
+    )  # fmt: skip
 
 
 @router.get("/maps/{map_id}")
@@ -126,3 +149,65 @@ def thread_learn(thread_id: str, ctx: Owner, request: Request) -> dict:
 def end_learn(thread_id: str, ctx: Owner, request: Request) -> dict:
     """Back to Answer mode."""
     return {"session": request.app.state.services.learn.end(ctx, thread_id)}
+
+
+@router.post("/map-nodes/{node_id}/breakdown", status_code=202)
+def break_down(node_id: str, body: Breakdown, ctx: Owner, request: Request) -> dict:
+    """Ask for the topics under this one; they wait on the topic for his OK."""
+    return request.app.state.services.breakdowns.start(
+        ctx, node_id, body.instruction, body.request_id
+    )
+
+
+@router.get("/map-breakdowns/{breakdown_id}")
+def get_breakdown(breakdown_id: str, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.breakdowns.get(ctx, breakdown_id)
+
+
+@router.post("/map-breakdowns/{breakdown_id}/accept")
+def accept_breakdown(breakdown_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.breakdowns.accept(ctx, breakdown_id, body.request_id)
+
+
+@router.post("/map-breakdowns/{breakdown_id}/dismiss")
+def dismiss_breakdown(breakdown_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.breakdowns.dismiss(ctx, breakdown_id, body.request_id)
+
+
+@router.post("/map-nodes/{node_id}/pages/find")
+async def find_pages(node_id: str, body: Decide, ctx: Owner, request: Request) -> dict:
+    """Web pages to learn the topic from, for him to pick; nothing is saved yet."""
+    return await request.app.state.services.topic_notes.find_pages(ctx, node_id, body.request_id)
+
+
+@router.post("/map-nodes/{node_id}/pages")
+async def save_pages(node_id: str, body: Pages, ctx: Owner, request: Request) -> dict:
+    return await request.app.state.services.topic_notes.save_pages(
+        ctx, node_id, body.urls, body.request_id
+    )
+
+
+@router.get("/map-nodes/{node_id}/notes/estimate")
+def topic_note_estimate(node_id: str, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.topic_notes.estimate(ctx, node_id)
+
+
+@router.post("/map-nodes/{node_id}/notes", status_code=202)
+def make_topic_note(node_id: str, body: TopicNote, ctx: Owner, request: Request) -> dict:
+    return request.app.state.services.topic_notes.make(ctx, node_id, body.request_id, body.length)
+
+
+@router.get("/workspaces/{workspace_id}/graph")
+def workspace_graph(
+    workspace_id: str, ctx: Owner, request: Request, focus: str | None = None,
+    map_id: str | None = None,
+) -> dict:  # fmt: skip
+    """Topics, notes and sources, and the lines between them, like Obsidian's graph."""
+    s = request.app.state.services
+    return graph.graph(s.maps.db, s.library, ctx, workspace_id, focus=focus, map_id=map_id)
+
+
+@router.get("/notes/{note_id}/links")
+def links_of_note(note_id: str, ctx: Owner, request: Request) -> dict:
+    s = request.app.state.services
+    return graph.note_links(s.maps.db, s.library, ctx, note_id)

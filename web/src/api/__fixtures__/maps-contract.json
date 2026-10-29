@@ -1,14 +1,420 @@
 {
+ "breakdown": {
+  "children": [
+   {
+    "from_sources": true,
+    "key": "kafka-partitions",
+    "title": "Kafka partitions",
+    "why": "A section of kafka.md."
+   },
+   {
+    "from_sources": true,
+    "key": "kafka-consumer-groups",
+    "title": "Kafka consumer groups",
+    "why": "A section of kafka.md."
+   }
+  ],
+  "created_at": "2026-11-01T04:00:00.000000+00:00",
+  "id": "9d2160da00b34354ba8c8b6fc90e2730",
+  "instruction": "",
+  "job_id": "f3d5bca432db4219ab54527a3d576950",
+  "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+  "node_id": "2635d3a79d8c48bd944ec5b32019e078",
+  "problem": "",
+  "state": "proposed"
+ },
+ "graph": {
+  "counts": {
+   "missing": 1,
+   "notes": 1,
+   "sources": 1,
+   "topics": 17,
+   "unlinked": 0
+  },
+  "edges": [
+   {
+    "kind": "parent",
+    "source": "t:2635d3a79d8c48bd944ec5b32019e078",
+    "target": "t:91ba4d33ca0242478f786faa5cd44df7"
+   },
+   {
+    "kind": "parent",
+    "source": "t:2635d3a79d8c48bd944ec5b32019e078",
+    "target": "t:5062521df58b4fd7b80118c06ec525e2"
+   },
+   {
+    "kind": "needs",
+    "source": "t:c932691743154c259d43963c34a9ad91",
+    "target": "t:0f420b81f08e45ee86d84655939d193a"
+   },
+   {
+    "kind": "needs",
+    "source": "t:a6fc72419446496ab6c0cd32c1feb942",
+    "target": "t:b065b3eb90834fc4bc02561475b6ac75"
+   },
+   {
+    "kind": "needs",
+    "source": "t:c92aaf907dda492ba102d0a801294e97",
+    "target": "t:a6fc72419446496ab6c0cd32c1feb942"
+   },
+   {
+    "kind": "needs",
+    "source": "t:8bdbbd53aa544c6aa6de88643d10d177",
+    "target": "t:0f420b81f08e45ee86d84655939d193a"
+   },
+   {
+    "kind": "needs",
+    "source": "t:8bdbbd53aa544c6aa6de88643d10d177",
+    "target": "t:a6fc72419446496ab6c0cd32c1feb942"
+   },
+   {
+    "kind": "needs",
+    "source": "t:a9174e328cc244ed86eab5b717220971",
+    "target": "t:0f420b81f08e45ee86d84655939d193a"
+   },
+   {
+    "kind": "needs",
+    "source": "t:a9174e328cc244ed86eab5b717220971",
+    "target": "t:b065b3eb90834fc4bc02561475b6ac75"
+   },
+   {
+    "kind": "needs",
+    "source": "t:1a89a1e1fe49472fb7607aead0427ec9",
+    "target": "t:a6fc72419446496ab6c0cd32c1feb942"
+   },
+   {
+    "kind": "needs",
+    "source": "t:4446249b0ac8400c8f3b51314bf4e2ef",
+    "target": "t:a6fc72419446496ab6c0cd32c1feb942"
+   },
+   {
+    "kind": "needs",
+    "source": "t:4446249b0ac8400c8f3b51314bf4e2ef",
+    "target": "t:a9174e328cc244ed86eab5b717220971"
+   },
+   {
+    "kind": "needs",
+    "source": "t:577ecafa87ab4a36a0bc479ed8cf0d8b",
+    "target": "t:1a89a1e1fe49472fb7607aead0427ec9"
+   },
+   {
+    "kind": "needs",
+    "source": "t:2635d3a79d8c48bd944ec5b32019e078",
+    "target": "t:a9174e328cc244ed86eab5b717220971"
+   },
+   {
+    "kind": "needs",
+    "source": "t:470a1076016346d39fa1a797b808c2b4",
+    "target": "t:c932691743154c259d43963c34a9ad91"
+   },
+   {
+    "kind": "needs",
+    "source": "t:bd445af2c8e84d57ab5224f49bb65759",
+    "target": "t:2635d3a79d8c48bd944ec5b32019e078"
+   },
+   {
+    "kind": "needs",
+    "source": "t:bd445af2c8e84d57ab5224f49bb65759",
+    "target": "t:c932691743154c259d43963c34a9ad91"
+   },
+   {
+    "kind": "needs",
+    "source": "t:e759a10016df436aab3a92f864d37c55",
+    "target": "t:0f420b81f08e45ee86d84655939d193a"
+   },
+   {
+    "kind": "needs",
+    "source": "t:6516e026ad1a48a2b2264c2f21b7253d",
+    "target": "t:8bdbbd53aa544c6aa6de88643d10d177"
+   },
+   {
+    "kind": "needs",
+    "source": "t:6516e026ad1a48a2b2264c2f21b7253d",
+    "target": "t:4446249b0ac8400c8f3b51314bf4e2ef"
+   },
+   {
+    "kind": "needs",
+    "source": "t:6516e026ad1a48a2b2264c2f21b7253d",
+    "target": "t:2635d3a79d8c48bd944ec5b32019e078"
+   },
+   {
+    "kind": "needs",
+    "source": "t:6516e026ad1a48a2b2264c2f21b7253d",
+    "target": "t:577ecafa87ab4a36a0bc479ed8cf0d8b"
+   },
+   {
+    "kind": "link",
+    "label": "Caching",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:8bdbbd53aa544c6aa6de88643d10d177"
+   },
+   {
+    "kind": "link",
+    "label": "Kafka consumer groups",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:5062521df58b4fd7b80118c06ec525e2"
+   },
+   {
+    "kind": "link",
+    "label": "Backpressure",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "m:backpressure"
+   },
+   {
+    "kind": "mentions",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:5062521df58b4fd7b80118c06ec525e2"
+   },
+   {
+    "kind": "mentions",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:c92aaf907dda492ba102d0a801294e97"
+   },
+   {
+    "kind": "mentions",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:8bdbbd53aa544c6aa6de88643d10d177"
+   },
+   {
+    "kind": "mentions",
+    "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "target": "t:2635d3a79d8c48bd944ec5b32019e078"
+   },
+   {
+    "kind": "cites",
+    "source": "t:91ba4d33ca0242478f786faa5cd44df7",
+    "target": "s:a20ff13e62594d03a0abe7833fae260c"
+   },
+   {
+    "kind": "cites",
+    "source": "t:5062521df58b4fd7b80118c06ec525e2",
+    "target": "s:a20ff13e62594d03a0abe7833fae260c"
+   }
+  ],
+  "focus": null,
+  "nodes": [
+   {
+    "depth": 0,
+    "id": "t:b065b3eb90834fc4bc02561475b6ac75",
+    "kind": "topic",
+    "label": "Requirements and estimates",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "b065b3eb90834fc4bc02561475b6ac75",
+    "status": "solid"
+   },
+   {
+    "depth": 0,
+    "id": "t:0f420b81f08e45ee86d84655939d193a",
+    "kind": "topic",
+    "label": "Clients, servers and HTTP",
+    "links": 4,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "0f420b81f08e45ee86d84655939d193a",
+    "status": "solid"
+   },
+   {
+    "depth": 0,
+    "id": "t:c932691743154c259d43963c34a9ad91",
+    "kind": "topic",
+    "label": "API design",
+    "links": 3,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "c932691743154c259d43963c34a9ad91",
+    "status": "skip"
+   },
+   {
+    "depth": 0,
+    "id": "t:a6fc72419446496ab6c0cd32c1feb942",
+    "kind": "topic",
+    "label": "SQL and NoSQL storage",
+    "links": 5,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "a6fc72419446496ab6c0cd32c1feb942",
+    "status": "solid"
+   },
+   {
+    "depth": 0,
+    "id": "t:c92aaf907dda492ba102d0a801294e97",
+    "kind": "topic",
+    "label": "Indexes",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "c92aaf907dda492ba102d0a801294e97",
+    "status": "learning"
+   },
+   {
+    "depth": 0,
+    "id": "t:8bdbbd53aa544c6aa6de88643d10d177",
+    "kind": "topic",
+    "label": "Caching",
+    "links": 5,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "8bdbbd53aa544c6aa6de88643d10d177",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:a9174e328cc244ed86eab5b717220971",
+    "kind": "topic",
+    "label": "Load balancing and horizontal scaling",
+    "links": 4,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "a9174e328cc244ed86eab5b717220971",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:1a89a1e1fe49472fb7607aead0427ec9",
+    "kind": "topic",
+    "label": "Replication and quorums",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "1a89a1e1fe49472fb7607aead0427ec9",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:4446249b0ac8400c8f3b51314bf4e2ef",
+    "kind": "topic",
+    "label": "Partitioning and sharding",
+    "links": 3,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "4446249b0ac8400c8f3b51314bf4e2ef",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:577ecafa87ab4a36a0bc479ed8cf0d8b",
+    "kind": "topic",
+    "label": "Consistency and CAP",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "577ecafa87ab4a36a0bc479ed8cf0d8b",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:2635d3a79d8c48bd944ec5b32019e078",
+    "kind": "topic",
+    "label": "Queues and streams",
+    "links": 6,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "2635d3a79d8c48bd944ec5b32019e078",
+    "status": "new"
+   },
+   {
+    "depth": 1,
+    "id": "t:91ba4d33ca0242478f786faa5cd44df7",
+    "kind": "topic",
+    "label": "Kafka partitions",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "91ba4d33ca0242478f786faa5cd44df7",
+    "status": "new"
+   },
+   {
+    "depth": 1,
+    "id": "t:5062521df58b4fd7b80118c06ec525e2",
+    "kind": "topic",
+    "label": "Kafka consumer groups",
+    "links": 4,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "5062521df58b4fd7b80118c06ec525e2",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:470a1076016346d39fa1a797b808c2b4",
+    "kind": "topic",
+    "label": "Rate limiting",
+    "links": 1,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "470a1076016346d39fa1a797b808c2b4",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:bd445af2c8e84d57ab5224f49bb65759",
+    "kind": "topic",
+    "label": "Retries, timeouts and failure handling",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "bd445af2c8e84d57ab5224f49bb65759",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:e759a10016df436aab3a92f864d37c55",
+    "kind": "topic",
+    "label": "Monitoring and observability",
+    "links": 1,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "e759a10016df436aab3a92f864d37c55",
+    "status": "new"
+   },
+   {
+    "depth": 0,
+    "id": "t:6516e026ad1a48a2b2264c2f21b7253d",
+    "kind": "topic",
+    "label": "Classic system design problems",
+    "links": 4,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "6516e026ad1a48a2b2264c2f21b7253d",
+    "status": "new"
+   },
+   {
+    "href": "/library/notes/184cd1016c8e477e8d96fc91939cd52b",
+    "id": "n:184cd1016c8e477e8d96fc91939cd52b",
+    "kind": "note",
+    "label": "Queue notes",
+    "links": 7,
+    "note_id": "184cd1016c8e477e8d96fc91939cd52b",
+    "note_kind": "my_note"
+   },
+   {
+    "id": "m:backpressure",
+    "kind": "missing",
+    "label": "Backpressure",
+    "links": 1
+   },
+   {
+    "id": "s:a20ff13e62594d03a0abe7833fae260c",
+    "kind": "source",
+    "label": "kafka.md",
+    "links": 2,
+    "source_id": "a20ff13e62594d03a0abe7833fae260c"
+   }
+  ],
+  "workspace_id": "w1"
+ },
  "learn": {
   "created_at": "2026-11-01T04:00:00.000000+00:00",
   "ended_at": null,
   "explains": 0,
-  "id": "5037f23a70e54d5a8e67bb935bcd6ed9",
-  "node_id": "aa1413101f024ee89054e9bb4065dbb3",
+  "id": "c2c38ce29a9f4f9492ba72076439b1fb",
+  "node_id": "c92aaf907dda492ba102d0a801294e97",
   "notes": [],
   "state": "active",
   "step": "warm_up",
-  "thread_id": "e15a6df1d9284bea9ffe301f9e97f38b",
+  "thread_id": "a36114b0db854aa7b74d86272645119d",
   "workspace_id": "w1"
  },
  "list": {
@@ -20,17 +426,25 @@
      "skip": 1,
      "solid": 3
     },
-    "id": "00033e8af5704f58ade09b382751bda4",
+    "id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "instruction": "",
+    "levels": 1,
+    "made_from": "sources",
     "next": {
-     "id": "aa1413101f024ee89054e9bb4065dbb3",
+     "id": "c92aaf907dda492ba102d0a801294e97",
      "title": "Indexes",
      "why": "You're learning this now."
     },
     "origin": "seed",
+    "progress": {
+     "done": 4,
+     "total": 15
+    },
     "seed_id": "hld",
     "state": "active",
     "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
     "title": "High-level design",
+    "topics": 15,
     "workspace_id": "w1"
    }
   ]
@@ -42,14 +456,19 @@
    "skip": 1,
    "solid": 3
   },
-  "id": "00033e8af5704f58ade09b382751bda4",
+  "id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+  "instruction": "",
+  "levels": 1,
+  "made_from": "sources",
   "next": {
-   "id": "aa1413101f024ee89054e9bb4065dbb3",
+   "id": "c92aaf907dda492ba102d0a801294e97",
    "title": "Indexes",
    "why": "Its prerequisites are done."
   },
   "nodes": [
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -61,11 +480,13 @@
      "words": "not started"
     },
     "general": false,
-    "id": "eb16ea70eba64cbf83ba3a27fc17e6db",
+    "id": "b065b3eb90834fc4bc02561475b6ac75",
     "key": "requirements",
     "labs": [],
     "needs": [],
+    "parent_id": null,
     "position": 0,
+    "related": [],
     "resources": [],
     "status": "solid",
     "suggestion": null,
@@ -73,6 +494,8 @@
     "why": "Functional needs and back-of-envelope numbers decide every later choice."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -84,11 +507,13 @@
      "words": "not started"
     },
     "general": false,
-    "id": "b3adad253e5e42698d8d616b21a5574d",
+    "id": "0f420b81f08e45ee86d84655939d193a",
     "key": "client-server",
     "labs": [],
     "needs": [],
+    "parent_id": null,
     "position": 1,
+    "related": [],
     "resources": [],
     "status": "solid",
     "suggestion": null,
@@ -96,6 +521,8 @@
     "why": "Requests, latency and statelessness are the vocabulary of every design."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -107,13 +534,15 @@
      "words": "not started"
     },
     "general": false,
-    "id": "464d39c9cda0466fa2e2188c0f1a89b1",
+    "id": "c932691743154c259d43963c34a9ad91",
     "key": "api-design",
     "labs": [],
     "needs": [
-     "b3adad253e5e42698d8d616b21a5574d"
+     "0f420b81f08e45ee86d84655939d193a"
     ],
+    "parent_id": null,
     "position": 2,
+    "related": [],
     "resources": [],
     "status": "skip",
     "suggestion": null,
@@ -121,6 +550,8 @@
     "why": "REST, pagination and idempotency keys shape how clients use a system safely."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -132,13 +563,15 @@
      "words": "not started"
     },
     "general": false,
-    "id": "e41ddd6d408d4f3d8f52c877f6304686",
+    "id": "a6fc72419446496ab6c0cd32c1feb942",
     "key": "databases",
     "labs": [],
     "needs": [
-     "eb16ea70eba64cbf83ba3a27fc17e6db"
+     "b065b3eb90834fc4bc02561475b6ac75"
     ],
+    "parent_id": null,
     "position": 3,
+    "related": [],
     "resources": [],
     "status": "solid",
     "suggestion": null,
@@ -146,6 +579,8 @@
     "why": "Choosing a data model and store is the most consequential decision in most designs."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 2,
@@ -157,15 +592,17 @@
      "words": "not started"
     },
     "general": false,
-    "id": "aa1413101f024ee89054e9bb4065dbb3",
+    "id": "c92aaf907dda492ba102d0a801294e97",
     "key": "indexing",
     "labs": [
      "btree-index"
     ],
     "needs": [
-     "e41ddd6d408d4f3d8f52c877f6304686"
+     "a6fc72419446496ab6c0cd32c1feb942"
     ],
+    "parent_id": null,
     "position": 4,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -173,6 +610,8 @@
     "why": "Indexes make reads fast and writes slower; B+trees explain why."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 2,
@@ -184,17 +623,19 @@
      "words": "not started"
     },
     "general": false,
-    "id": "8dda057868be4ac990e2b81047ea3b29",
+    "id": "8bdbbd53aa544c6aa6de88643d10d177",
     "key": "caching",
     "labs": [
      "cache",
      "cache-eviction"
     ],
     "needs": [
-     "b3adad253e5e42698d8d616b21a5574d",
-     "e41ddd6d408d4f3d8f52c877f6304686"
+     "0f420b81f08e45ee86d84655939d193a",
+     "a6fc72419446496ab6c0cd32c1feb942"
     ],
+    "parent_id": null,
     "position": 5,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -202,6 +643,8 @@
     "why": "A cache cuts latency and database load, at the price of staleness and eviction choices."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -213,16 +656,18 @@
      "words": "not started"
     },
     "general": false,
-    "id": "48a2205cfa7f49a9b97618d9a4825762",
+    "id": "a9174e328cc244ed86eab5b717220971",
     "key": "load-balancing",
     "labs": [
      "server-pool"
     ],
     "needs": [
-     "b3adad253e5e42698d8d616b21a5574d",
-     "eb16ea70eba64cbf83ba3a27fc17e6db"
+     "0f420b81f08e45ee86d84655939d193a",
+     "b065b3eb90834fc4bc02561475b6ac75"
     ],
+    "parent_id": null,
     "position": 6,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -230,6 +675,8 @@
     "why": "Adding servers only helps when load spreads evenly and capacity matches traffic."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -241,15 +688,17 @@
      "words": "not started"
     },
     "general": false,
-    "id": "7c40aba85e014df1bf544c33b627fd07",
+    "id": "1a89a1e1fe49472fb7607aead0427ec9",
     "key": "replication",
     "labs": [
      "quorum"
     ],
     "needs": [
-     "e41ddd6d408d4f3d8f52c877f6304686"
+     "a6fc72419446496ab6c0cd32c1feb942"
     ],
+    "parent_id": null,
     "position": 7,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -257,6 +706,8 @@
     "why": "Copies give durability and read scale; quorums decide what a read can see."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -268,16 +719,18 @@
      "words": "not started"
     },
     "general": false,
-    "id": "f54bee4506b34110bfbb3cb3496c6f60",
+    "id": "4446249b0ac8400c8f3b51314bf4e2ef",
     "key": "sharding",
     "labs": [
      "consistent-hashing"
     ],
     "needs": [
-     "e41ddd6d408d4f3d8f52c877f6304686",
-     "48a2205cfa7f49a9b97618d9a4825762"
+     "a6fc72419446496ab6c0cd32c1feb942",
+     "a9174e328cc244ed86eab5b717220971"
     ],
+    "parent_id": null,
     "position": 8,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -285,6 +738,8 @@
     "why": "Splitting data across machines needs a key that spreads load and survives resizing."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -296,13 +751,15 @@
      "words": "not started"
     },
     "general": false,
-    "id": "4a72712ecabc4211b95e8a3acbb1cadb",
+    "id": "577ecafa87ab4a36a0bc479ed8cf0d8b",
     "key": "consistency",
     "labs": [],
     "needs": [
-     "7c40aba85e014df1bf544c33b627fd07"
+     "1a89a1e1fe49472fb7607aead0427ec9"
     ],
+    "parent_id": null,
     "position": 9,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -310,6 +767,8 @@
     "why": "Strong versus eventual consistency is the trade-off behind most distributed answers."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -321,15 +780,17 @@
      "words": "not started"
     },
     "general": false,
-    "id": "b7dc8f9e52594a8492263da022a2f857",
+    "id": "2635d3a79d8c48bd944ec5b32019e078",
     "key": "queues",
     "labs": [
      "kafka-partitions"
     ],
     "needs": [
-     "48a2205cfa7f49a9b97618d9a4825762"
+     "a9174e328cc244ed86eab5b717220971"
     ],
+    "parent_id": null,
     "position": 10,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -337,6 +798,8 @@
     "why": "Kafka and message queues decouple producers from consumers and absorb bursts."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -348,15 +811,17 @@
      "words": "not started"
     },
     "general": false,
-    "id": "4a2d6161605c415f974c637ce67b16bd",
+    "id": "470a1076016346d39fa1a797b808c2b4",
     "key": "rate-limiting",
     "labs": [
      "token-bucket"
     ],
     "needs": [
-     "464d39c9cda0466fa2e2188c0f1a89b1"
+     "c932691743154c259d43963c34a9ad91"
     ],
+    "parent_id": null,
     "position": 11,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -364,6 +829,8 @@
     "why": "Limits protect a service from abuse and overload; token buckets are the usual answer."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 1,
@@ -375,16 +842,18 @@
      "words": "not started"
     },
     "general": false,
-    "id": "453f53d4ec664b708e3ffc8cd599ad85",
+    "id": "bd445af2c8e84d57ab5224f49bb65759",
     "key": "reliability",
     "labs": [
      "retries"
     ],
     "needs": [
-     "b7dc8f9e52594a8492263da022a2f857",
-     "464d39c9cda0466fa2e2188c0f1a89b1"
+     "2635d3a79d8c48bd944ec5b32019e078",
+     "c932691743154c259d43963c34a9ad91"
     ],
+    "parent_id": null,
     "position": 12,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -392,6 +861,8 @@
     "why": "Retries without backoff turn a small outage into a big one."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -403,13 +874,15 @@
      "words": "not started"
     },
     "general": false,
-    "id": "dab797b8c8db4ff8baad114b60cc840a",
+    "id": "e759a10016df436aab3a92f864d37c55",
     "key": "observability",
     "labs": [],
     "needs": [
-     "b3adad253e5e42698d8d616b21a5574d"
+     "0f420b81f08e45ee86d84655939d193a"
     ],
+    "parent_id": null,
     "position": 13,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -417,6 +890,8 @@
     "why": "Metrics, logs and traces are how a design is operated, and interviewers ask about them."
    },
    {
+    "children": [],
+    "depth": 0,
     "evidence": {
      "last_practised": null,
      "linked": 0,
@@ -428,16 +903,18 @@
      "words": "not started"
     },
     "general": false,
-    "id": "26c5fc76ea534e76bb83a11a5a8bde3d",
+    "id": "6516e026ad1a48a2b2264c2f21b7253d",
     "key": "case-studies",
     "labs": [],
     "needs": [
-     "8dda057868be4ac990e2b81047ea3b29",
-     "f54bee4506b34110bfbb3cb3496c6f60",
-     "b7dc8f9e52594a8492263da022a2f857",
-     "4a72712ecabc4211b95e8a3acbb1cadb"
+     "8bdbbd53aa544c6aa6de88643d10d177",
+     "4446249b0ac8400c8f3b51314bf4e2ef",
+     "2635d3a79d8c48bd944ec5b32019e078",
+     "577ecafa87ab4a36a0bc479ed8cf0d8b"
     ],
+    "parent_id": null,
     "position": 14,
+    "related": [],
     "resources": [],
     "status": "new",
     "suggestion": null,
@@ -446,13 +923,642 @@
    }
   ],
   "origin": "seed",
+  "progress": {
+   "done": 4,
+   "total": 15
+  },
   "seed_id": "hld",
   "state": "active",
   "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
   "title": "High-level design",
+  "topics": 15,
+  "workspace_id": "w1"
+ },
+ "nested_map": {
+  "counts": {
+   "learning": 1,
+   "new": 12,
+   "skip": 1,
+   "solid": 3
+  },
+  "id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+  "instruction": "",
+  "levels": 2,
+  "made_from": "sources",
+  "next": {
+   "id": "c92aaf907dda492ba102d0a801294e97",
+   "title": "Indexes",
+   "why": "You're learning this now."
+  },
+  "nodes": [
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "b065b3eb90834fc4bc02561475b6ac75",
+    "key": "requirements",
+    "labs": [],
+    "needs": [],
+    "parent_id": null,
+    "position": 0,
+    "related": [],
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "Requirements and estimates",
+    "why": "Functional needs and back-of-envelope numbers decide every later choice."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "0f420b81f08e45ee86d84655939d193a",
+    "key": "client-server",
+    "labs": [],
+    "needs": [],
+    "parent_id": null,
+    "position": 1,
+    "related": [],
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "Clients, servers and HTTP",
+    "why": "Requests, latency and statelessness are the vocabulary of every design."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "c932691743154c259d43963c34a9ad91",
+    "key": "api-design",
+    "labs": [],
+    "needs": [
+     "0f420b81f08e45ee86d84655939d193a"
+    ],
+    "parent_id": null,
+    "position": 2,
+    "related": [],
+    "resources": [],
+    "status": "skip",
+    "suggestion": null,
+    "title": "API design",
+    "why": "REST, pagination and idempotency keys shape how clients use a system safely."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "a6fc72419446496ab6c0cd32c1feb942",
+    "key": "databases",
+    "labs": [],
+    "needs": [
+     "b065b3eb90834fc4bc02561475b6ac75"
+    ],
+    "parent_id": null,
+    "position": 3,
+    "related": [],
+    "resources": [],
+    "status": "solid",
+    "suggestion": null,
+    "title": "SQL and NoSQL storage",
+    "why": "Choosing a data model and store is the most consequential decision in most designs."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 2,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "c92aaf907dda492ba102d0a801294e97",
+    "key": "indexing",
+    "labs": [
+     "btree-index"
+    ],
+    "needs": [
+     "a6fc72419446496ab6c0cd32c1feb942"
+    ],
+    "parent_id": null,
+    "position": 4,
+    "related": [],
+    "resources": [],
+    "status": "learning",
+    "suggestion": null,
+    "title": "Indexes",
+    "why": "Indexes make reads fast and writes slower; B+trees explain why."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 2,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "8bdbbd53aa544c6aa6de88643d10d177",
+    "key": "caching",
+    "labs": [
+     "cache",
+     "cache-eviction"
+    ],
+    "needs": [
+     "0f420b81f08e45ee86d84655939d193a",
+     "a6fc72419446496ab6c0cd32c1feb942"
+    ],
+    "parent_id": null,
+    "position": 5,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Caching",
+    "why": "A cache cuts latency and database load, at the price of staleness and eviction choices."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "a9174e328cc244ed86eab5b717220971",
+    "key": "load-balancing",
+    "labs": [
+     "server-pool"
+    ],
+    "needs": [
+     "0f420b81f08e45ee86d84655939d193a",
+     "b065b3eb90834fc4bc02561475b6ac75"
+    ],
+    "parent_id": null,
+    "position": 6,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Load balancing and horizontal scaling",
+    "why": "Adding servers only helps when load spreads evenly and capacity matches traffic."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "1a89a1e1fe49472fb7607aead0427ec9",
+    "key": "replication",
+    "labs": [
+     "quorum"
+    ],
+    "needs": [
+     "a6fc72419446496ab6c0cd32c1feb942"
+    ],
+    "parent_id": null,
+    "position": 7,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Replication and quorums",
+    "why": "Copies give durability and read scale; quorums decide what a read can see."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "4446249b0ac8400c8f3b51314bf4e2ef",
+    "key": "sharding",
+    "labs": [
+     "consistent-hashing"
+    ],
+    "needs": [
+     "a6fc72419446496ab6c0cd32c1feb942",
+     "a9174e328cc244ed86eab5b717220971"
+    ],
+    "parent_id": null,
+    "position": 8,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Partitioning and sharding",
+    "why": "Splitting data across machines needs a key that spreads load and survives resizing."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "577ecafa87ab4a36a0bc479ed8cf0d8b",
+    "key": "consistency",
+    "labs": [],
+    "needs": [
+     "1a89a1e1fe49472fb7607aead0427ec9"
+    ],
+    "parent_id": null,
+    "position": 9,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Consistency and CAP",
+    "why": "Strong versus eventual consistency is the trade-off behind most distributed answers."
+   },
+   {
+    "children": [
+     "91ba4d33ca0242478f786faa5cd44df7",
+     "5062521df58b4fd7b80118c06ec525e2"
+    ],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "2635d3a79d8c48bd944ec5b32019e078",
+    "key": "queues",
+    "labs": [
+     "kafka-partitions"
+    ],
+    "needs": [
+     "a9174e328cc244ed86eab5b717220971"
+    ],
+    "parent_id": null,
+    "position": 10,
+    "progress": {
+     "done": 0,
+     "total": 2
+    },
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Queues and streams",
+    "why": "Kafka and message queues decouple producers from consumers and absorb bursts."
+   },
+   {
+    "children": [],
+    "depth": 1,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "91ba4d33ca0242478f786faa5cd44df7",
+    "key": "kafka-partitions",
+    "labs": [],
+    "needs": [],
+    "parent_id": "2635d3a79d8c48bd944ec5b32019e078",
+    "position": 11,
+    "related": [],
+    "resources": [
+     {
+      "kind": "location",
+      "label": "Kafka partitions",
+      "location_id": "kafka-partitions",
+      "source_id": "a20ff13e62594d03a0abe7833fae260c",
+      "title": "kafka.md",
+      "url": null
+     }
+    ],
+    "status": "new",
+    "suggestion": null,
+    "title": "Kafka partitions",
+    "why": "A section of kafka.md."
+   },
+   {
+    "children": [],
+    "depth": 1,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "5062521df58b4fd7b80118c06ec525e2",
+    "key": "kafka-consumer-groups",
+    "labs": [],
+    "needs": [],
+    "parent_id": "2635d3a79d8c48bd944ec5b32019e078",
+    "position": 12,
+    "related": [],
+    "resources": [
+     {
+      "kind": "location",
+      "label": "Kafka consumer groups",
+      "location_id": "kafka-consumer-groups",
+      "source_id": "a20ff13e62594d03a0abe7833fae260c",
+      "title": "kafka.md",
+      "url": null
+     }
+    ],
+    "status": "new",
+    "suggestion": null,
+    "title": "Kafka consumer groups",
+    "why": "A section of kafka.md."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "470a1076016346d39fa1a797b808c2b4",
+    "key": "rate-limiting",
+    "labs": [
+     "token-bucket"
+    ],
+    "needs": [
+     "c932691743154c259d43963c34a9ad91"
+    ],
+    "parent_id": null,
+    "position": 13,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Rate limiting",
+    "why": "Limits protect a service from abuse and overload; token buckets are the usual answer."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 1,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "bd445af2c8e84d57ab5224f49bb65759",
+    "key": "reliability",
+    "labs": [
+     "retries"
+    ],
+    "needs": [
+     "2635d3a79d8c48bd944ec5b32019e078",
+     "c932691743154c259d43963c34a9ad91"
+    ],
+    "parent_id": null,
+    "position": 14,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Retries, timeouts and failure handling",
+    "why": "Retries without backoff turn a small outage into a big one."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "e759a10016df436aab3a92f864d37c55",
+    "key": "observability",
+    "labs": [],
+    "needs": [
+     "0f420b81f08e45ee86d84655939d193a"
+    ],
+    "parent_id": null,
+    "position": 15,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Monitoring and observability",
+    "why": "Metrics, logs and traces are how a design is operated, and interviewers ask about them."
+   },
+   {
+    "children": [],
+    "depth": 0,
+    "evidence": {
+     "last_practised": null,
+     "linked": 0,
+     "open_misconceptions": 0,
+     "practice": 0,
+     "recall_chance": null,
+     "recent_mistakes": [],
+     "state": "not_started",
+     "words": "not started"
+    },
+    "general": false,
+    "id": "6516e026ad1a48a2b2264c2f21b7253d",
+    "key": "case-studies",
+    "labs": [],
+    "needs": [
+     "8bdbbd53aa544c6aa6de88643d10d177",
+     "4446249b0ac8400c8f3b51314bf4e2ef",
+     "2635d3a79d8c48bd944ec5b32019e078",
+     "577ecafa87ab4a36a0bc479ed8cf0d8b"
+    ],
+    "parent_id": null,
+    "position": 16,
+    "related": [],
+    "resources": [],
+    "status": "new",
+    "suggestion": null,
+    "title": "Classic system design problems",
+    "why": "URL shorteners, feeds, chat and ride sharing combine everything above under one set of numbers."
+   }
+  ],
+  "origin": "seed",
+  "progress": {
+   "done": 4,
+   "total": 16
+  },
+  "seed_id": "hld",
+  "state": "active",
+  "summary": "System design from requirements and estimates to storage, caching, scaling and reliability, with a lab to compute each trade-off.",
+  "title": "High-level design",
+  "topics": 17,
+  "workspace_id": "w1"
+ },
+ "nested_node": {
+  "breakdown": null,
+  "children": [],
+  "depth": 1,
+  "evidence": {
+   "last_practised": null,
+   "linked": 0,
+   "open_misconceptions": 0,
+   "practice": 0,
+   "recall_chance": null,
+   "recent_mistakes": [],
+   "state": "not_started",
+   "words": "not started"
+  },
+  "general": false,
+  "id": "5062521df58b4fd7b80118c06ec525e2",
+  "key": "kafka-consumer-groups",
+  "labs": [],
+  "learner_summary": "Topic: Kafka consumer groups. His status: new; the evidence: not started.\nPart of: Queues and streams.",
+  "linked": [],
+  "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+  "needs": [],
+  "notes": [],
+  "notes_jobs": [],
+  "parent_id": "2635d3a79d8c48bd944ec5b32019e078",
+  "path": [
+   {
+    "id": "2635d3a79d8c48bd944ec5b32019e078",
+    "title": "Queues and streams"
+   }
+  ],
+  "position": 12,
+  "related": [],
+  "resources": [
+   {
+    "kind": "location",
+    "label": "Kafka consumer groups",
+    "location_id": "kafka-consumer-groups",
+    "source_id": "a20ff13e62594d03a0abe7833fae260c",
+    "title": "kafka.md",
+    "url": null
+   },
+   {
+    "found": "search",
+    "kind": "location",
+    "label": "Kafka partitions",
+    "location_id": "kafka-partitions",
+    "source_id": "a20ff13e62594d03a0abe7833fae260c",
+    "title": "kafka.md"
+   }
+  ],
+  "status": "new",
+  "suggestion": null,
+  "title": "Kafka consumer groups",
+  "why": "A section of kafka.md.",
   "workspace_id": "w1"
  },
  "node": {
+  "breakdown": null,
+  "children": [],
+  "depth": 0,
   "evidence": {
    "last_practised": null,
    "linked": 2,
@@ -464,7 +1570,7 @@
    "words": "not started"
   },
   "general": false,
-  "id": "aa1413101f024ee89054e9bb4065dbb3",
+  "id": "c92aaf907dda492ba102d0a801294e97",
   "key": "indexing",
   "labs": [
    "btree-index"
@@ -479,23 +1585,28 @@
    },
    {
     "by": "match",
-    "id": "66c160abe4ce464c96d78ab526028940",
+    "id": "562f293dd2e3497b945b2716e9e8f0ef",
     "kind": "recall_item",
     "label": "Why does an index make lookups faster?"
    }
   ],
-  "map_id": "00033e8af5704f58ade09b382751bda4",
+  "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
   "needs": [
-   "e41ddd6d408d4f3d8f52c877f6304686"
+   "a6fc72419446496ab6c0cd32c1feb942"
   ],
+  "notes": [],
+  "notes_jobs": [],
+  "parent_id": null,
+  "path": [],
   "position": 4,
+  "related": [],
   "resources": [
    {
     "found": "search",
     "kind": "location",
     "label": "Indexes",
     "location_id": "indexes",
-    "source_id": "1e28e64e64064e9ea9651734fba2aafa",
+    "source_id": "781f52fd445645ffbee935b38472fb63",
     "title": "db.md"
    }
   ],
@@ -504,6 +1615,215 @@
   "title": "Indexes",
   "why": "Indexes make reads fast and writes slower; B+trees explain why.",
   "workspace_id": "w1"
+ },
+ "note_links": {
+  "graph": {
+   "counts": {
+    "missing": 1,
+    "notes": 1,
+    "sources": 0,
+    "topics": 4,
+    "unlinked": 0
+   },
+   "edges": [
+    {
+     "kind": "parent",
+     "source": "t:2635d3a79d8c48bd944ec5b32019e078",
+     "target": "t:5062521df58b4fd7b80118c06ec525e2"
+    },
+    {
+     "kind": "link",
+     "label": "Caching",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:8bdbbd53aa544c6aa6de88643d10d177"
+    },
+    {
+     "kind": "link",
+     "label": "Kafka consumer groups",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:5062521df58b4fd7b80118c06ec525e2"
+    },
+    {
+     "kind": "link",
+     "label": "Backpressure",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "m:backpressure"
+    },
+    {
+     "kind": "mentions",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:5062521df58b4fd7b80118c06ec525e2"
+    },
+    {
+     "kind": "mentions",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:c92aaf907dda492ba102d0a801294e97"
+    },
+    {
+     "kind": "mentions",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:8bdbbd53aa544c6aa6de88643d10d177"
+    },
+    {
+     "kind": "mentions",
+     "source": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "target": "t:2635d3a79d8c48bd944ec5b32019e078"
+    }
+   ],
+   "focus": "n:184cd1016c8e477e8d96fc91939cd52b",
+   "nodes": [
+    {
+     "depth": 0,
+     "id": "t:c92aaf907dda492ba102d0a801294e97",
+     "kind": "topic",
+     "label": "Indexes",
+     "links": 1,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "c92aaf907dda492ba102d0a801294e97",
+     "status": "learning"
+    },
+    {
+     "depth": 0,
+     "id": "t:8bdbbd53aa544c6aa6de88643d10d177",
+     "kind": "topic",
+     "label": "Caching",
+     "links": 2,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "8bdbbd53aa544c6aa6de88643d10d177",
+     "status": "new"
+    },
+    {
+     "depth": 0,
+     "id": "t:2635d3a79d8c48bd944ec5b32019e078",
+     "kind": "topic",
+     "label": "Queues and streams",
+     "links": 2,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "2635d3a79d8c48bd944ec5b32019e078",
+     "status": "new"
+    },
+    {
+     "depth": 1,
+     "id": "t:5062521df58b4fd7b80118c06ec525e2",
+     "kind": "topic",
+     "label": "Kafka consumer groups",
+     "links": 3,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "5062521df58b4fd7b80118c06ec525e2",
+     "status": "new"
+    },
+    {
+     "href": "/library/notes/184cd1016c8e477e8d96fc91939cd52b",
+     "id": "n:184cd1016c8e477e8d96fc91939cd52b",
+     "kind": "note",
+     "label": "Queue notes",
+     "links": 7,
+     "note_id": "184cd1016c8e477e8d96fc91939cd52b",
+     "note_kind": "my_note"
+    },
+    {
+     "id": "m:backpressure",
+     "kind": "missing",
+     "label": "Backpressure",
+     "links": 1
+    }
+   ],
+   "workspace_id": "w1"
+  },
+  "links": [
+   {
+    "target": {
+     "depth": 0,
+     "id": "t:8bdbbd53aa544c6aa6de88643d10d177",
+     "kind": "topic",
+     "label": "Caching",
+     "links": 2,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "8bdbbd53aa544c6aa6de88643d10d177",
+     "status": "new"
+    },
+    "text": "Caching"
+   },
+   {
+    "target": {
+     "depth": 1,
+     "id": "t:5062521df58b4fd7b80118c06ec525e2",
+     "kind": "topic",
+     "label": "Kafka consumer groups",
+     "links": 3,
+     "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+     "map_title": "High-level design",
+     "node_id": "5062521df58b4fd7b80118c06ec525e2",
+     "status": "new"
+    },
+    "text": "Kafka consumer groups"
+   },
+   {
+    "target": {
+     "id": "m:backpressure",
+     "kind": "missing",
+     "label": "Backpressure",
+     "links": 1
+    },
+    "text": "Backpressure"
+   }
+  ],
+  "note_id": "184cd1016c8e477e8d96fc91939cd52b",
+  "topics": [
+   {
+    "depth": 1,
+    "id": "t:5062521df58b4fd7b80118c06ec525e2",
+    "kind": "topic",
+    "label": "Kafka consumer groups",
+    "links": 3,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "5062521df58b4fd7b80118c06ec525e2",
+    "status": "new",
+    "why": "mentions"
+   },
+   {
+    "depth": 0,
+    "id": "t:c92aaf907dda492ba102d0a801294e97",
+    "kind": "topic",
+    "label": "Indexes",
+    "links": 1,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "c92aaf907dda492ba102d0a801294e97",
+    "status": "learning",
+    "why": "mentions"
+   },
+   {
+    "depth": 0,
+    "id": "t:8bdbbd53aa544c6aa6de88643d10d177",
+    "kind": "topic",
+    "label": "Caching",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "8bdbbd53aa544c6aa6de88643d10d177",
+    "status": "new",
+    "why": "mentions"
+   },
+   {
+    "depth": 0,
+    "id": "t:2635d3a79d8c48bd944ec5b32019e078",
+    "kind": "topic",
+    "label": "Queues and streams",
+    "links": 2,
+    "map_id": "d09c2058d5ea4dbf9c545f0efdb8a2b4",
+    "map_title": "High-level design",
+    "node_id": "2635d3a79d8c48bd944ec5b32019e078",
+    "status": "new",
+    "why": "mentions"
+   }
+  ]
  },
  "seeds": {
   "items": [
@@ -536,7 +1856,7 @@
  "today_session": {
   "closed_at": null,
   "day": "2026-11-01",
-  "id": "91837fab19104d46b9e592cd10981864",
+  "id": "cd02dccde87141b080558d071bd49b5e",
   "minutes": 30,
   "note": "",
   "parts": [
@@ -545,13 +1865,13 @@
      {
       "chance": null,
       "question": "Why does an index make lookups faster?",
-      "recall_id": "66c160abe4ce464c96d78ab526028940",
+      "recall_id": "562f293dd2e3497b945b2716e9e8f0ef",
       "topic": "Indexes"
      },
      {
       "chance": null,
       "question": "What does stateless mean for http servers?",
-      "recall_id": "289fde86146a41bfa60c2b0a6954b442",
+      "recall_id": "3ce66ef67a0f4813a41523d7c799d184",
       "topic": "Clients, servers and HTTP"
      }
     ],
@@ -563,7 +1883,7 @@
     "kind": "learn",
     "map_title": "High-level design",
     "minutes": 14,
-    "node_id": "aa1413101f024ee89054e9bb4065dbb3",
+    "node_id": "c92aaf907dda492ba102d0a801294e97",
     "title": "Learn: Indexes",
     "why": "Its prerequisites are done."
    },
@@ -582,5 +1902,19 @@
   "state": "planned",
   "step": 0,
   "workspace_id": "w1"
+ },
+ "topic_estimate": {
+  "already_read_chunks": 0,
+  "calls": 2,
+  "characters": 80,
+  "chunks": 2,
+  "live": false,
+  "minutes_to_read": 2,
+  "models": [],
+  "needs_pages": false,
+  "shape": "one call",
+  "sources": 1,
+  "unread_chunks": 0,
+  "upper_bound_usd": null
  }
 }

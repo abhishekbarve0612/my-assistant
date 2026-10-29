@@ -48,6 +48,7 @@ class NotesService:
         target_note_id: str | None = None,
         input_revision: str | None = None,
         no_rush: bool = False,
+        map_node_id: str | None = None,
     ) -> Job:
         payload = self._payload(source_ids, focus, length, figure_style)
         if target_note_id is not None and input_revision is None:
@@ -63,6 +64,8 @@ class NotesService:
                 **payload,
                 "target_note_id": target_note_id,
                 **({"no_rush": True} if no_rush else {}),
+                # A note made for a map topic stays linked to it (maps/topic_notes.py).
+                **({"map_node_id": map_node_id} if map_node_id else {}),
             },
             request_id,
             input_revision=input_revision,

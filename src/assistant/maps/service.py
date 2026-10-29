@@ -35,7 +35,13 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.learning import fsrs
-from assistant.maps.seeds import check_graph, seed, topological
+from assistant.maps.seeds import (
+    ancestors,
+    check_graph,
+    seed,
+    topological,
+    tree_order,
+)
 
 STATUSES = ("new", "learning", "solid", "skip")
 TARGETS = ("recall_item", "dsa_problem", "interview_question", "lab", "misconception")
@@ -44,6 +50,8 @@ SHAKY_CHANCE = 0.7
 SOLID_CHANCE = 0.85
 SOLID_PRACTICE = 3
 MAX_RESOURCES = 8
+MAX_RELATED = 4  # per topic, from the words topics share
+MATCH_RELATED = 5  # characters a shared phrase needs before it relates two topics
 STATE_WORDS = {
     "not_started": "not started",
     "shaky": "shaky",
@@ -203,6 +211,8 @@ class MapService:
         counts = {s: 0 for s in STATUSES}
         for n in nodes:
             counts[n["status"]] += 1
+        by_id = {n["id"]: n for n in nodes}
+        leaves = [n for n in nodes if not n["children"]]
         out = {
             "id": row["id"],
             "workspace_id": row["workspace_id"],
@@ -210,8 +220,13 @@ class MapService:
             "summary": row["summary"],
             "origin": row["origin"],
             "seed_id": row["seed_id"],
+            "made_from": row["made_from"],
+            "instruction": row["instruction"],
             "state": row["state"],
             "counts": counts,
+            "topics": len(nodes),
+            "levels": 1 + max((n["depth"] for n in nodes), default=0),
+            "progress": {"done": sum(1 for n in leaves if done(n, by_id)), "total": len(leaves)},
             "next": next_up(nodes),
         }
         if not brief:
@@ -228,7 +243,16 @@ class MapService:
                 "SELECT workspace_id FROM learning_maps WHERE id = ?", (row["map_id"],)
             ).fetchone()["workspace_id"]
             linked = _linked(conn, ctx, node_id)
+            notes = node_notes(conn, ctx, node_id)
+            breakdown = latest_breakdown(conn, ctx, node_id)
+            making = conn.execute(
+                "SELECT id, state FROM jobs WHERE owner_id = ? AND kind = 'make_notes'"
+                " AND state IN ('queued', 'running')"
+                " AND json_extract(payload_json, '$.map_node_id') = ? ORDER BY created_at",
+                (ctx.owner_id, node_id),
+            ).fetchall()
         node = next(n for n in nodes if n["id"] == node_id)
+        by_id = {n["id"]: n for n in nodes}
         resources = list(node["resources"])
         if self.retrieval is not None and len(resources) < MAX_RESOURCES:
             seen = {(r.get("source_id"), r.get("location_id")) for r in resources}
@@ -255,6 +279,10 @@ class MapService:
             "workspace_id": workspace_id,
             "resources": resources[:MAX_RESOURCES],
             "linked": linked,
+            "path": [{"id": a, "title": by_id[a]["title"]} for a in _ancestor_ids(node, by_id)],
+            "notes": notes,
+            "notes_jobs": [{"job_id": j["id"], "state": j["state"]} for j in making],
+            "breakdown": breakdown,
             "learner_summary": learner_summary(node, nodes),
         }
 
@@ -292,32 +320,56 @@ def insert_map(
     origin: str,
     seed_id: str | None = None,
     job_id: str | None = None,
+    made_from: str = "sources",
+    instruction: str = "",
 ) -> str:
-    """Store a proposed map from nodes {key, title, why, needs, match?, labs?, general?,
-    resources?}; the order given is the teaching order, fixed so prerequisites come first."""
+    """Store a proposed map from nodes {key, title, why, needs, parent?, related?, match?,
+    labs?, general?, resources?}; the order given is the teaching order, fixed so that
+    prerequisites and the topic above come first."""
     problems = check_graph(nodes)
     if problems:
         raise DomainError("invalid", "; ".join(problems))
-    by_key = {n["key"]: n for n in nodes}
-    order = topological(nodes) or [n["key"] for n in nodes]
     now = stamp(clock.now())
     map_id = uuid.uuid4().hex
     conn.execute(
         "INSERT INTO learning_maps (id, owner_id, workspace_id, title, summary, origin, seed_id,"
-        " job_id, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)",
+        " job_id, state, made_from, instruction, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)",
         (map_id, ctx.owner_id, workspace_id, title[:200], summary[:1000], origin, seed_id, job_id,
-         now, now),
+         made_from, instruction[:500], now, now),
     )  # fmt: skip
-    ids = {}
-    for position, key in enumerate(order):
-        n = by_key[key]
-        ids[key] = uuid.uuid4().hex
+    add_nodes(conn, ctx, map_id, nodes)
+    return map_id
+
+
+def add_nodes(
+    conn: sqlite3.Connection, ctx: OwnerContext, map_id: str, nodes: list[dict],
+    under: str | None = None,
+) -> dict[str, str]:  # fmt: skip
+    """Insert topics into a map (under one existing topic, for a breakdown). `needs` and
+    `related` may name the new topics' keys or keys already in the map. Positions are then
+    worked out again for the whole map. Returns {key: node id} for the new topics."""
+    existing = {
+        r["key"]: (r["id"], r["depth"])
+        for r in conn.execute("SELECT id, key, depth FROM map_nodes WHERE map_id = ?", (map_id,))
+    }
+    base = existing[next(k for k, v in existing.items() if v[0] == under)][1] + 1 if under else 0
+    new_keys = {n["key"] for n in nodes}
+    parent = {n["key"]: (n.get("parent") or None) for n in nodes}
+    ids: dict[str, str] = {}
+    for n in nodes:
+        ids[n["key"]] = uuid.uuid4().hex
+    for key in tree_order(nodes):
+        n = next(x for x in nodes if x["key"] == key)
+        up = parent[key]
+        parent_id = ids[up] if up in new_keys else under
+        depth = base + len([a for a in ancestors(key, parent) if a in new_keys])
         conn.execute(
             "INSERT INTO map_nodes (id, owner_id, map_id, key, title, why, position, match_json,"
-            " labs_json, general) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " labs_json, general, parent_id, depth) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
             (ids[key], ctx.owner_id, map_id, key, n["title"][:200], n.get("why", "")[:500],
-             position, json.dumps(n.get("match", [])), json.dumps(n.get("labs", [])),
-             int(bool(n.get("general")))),
+             json.dumps(n.get("match", [])), json.dumps(n.get("labs", [])),
+             int(bool(n.get("general"))), parent_id, depth),
         )  # fmt: skip
         for i, r in enumerate(n.get("resources", [])[:MAX_RESOURCES]):
             conn.execute(
@@ -326,13 +378,97 @@ def insert_map(
                 (ids[key], i, r["kind"], r.get("source_id"), r.get("location_id"), r.get("url"),
                  r.get("label", "")[:80], r.get("title", "")[:200]),
             )  # fmt: skip
+    known = {**{k: v[0] for k, v in existing.items()}, **ids}
     for n in nodes:
         for need in n.get("needs", []):
-            conn.execute(
-                "INSERT INTO map_edges (map_id, node_id, needs_id) VALUES (?, ?, ?)",
-                (map_id, ids[n["key"]], ids[need]),
-            )
-    return map_id
+            if need in known and known[need] != ids[n["key"]]:
+                conn.execute(
+                    "INSERT OR IGNORE INTO map_edges (map_id, node_id, needs_id) VALUES (?, ?, ?)",
+                    (map_id, ids[n["key"]], known[need]),
+                )
+        for other in n.get("related", [])[:MAX_RELATED]:
+            if other in known:
+                relate(conn, map_id, ids[n["key"]], known[other], "model")
+    reorder(conn, map_id)
+    relate_by_words(conn, map_id)
+    return ids
+
+
+def map_shape(conn: sqlite3.Connection, map_id: str) -> list[dict]:
+    """The map's topics as check_graph and topological take them: key, parent, needs."""
+    rows = conn.execute(
+        "SELECT id, key, parent_id FROM map_nodes WHERE map_id = ? ORDER BY position, rowid",
+        (map_id,),
+    ).fetchall()
+    key_of = {r["id"]: r["key"] for r in rows}
+    needs: dict[str, list[str]] = {}
+    for e in conn.execute("SELECT node_id, needs_id FROM map_edges WHERE map_id = ?", (map_id,)):
+        needs.setdefault(e["node_id"], []).append(key_of[e["needs_id"]])
+    return [
+        {"id": r["id"], "key": r["key"], "parent": key_of.get(r["parent_id"]),
+         "needs": needs.get(r["id"], [])}
+        for r in rows
+    ]  # fmt: skip
+
+
+def reorder(conn: sqlite3.Connection, map_id: str) -> None:
+    """Number the topics in teaching order: what a topic needs, and the topic it sits under,
+    come before it."""
+    shape = map_shape(conn, map_id)
+    order = topological(shape) or [n["key"] for n in shape]
+    by_key = {n["key"]: n["id"] for n in shape}
+    for position, key in enumerate(order):
+        conn.execute("UPDATE map_nodes SET position = ? WHERE id = ?", (position, by_key[key]))
+
+
+def relate(conn: sqlite3.Connection, map_id: str, a: str, b: str, by: str) -> None:
+    if a == b:
+        return
+    low, high = sorted((a, b))
+    conn.execute(
+        "INSERT OR IGNORE INTO map_related (map_id, a_id, b_id, linked_by) VALUES (?, ?, ?, ?)",
+        (map_id, low, high, by),
+    )
+
+
+def relate_by_words(conn: sqlite3.Connection, map_id: str) -> None:
+    """Relate topics in different places in the map when one's description names the other
+    (its title or one of its words). A topic's own parent, children and prerequisites are
+    already linked, so they are left out; each topic gets at most MAX_RELATED this way."""
+    rows = conn.execute(
+        "SELECT id, title, why, match_json, parent_id FROM map_nodes WHERE map_id = ?", (map_id,)
+    ).fetchall()
+    if len(rows) < 2:
+        return
+    parent = {r["id"]: r["parent_id"] for r in rows}
+    edges = {
+        frozenset((e["node_id"], e["needs_id"]))
+        for e in conn.execute("SELECT node_id, needs_id FROM map_edges WHERE map_id = ?", (map_id,))
+    }
+    count: dict[str, int] = {}
+    for r in conn.execute("SELECT a_id, b_id FROM map_related WHERE map_id = ?", (map_id,)):
+        count[r["a_id"]] = count.get(r["a_id"], 0) + 1
+        count[r["b_id"]] = count.get(r["b_id"], 0) + 1
+    names = {
+        r["id"]: [w for w in json.loads(r["match_json"]) + [r["title"]]
+                  if len(w.strip()) >= MATCH_RELATED]
+        for r in rows
+    }  # fmt: skip
+    for a in rows:
+        text = f"{a['title']} {a['why']}"
+        for b in rows:
+            if a["id"] == b["id"] or parent[a["id"]] == b["id"] or parent[b["id"]] == a["id"]:
+                continue
+            if frozenset((a["id"], b["id"])) in edges:
+                continue
+            if count.get(a["id"], 0) >= MAX_RELATED or count.get(b["id"], 0) >= MAX_RELATED:
+                continue
+            if match_score(names[b["id"]], text) >= MATCH_RELATED:
+                before = conn.total_changes
+                relate(conn, map_id, a["id"], b["id"], "match")
+                if conn.total_changes > before:
+                    count[a["id"]] = count.get(a["id"], 0) + 1
+                    count[b["id"]] = count.get(b["id"], 0) + 1
 
 
 def relink(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id: str) -> None:
@@ -421,6 +557,8 @@ def relink(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id: st
 
 
 def read_nodes(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id: str) -> list:
+    """The map's topics the way it reads: each topic, then the topics under it, siblings in
+    teaching order. A topic with topics under it carries their progress."""
     today = owner_today(conn, ctx, clock)
     zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[0]
     rows = conn.execute(
@@ -429,6 +567,17 @@ def read_nodes(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id
     needs: dict[str, list[str]] = {}
     for e in conn.execute("SELECT node_id, needs_id FROM map_edges WHERE map_id = ?", (map_id,)):
         needs.setdefault(e["node_id"], []).append(e["needs_id"])
+    related: dict[str, list[tuple[str, str]]] = {}
+    for r in conn.execute(
+        "SELECT a_id, b_id, linked_by FROM map_related WHERE map_id = ?", (map_id,)
+    ):
+        related.setdefault(r["a_id"], []).append((r["b_id"], r["linked_by"]))
+        related.setdefault(r["b_id"], []).append((r["a_id"], r["linked_by"]))
+    titles = {r["id"]: r["title"] for r in rows}
+    children: dict[str, list[str]] = {}
+    for r in rows:
+        if r["parent_id"]:
+            children.setdefault(r["parent_id"], []).append(r["id"])
     nodes = []
     for r in rows:
         evidence = node_evidence(conn, ctx, r["id"], today, zone)
@@ -445,16 +594,45 @@ def read_nodes(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id
                 "title": r["title"],
                 "why": r["why"],
                 "position": r["position"],
+                "parent_id": r["parent_id"],
+                "depth": r["depth"],
+                "children": children.get(r["id"], []),
                 "status": r["status"],
                 "general": bool(r["general"]),
                 "needs": needs.get(r["id"], []),
+                "related": [
+                    {"id": other, "title": titles[other], "by": by}
+                    for other, by in related.get(r["id"], [])
+                    if other in titles
+                ],
                 "labs": json.loads(r["labs_json"]),
                 "resources": resources,
                 "evidence": evidence,
                 "suggestion": suggestion(r["status"], evidence["state"]),
             }
         )
-    return nodes
+    by_key = {n["key"]: n for n in nodes}
+    key_of = {n["id"]: n["key"] for n in nodes}
+    shape = [{"key": n["key"], "parent": key_of.get(n["parent_id"])} for n in nodes]
+    ordered = [by_key[k] for k in tree_order(shape)]
+    by_id = {n["id"]: n for n in ordered}
+    for n in ordered:
+        if n["children"]:
+            n["children"] = [c["id"] for c in ordered if c["parent_id"] == n["id"]]
+            below = leaves_under(n, by_id)
+            n["progress"] = {"done": sum(1 for x in below if done(x, by_id)), "total": len(below)}
+    return ordered
+
+
+def leaves_under(node: dict, by_id: dict[str, dict]) -> list[dict]:
+    """The topics with nothing under them, below this one (the topic itself when it has none)."""
+    if not node["children"]:
+        return [node]
+    out: list[dict] = []
+    for child in node["children"]:
+        if child in by_id:
+            out += leaves_under(by_id[child], by_id)
+    return out
 
 
 def node_evidence(
@@ -604,23 +782,61 @@ def suggestion(status: str, state: str) -> str | None:
     return None
 
 
-def done(node: dict) -> bool:
-    return node["status"] in ("solid", "skip")
+def done(node: dict, by_id: dict[str, dict] | None = None) -> bool:
+    """Solid or skipped; a topic with topics under it is also done once all of them are, and
+    a topic under a skipped or solid one counts as done with it."""
+    if node["status"] in ("solid", "skip"):
+        return True
+    if by_id is None:
+        return False
+    up = node.get("parent_id")
+    seen = set()
+    while up and up in by_id and up not in seen:
+        seen.add(up)
+        if by_id[up]["status"] in ("solid", "skip"):
+            return True
+        up = by_id[up].get("parent_id")
+    if node.get("children"):
+        return all(_done_below(by_id[c], by_id) for c in node["children"] if c in by_id)
+    return False
+
+
+def _done_below(node: dict, by_id: dict[str, dict]) -> bool:
+    if node["status"] in ("solid", "skip"):
+        return True
+    kids = [by_id[c] for c in node.get("children", []) if c in by_id]
+    return bool(kids) and all(_done_below(k, by_id) for k in kids)
+
+
+def path(node: dict, by_id: dict[str, dict]) -> list[str]:
+    """The titles above a topic, from the top down."""
+    out: list[str] = []
+    up = node.get("parent_id")
+    while up and up in by_id and by_id[up]["title"] not in out:
+        out.insert(0, by_id[up]["title"])
+        up = by_id[up].get("parent_id")
+    return out
 
 
 def next_up(nodes: list[dict]) -> dict | None:
-    """What to work on next: a topic he is learning first, then the first new topic, in
-    teaching order, whose prerequisites are solid or skipped."""
+    """What to work on next: a topic he is learning first (the deepest one), then the first
+    topic in reading order with nothing under it that isn't done, whose prerequisites and
+    whose parents' prerequisites are done."""
     by_id = {n["id"]: n for n in nodes}
-    for n in nodes:
-        if n["status"] == "learning":
+    learning = [n for n in nodes if n["status"] == "learning" and not done(n, by_id)]
+    for n in learning:
+        if not any(by_id[c]["status"] == "learning" for c in n.get("children", []) if c in by_id):
             return {"id": n["id"], "title": n["title"], "why": "You're learning this now."}
     for n in nodes:
-        if done(n):
+        if n.get("children") or done(n, by_id):
             continue
-        if all(done(by_id[x]) for x in n["needs"] if x in by_id):
-            missing = [by_id[x]["title"] for x in n["needs"] if x in by_id]
-            why = "Its prerequisites are done." if missing else "It comes first in this map."
+        wanted = list(n["needs"])
+        up = n.get("parent_id")
+        while up and up in by_id:
+            wanted += by_id[up]["needs"]
+            up = by_id[up].get("parent_id")
+        if all(done(by_id[x], by_id) for x in wanted if x in by_id):
+            why = "Its prerequisites are done." if wanted else "It comes first in this map."
             return {"id": n["id"], "title": n["title"], "why": why}
     return None
 
@@ -631,6 +847,15 @@ def learner_summary(node: dict, nodes: list[dict]) -> str:
     by_id = {n["id"]: n for n in nodes}
     ev = node["evidence"]
     lines = [f"Topic: {node['title']}. His status: {node['status']}; the evidence: {ev['words']}."]
+    above = path(node, by_id)
+    if above:
+        lines.append("Part of: " + " > ".join(above) + ".")
+    if node.get("children"):
+        under = [by_id[c]["title"] for c in node["children"] if c in by_id]
+        lines.append(
+            "It has topics under it: " + ", ".join(under) + ". Give the overview that ties them"
+            " together; teach each one on its own."
+        )
     if ev["recall_chance"] is not None:
         lines.append(
             f"Recall on it: about {fsrs.percent(ev['recall_chance'])}% chance he remembers"
@@ -644,14 +869,81 @@ def learner_summary(node: dict, nodes: list[dict]) -> str:
         by_id[x]["title"]
         for x in node["needs"]
         if x in by_id
-        and (not done(by_id[x]) or by_id[x]["evidence"]["state"] in ("shaky", "fading"))
+        and (not done(by_id[x], by_id) or by_id[x]["evidence"]["state"] in ("shaky", "fading"))
     ]
     if weak:
         lines.append(
             "Prerequisites not yet solid: " + ", ".join(weak)
             + ". Check these briefly first, with a question each, before going on."
         )  # fmt: skip
+    if node.get("related"):
+        lines.append(
+            "Related topics elsewhere in the map: "
+            + ", ".join(r["title"] for r in node["related"])
+            + ". Point out the connection where it helps."
+        )  # fmt: skip
     return "\n".join(lines)
+
+
+def _ancestor_ids(node: dict, by_id: dict[str, dict]) -> list[str]:
+    out: list[str] = []
+    up = node.get("parent_id")
+    while up and up in by_id and up not in out:
+        out.insert(0, up)
+        up = by_id[up].get("parent_id")
+    return out
+
+
+def node_notes(conn: sqlite3.Connection, ctx: OwnerContext, node_id: str) -> list[dict]:
+    """Notes made for this topic, still out of Trash."""
+    from assistant.library.service import note_is_live
+
+    rows = conn.execute(
+        "SELECT n.id, n.title, n.kind, l.created_at FROM map_node_notes l"
+        " JOIN library_nodes n ON n.id = l.note_id"
+        " WHERE l.node_id = ? AND l.owner_id = ? AND n.trashed_at IS NULL ORDER BY l.created_at",
+        (node_id, ctx.owner_id),
+    ).fetchall()
+    return [
+        {"id": r["id"], "title": r["title"], "kind": r["kind"], "href": f"/library/notes/{r['id']}"}
+        for r in rows
+        if note_is_live(conn, r["id"])
+    ]
+
+
+def latest_breakdown(conn: sqlite3.Connection, ctx: OwnerContext, node_id: str) -> dict | None:
+    """The topic's breakdown that still needs something: being made, waiting for his OK, or
+    failed. None once he has accepted or dismissed it."""
+    row = conn.execute(
+        "SELECT * FROM map_breakdowns WHERE node_id = ? AND owner_id = ?"
+        " ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (node_id, ctx.owner_id),
+    ).fetchone()
+    if row is None or row["state"] in ("accepted", "dismissed"):
+        return None
+    return breakdown_json(row)
+
+
+def breakdown_json(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "node_id": row["node_id"],
+        "map_id": row["map_id"],
+        "state": row["state"],
+        "instruction": row["instruction"],
+        "children": [
+            {
+                "key": c["key"],
+                "title": c["title"],
+                "why": c["why"],
+                "from_sources": bool(c.get("resources")),
+            }
+            for c in json.loads(row["children_json"])
+        ],
+        "problem": row["problem"],
+        "job_id": row["job_id"],
+        "created_at": row["created_at"],
+    }
 
 
 def _linked(conn: sqlite3.Connection, ctx: OwnerContext, node_id: str) -> list[dict]:

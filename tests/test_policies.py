@@ -46,6 +46,7 @@ REQUIRED = {
     "week_note",
     "guide_outline",
     "map_outline",
+    "map_expand",
     "guide_section",
     "dsa_tutor",
     "dsa_brief",

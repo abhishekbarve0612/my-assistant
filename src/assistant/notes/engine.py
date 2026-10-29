@@ -316,6 +316,18 @@ def _publish(job: Job, result: dict):
                 now,
             ),
         )
+        node_id = job.payload.get("map_node_id")
+        if (
+            node_id
+            and conn.execute(
+                "SELECT 1 FROM map_nodes WHERE id = ? AND owner_id = ?", (node_id, job.owner_id)
+            ).fetchone()
+        ):
+            conn.execute(
+                "INSERT OR IGNORE INTO map_node_notes (owner_id, node_id, note_id, created_at)"
+                " VALUES (?, ?, ?, ?)",
+                (job.owner_id, node_id, saved.id, now),
+            )
         cards = [
             {"question": c["front"], "answer_hint": c["back"]} for c in spec.get("flashcards", [])
         ]

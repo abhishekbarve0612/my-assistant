@@ -193,14 +193,17 @@ def test_a_built_map_must_cite_sections_it_was_given(app, services, ctx, workspa
         "summary": "From buckets to rings.",
         "nodes": [
             {"key": "hashing", "title": "Hash functions", "why": "Everything starts here.",
-             "needs": [], "match": ["hash function"],
+             "parent": "", "needs": [], "related": [], "match": ["hash function"],
              "locations": [dict(sections[0])]},
             {"key": "collisions", "title": "Collisions", "why": "Two keys, one bucket.",
-             "needs": ["hashing"], "match": ["collision"], "locations": []},
+             "parent": "", "needs": ["hashing"], "related": [], "match": ["collision"],
+             "locations": []},
             {"key": "collision-handling", "title": "Collisions", "why": "Duplicate.",
-             "needs": ["hashing"], "match": ["chaining"], "locations": []},
+             "parent": "", "needs": ["hashing"], "related": [], "match": ["chaining"],
+             "locations": []},
             {"key": "rings", "title": "Consistent hashing", "why": "Servers come and go.",
-             "needs": ["collisions"], "match": ["consistent hashing"], "locations": []},
+             "parent": "", "needs": ["collisions"], "related": [],
+             "match": ["consistent hashing"], "locations": []},
         ],
     }  # fmt: skip
     bad = json.loads(json.dumps(good))

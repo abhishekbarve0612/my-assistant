@@ -192,7 +192,8 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
-    # A learning map from his sources (maps/builder.py): topics in teaching order.
+    # A learning map from his sources, a goal or a missed question (maps/builder.py): topics
+    # in teaching order, nested under a parent as deep as the subject needs.
     "map_outline": _object(
         {
             "title": _text(200),
@@ -200,21 +201,41 @@ SCHEMAS: dict[str, dict] = {
             "nodes": {
                 "type": "array",
                 "minItems": 3,
-                "maxItems": 40,
+                "maxItems": 60,
+                "items": _object(
+                    {
+                        "key": _text(60),
+                        "title": _text(120),
+                        "why": _text(300),
+                        "parent": _text(60, 0),
+                        "needs": {"type": "array", "maxItems": 6, "items": _text(60)},
+                        "related": {"type": "array", "maxItems": 4, "items": _text(60)},
+                        "match": {"type": "array", "maxItems": 8, "items": _text(60)},
+                        "locations": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": _object({"source_id": _text(64), "location_id": _text(200)}),
+                        },
+                    }
+                ),
+            },
+        }
+    ),
+    # The next level under one topic of a map (maps/breakdown.py).
+    "map_expand": _object(
+        {
+            "children": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 12,
                 "items": _object(
                     {
                         "key": _text(60),
                         "title": _text(120),
                         "why": _text(300),
                         "needs": {"type": "array", "maxItems": 6, "items": _text(60)},
+                        "related": {"type": "array", "maxItems": 4, "items": _text(60)},
                         "match": {"type": "array", "maxItems": 8, "items": _text(60)},
-                        "locations": {
-                            "type": "array",
-                            "maxItems": 4,
-                            "items": _object(
-                                {"source_id": _text(64), "location_id": _text(200)}
-                            ),
-                        },
                     }
                 ),
             },
@@ -683,7 +704,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "study_guide": ("study_guide", "conversation", 4_000, "tutor", False),
     "guide_outline": ("guide_outline", "conversation", 1_500, "tutor", False),
     # A learning map's topics and prerequisites from his sources (maps/builder.py).
-    "map_outline": ("map_outline", "conversation", 6_000, "tutor", False),
+    "map_outline": ("map_outline", "conversation", 8_000, "tutor", False),
+    # The next level under one topic, when he asks to break it down (maps/breakdown.py).
+    "map_expand": ("map_expand", "conversation", 2_500, "tutor", False),
     "guide_section": ("guide_section", "conversation", 4_000, "tutor", False),
     "note_review": ("note_review", "conversation", 2_500, "tutor", False),
     "onboarding": ("onboarding", "conversation", 800, "mentor", True),
@@ -826,7 +849,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
-    job_skills {posting} (squashed); map_outline {locations: [(source_id, location_id)]}.
+    job_skills {posting} (squashed); map_outline {locations: [(source_id, location_id)]};
+    map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py).
     """
     problems: list[str] = []
     name = policy_.name
@@ -855,13 +879,23 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         from assistant.maps.seeds import check_graph
 
         allowed = {tuple(x) for x in inputs["locations"]}
+        keys = {n["key"] for n in data["nodes"]}
         for i, node in enumerate(data["nodes"]):
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,59}", node["key"]):
                 problems.append(f"nodes[{i}].key is not lowercase words joined by hyphens")
             for loc in node["locations"]:
                 if (loc["source_id"], loc["location_id"]) not in allowed:
                     problems.append(f"nodes[{i}] cites a section that was not given")
-        problems += check_graph([{"key": n["key"], "needs": n["needs"]} for n in data["nodes"]])
+            for other in node["related"]:
+                if other not in keys or other == node["key"]:
+                    problems.append(f"nodes[{i}] is related to {other}, not another topic")
+        problems += check_graph(
+            [{"key": n["key"], "needs": n["needs"], "parent": n["parent"]} for n in data["nodes"]]
+        )
+    elif name == "map_expand":
+        from assistant.maps.breakdown import expand_problems
+
+        problems += expand_problems(data, inputs)
     elif name == "recall":
         allowed = set(inputs["location_ids"])
         for i, item in enumerate(data["items"]):

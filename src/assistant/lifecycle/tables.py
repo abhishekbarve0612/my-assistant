@@ -35,7 +35,7 @@ OWNER_TABLES = {
     "debrief_settings", "ide_links", "ide_events", "ide_settings", "practice_sessions",
     "practice_wishes", "practice_drafts", "job_preps", "note_builds", "note_reads", "note_drafts",
     "interview_score_checks", "learning_maps", "map_nodes", "map_links", "learn_sessions",
-    "learn_checks", "daily_sessions",
+    "learn_checks", "daily_sessions", "map_breakdowns", "map_node_notes",
 }  # fmt: skip
 
 # Tables without an owner column, exported through their parent: (column, parent table).
@@ -46,6 +46,7 @@ CHILD_TABLES = {
     "interview_question_sources": ("question_id", "interview_questions"),
     "map_edges": ("map_id", "learning_maps"),
     "map_resources": ("node_id", "map_nodes"),
+    "map_related": ("map_id", "learning_maps"),
 }
 
 # Never exported. Backups (whole-database copies) still contain them.

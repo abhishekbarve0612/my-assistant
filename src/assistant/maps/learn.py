@@ -224,6 +224,12 @@ class LearnService:
                 )
                 + ". Read one with read_source before teaching from it."
             )
+        if node.get("notes"):
+            lines.append(
+                "Notes made for this topic: "
+                + "; ".join(f"{n['title']} (note_id {n['id']})" for n in node["notes"][:3])
+                + ". Teach in step with them; he may have read them."
+            )
         if session["notes"]:
             lines.append(
                 "Notes so far: " + "; ".join(f"{n['step']}: {n['note']}" for n in session["notes"])

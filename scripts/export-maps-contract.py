@@ -4,6 +4,7 @@ app's fake server (web/src/api/__fixtures__/maps-contract.json).
 Run from the project: uv run python scripts/export-maps-contract.py
 """
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -15,6 +16,8 @@ from fastapi.testclient import TestClient
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.clock import FrozenClock
+from assistant.jobs.handlers import HANDLERS
+from assistant.jobs.worker import run_once
 from assistant.sources.models import SourceInput
 
 H = {"X-Assistant-Request": "1"}
@@ -76,6 +79,51 @@ def record() -> str:
         f"/api/v1/map-nodes/{ids['indexing']}/learn", json={"request_id": "l1"}, headers=H
     ).json()
     listed = c.get(f"/api/v1/maps?workspace_id={ws}", headers=H).json()
+
+    # A topic broken down from the headings of his sources (no model), then a typed link.
+    s.sources.ingest(
+        ctx,
+        ws,
+        SourceInput(
+            "markdown",
+            "kafka.md",
+            b"# Kafka partitions\n\nA topic is split into partitions.\n\n"
+            b"# Kafka consumer groups\n\nEach partition goes to one consumer in a group.\n",
+        ),
+        "src2",
+    )
+    started = c.post(
+        f"/api/v1/map-nodes/{ids['queues']}/breakdown",
+        json={"instruction": "", "request_id": "d1"},
+        headers=H,
+    ).json()
+
+    async def drain():
+        while await run_once(s.jobs, HANDLERS, "export"):
+            pass
+
+    asyncio.run(drain())
+    breakdown = c.get(f"/api/v1/map-breakdowns/{started['id']}", headers=H).json()
+    c.post(f"/api/v1/map-breakdowns/{started['id']}/accept", json={"request_id": "d2"}, headers=H)
+    nested = c.get(f"/api/v1/maps/{made['id']}", headers=H).json()
+    child = next(n for n in nested["nodes"] if n["key"] == "kafka-consumer-groups")
+    nested_node = c.get(f"/api/v1/map-nodes/{child['id']}", headers=H).json()
+    note = s.library.apply(
+        ctx,
+        ws,
+        {
+            "type": "create_note",
+            "kind": "my_note",
+            "title": "Queue notes",
+            "markdown": "# Queues\nSee [[Caching]] and [[Kafka consumer groups]], and"
+            " [[Backpressure]]. Indexes help reads.",
+        },
+        s.library.tree(ctx, ws)["revision"],
+        "n1",
+    )
+    graph = c.get(f"/api/v1/workspaces/{ws}/graph", headers=H).json()
+    note_links = c.get(f"/api/v1/notes/{note.id}/links", headers=H).json()
+    estimate = c.get(f"/api/v1/map-nodes/{child['id']}/notes/estimate", headers=H).json()
     out = {
         "seeds": seeds,
         "list": listed,
@@ -83,6 +131,12 @@ def record() -> str:
         "node": node,
         "today_session": session,
         "learn": learn,
+        "breakdown": breakdown,
+        "nested_map": nested,
+        "nested_node": nested_node,
+        "graph": graph,
+        "note_links": note_links,
+        "topic_estimate": estimate,
     }
     text = json.dumps(out, indent=1, sort_keys=True)
     for real, fake in ((ws, "w1"),):

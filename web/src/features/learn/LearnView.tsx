@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, paths } from "../../router";
+import { Link, paths, useSearch } from "../../router";
 import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
 import { MapPanel } from "../maps/MapPanel";
@@ -9,8 +9,10 @@ import type { ShellData } from "../workspaces/WorkspaceShell";
 /** Optional native activity shortcuts; opening the page never starts learning work. */
 export function LearnView({ data }: { data: ShellData }) {
   const [chosen, setWorkspaceId] = useState("");
+  // A link to a topic (from a note or the graph) names its workspace and the topic to open.
+  const linked = new URLSearchParams(useSearch());
   // With a single workspace there is nothing to choose, so it is picked for you.
-  const workspaceId = chosen || (data.workspaces?.length === 1 ? data.workspaces[0].id : "");
+  const workspaceId = chosen || linked.get("workspace") || (data.workspaces?.length === 1 ? data.workspaces[0].id : "");
   const workspace = data.workspaces?.find((w) => w.id === workspaceId);
   const query = workspace ? new URLSearchParams({ workspace: workspace.id }).toString() : "";
   const activities = [
@@ -31,7 +33,7 @@ export function LearnView({ data }: { data: ShellData }) {
       {data.workspaces?.length === 0 && <p><Link to="/workspaces">Create a workspace</Link> to keep your learning work together.</p>}
       {workspace ? <p><Link className="button button-primary" to={paths.workspace(workspace.id)}>Open workspace conversation</Link></p> : <p className="muted">Choose a workspace to open an activity with the right learning context.</p>}
     </section>
-    {workspace && <MapPanel key={workspace.id} workspaceId={workspace.id} />}
+    {workspace && <MapPanel key={workspace.id} workspaceId={workspace.id} focusTopic={linked.get("workspace") === workspace.id ? linked.get("topic") : null} />}
     <section className="today-section" aria-label="Native learning activities"><h2>Choose how to practise</h2><div className="card-list">{activities.map((activity) => <article className="card" key={activity.title}><h3>{activity.title}</h3><p>{activity.description}</p>{activity.href ? <Link className="button button-outline" to={activity.href}>{activity.title}</Link> : <p className="muted">Choose a learning workspace above.</p>}</article>)}</div></section>
   </section>;
 }

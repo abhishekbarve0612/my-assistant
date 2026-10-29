@@ -2184,6 +2184,54 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # Maps from a goal (map-from-a-goal plan): topics nest under a parent as deep as the
+        # subject needs; topics anywhere in a map can be related; "Break this down" proposes
+        # the next level under one topic for his OK; notes made for a topic stay linked to it.
+        1210,
+        """
+        ALTER TABLE map_nodes ADD COLUMN parent_id TEXT REFERENCES map_nodes(id) ON DELETE CASCADE;
+        ALTER TABLE map_nodes ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX map_nodes_parent ON map_nodes (parent_id);
+        ALTER TABLE learning_maps ADD COLUMN made_from TEXT NOT NULL DEFAULT 'sources';
+        ALTER TABLE learning_maps ADD COLUMN instruction TEXT NOT NULL DEFAULT '';
+        CREATE TABLE map_related (
+            map_id TEXT NOT NULL REFERENCES learning_maps(id) ON DELETE CASCADE,
+            a_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            b_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            linked_by TEXT NOT NULL CHECK (linked_by IN ('model', 'match')),
+            PRIMARY KEY (a_id, b_id),
+            CHECK (a_id < b_id)
+        );
+        CREATE INDEX map_related_b ON map_related (b_id);
+        CREATE TABLE map_breakdowns (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            map_id TEXT NOT NULL REFERENCES learning_maps(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            instruction TEXT NOT NULL DEFAULT '',
+            job_id TEXT,
+            state TEXT NOT NULL CHECK (state IN (
+                'building', 'proposed', 'accepted', 'dismissed', 'failed'
+            )),
+            children_json TEXT NOT NULL DEFAULT '[]',
+            problem TEXT NOT NULL DEFAULT '',
+            request_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (owner_id, request_id)
+        );
+        CREATE INDEX map_breakdowns_node ON map_breakdowns (node_id, created_at);
+        CREATE TABLE map_node_notes (
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            node_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
+            note_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (node_id, note_id)
+        );
+        CREATE INDEX map_node_notes_note ON map_node_notes (note_id)
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

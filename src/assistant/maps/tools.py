@@ -1,5 +1,6 @@
 """learning_map: the assistant reads the workspace's maps, opens a topic before teaching it,
-proposes a map (from a starter map or built from his sources) that waits for his OK, and
+proposes a map (a starter map, or one built from his sources, a goal or a missed question)
+or the topics under one topic, each waiting for his OK, and
 turns Learn mode on in this thread when he asks. learn_step finishes Learn mode's current
 step (learn.py). Marking a topic solid or skipped stays his own action in the app."""
 
@@ -8,6 +9,15 @@ from __future__ import annotations
 from assistant.core.contracts import DomainError
 from assistant.maps.learn import OUTCOMES, STEPS
 from assistant.maps.seeds import catalogue
+
+
+def _titles(maps, ctx, map_id: str, ids: list[str]) -> list[tuple[str, str]]:
+    with maps.db.read() as conn:
+        rows = {
+            r["id"]: r["title"]
+            for r in conn.execute("SELECT id, title FROM map_nodes WHERE map_id = ?", (map_id,))
+        }
+    return [(i, rows[i]) for i in ids if i in rows]
 
 
 def map_tools(services) -> list:
@@ -39,6 +49,8 @@ def map_tools(services) -> list:
                             {
                                 "topic_id": n["id"],
                                 "title": n["title"],
+                                "level": n["depth"] + 1,
+                                **({"under": n["parent_id"]} if n["parent_id"] else {}),
                                 "status": n["status"],
                                 "evidence": n["evidence"]["words"],
                             }
@@ -57,6 +69,13 @@ def map_tools(services) -> list:
                 "title": node["title"],
                 "why": node["why"],
                 "status": node["status"],
+                "part_of": [p["title"] for p in node["path"]],
+                "under_it": [
+                    {"topic_id": c, "title": t}
+                    for c, t in _titles(maps, call.ctx, node["map_id"], node["children"])
+                ],
+                "related": [{"topic_id": r["id"], "title": r["title"]} for r in node["related"]],
+                "notes": [{"note_id": n["id"], "title": n["title"]} for n in node["notes"]],
                 "learner_summary": node["learner_summary"],
                 "resources": node["resources"],
                 "linked": node["linked"][:10],
@@ -74,13 +93,30 @@ def map_tools(services) -> list:
             }
         if action == "propose_built":
             subject = arguments.get("subject") or ""
+            made_from = arguments.get("made_from") or "sources"
             job = enqueue_build(
-                services.jobs, call.ctx, call.workspace_id, subject, call.request_id
-            )
+                services.jobs, call.ctx, call.workspace_id, subject, call.request_id,
+                made_from=made_from, instruction=arguments.get("instruction") or "",
+            )  # fmt: skip
+            where = {"sources": "from their sources", "goal": "from the goal",
+                     "question": "from what the question needs"}[made_from]  # fmt: skip
             return {
                 **job,
-                "note": "Being built in the background from their sources; it shows in the Map"
-                " page as a proposal in about a minute.",
+                "note": f"Being built in the background {where}; it shows on the Learn page"
+                " as a proposal in about a minute, nested as deep as the subject needs.",
+            }
+        if action == "break_down":
+            topic_id = arguments.get("topic_id") or ""
+            if not topic_id:
+                raise DomainError("invalid", "Give the topic_id from the overview.")
+            made = services.breakdowns.start(
+                call.ctx, topic_id, arguments.get("instruction") or "", call.request_id
+            )
+            return {
+                "breakdown_id": made["id"],
+                "state": made["state"],
+                "note": "The topics under it are being made; they wait on the topic in the"
+                " app for their OK.",
             }
         if action == "learn":
             topic_id = arguments.get("topic_id") or ""
@@ -116,10 +152,14 @@ def map_tools(services) -> list:
             description=(
                 "The workspace's learning maps: a subject's topics in teaching order with his"
                 " status and what the evidence says. action overview lists maps and topics;"
-                " topic opens one (resources, linked practice, and a learner summary to read"
-                " before teaching it); propose_starter proposes a starter map"
-                f" ({starters}); propose_built builds one from their sources about a subject."
-                " Proposals wait for their OK. learn turns on Learn mode for a topic in this"
+                " topic opens one (where it sits, what is under it, related topics, notes made"
+                " for it, resources, linked practice, and a learner summary to read before"
+                f" teaching it); propose_starter proposes a starter map ({starters});"
+                " propose_built builds one, made_from their sources about a subject, a goal in"
+                " their words (no sources needed), or a question they couldn't answer, nested"
+                " as deep as the subject needs, with their instruction on depth or focus;"
+                " break_down proposes the next level under one topic. Proposals wait for their"
+                " OK. learn turns on Learn mode for a topic in this"
                 " thread, only when they ask to be taught it step by step. Marking a topic is"
                 " theirs to do in the app."
             ),
@@ -128,11 +168,20 @@ def map_tools(services) -> list:
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["overview", "topic", "propose_starter", "propose_built", "learn"],
+                        "enum": [
+                            "overview",
+                            "topic",
+                            "propose_starter",
+                            "propose_built",
+                            "break_down",
+                            "learn",
+                        ],
                     },
                     "topic_id": {"type": "string"},
                     "starter": {"type": "string", "enum": [s["id"] for s in catalogue()]},
-                    "subject": {"type": "string", "maxLength": 200},
+                    "subject": {"type": "string", "maxLength": 1000},
+                    "made_from": {"type": "string", "enum": ["sources", "goal", "question"]},
+                    "instruction": {"type": "string", "maxLength": 500},
                 },
                 "required": ["action"],
                 "additionalProperties": False,
@@ -143,7 +192,8 @@ def map_tools(services) -> list:
                 "overview": "Looked at the learning map",
                 "topic": "Opened a topic on the map",
                 "propose_starter": "Proposed a starter map",
-                "propose_built": "Started building a map from your sources",
+                "propose_built": "Started building a map",
+                "break_down": "Asked for the topics under one",
                 "learn": "Turned on Learn mode",
             }.get(a.get("action", ""), "Used the learning map"),
         ),

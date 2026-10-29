@@ -348,8 +348,8 @@ def relink(conn: sqlite3.Connection, ctx: OwnerContext, clock: Clock, map_id: st
     owned = {
         (r["target_kind"], r["target_id"])
         for r in conn.execute(
-            "SELECT l.target_kind, l.target_id FROM map_links l JOIN map_nodes n ON n.id = l.node_id"
-            " WHERE n.map_id = ? AND l.linked_by = 'owner'",
+            "SELECT l.target_kind, l.target_id FROM map_links l"
+            " JOIN map_nodes n ON n.id = l.node_id WHERE n.map_id = ? AND l.linked_by = 'owner'",
             (map_id,),
         )
     }

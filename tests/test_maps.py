@@ -6,7 +6,6 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from v3_support import HEADERS, live, run_jobs
 
 from assistant.agent import jobs as agent_jobs
 from assistant.app import create_app
@@ -14,6 +13,7 @@ from assistant.config import Settings
 from assistant.core.contracts import DomainError
 from assistant.maps.seeds import check_graph, seeds, topological
 from assistant.sources.models import SourceInput
+from v3_support import HEADERS, live, run_jobs
 
 
 @pytest.fixture
@@ -52,9 +52,7 @@ def test_every_seed_is_a_valid_graph_in_teaching_order():
     assert topological([{"key": "b", "needs": ["a"]}, {"key": "a", "needs": []}]) == ["a", "b"]
 
 
-def test_a_seed_is_proposed_until_accepted_and_next_follows_prerequisites(
-    services, ctx, workspace
-):
+def test_a_seed_is_proposed_until_accepted_and_next_follows_prerequisites(services, ctx, workspace):
     maps = services.maps
     proposed = maps.adopt_seed(ctx, workspace, "dsa", "m1")
     assert proposed["state"] == "proposed" and proposed["origin"] == "seed"
@@ -226,6 +224,4 @@ def test_a_built_map_must_cite_sections_it_was_given(app, services, ctx, workspa
     from assistant.agent.policies import OutputRejected, check_output, policy
 
     with pytest.raises(OutputRejected):
-        check_output(
-            policy("map_outline"), bad, {"locations": [tuple(s) for s in sections]}
-        )
+        check_output(policy("map_outline"), bad, {"locations": [tuple(s) for s in sections]})

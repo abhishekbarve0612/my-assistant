@@ -34,8 +34,12 @@ def map_tools(services) -> list:
                         "state": m["state"],
                         "next": m["next"],
                         "topics": [
-                            {"topic_id": n["id"], "title": n["title"], "status": n["status"],
-                             "evidence": n["evidence"]["words"]}
+                            {
+                                "topic_id": n["id"],
+                                "title": n["title"],
+                                "status": n["status"],
+                                "evidence": n["evidence"]["words"],
+                            }
                             for n in full["nodes"]
                         ],  # fmt: skip
                     }

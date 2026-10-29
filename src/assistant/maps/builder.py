@@ -190,8 +190,7 @@ async def _run(job: Job, runtime: JobRuntime) -> dict:
     nodes = []
     for n in result.data["nodes"]:
         resources = [
-            _location(by_location[(loc["source_id"], loc["location_id"])])
-            for loc in n["locations"]
+            _location(by_location[(loc["source_id"], loc["location_id"])]) for loc in n["locations"]
         ]
         nodes.append(
             {

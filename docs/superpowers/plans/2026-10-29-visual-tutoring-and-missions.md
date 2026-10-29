@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** candidate for owner review, not implementation approval. Depends on A2–A4 in the adaptive-learning plan. No paid evaluations are authorized.
+**Status:** owner approved implementation, 29 October 2026. Depends on A2–A4 in the adaptive-learning plan. No paid evaluations are authorized.
 
 **Goal:** Add resumable step-by-step drawing and three learning missions whose interactions are rendered and evaluated locally where possible.
 
@@ -33,7 +33,7 @@
 
 Create `src/assistant/learning/boards/{__init__,models,service,routes}.py` and `src/assistant/learning/missions/{__init__,models,catalog,service,routes}.py`; put authored mission content in `missions/content/` as versioned JSON. Integrate via existing `app.py`, `features.py`, `agent/tools.py`, `maps/learn.py`, `learning/activities.py` and lifecycle registry. Add feature-local browser API, fake handlers and components in `web/src/features/learning/`.
 
-### B1. Validated scene and persisted teaching board
+### Task 1: B1. Validated scene and persisted teaching board
 
 **Files:** New board package and `tests/test_teaching_boards.py`; modify migrations, lifecycle registry and deletion hooks.
 
@@ -47,7 +47,7 @@ Store board ID, owner/workspace/thread/topic, immutable private scene, current s
 - [ ] Run focused tests and `tests/test_data_lifecycle.py`, including export/restore and temporary deleted-support data.
 - [ ] Review and commit the board service.
 
-### B2. Accessible local board rendering and lesson integration
+### Task 2: B2. Accessible local board rendering and lesson integration
 
 **Files:** Create `web/src/api/teachingBoards.ts`, `api/fakeTeachingBoards.ts`, `features/learning/TeachingBoard.tsx`, `TeachingBoardText.tsx`, `TeachingBoard.test.tsx`; modify activity panel, conversation integration, `agent/tools.py`, board routes, contract exporter from A6 and DESIGN.md.
 
@@ -59,7 +59,7 @@ Store board ID, owner/workspace/thread/topic, immutable private scene, current s
 - [ ] Capture real backend fixtures; run typecheck, focused UI/API parity tests and `tests/test_teaching_boards.py`. Browser-check 360/768/1440 widths, keyboard and two themes with opposite modes; run token checks for all themes.
 - [ ] Commit board integration and evidence of local stepping cost (zero dispatched model calls).
 
-### B3. Reviewed mission catalog and deterministic run engine
+### Task 3: B3. Reviewed mission catalog and deterministic run engine
 
 **Files:** New mission package/content, `tests/test_learning_missions.py`, `tests/fixtures/companion/mission_review.json`; modify migrations, lifecycle, A2 exposure identity and A3 ActivityService integration.
 
@@ -73,7 +73,7 @@ Initial catalog IDs: `service-investigation`, `design-under-constraints`, `chall
 - [ ] Run focused tests plus `tests/test_labs.py tests/test_learning_activity_evidence.py tests/test_data_lifecycle.py`. Add one test for delayed repeat of an exposed variant remaining assisted/known rather than independent.
 - [ ] Independent content/code review, then commit mission engine and reviewed initial catalog.
 
-### B4. Mission UI and guided-learning entry points
+### Task 4: B4. Mission UI and guided-learning entry points
 
 **Files:** Create `web/src/api/learningMissions.ts`, `api/fakeLearningMissions.ts`, `features/learning/MissionPanel.tsx`, `MissionPanel.test.tsx`; add mission routes, app/service composition and existing practice grouped tools. Modify `features/maps/MapPanel.tsx`, activity panel and contract exporter/fixtures.
 
@@ -84,7 +84,7 @@ Initial catalog IDs: `service-investigation`, `design-under-constraints`, `chall
 - [ ] Add real-backend/fake parity, run typecheck and focused Vitest/backend tool tests, then browser-check every mission at phone and desktop widths including reload midway.
 - [ ] Commit mission UI and integration.
 
-### B5. Verify usefulness and operating cost
+### Task 5: B5. Verify usefulness and operating cost
 
 **Files:** Create `tests/test_visual_learning_flow.py`, `docs/release/2026-10-29-companion-visual-evidence.md`; extend frozen companion evaluation observations without rewriting their prompts.
 

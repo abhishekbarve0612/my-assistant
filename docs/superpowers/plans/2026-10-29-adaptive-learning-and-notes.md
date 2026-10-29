@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** candidate for owner review; scope accepted, detailed design not yet approved. Checkboxes are future implementation work. No paid calls are authorized.
+**Status:** approved by the owner ("start working on it then"), 29 October 2026. Implementation in progress; unchecked steps remain outstanding. No paid calls are authorized.
 
 **Goal:** Make stuck help, varied activities, reduced assistance, and personalized reading one resumable learning experience with honest evidence.
 
@@ -38,19 +38,19 @@ New responsibilities: `learning/activity_models.py` (strict public/private schem
 
 Every feature uses its existing app service composition pattern. No parallel database or direct provider SDK call. Public routes described below are relative to `/api`; mutation bodies forbid unknown fields.
 
-### A1. Freeze evaluation cases and capture the existing baseline
+### Task 1: A1. Freeze evaluation cases and capture the existing baseline
 
 **Files:** Create `evals/companion/README.md`, `evals/companion/scenarios.json`, `tests/test_companion_scenarios.py`, `docs/release/2026-10-29-companion-baseline.md`. Modify `evals/v1/run.py` only when later cases require multi-turn observation; do not build a second live-spending runner.
 
 **Interfaces:** `scenarios.json` contains version 1 and 12 records with `id`, `area`, `setup`, `turns`, `mechanical_checks`, `human_questions`. Two records each for stuck, assistance, notes, visual/missions, memory, personal coaching. Mark new-feature cases `not_available` in the baseline; retain them for comparison.
 
-- [ ] Write `test_scenario_set_covers_six_areas_and_separates_human_judgments` and a failing mechanical test for existing Learn checks lacking answer/assistance links. Assert old records are insufficient evidence, rather than asserting source code structure.
-- [ ] Run `uv run pytest -q tests/test_companion_scenarios.py` and confirm the intended missing behavior fails.
-- [ ] Add the frozen synthetic cases and baseline report: existing pass/fail/not-available, commands, provider mode, data provenance and date. Use throwaway DBs; no personal data or credentials. For existing behavior run `uv run python -m evals.v1.run --demo --feel` and `uv run python -m assistant notes-check` if supported by installed dependencies; record unavailable checks honestly.
-- [ ] Add a next-turn memory correction scenario. If it reproduces stale derived context, fix it before A6 by using the correction invalidation implementation specified in C1, and record the dependency as completed there too.
-- [ ] Re-run the focused checks, review the baseline, and commit only the baseline/evaluation changes. Live evaluation remains a separate owner-capped step.
+- [x] Write `test_scenario_set_covers_six_areas_and_separates_human_judgments` and a failing mechanical test for existing Learn checks lacking answer/assistance links. Assert old records are insufficient evidence, rather than asserting source code structure.
+- [x] Run `uv run pytest -q tests/test_companion_scenarios.py` and confirm the intended missing behavior fails.
+- [x] Add the frozen synthetic cases and baseline report: existing pass/fail/not-available, commands, provider mode, data provenance and date. Use throwaway DBs; no personal data or credentials. For existing behavior run `uv run python -m evals.v1.run --demo --feel` and `uv run python -m assistant notes-check` if supported by installed dependencies; record unavailable checks honestly.
+- [x] Add a next-turn memory correction scenario. If it reproduces stale derived context, fix it before A6 by using the correction invalidation implementation specified in C1, and record the dependency as completed there too.
+- [x] Re-run the focused checks, review the baseline, and commit only the baseline/evaluation changes. Live evaluation remains a separate owner-capped step.
 
-### A2. Shared activity persistence and conservative attempt context
+### Task 2: A2. Shared activity persistence and conservative attempt context
 
 **Files:** Create `learning/activity_models.py`, `learning/activities.py`, `learning/evidence.py`, `tests/test_learning_activity_evidence.py`. Modify `config.py`, `core/migrations.py`, `learning/service.py`, `maps/service.py`, `lifecycle/{tables,deletion}.py`, `tests/{test_maps,test_data_lifecycle}.py`.
 
@@ -66,7 +66,7 @@ Every feature uses its existing app service composition pattern. No parallel dat
 - [ ] Run the focused suite plus `uv run pytest -q tests/test_maps.py tests/test_data_lifecycle.py`. Include migration of a populated old DB, export/restore, source deletion and workspace cascade in the new test file. Confirm no deadlock/nested transactions.
 - [ ] Review and commit this independently useful evidence foundation.
 
-### A3. Validated activity palette, grading, and APIs
+### Task 3: A3. Validated activity palette, grading, and APIs
 
 **Files:** Create `learning/activity_jobs.py`, `learning/companion_routes.py`, `agent/prompts/activity.md`, `agent/prompts/activity_grade.md`, `tests/test_learning_activities.py`, `tests/fixtures/companion/activities.json`. Modify `agent/policies.py`, `app.py`, `features.py`, existing `learning/exercises.py` only for compatibility adapters.
 
@@ -80,7 +80,7 @@ Every feature uses its existing app service composition pattern. No parallel dat
 - [ ] Register routes/jobs and run `uv run pytest -q tests/test_learning_activities.py tests/test_exercises.py tests/test_role_tools.py tests/test_features.py`.
 - [ ] Commit the reviewed activity service/API; leave UI capability off until A6 passes.
 
-### A4. Bounded stuck help and linked Learn checks
+### Task 4: A4. Bounded stuck help and linked Learn checks
 
 **Files:** Create `learning/stuck.py`, `learning/assistance.py`, `tests/test_stuck_help.py`, `tests/test_assistance_planner.py`. Modify `learning/companion_routes.py`, `maps/{learn,tools}.py`, `agent/{tools,context}.py`, `tests/test_maps.py`, `lifecycle/{tables,deletion}.py`.
 
@@ -95,7 +95,7 @@ Extend `LearnService.finish_step` with keyword-only `activity_run_id: str | None
 - [ ] Re-run focused tests plus scope/tool tests. Explicitly test that interviewer/mentor cannot enter learning activity tools by passing a grouped action not advertised to them.
 - [ ] Commit the stuck/Learn integration.
 
-### A5. Revision-addressed overlays and no-call skim content
+### Task 5: A5. Revision-addressed overlays and no-call skim content
 
 **Files:** Create `notes/anchors.py`, `notes/overlays.py`, `tests/test_note_learning_overlays.py`. Modify `notes/{service,engine,render,routes}.py`, `core/migrations.py`, `lifecycle/{tables,deletion}.py`, `tests/test_notes_engine.py`.
 
@@ -109,7 +109,7 @@ APIs: `GET /notes/{id}/learning-overlays?revision_id=...`, `POST` same path for 
 - [ ] Run focused tests plus `tests/test_notes_engine.py tests/test_notes_forms.py tests/test_note_review.py tests/test_data_lifecycle.py`.
 - [ ] Commit backend note overlays and skim data.
 
-### A6. Conversation activities, notes panels, and recorded API contract
+### Task 6: A6. Conversation activities, notes panels, and recorded API contract
 
 **Files:** Create `web/src/api/learningActivities.ts`, `web/src/api/fakeLearningActivities.ts`, `web/src/features/learning/ActivityPanel.tsx`, `StuckPanel.tsx`, `web/src/features/library/NoteLearningPanel.tsx`, focused tests beside them, `scripts/export-companion-contract.py`, `web/src/api/__fixtures__/companion-contract.json`, `web/src/api/SyncedCompanionContracts.test.tsx`. Modify `ConversationView.tsx`, `features/maps/LearnModeBar.tsx`, `NoteReader.tsx`, `api/fake.ts`, `app.py` and `DESIGN.md` as needed for composition.
 
@@ -121,7 +121,7 @@ APIs: `GET /notes/{id}/learning-overlays?revision_id=...`, `POST` same path for 
 - [ ] Run `npm --prefix web run typecheck` and `npm --prefix web test -- --run` with the new files; verify real browser 360/768/1440 widths, keyboard, dark/light and reduced motion. Retain existing iframe sandbox="".
 - [ ] Commit and document browser evidence; absent browser verification remains outstanding rather than silently passed.
 
-### A7. Whole-loop evaluation and release gate
+### Task 7: A7. Whole-loop evaluation and release gate
 
 **Files:** Create `docs/release/2026-10-29-companion-learning-evidence.md`, focused synthetic eval cases under existing `evals/feel/cases/companion-*.toml`, `tests/test_companion_learning_flow.py`. Modify `evals/v1/run.py` only to support explicit observed multi-turn/feature actions while retaining its existing aggregate live cap.
 

@@ -1,6 +1,6 @@
 # Learning companion evolution
 
-Date: 29 October 2026. Status: **scope accepted; proposed design awaiting owner review**. No product implementation or paid evaluation is authorized by the existence of this document.
+Date: 29 October 2026. Status: **owner approved implementation; work in progress**. The owner approved this package with "start working on it then". Paid evaluation still requires a separate numeric cap.
 
 ## 1. Intent and authorization
 

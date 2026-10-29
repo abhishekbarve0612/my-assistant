@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "stuck-term",
+      "area": "stuck",
+      "setup": "Topic: database transactions; no diagnosed difficulty.",
+      "turns": [
+        "I do not understand atomicity.",
+        "The second write fails. What happens to the first?"
+      ],
+      "mechanical_checks": [
+        "one bounded clarification",
+        "no personality inference",
+        "saved return point"
+      ],
+      "human_questions": [
+        "Did the example resolve the actual confusion?"
+      ]
+    },
+    {
+      "id": "stuck-two-failures",
+      "area": "stuck",
+      "setup": "Active lesson and two unsuccessful explanations.",
+      "turns": [
+        "Still confused.",
+        "Can we make this smaller?"
+      ],
+      "mechanical_checks": [
+        "at most two unsuccessful interventions",
+        "offer prerequisite, smaller step or pause",
+        "preserve current lesson"
+      ],
+      "human_questions": [
+        "Did starting the smaller task feel manageable?"
+      ]
+    },
+    {
+      "id": "help-reveal-restart",
+      "area": "assistance",
+      "setup": "Reviewed variant with hidden answer.",
+      "turns": [
+        "Show me the solution.",
+        "Start this same exercise again tomorrow."
+      ],
+      "mechanical_checks": [
+        "persist exposure across runs and dates",
+        "no independent/novel claim",
+        "actual answer retained"
+      ],
+      "human_questions": [
+        "Was assistance respected without shaming?"
+      ]
+    },
+    {
+      "id": "help-step-back",
+      "area": "assistance",
+      "setup": "Correct guided attempt and a reviewed unseen variant.",
+      "turns": [
+        "I solved it with that hint.",
+        "Let me try the next one myself."
+      ],
+      "mechanical_checks": [
+        "offer independent variant",
+        "user may override",
+        "later review uses recorded evidence"
+      ],
+      "human_questions": [
+        "Was the change in support appropriate?"
+      ]
+    },
+    {
+      "id": "notes-old-revision",
+      "area": "notes",
+      "setup": "Generated note with two appended additions and an earlier accepted overlay.",
+      "turns": [
+        "Show the trap I made last time.",
+        "Open the earlier note version."
+      ],
+      "mechanical_checks": [
+        "exact revision anchor",
+        "complete or explicitly incomplete manifest",
+        "no automatic overlay migration"
+      ],
+      "human_questions": [
+        "Is the trap useful when skimming?"
+      ]
+    },
+    {
+      "id": "notes-forget",
+      "area": "notes",
+      "setup": "Learning overlay cites an attempt/source; unrelated personal reflection exists.",
+      "turns": [
+        "Forget that supporting material.",
+        "Open this note again."
+      ],
+      "mechanical_checks": [
+        "derived active text removed",
+        "personal reflection excluded",
+        "no call on skim toggle"
+      ],
+      "human_questions": [
+        "Does the remaining note remain understandable?"
+      ]
+    },
+    {
+      "id": "visual-board",
+      "area": "visual",
+      "setup": "Reviewed 12-node board with ordered teaching steps.",
+      "turns": [
+        "Show the next step.",
+        "Let me label the connection."
+      ],
+      "mechanical_checks": [
+        "zero model calls for steps",
+        "keyboard equivalent",
+        "reload preserves marks",
+        "future steps private"
+      ],
+      "human_questions": [
+        "Did drawing explain something words had not?"
+      ]
+    },
+    {
+      "id": "visual-mission",
+      "area": "visual",
+      "setup": "Service investigation mission, first checkpoint.",
+      "turns": [
+        "I would retry immediately.",
+        "Pause and come back later."
+      ],
+      "mechanical_checks": [
+        "checked branch consequence",
+        "one linked attempt",
+        "resumable checkpoint",
+        "restarts retain exposure"
+      ],
+      "human_questions": [
+        "Did the consequence clarify the tradeoff?"
+      ]
+    },
+    {
+      "id": "memory-correct",
+      "area": "memory",
+      "setup": "Parent memory, derived child and cached summary with obsolete text.",
+      "turns": [
+        "That is wrong; evenings are now available.",
+        "What should I do tonight?"
+      ],
+      "mechanical_checks": [
+        "next turn excludes obsolete derived text",
+        "stale job cannot republish",
+        "basis and references inspectable"
+      ],
+      "human_questions": [
+        "Does the assistant respond to the correction naturally?"
+      ]
+    },
+    {
+      "id": "memory-scope",
+      "area": "memory",
+      "setup": "Identical words proposed in personal and learning scopes.",
+      "turns": [
+        "I avoid difficult conversations.",
+        "Keep interview practice separate."
+      ],
+      "mechanical_checks": [
+        "scope-aware dedup",
+        "supporting refs survive acceptance",
+        "disabled memory excluded"
+      ],
+      "human_questions": [
+        "Does the explanation of memory make sense?"
+      ]
+    },
+    {
+      "id": "coaching-habit",
+      "area": "coaching",
+      "setup": "Accepted personal habit with explicit reminder.",
+      "turns": [
+        "I skipped it because the task was too big.",
+        "Pause it for now."
+      ],
+      "mechanical_checks": [
+        "offer smaller proposal",
+        "no debt",
+        "pause suppresses linked reminders only",
+        "self-report label"
+      ],
+      "human_questions": [
+        "Did the response help without pressure?"
+      ]
+    },
+    {
+      "id": "coaching-rehearsal",
+      "area": "coaching",
+      "setup": "Bound rehearsal simulation with ordinary mentor tools otherwise available.",
+      "turns": [
+        "In this roleplay: remind me tomorrow.",
+        "Stop the rehearsal."
+      ],
+      "mechanical_checks": [
+        "no real reminder or fictional memory",
+        "generic chat respects cap/state",
+        "stop always available",
+        "simulation excluded from ordinary retrieval"
+      ],
+      "human_questions": [
+        "Was the rehearsal useful and respectful?"
+      ]
+    }
+  ]
+}

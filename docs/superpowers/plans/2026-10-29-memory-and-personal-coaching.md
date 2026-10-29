@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** candidate for owner review, not permission to execute. Seven directions are accepted; detailed design/defaults await review. No paid calls are authorized.
+**Status:** owner approved implementation, 29 October 2026. Unchecked tasks remain outstanding. No paid calls are authorized.
 
 **Goal:** Make the assistant's memory explainable and correctable, then add chosen habit experiments and useful communication rehearsals in Me.
 
@@ -34,7 +34,7 @@
 
 Reuse `continuity/{memory,service,routes}.py`, `agent/{context,everyday}.py`, `mentor/{service,routes}.py`, personal workspaces, existing conversations and reminders. Create `mentor/{habits,habit_models,rehearsals,rehearsal_models,coaching_routes}.py`. Frontend memory CRUD already exists in `features/settings/OwnerControls.tsx`; proposal UI is `features/memory/MemoryProposals.tsx`. Extend these rather than rebuilding them. Coaching components belong under `features/me/`, with entry points from Me and Talk.
 
-### C1. Memory basis, scope-aware confirmation, and next-turn invalidation
+### Task 1: C1. Memory basis, scope-aware confirmation, and next-turn invalidation
 
 **Files:** Modify `continuity/{memory,service,routes}.py`, `agent/{context,everyday}.py`, `conversations/summaries.py`, `core/migrations.py`, `lifecycle/{tables,deletion}.py`, `web/src/api/contracts.ts`, `tests/{test_continuity,test_data_lifecycle}.py`. Create `tests/test_memory_basis.py` and `tests/test_memory_correction_context.py`.
 
@@ -51,7 +51,7 @@ Duplicate identity is `(owner, workspace-or-global, personal, kind, normalized_t
 - [ ] Run focused tests plus existing continuity, personal-scope and lifecycle tests. Confirm correction/forget behavior through the API and actual ContextPacker, not just database state.
 - [ ] Commit this foundation. If A1 reproduced this failure earlier, ship C1 before A6 and mark this task complete with its evidence.
 
-### C2. Cue-based habit experiments and check-ins
+### Task 2: C2. Cue-based habit experiments and check-ins
 
 **Files:** Create `mentor/habits.py`, `mentor/habit_models.py`, `mentor/coaching_routes.py`, `tests/test_habit_experiments.py`; modify app composition, migrations, lifecycle, `mentor/service.py` and personal context rendering only as needed.
 
@@ -65,7 +65,7 @@ API: `POST/GET /me/habits`, `GET /me/habits/{id}`, `POST /me/habits/{id}/decisio
 - [ ] Integrate existing stop/pain/illness behavior and personal-only context, and test an unrelated learning turn receives none of this text. All check-ins remain self-report.
 - [ ] Run focused tests plus `tests/test_mentor.py tests/test_personal_space.py tests/test_data_lifecycle.py`, then review and commit.
 
-### C3. Bounded communication rehearsals on the existing conversation pathway
+### Task 3: C3. Bounded communication rehearsals on the existing conversation pathway
 
 **Files:** Create `mentor/rehearsals.py`, `mentor/rehearsal_models.py`, `agent/prompts/rehearsal.md`, `agent/prompts/rehearsal_debrief.md`, `tests/test_communication_rehearsals.py`. Modify coaching routes, `conversations/{service,summaries}.py`, `agent/{tools,context,everyday}.py`, continuity extraction/retrieval paths, app/features composition, existing conversation policy integration and lifecycle registry.
 
@@ -79,7 +79,7 @@ API: `POST/GET /me/rehearsals`, `GET /me/rehearsals/{id}`, `POST /me/rehearsals/
 - [ ] Run focused conversation/mentor/lifecycle tests and scripted scope/tool checks; verify stop doesn't require waiting for paid feedback or finishing the exercise, ordinary chat cannot bypass segment limits, and a later mentor search cannot treat fictional transcript statements as facts.
 - [ ] Review and commit rehearsal backend.
 
-### C4. Extend existing memory controls and Me/Talk coaching entry points
+### Task 4: C4. Extend existing memory controls and Me/Talk coaching entry points
 
 **Files:** Create `web/src/api/personalCoaching.ts`, `api/fakePersonalCoaching.ts`, `features/me/HabitExperiments.tsx`, `CommunicationRehearsal.tsx` and focused tests. Modify `features/settings/OwnerControls.tsx`, `features/memory/MemoryProposals.tsx`, `features/me/{MeView,ChatView}.tsx`, existing API memory types, fake routing, contract exporter/fixture from A6 and DESIGN.md.
 
@@ -91,7 +91,7 @@ API: `POST/GET /me/rehearsals`, `GET /me/rehearsals/{id}`, `POST /me/rehearsals/
 - [ ] Export real-backend fixtures, test fake parity, typecheck, and browser-check 360/768/1440 widths, keyboard focus return, themes and reload during pending reply.
 - [ ] Commit UI and contract evidence.
 
-### C5. Personal companion acceptance and whole-app regression review
+### Task 5: C5. Personal companion acceptance and whole-app regression review
 
 **Files:** Create `tests/test_personal_coaching_flow.py`, `docs/release/2026-10-29-companion-personal-evidence.md`; extend frozen companion observations and existing feel cases.
 

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from assistant.config import Settings
 from assistant.core.clock import FrozenClock
 from assistant.core.contracts import OwnerContext
 from assistant.core.db import Database
@@ -11,6 +12,9 @@ from assistant.library.blobs import BlobStore
 
 # Tests never reach a local Ollama; embedding tests pass a fake embedder.
 os.environ.setdefault("ASSISTANT_EMBEDDINGS_MODEL", "off")
+# A developer's phone host, provider keys and live mode are not test configuration.
+# Explicit _env_file arguments in settings-specific tests still work.
+Settings.model_config["env_file"] = None
 
 
 @pytest.fixture

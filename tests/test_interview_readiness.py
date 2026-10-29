@@ -210,3 +210,25 @@ def test_a_question_can_be_retried_on_purpose(services, ctx, workspace, question
         ctx, workspace, kind="dsa", question_ids=[questions[2]], request_id="r1"
     )
     assert session["question"]["id"] == questions[2] and session["question_count"] == 1
+
+
+def test_the_judge_is_unchecked_until_he_scores_enough_himself(
+    app, services, ctx, workspace, questions
+):
+    """Whole-app plan R8: blind checks of the judge's scores, and the agreement summary."""
+    readiness = services.interview_readiness
+    assert readiness.calibration(ctx)["checked"] == 0
+    scored_session(app, services, ctx, workspace, "dsa", dsa(3, 3, 3, 3, 3), n=1)
+    scored_session(app, services, ctx, workspace, "dsa", dsa(3, 3, 3, 3, 3), n=2)
+    first = readiness.to_check(ctx, limit=3)
+    assert len(first) == 3 and "score" not in first[0] and first[0]["your_words"] == "q"
+    assert first[0]["anchors"]["1"] == "missing or wrong"
+    ids = [c["score_id"] for c in readiness.to_check(ctx, limit=50)]
+    assert len(ids) == 10
+    for n, score_id in enumerate(ids):
+        readiness.check(ctx, score_id, 3 if n < 8 else 1, f"c{n}")
+    summary = readiness.calibration(ctx)
+    assert (summary["checked"], summary["exact"], summary["within_one"]) == (10, 8, 8)
+    assert summary["calibrated"] is True and summary["lean"] == 0.4
+    assert readiness.to_check(ctx) == []
+    assert services.interview_readiness.overview(ctx)["calibration"]["calibrated"] is True

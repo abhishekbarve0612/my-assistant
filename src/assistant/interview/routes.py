@@ -205,6 +205,23 @@ def get_readiness(ctx: Owner, request: Request) -> dict:
     return readiness(request).overview(ctx)
 
 
+class ScoreCheck(BaseModel):
+    score: int = Field(ge=1, le=4)
+    request_id: str = RequestId
+
+
+@router.get("/calibration")
+def get_calibration(ctx: Owner, request: Request, limit: int = 10) -> dict:
+    """The judge's agreement with his own scores, and scores he could check next (blind)."""
+    r = readiness(request)
+    return {**r.calibration(ctx), "to_check": r.to_check(ctx, limit)}
+
+
+@router.post("/scores/{score_id}/check")
+def check_score(score_id: str, body: ScoreCheck, ctx: Owner, request: Request) -> dict:
+    return readiness(request).check(ctx, score_id, body.score, body.request_id)
+
+
 @router.post("/suggestions/accept", status_code=201)
 def accept_suggestion(body: AcceptSuggestion, ctx: Owner, request: Request) -> dict:
     return readiness(request).accept(ctx, body.review_id, body.goal_id, body.request_id)

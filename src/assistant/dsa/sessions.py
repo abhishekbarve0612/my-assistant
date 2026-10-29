@@ -20,6 +20,7 @@ import json
 import sqlite3
 import uuid
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from assistant.agent.policies import squash
 from assistant.continuity import refs
@@ -31,6 +32,7 @@ from assistant.core.receipts import apply_once
 from assistant.dsa.budget import render
 from assistant.dsa.problems import ProblemService, current_brief, problem_json
 from assistant.jobs.service import JobService
+from assistant.learning import fsrs
 
 RECAP_JOB = "dsa.recap"
 MODES = ("tutor", "interview")
@@ -77,7 +79,9 @@ VERDICTS = ("sound", "shaky", "wrong")
 MARK = {"sound": "good", "shaky": "shaky", "wrong": "wrong"}
 OWNER_VERDICTS = ("accepted", "wrong_answer", "time_limit", "runtime_error", "not_submitted")
 CASE_RESULTS = ("failed", "passed", "not_tried")
-REVISIT_DAYS = (3, 10, 30)
+REVISIT_DAYS = (3, 10, 30)  # the first gap after needing help; the rest come from FSRS
+DONE_AFTER_DAYS = 60
+MAX_REVISIT_DAYS = 120
 LEVEL = {"Easy": "basic", "Medium": "intermediate", "Hard": "advanced"}
 TIMEBOX = {"Easy": 25, "Medium": 40, "Hard": 55}
 MAX_NOTE = 4_000
@@ -1126,7 +1130,9 @@ def habit_patterns(
 
 def schedule_revisit(conn: sqlite3.Connection, ctx: OwnerContext, row: sqlite3.Row, today: date):
     """Needed real help (a pointer or more, a flag, a wrong judgement): due again in 3 days.
-    Solved without it while a re-solve was waiting: the next interval, then done."""
+    Solved while a re-solve was waiting: the next gap comes from the FSRS memory model over
+    every finished session of the problem (needed help is a lapse, any hint is hard, clean is
+    good), and once that gap reaches DONE_AFTER_DAYS the problem counts as solid."""
     needed = help_used(_events(conn, row["id"]))["needed_help"]
     now = stamp(datetime.combine(today, datetime.min.time()))
     current = conn.execute(
@@ -1137,29 +1143,55 @@ def schedule_revisit(conn: sqlite3.Connection, ctx: OwnerContext, row: sqlite3.R
         due = (today + timedelta(days=REVISIT_DAYS[0])).isoformat()
         conn.execute(
             "INSERT INTO dsa_revisits (id, owner_id, problem_id, workspace_id, stage, due_on,"
-            " state, last_session_id, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 0, ?, 'active', ?, ?, ?)"
+            " state, last_session_id, created_at, updated_at, interval_days)"
+            " VALUES (?, ?, ?, ?, 0, ?, 'active', ?, ?, ?, ?)"
             " ON CONFLICT (owner_id, problem_id) DO UPDATE SET stage = 0, due_on = excluded.due_on,"
             " state = 'active', last_session_id = excluded.last_session_id,"
-            " workspace_id = excluded.workspace_id, updated_at = excluded.updated_at",
+            " workspace_id = excluded.workspace_id, updated_at = excluded.updated_at,"
+            " interval_days = excluded.interval_days",
             (uuid.uuid4().hex, ctx.owner_id, row["problem_id"], row["workspace_id"], due,
-             row["id"], now, now),
+             row["id"], now, now, REVISIT_DAYS[0]),
         )  # fmt: skip
     elif current is not None and current["state"] == "active":
-        stage = current["stage"] + 1
-        if stage >= len(REVISIT_DAYS):
+        memory = fsrs.replay(_solve_history(conn, ctx, row, today))
+        # Never sooner than the first gap: re-solving within days recalls the code, not the idea.
+        gap = max(REVISIT_DAYS[0], fsrs.interval(memory, MAX_REVISIT_DAYS))
+        if gap >= DONE_AFTER_DAYS:
             conn.execute(
                 "UPDATE dsa_revisits SET state = 'done', last_session_id = ?, updated_at = ?"
                 " WHERE id = ?",
                 (row["id"], now, current["id"]),
             )
         else:
-            due = (today + timedelta(days=REVISIT_DAYS[stage])).isoformat()
             conn.execute(
-                "UPDATE dsa_revisits SET stage = ?, due_on = ?, last_session_id = ?,"
-                " updated_at = ? WHERE id = ?",
-                (stage, due, row["id"], now, current["id"]),
+                "UPDATE dsa_revisits SET stage = stage + 1, due_on = ?, interval_days = ?,"
+                " last_session_id = ?, updated_at = ? WHERE id = ?",
+                ((today + timedelta(days=gap)).isoformat(), gap, row["id"], now, current["id"]),
             )
+
+
+def _solve_history(
+    conn: sqlite3.Connection, ctx: OwnerContext, row: sqlite3.Row, today: date
+) -> list[tuple[date, int]]:
+    """Every finished session of this problem as (local day, FSRS grade), oldest first; the
+    session just ended counts as today."""
+    zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[0]
+    sessions = conn.execute(
+        "SELECT id, ended_at FROM dsa_sessions WHERE owner_id = ? AND problem_id = ?"
+        " AND (state = 'ended' OR id = ?) ORDER BY COALESCE(ended_at, created_at), id",
+        (ctx.owner_id, row["problem_id"], row["id"]),
+    ).fetchall()
+    history = []
+    for s in sessions:
+        used = help_used(_events(conn, s["id"]))
+        g = fsrs.AGAIN if used["needed_help"] else fsrs.HARD if used["hints"] else fsrs.GOOD
+        day = (
+            today
+            if s["id"] == row["id"] or not s["ended_at"]
+            else datetime.fromisoformat(s["ended_at"]).astimezone(ZoneInfo(zone)).date()
+        )
+        history.append((day, g))
+    return history
 
 
 def revisits_due(conn: sqlite3.Connection, ctx: OwnerContext, today: date, limit: int = 1) -> list:
@@ -1177,7 +1209,7 @@ def revisits_due(conn: sqlite3.Connection, ctx: OwnerContext, today: date, limit
             "label": f"{r['number']}. {r['title']}" if r["number"] else r["title"],
             "difficulty": r["difficulty"],
             "due_on": r["due_on"],
-            "interval_days": REVISIT_DAYS[r["stage"]],
+            "interval_days": r["interval_days"] or REVISIT_DAYS[min(r["stage"], 2)],
             "text": "Solve it again from scratch, without looking at your last attempt.",
         }
         for r in rows

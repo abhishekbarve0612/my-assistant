@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
@@ -21,6 +22,7 @@ from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.interview.bank import QuestionBank
 from assistant.interview.extract import KINDS, LEVELS
+from assistant.learning import fsrs
 
 MODES = ("interviewer", "practice", "retrospective")
 HINT_POLICIES = ("none", "on_request", "guided")
@@ -154,20 +156,52 @@ class InterviewSessions:
         topic: str | None,
         include_pending: bool,
     ) -> list[str]:
-        """Questions never asked first, then the ones asked longest ago; ties by bank order."""
+        """Which questions to ask (whole-app plan R8): weak and fading ones first.
+
+        Each question asked before has an FSRS memory from its scored reviews (the lowest
+        undisputed score of a review: 1 again, 2 hard, 3 good, 4 easy); one asked but never
+        scored counts as a hard answer on the day it was asked. The order is: questions
+        whose chance of a good answer has fallen below 90% (lowest first), then questions
+        never asked (bank order), then the rest (lowest chance first)."""
         candidates = self.bank.approved(
             ctx, kind, topic=topic, level=level, include_pending=include_pending
         )
-        last_asked = {
-            row["question_id"]: row["at"]
-            for row in conn.execute(
-                "SELECT question_id, MAX(at) AS at FROM interview_events WHERE owner_id = ?"
-                " AND kind = 'question' GROUP BY question_id",
-                (ctx.owner_id,),
-            )
-        }
-        ordered = sorted(candidates, key=lambda q: last_asked.get(q["id"], ""))
-        return [q["id"] for q in ordered[: QUESTIONS[kind]]]
+        zone = conn.execute(
+            "SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)
+        ).fetchone()[0]
+        today = self.clock.local_date(zone)
+
+        def day(at: str) -> date:
+            return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).date()
+
+        history: dict[str, list[tuple[date, int]]] = {}
+        for r in conn.execute(
+            "SELECT r.question_id, r.created_at, (SELECT MIN(sc.score) FROM interview_scores sc"
+            " WHERE sc.review_id = r.id AND NOT EXISTS (SELECT 1 FROM disputes d"
+            " WHERE d.owner_id = sc.owner_id AND d.target_kind = 'interview_score'"
+            " AND d.target_id = sc.id)) AS lowest FROM interview_reviews r"
+            " WHERE r.owner_id = ? ORDER BY r.created_at, r.rowid",
+            (ctx.owner_id,),
+        ):
+            if r["lowest"] is not None:
+                history.setdefault(r["question_id"], []).append((day(r["created_at"]), r["lowest"]))
+        for r in conn.execute(
+            "SELECT question_id, MIN(at) AS at FROM interview_events WHERE owner_id = ?"
+            " AND kind = 'question' GROUP BY question_id",
+            (ctx.owner_id,),
+        ):
+            history.setdefault(r["question_id"], [(day(r["at"]), fsrs.HARD)])
+
+        def chance(question_id: str) -> float | None:
+            memory = fsrs.replay(history[question_id]) if question_id in history else None
+            return None if memory is None else memory.retrievability(today)
+
+        scored = [(chance(q["id"]), i, q["id"]) for i, q in enumerate(candidates)]
+        fading = sorted(c for c in scored if c[0] is not None and c[0] < fsrs.RETENTION)
+        fresh = [c for c in scored if c[0] is None]
+        rest = sorted(c for c in scored if c[0] is not None and c[0] >= fsrs.RETENTION)
+        ordered = [c[2] for c in fading + fresh + rest]
+        return ordered[: QUESTIONS[kind]]
 
     # Reading
 

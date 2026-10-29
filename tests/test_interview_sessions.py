@@ -244,3 +244,32 @@ def test_an_interviewer_turn_sees_the_question_its_private_notes_and_hints(
     assert "Hints used for this question: 0" in volatile
     _, tutor = packer(ctx, workspace, session["thread_id"], "tutor", "hi")
     assert "Question 2 of 2" not in tutor
+
+
+def test_a_weak_answer_comes_back_before_new_questions(
+    services, ctx, workspace, questions, clock
+):
+    """Whole-app plan R8: a question answered weakly (scored 1) a few days ago is fading, so it
+    is asked again before the questions never asked; a strong answer waits its turn."""
+    first = start(services, ctx, workspace)
+    services.interviews.next_question(ctx, first["id"], "n1")
+    services.interviews.end(ctx, first["id"], "e1")
+    now = first["events"][0]["at"]
+    with services.workspaces.db.write() as conn:
+        for n, (question, score) in enumerate([(questions[0], 1), (questions[1], 4)]):
+            conn.execute(
+                "INSERT INTO interview_reviews (id, owner_id, session_id, question_id, position,"
+                " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ready', ?, ?)",
+                (f"rv{n}", ctx.owner_id, first["id"], question, n, now, now),
+            )
+            conn.execute(
+                "INSERT INTO interview_scores (id, owner_id, review_id, session_id, question_id,"
+                " kind, dimension, position, score, quote, quote_from, note, created_at)"
+                " VALUES (?, ?, ?, ?, ?, 'dsa', 'correctness', 0, ?, 'q', 'answer', '', ?)",
+                (f"sc{n}", ctx.owner_id, f"rv{n}", first["id"], question, score, now),
+            )
+    clock.advance(days=4)
+    second = start(services, ctx, workspace, "s2")
+    assert second["question"]["id"] == questions[0]
+    services.interviews.next_question(ctx, second["id"], "n2")
+    assert services.interviews.get(ctx, second["id"])["question"]["id"] == questions[2]

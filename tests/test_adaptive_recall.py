@@ -80,11 +80,14 @@ def test_each_due_item_says_why_from_its_history(services, ctx, clock, workspace
     clock.advance(days=10)
     (due,) = services.recall.due(ctx)
     assert due.why == (
-        "Last answered partly right 10 days ago, not sure of it; waiting since 2026-10-24."
+        "Last answered partly right 10 days ago, not sure of it; about 70% chance you'd"
+        " remember it now; waiting since 2026-10-24."
     )
     services.recall.record_result(ctx, item.id, None, "r2", result="right", hints=1)
     clock.advance(days=1)
-    assert services.recall.get(ctx, item.id).why == "Last answered right with a hint yesterday."
+    assert services.recall.get(ctx, item.id).why == (
+        "Last answered right with a hint yesterday; about 95% chance you'd remember it now."
+    )
 
 
 def test_pin_slow_down_and_retire(services, ctx, clock, workspace):
@@ -135,7 +138,8 @@ def test_the_api_takes_a_result_with_hints_and_confidence(app, services, ctx, cl
         json={"result": "right", "hints": 0, "confidence": "high", "request_id": "r1"},
         headers=HEADERS,
     ).json()
-    assert answered["interval_days"] == 3 and answered["why"] == "Last answered right today."
+    # Sure of it with no hint is an easy grade in FSRS: about eight days.
+    assert answered["interval_days"] == 8 and answered["why"] == "Last answered right today."
     legacy = client.post(
         f"/api/v1/recall-items/{item.id}/results",
         json={"passed": False, "request_id": "r2"},

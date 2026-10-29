@@ -473,11 +473,18 @@ def test_needing_help_brings_the_problem_back_on_a_schedule(services, ctx, works
         assert revisits_due(conn, ctx, clock.now().date()) == []
         due = revisits_due(conn, ctx, clock.now().date() + timedelta(days=3))
     assert due[0]["label"] == "485. Max Consecutive Ones" and due[0]["interval_days"] == 3
+    clock.advance(days=3)
     again = s.start(ctx, workspace, session["problem"]["id"], request_id="t2")
-    s.end(ctx, again["id"], "e2")  # solved without help: the next interval
+    s.end(ctx, again["id"], "e2")  # solved without help: FSRS spaces the next re-solve
     with services.workspaces.db.read() as conn:
-        row = conn.execute("SELECT stage, due_on FROM dsa_revisits").fetchone()
-    assert row["stage"] == 1 and row["due_on"] == "2026-11-01"
+        row = conn.execute("SELECT stage, due_on, interval_days FROM dsa_revisits").fetchone()
+    assert row["stage"] == 1 and row["interval_days"] == 3
+    clock.advance(days=3)
+    third = s.start(ctx, workspace, session["problem"]["id"], request_id="t3")
+    s.end(ctx, third["id"], "e3")  # clean again, after a longer gap: much further out
+    with services.workspaces.db.read() as conn:
+        row = conn.execute("SELECT stage, interval_days, state FROM dsa_revisits").fetchone()
+    assert row["stage"] == 2 and row["interval_days"] > 3 and row["state"] == "active"
 
 
 def test_habits_show_after_two_sessions(services, ctx, workspace):

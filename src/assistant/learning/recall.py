@@ -4,11 +4,16 @@ The assistant proposes 1 to 5 items after a study guide, note review, or attempt
 scheduled until the owner accepts an item. An accepted item is due the next local day. Due
 dates are the owner's local dates.
 
-V3 (task C3) makes the next gap depend on how the answer went, by a rule he can read
-(`next_gap`): right without a hint moves up the ladder 1, 3, 7, 21, 60, 120 days; partly
-right keeps the gap; right with a hint halves it; wrong goes back to 1 day; low confidence
-shortens a right or partly right gap by about a third. Gaps stay between 1 and 120 days.
-A pinned item keeps its gap whatever the result. Each due item says why it is due (`why`).
+The next gap comes from the FSRS memory model (learning/fsrs.py, whole-app plan R2): each
+answer is graded (wrong, hard for partly right, a hint or not sure, good, easy when sure),
+and the item's whole review history is replayed to estimate how stable the memory is. The
+item comes back when the chance of remembering it falls to about 90%, so a right answer
+after a long gap pushes it much further than one after a short gap, and wrong comes back the
+next day. Gaps stay between 1 and 120 days. A pinned item keeps its gap whatever the result.
+Each due item says why it is due (`why`), with the estimated chance of remembering it.
+
+V3's fixed ladder (`next_gap`: 1, 3, 7, 21, 60, 120 days) is kept for reference and for the
+rare caller that has no history to replay.
 The daily plan's review slot still takes at most a few items a day, oldest first, so a
 backlog spreads over the following days instead of landing on one.
 """
@@ -26,6 +31,7 @@ from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
+from assistant.learning import fsrs
 from assistant.learning.models import RecallItem
 
 INTERVALS = (1, 3, 7, 21, 60, 120)
@@ -92,6 +98,10 @@ def why(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
         line = f"Last answered {words} {when}"
         if last["confidence"] == "low":
             line += ", not sure of it"
+        memory = memory_of(conn, row["id"])
+        if memory is not None and ago > 0:
+            chance = fsrs.percent(memory.retrievability(today))
+            line += f"; about {chance}% chance you'd remember it now"
     if row["pinned"]:
         days = row["interval_days"]
         line += f"; pinned at {days} {'day' if days == 1 else 'days'}"
@@ -245,7 +255,13 @@ class RecallService:
                 raise DomainError("conflict", "Only an accepted recall item can be reviewed.")
             today = owner_today(conn, ctx, self.clock)
             before = row["interval_days"]
-            after = before if row["pinned"] else next_gap(before, result, hints, confidence)
+            if row["pinned"]:
+                after = before
+            else:
+                g = fsrs.grade(result, hints, confidence)
+                memory = fsrs.replay(_history(conn, item_id) + [(today, g)])
+                # A wrong answer comes back the next day, like a relearning step.
+                after = 1 if g == fsrs.AGAIN else fsrs.interval(memory, MAX_GAP)
             self._schedule(conn, item_id, after, today)
             conn.execute(
                 "INSERT INTO recall_reviews (owner_id, item_id, passed, interval_before,"
@@ -327,6 +343,31 @@ class RecallService:
         if row is None:
             raise not_found("recall item")
         return row
+
+
+def _history(conn: sqlite3.Connection, item_id: str) -> list[tuple[date, int]]:
+    """The item's reviews as (day, FSRS grade), oldest first."""
+    rows = conn.execute(
+        "SELECT reviewed_on, result, passed, hints, confidence FROM recall_reviews"
+        " WHERE item_id = ? ORDER BY id",
+        (item_id,),
+    ).fetchall()
+    return [
+        (
+            date.fromisoformat(r["reviewed_on"]),
+            fsrs.grade(
+                r["result"] or ("right" if r["passed"] else "wrong"),
+                r["hints"] or 0,
+                r["confidence"] or "ok",
+            ),
+        )
+        for r in rows
+    ]
+
+
+def memory_of(conn: sqlite3.Connection, item_id: str) -> fsrs.Memory | None:
+    """The item's FSRS memory from its review history, or None before its first review."""
+    return fsrs.replay(_history(conn, item_id))
 
 
 def insert_proposals(

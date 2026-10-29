@@ -2049,6 +2049,27 @@ MIGRATIONS: list[tuple[int, str]] = [
         )
         """,
     ),
+    (
+        # Whole-app plan R2: DSA re-solves are spaced by the FSRS memory model, so the gap is
+        # stored instead of read from a fixed ladder by stage.
+        1170,
+        """
+        ALTER TABLE dsa_revisits ADD COLUMN interval_days INTEGER
+        """,
+    ),
+    (
+        # Whole-app plan R8: the owner's own scores for some of the judge's interview scores,
+        # to see whether the judge can be trusted.
+        1180,
+        """
+        CREATE TABLE interview_score_checks (
+            score_id TEXT PRIMARY KEY REFERENCES interview_scores(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            owner_score INTEGER NOT NULL CHECK (owner_score BETWEEN 1 AND 4),
+            created_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]
 
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)

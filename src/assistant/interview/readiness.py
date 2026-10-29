@@ -9,6 +9,13 @@ predicts an interview result; the wording describes past answers only.
 Gaps from recent reviews come back as suggestions, each naming material in the owner's
 library to review and the question to retry. A suggestion is never stored as work; only the
 owner's accept turns it into an action.
+
+Judge calibration (whole-app plan R8): the owner can score a few of the judge's own scores
+himself, blind (`to_check` shows the question, his words and the anchors, not the judge's
+score). `calibration` compares the two: how many agree exactly and within one point, and
+whether the judge leans high or low. The judge counts as calibrated only once at least
+CALIBRATE_MIN checks agree within one point at least 80% of the time; until then readiness
+says its numbers are unchecked.
 """
 
 from __future__ import annotations
@@ -23,7 +30,9 @@ from assistant.continuity.scope import not_found
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
-from assistant.interview.feedback import PRACTICE_EXTRA, RUBRIC
+from assistant.core.clock import stamp
+from assistant.core.receipts import apply_once
+from assistant.interview.feedback import ANCHORS, PRACTICE_EXTRA, RUBRIC
 from assistant.interview.sessions import TITLES
 from assistant.retrieval.service import RetrievalService
 
@@ -32,6 +41,8 @@ OLD_DAYS = 30
 # A review whose lowest score is at or under this becomes a suggestion.
 WEAK = 2
 MAX_SUGGESTIONS = 3
+CALIBRATE_MIN = 10
+CALIBRATE_AGREE = 0.8
 MATERIAL_SHOWN = 2
 NOTE = (
     "These are practice scores from your own sessions, with disputed ones left out. They"
@@ -89,6 +100,98 @@ class InterviewReadiness:
             "items": items,
             "suggestions": [self._suggestion(ctx, row) for row in weak],
             "note": NOTE,
+            "calibration": self.calibration(ctx),
+        }
+
+    # Judge calibration
+
+    def to_check(self, ctx: OwnerContext, limit: int = 10) -> list[dict]:
+        """Judge scores he hasn't scored himself yet, newest first, without the judge's score."""
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT s.id, s.kind, s.dimension, s.quote, s.quote_from, s.created_at,"
+                " v.text AS question FROM interview_scores s"
+                " LEFT JOIN interview_questions q ON q.id = s.question_id"
+                " LEFT JOIN interview_question_versions v"
+                " ON v.question_id = q.id AND v.version = q.current_version"
+                " WHERE s.owner_id = ? AND NOT EXISTS (SELECT 1 FROM interview_score_checks c"
+                " WHERE c.score_id = s.id) ORDER BY s.created_at DESC, s.rowid DESC LIMIT ?",
+                (ctx.owner_id, max(1, min(limit, 50))),
+            ).fetchall()
+        return [
+            {
+                "score_id": r["id"],
+                "kind": r["kind"],
+                "dimension": r["dimension"],
+                "question": r["question"] or "",
+                "your_words": r["quote"] if r["quote_from"] == "answer" else "",
+                "anchors": dict(
+                    zip(("1", "2", "3", "4"), ("missing or wrong", *ANCHORS[r["dimension"]]))
+                ),
+            }
+            for r in rows
+        ]
+
+    def check(self, ctx: OwnerContext, score_id: str, score: int, request_id: str) -> dict:
+        """Record the owner's own score for one of the judge's scores."""
+        if not 1 <= score <= 4:
+            raise DomainError("invalid", "A score is from 1 to 4.")
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            row = conn.execute(
+                "SELECT score FROM interview_scores WHERE id = ? AND owner_id = ?",
+                (score_id, ctx.owner_id),
+            ).fetchone()
+            if row is None:
+                raise not_found("interview score")
+            conn.execute(
+                "INSERT INTO interview_score_checks (score_id, owner_id, owner_score, created_at)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT (score_id) DO UPDATE SET"
+                " owner_score = excluded.owner_score, created_at = excluded.created_at",
+                (score_id, ctx.owner_id, score, stamp(self.clock.now())),
+            )
+            return {"score_id": score_id, "yours": score, "judge": row["score"]}
+
+        with self.db.write() as conn:
+            return apply_once(
+                conn, ctx, request_id, "interview.score.check",
+                {"score_id": score_id, "score": score}, mutation, self.clock,
+            )  # fmt: skip
+
+    def calibration(self, ctx: OwnerContext) -> dict:
+        """How the judge's scores compare with his own, where he has scored them too."""
+        with self.db.read() as conn:
+            pairs = conn.execute(
+                "SELECT s.score AS judge, c.owner_score AS yours FROM interview_score_checks c"
+                " JOIN interview_scores s ON s.id = c.score_id WHERE c.owner_id = ?",
+                (ctx.owner_id,),
+            ).fetchall()
+        n = len(pairs)
+        exact = sum(1 for p in pairs if p["judge"] == p["yours"])
+        within = sum(1 for p in pairs if abs(p["judge"] - p["yours"]) <= 1)
+        lean = round(sum(p["judge"] - p["yours"] for p in pairs) / n, 2) if n else 0.0
+        calibrated = n >= CALIBRATE_MIN and within / n >= CALIBRATE_AGREE
+        if n < CALIBRATE_MIN:
+            text = (
+                f"The judge's scores are unchecked: you've scored {n} of {CALIBRATE_MIN}"
+                " yourself so far."
+            )
+        elif calibrated:
+            text = f"The judge agreed with you within a point on {within} of {n} scores."
+        else:
+            text = (
+                f"The judge agreed with you within a point on only {within} of {n} scores, so"
+                " treat its numbers with care."
+            )
+        if n and abs(lean) >= 0.5:
+            text += f" It scores {'higher' if lean > 0 else 'lower'} than you on average."
+        return {
+            "checked": n,
+            "exact": exact,
+            "within_one": within,
+            "lean": lean,
+            "calibrated": calibrated,
+            "text": text,
         }
 
     def accept(

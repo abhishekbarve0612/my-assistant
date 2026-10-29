@@ -59,6 +59,60 @@ RUBRIC = {
 # Extra dimensions for a DSA interview run from a practice problem (dsa/): there, reasoning
 # is judged apart from the answer, since a right answer can rest on a wrong reason.
 PRACTICE_EXTRA = ("reasoning",)
+# Score anchors per dimension (whole-app plan R8): what a 2, a 3 and a 4 look like, so a score
+# means the same thing from one session to the next. A 1 is always "missing or wrong".
+ANCHORS = {
+    "approach": ("names an approach that could work but not why", "a working approach with the"
+                 " key insight said out loud", "compares it with the brute force and picks it"
+                 " for a stated reason"),
+    "correctness": ("right idea, but a step or condition is wrong", "correct for the normal"
+                    " cases", "correct, and checked against an example or two"),
+    "complexity": ("a time or space bound without a reason", "correct time and space with a"
+                   " reason", "also says what limits it and whether that fits the constraints"),
+    "edge_cases": ("one obvious case", "the empty, single and boundary cases that matter",
+                   "finds a case that would break a careless version"),
+    "communication": ("hard to follow, or long silences", "clear steps a listener can follow",
+                      "structured, checks in, and recovers cleanly from a mistake"),
+    "accuracy": ("partly right, with a wrong claim", "right on the facts asked",
+                 "right, and precise about versions, defaults or limits"),
+    "depth": ("names the idea only", "explains how it works underneath",
+              "explains how it works and when it breaks"),
+    "practical_use": ("textbook only", "a real example of using it",
+                      "a real example with a trade-off or a failure they handled"),
+    "entities": ("some objects, with missing or blurry ones", "the main objects with clear"
+                 " responsibilities", "clean responsibilities, and says what was left out"),
+    "relationships": ("objects listed without links", "correct links and ownership",
+                      "links justified by how the objects change"),
+    "extensibility": ("adding a case means editing many places", "one obvious extension point",
+                      "extension points matched to likely changes, with a reason"),
+    "oop_principles": ("terms named without use", "a principle applied where it helps",
+                       "applies principles and says where it chose not to"),
+    "requirements": ("starts designing without asking", "asks the functional and scale"
+                     " questions that matter", "turns them into numbers that drive the design"),
+    "components": ("boxes without responsibilities", "the main components and how a request"
+                   " flows", "each component justified, with the data model"),
+    "scaling": ("says it will scale", "names the bottleneck and a fix for it",
+                "estimates load and scales the part that needs it"),
+    "trade_offs": ("one option only", "two options with a pro and con each",
+                   "chooses between them for this case and says what it costs"),
+    "star_structure": ("a story without a clear result", "situation, task, action and result"
+                       " in order", "a crisp story with a measured result and a lesson"),
+    "specificity": ("general claims", "one concrete example", "concrete details, numbers"
+                    " and their own part in it"),
+    "ownership": ("we did it, unclear role", "clear about what they did",
+                  "owns a decision or a mistake and what they changed"),
+    "reasoning": ("an answer with a missing or wrong reason", "a correct reason for each claim",
+                  "reasons that would convince a sceptical interviewer"),
+}  # fmt: skip
+
+
+def anchor_lines(dims: tuple[str, ...]) -> str:
+    """The score anchors for these dimensions, one line each, for the feedback prompt."""
+    lines = []
+    for dim in dims:
+        two, three, four = ANCHORS[dim]
+        lines.append(f"- {dim}: 1 missing or wrong; 2 {two}; 3 {three}; 4 {four}.")
+    return "Score anchors:\n" + "\n".join(lines)
 
 
 def dimensions(conn: sqlite3.Connection, session: sqlite3.Row) -> tuple[str, ...]:
@@ -386,6 +440,7 @@ def _message(
     parts = [
         f"Interview: {TITLES[session['kind']]} ({session['level']} level, {session['mode']} mode).",
         "Dimensions to score for every question: " + ", ".join(dims) + ".",
+        anchor_lines(dims),
     ]
     if flags:
         parts.append(flags)

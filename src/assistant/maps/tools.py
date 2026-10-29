@@ -86,8 +86,9 @@ def map_tools(services) -> list:
             topic_id = arguments.get("topic_id") or ""
             if not topic_id or not call.thread_id:
                 raise DomainError("invalid", "Give the topic_id from the overview.")
-            session = services.learn.start(ctx=call.ctx, node_id=topic_id,
-                                           request_id=call.request_id, thread_id=call.thread_id)
+            session = services.learn.start(
+                ctx=call.ctx, node_id=topic_id, request_id=call.request_id, thread_id=call.thread_id
+            )
             return {
                 "learn_session": session,
                 "note": "Learn mode is on in this thread; the Learn mode block gives each step."

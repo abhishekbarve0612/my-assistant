@@ -169,32 +169,10 @@ class InterviewSessions:
         zone = conn.execute(
             "SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)
         ).fetchone()[0]
-        today = self.clock.local_date(zone)
-
-        def day(at: str) -> date:
-            return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).date()
-
-        history: dict[str, list[tuple[date, int]]] = {}
-        for r in conn.execute(
-            "SELECT r.question_id, r.created_at, (SELECT MIN(sc.score) FROM interview_scores sc"
-            " WHERE sc.review_id = r.id AND NOT EXISTS (SELECT 1 FROM disputes d"
-            " WHERE d.owner_id = sc.owner_id AND d.target_kind = 'interview_score'"
-            " AND d.target_id = sc.id)) AS lowest FROM interview_reviews r"
-            " WHERE r.owner_id = ? ORDER BY r.created_at, r.rowid",
-            (ctx.owner_id,),
-        ):
-            if r["lowest"] is not None:
-                history.setdefault(r["question_id"], []).append((day(r["created_at"]), r["lowest"]))
-        for r in conn.execute(
-            "SELECT question_id, MIN(at) AS at FROM interview_events WHERE owner_id = ?"
-            " AND kind = 'question' GROUP BY question_id",
-            (ctx.owner_id,),
-        ):
-            history.setdefault(r["question_id"], [(day(r["at"]), fsrs.HARD)])
+        chances = question_chances(conn, ctx, self.clock.local_date(zone), zone)
 
         def chance(question_id: str) -> float | None:
-            memory = fsrs.replay(history[question_id]) if question_id in history else None
-            return None if memory is None else memory.retrievability(today)
+            return chances.get(question_id)
 
         scored = [(chance(q["id"]), i, q["id"]) for i, q in enumerate(candidates)]
         fading = sorted(c for c in scored if c[0] is not None and c[0] < fsrs.RETENTION)
@@ -552,3 +530,37 @@ def _session_json(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> 
         "created_at": row["created_at"],
         "ended_at": row["ended_at"],
     }
+
+
+def question_chances(
+    conn: sqlite3.Connection, ctx: OwnerContext, today: date, zone: str
+) -> dict[str, float]:
+    """Each asked question's FSRS chance of a good answer today (whole-app plan R8): the
+    lowest undisputed score of a review is its grade; asked but never scored is hard."""
+
+    def day(at: str) -> date:
+        return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).date()
+
+    history: dict[str, list[tuple[date, int]]] = {}
+    for r in conn.execute(
+        "SELECT r.question_id, r.created_at, (SELECT MIN(sc.score) FROM interview_scores sc"
+        " WHERE sc.review_id = r.id AND NOT EXISTS (SELECT 1 FROM disputes d"
+        " WHERE d.owner_id = sc.owner_id AND d.target_kind = 'interview_score'"
+        " AND d.target_id = sc.id)) AS lowest FROM interview_reviews r"
+        " WHERE r.owner_id = ? ORDER BY r.created_at, r.rowid",
+        (ctx.owner_id,),
+    ):
+        if r["lowest"] is not None:
+            history.setdefault(r["question_id"], []).append((day(r["created_at"]), r["lowest"]))
+    for r in conn.execute(
+        "SELECT question_id, MIN(at) AS at FROM interview_events WHERE owner_id = ?"
+        " AND kind = 'question' GROUP BY question_id",
+        (ctx.owner_id,),
+    ):
+        history.setdefault(r["question_id"], [(day(r["at"]), fsrs.HARD)])
+    out = {}
+    for question_id, reviews in history.items():
+        memory = fsrs.replay(reviews)
+        if memory is not None:
+            out[question_id] = memory.retrievability(today)
+    return out

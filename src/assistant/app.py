@@ -22,7 +22,8 @@ from assistant.calendar import routes as calendar_routes
 from assistant.calendar.google import build_calendar
 from assistant.capture import routes as capture_routes
 from assistant.capture.service import CaptureService
-from assistant.coaching import lookback_routes
+from assistant.coaching import lookback_routes, session_routes
+from assistant.coaching.session import DailySessions
 from assistant.coaching import routes as coaching_routes
 from assistant.coaching.daily import DailyPlanner
 from assistant.coaching.lookback import LookBacks
@@ -347,6 +348,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.lookbacks = LookBacks(db, clock)
     # The daily debrief: yesterday's practice read across every mode, tasks into today's plan.
     services.debriefs = Debriefs(db, clock, services.jobs, services.daily_plans)
+    # Today's session: warm-up, one topic in Learn mode, one practice item, a closing line.
+    services.daily_sessions = DailySessions(db, clock, services.maps, services.debriefs)
     services.return_brief = ReturnBrief(
         db, clock, services.continuity, services.focus, services.recall, services.preparation
     )
@@ -410,6 +413,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(focus_routes.router)
     api.include_router(prep_routes.router)
     api.include_router(lookback_routes.router)
+    api.include_router(session_routes.router)
     api.include_router(telegram_routes.router)
     api.include_router(lab_routes.router)
     api.include_router(map_routes.router)

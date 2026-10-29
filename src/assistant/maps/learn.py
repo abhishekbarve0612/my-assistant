@@ -159,7 +159,9 @@ class LearnService:
             if step == "check":
                 question = clean_text(question or "", "The check question", 500)
                 if outcome not in OUTCOMES:
-                    raise DomainError("invalid", "Give the check's outcome: right, partly or wrong.")
+                    raise DomainError(
+                        "invalid", "Give the check's outcome: right, partly or wrong."
+                    )
                 conn.execute(
                     "INSERT INTO learn_checks (id, owner_id, session_id, node_id, question,"
                     " outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

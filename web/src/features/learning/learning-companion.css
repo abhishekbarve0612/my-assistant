@@ -1,8 +1,9 @@
-.learning-companion { border-block-end: 1px solid var(--line); padding: .5rem 1rem; }
-.learning-companion > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.learning-companion { border-block-end: 1px solid var(--line); flex: 0 1 auto; min-height: 0; max-height: 45%; overflow-y: auto; overscroll-behavior: contain; }
+.learning-companion:not([open]) { flex-shrink: 0; max-height: none; }
+.learning-companion > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .5rem; font-weight: 600; position: sticky; top: 0; z-index: 1; padding: .5rem 1rem; background: var(--paper); }
 .learning-companion > summary::before { content: "+"; }
 .learning-companion[open] > summary::before { content: "−"; }
-.learning-companion-body { max-height: min(62vh, 42rem); overflow: auto; padding: .5rem .25rem 1rem; overflow-wrap: anywhere; }
+.learning-companion-body { padding: .5rem 1rem 1rem; overflow-wrap: anywhere; }
 .companion-activity { border-block-start: 1px solid var(--line); padding-block: 1rem; }
 .companion-activity h3 { font-size: 1.1rem; line-height: 1.5; }
 .companion-answer { border: 0; padding: 0; min-width: 0; }

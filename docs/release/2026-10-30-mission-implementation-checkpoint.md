@@ -86,7 +86,7 @@ type MissionRun = Omit<MissionCatalogItem, 'version'> & {
 };
 ```
 
-An invalidated run returns an intentionally reduced unavailable projection: identity/workspace/thread/catalog/version/state/revision, `title: "Mission unavailable"`, `fictional: true`, `unavailable: true`, `checkpoint: null`, zero checkpoint count/index, and empty history. Consumers must branch on `unavailable` before accessing optional catalog metadata. Deleted receipt replays return `{ "deleted": true }`, as for the other companion resources.
+An invalidated run returns an intentionally reduced unavailable projection: identity/workspace/thread/catalog/version/state/revision, `title: "Mission unavailable"`, `fictional: true`, `unavailable: true`, `checkpoint: null`, zero checkpoint count/index, and empty history. Consumers must branch on `unavailable` before accessing optional catalog metadata. Deleted receipt snapshots retain an internal erasure marker and payload hash; replay now returns controlled `not_found` (HTTP 404), rather than a false success with missing resource fields.
 
 Sample start request:
 

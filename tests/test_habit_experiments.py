@@ -498,10 +498,15 @@ def test_workspace_deletion_scrubs_child_receipts_and_keeps_replay_tombstones(
     deletion = DeletionService(db, clock, blobs)
     erased = deletion.apply(owner, "workspace", goal["workspace_id"], "delete-private")
     assert deletion.apply(owner, "workspace", goal["workspace_id"], "delete-private") == erased
-    assert habits.propose(owner, draft(goal), "p-private") == {"deleted": True}
-    assert habits.decide(owner, habit_id, "accept", 1, "a-private") == {"deleted": True}
-    assert habits.check_in(owner, habit_id, report, 2, "c-private") == {"deleted": True}
-    assert habits.transition(owner, habit_id, "paused", 2, "s-private") == {"deleted": True}
+    for replay in (
+        lambda: habits.propose(owner, draft(goal), "p-private"),
+        lambda: habits.decide(owner, habit_id, "accept", 1, "a-private"),
+        lambda: habits.check_in(owner, habit_id, report, 2, "c-private"),
+        lambda: habits.transition(owner, habit_id, "paused", 2, "s-private"),
+    ):
+        with pytest.raises(DomainError) as removed:
+            replay()
+        assert removed.value.code == "not_found"
     with db.read() as conn:
         results = [
             json.loads(r[0])
@@ -560,8 +565,8 @@ def test_deleted_habit_mutations_replay_as_tombstones_through_real_api(tmp_path,
         services.deletions.apply(owner, "workspace", space["workspace_id"], "delete-private")
         for path, body in requests:
             response = client.post(path, headers=headers, json=body)
-            assert response.is_success, response.text
-            assert response.json() == {"deleted": True}
+            assert response.status_code == 404, response.text
+            assert response.json()["code"] == "not_found"
 
 
 @pytest.mark.parametrize("signal", ["stop", "pain", "illness"])

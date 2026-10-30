@@ -234,7 +234,9 @@ def test_deleted_supporting_source_invalidates_activity_and_its_replay(app):
     saved = s.activities.get(ctx, run["id"])
     assert saved["state"] == "ended" and "Secret" not in json.dumps(saved)
     assert saved["revision"] > run["revision"]
-    assert "Secret" not in json.dumps(s.activities.create(ctx, workspace, spec, "create"))
+    with pytest.raises(DomainError) as removed:
+        s.activities.create(ctx, workspace, spec, "create")
+    assert removed.value.code == "not_found"
 
 
 def test_fallback_request_identity_includes_the_requested_format(app):

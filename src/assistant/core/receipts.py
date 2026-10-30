@@ -3,6 +3,8 @@
 The same request ID with the same payload returns the stored result without running the
 mutation again; with a different payload it is a conflict. The receipt is written in the
 caller's transaction, so it exists only if the mutation committed.
+An exact {"deleted": true} result is a reserved erasure marker. Keep its payload hash,
+but replay it as not_found instead of a successful resource with missing fields.
 """
 
 import hashlib
@@ -42,7 +44,10 @@ def apply_once(
                 "request_id_conflict",
                 "This request ID was already used for a different change.",
             )
-        return json.loads(row["result_json"])
+        result = json.loads(row["result_json"])
+        if result == {"deleted": True}:
+            raise DomainError("not_found", "That saved item was removed.")
+        return result
     result = mutation(conn)
     conn.execute(
         "INSERT INTO operation_receipts"

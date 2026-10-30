@@ -349,8 +349,10 @@ def test_deleted_support_scrubs_snapshot_history_and_old_receipts(setup, monkeyp
     s.deletions.apply(ctx, "source", source.source_id, "delete-support")
     public = s.missions.get(ctx, run["id"])
     assert public["unavailable"] and public["history"] == [] and public["checkpoint"] is None
-    assert start(setup) == {"deleted": True}
-    assert to_activity(setup, opening) == {"deleted": True}
+    for replay in (lambda: start(setup), lambda: to_activity(setup, opening)):
+        with pytest.raises(DomainError) as removed:
+            replay()
+        assert removed.value.code == "not_found"
     with s.missions.db.read() as conn:
         row = conn.execute(
             "SELECT spec_json FROM learning_mission_runs WHERE id = ?", (run["id"],)

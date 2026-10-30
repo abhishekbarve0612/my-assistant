@@ -2234,6 +2234,17 @@ MIGRATIONS: list[tuple[int, str]] = [
     ),
 ]
 
+from assistant.continuity.memory_schema import MIGRATIONS as MEMORY_MIGRATIONS  # noqa: E402
+from assistant.learning.companion_schema import MIGRATIONS as COMPANION_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(COMPANION_MIGRATIONS)
+MIGRATIONS.extend(MEMORY_MIGRATIONS)
+from assistant.notes.overlay_schema import MIGRATIONS as OVERLAY_MIGRATIONS  # noqa: E402
+from assistant.mentor.habit_schema import MIGRATIONS as HABIT_MIGRATIONS  # noqa: E402
+MIGRATIONS.extend(OVERLAY_MIGRATIONS)
+MIGRATIONS.extend(HABIT_MIGRATIONS)
+from assistant.mentor.rehearsal_schema import MIGRATIONS as REHEARSAL_MIGRATIONS  # noqa: E402
+MIGRATIONS.extend(REHEARSAL_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

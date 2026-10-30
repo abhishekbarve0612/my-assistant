@@ -165,6 +165,11 @@ def dismiss_memory_proposal(proposal_id: str, body: Decide, ctx: Owner, request:
     return memory(request).dismiss_proposal(ctx, proposal_id)
 
 
+@router.get("/memory/{record_id}/explanation")
+def explain_memory(record_id: str, ctx: Owner, request: Request) -> dict:
+    return memory(request).explain(ctx, record_id)
+
+
 @router.get("/memory/{record_id}")
 def get_memory(record_id: str, ctx: Owner, request: Request) -> dict:
     return memory(request).get(ctx, record_id)

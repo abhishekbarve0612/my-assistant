@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 
 from assistant.continuity import refs
-from assistant.continuity.memory import MemoryService, read_settings
+from assistant.continuity.memory import MemoryService, freshness, read_settings
 from assistant.continuity.profile import ProfileService, profile_json
 from assistant.continuity.scope import (
     clean_text,
@@ -104,6 +104,7 @@ def _conversation(
     rows = conn.execute(
         "SELECT m.role, m.text FROM messages m JOIN turns t ON t.id = m.turn_id"
         " WHERE t.owner_id = ? AND t.workspace_id = ? AND t.study_session_id = ?"
+        " AND NOT EXISTS (SELECT 1 FROM threads th WHERE th.id=t.thread_id AND th.simulation=1)"
         " ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?",
         (ctx.owner_id, workspace_id, study_session_id, CONVERSATION_MESSAGES),
     ).fetchall()
@@ -407,6 +408,7 @@ class ContinuityService:
             last = conn.execute(
                 "SELECT m.text AS prompt FROM messages m JOIN turns t ON t.id = m.turn_id"
                 " WHERE t.owner_id = ? AND t.workspace_id = ? AND t.study_session_id = ?"
+        " AND NOT EXISTS (SELECT 1 FROM threads th WHERE th.id=t.thread_id AND th.simulation=1)"
                 " AND m.role = 'user' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1",
                 (ctx.owner_id, workspace_id, session_id),
             ).fetchone()
@@ -448,14 +450,20 @@ class ContinuityService:
                         "kind": row["kind"],
                         "text": row["text"],
                         "personal": bool(row["personal"]),
+                        "basis": row["basis"],
+                        "freshness": freshness(row, self.clock),
+                        "review_after": row["review_after"],
+                        "last_confirmed_at": row["last_confirmed_at"],
                     }
                     for row in conn.execute(
-                        "SELECT id, kind, text, personal FROM memory_records"
+                        "SELECT id, kind, text, personal, basis, review_after, last_confirmed_at"
+                        " FROM memory_records"
                         " WHERE owner_id = ? AND state = 'active'"
                         " AND (workspace_id IS NULL OR workspace_id IS ?)"
                         " AND (personal = 0 OR ?) ORDER BY created_at, rowid",
                         (ctx.owner_id, workspace_id, int(personal)),
                     )
+                    if freshness(row, self.clock) != "expired"
                 ]
             evidence, recall_due = [], 0
             if workspace_id is not None:
@@ -539,6 +547,8 @@ async def _run_write_bookmark(job: Job, runtime: JobRuntime) -> dict:
     written = await _writer(runtime, job, inputs)
     if written is None:
         return result
+    if runtime.service.get(job.ctx, job.id).state != "running":
+        return {"skipped": "memory_changed"}
     try:
         result["bookmark"] = {**result["bookmark"], **_written(written)}
     except DomainError:

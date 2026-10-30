@@ -299,6 +299,8 @@ def _publish(job: Job, result: dict):
             conn, job.ctx, job.workspace_id, staged, f"job:{job.id}:notes", None, actor="assistant"
         )
         result.update(note_id=saved.id, note_revision=saved.note_revision, href=saved.href)
+        from assistant.notes.anchors import record_manifest
+        record_manifest(conn, job, saved, spec, now)
         conn.execute(
             "INSERT INTO note_builds (id, owner_id, workspace_id, note_id, note_revision, job_id,"
             " spec_json, points_json, report_json, created_at)"

@@ -1,0 +1,17 @@
+.learning-companion { border-block-end: 1px solid var(--line); padding: .5rem 1rem; }
+.learning-companion > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.learning-companion > summary::before { content: "+"; }
+.learning-companion[open] > summary::before { content: "−"; }
+.learning-companion-body { max-height: min(62vh, 42rem); overflow: auto; padding: .5rem .25rem 1rem; overflow-wrap: anywhere; }
+.companion-activity { border-block-start: 1px solid var(--line); padding-block: 1rem; }
+.companion-activity h3 { font-size: 1.1rem; line-height: 1.5; }
+.companion-answer { border: 0; padding: 0; min-width: 0; }
+.companion-answer legend { font-weight: 600; margin-block-end: .5rem; }
+.companion-answer ol { padding-inline-start: 1.5rem; }
+.companion-answer li { padding-block: .5rem; }
+.companion-choice { display: flex; gap: .75rem; align-items: center; min-height: 44px; }
+.companion-choice input { width: auto; }
+.companion-activity .form-actions, .learning-companion .form-actions { flex-wrap: wrap; }
+.note-learning-panel { border-block: 1px solid var(--line); padding: 1rem; margin-block: 1rem; }
+.note-learning-panel summary { cursor: pointer; min-height: 44px; padding-block: .5rem; font-weight: 600; }
+.note-learning-panel li { margin-block: .5rem; }

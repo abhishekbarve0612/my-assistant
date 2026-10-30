@@ -52,6 +52,19 @@ def test_every_seed_is_a_valid_graph_in_teaching_order():
     assert topological([{"key": "b", "needs": ["a"]}, {"key": "a", "needs": []}]) == ["a", "b"]
 
 
+def test_legacy_right_checks_do_not_establish_independent_strength(services, ctx, workspace, clock):
+    proposed = services.maps.adopt_seed(ctx, workspace, "dsa", "legacy-map")
+    topic_id = proposed["nodes"][0]["id"]
+    for index in range(3):
+        session = services.learn.start(ctx, topic_id, f"legacy-session-{index}")
+        thread = session["thread_id"]
+        services.learn.finish_step(ctx, thread, "warm_up")
+        services.learn.finish_step(ctx, thread, "explain")
+        services.learn.finish_step(ctx, thread, "check", question="What grows?", outcome="right")
+        clock.advance(days=1)
+    assert services.maps.node(ctx, topic_id)["evidence"]["state"] == "practising"
+
+
 def test_a_seed_is_proposed_until_accepted_and_next_follows_prerequisites(services, ctx, workspace):
     maps = services.maps
     proposed = maps.adopt_seed(ctx, workspace, "dsa", "m1")

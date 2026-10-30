@@ -40,7 +40,8 @@ class ThreadSummaries:
         """The slow-layer text for a thread, or "" while nothing has dropped out of view."""
         with self.db.read() as conn:
             thread = conn.execute(
-                "SELECT workspace_id FROM threads WHERE id = ? AND owner_id = ?",
+                "SELECT workspace_id, memory_epoch, memory_invalidated_upto FROM threads"
+                " WHERE id = ? AND owner_id = ? AND simulation=0",
                 (thread_id, ctx.owner_id),
             ).fetchone()
             if thread is None:
@@ -50,38 +51,42 @@ class ThreadSummaries:
                 (ctx.owner_id, thread_id),
             ).fetchone()[0]
             dropped = history_start(total)
-            if dropped == 0:
+            floor = thread["memory_invalidated_upto"]
+            if dropped <= floor:
                 return ""
             saved = conn.execute(
-                "SELECT upto, text FROM thread_summaries WHERE thread_id = ? AND owner_id = ?",
-                (thread_id, ctx.owner_id),
+                "SELECT upto, text FROM thread_summaries WHERE thread_id = ? AND owner_id = ?"
+                " AND memory_epoch = ?",
+                (thread_id, ctx.owner_id, thread["memory_epoch"]),
             ).fetchone()
-            covered = min(saved["upto"], dropped) if saved else 0
+            covered = max(floor, min(saved["upto"], dropped)) if saved else floor
             rest = conn.execute(
                 "SELECT role, text FROM messages WHERE owner_id = ? AND thread_id = ?"
                 " ORDER BY ordinal LIMIT ? OFFSET ?",
                 (ctx.owner_id, thread_id, dropped - covered, covered),
             ).fetchall()
         if covered < dropped:
-            self._queue(ctx, thread["workspace_id"], thread_id, dropped)
+            self._queue(ctx, thread["workspace_id"], thread_id, dropped, thread["memory_epoch"])
         parts = [f"Earlier in this thread ({dropped} older messages are no longer shown):"]
-        if saved and covered:
-            parts.append(f"Summary of messages 1-{covered}:\n{saved['text']}")
+        if saved and covered > floor:
+            parts.append(f"Summary of messages {floor + 1}-{covered}:\n{saved['text']}")
         said = _owner_lines([r["text"] for r in rest if r["role"] == "user"])
         if said:
             first = covered + 1
             parts.append(f"What the owner said in messages {first}-{dropped}:\n{said}")
         return "\n\n".join(parts)
 
-    def _queue(self, ctx: OwnerContext, workspace_id: str, thread_id: str, upto: int) -> None:
+    def _queue(
+        self, ctx: OwnerContext, workspace_id: str, thread_id: str, upto: int, memory_epoch: int = 0
+    ) -> None:
         if self.jobs is None or agent_jobs.live_model("background") is None:
             return
         self.jobs.enqueue(
             ctx,
             workspace_id,
             SUMMARY_JOB,
-            {"thread_id": thread_id, "upto": upto},
-            f"thread-summary:{thread_id}:{upto}",
+            {"thread_id": thread_id, "upto": upto, "memory_epoch": memory_epoch},
+            f"thread-summary:{thread_id}:{upto}:{memory_epoch}",
         )
 
 
@@ -107,11 +112,19 @@ async def _run(job: Job, runtime) -> dict:
     db = runtime.service.db
     thread_id, upto = job.payload["thread_id"], job.payload["upto"]
     with db.read() as conn:
-        saved = conn.execute(
-            "SELECT upto, text FROM thread_summaries WHERE thread_id = ? AND owner_id = ?",
+        thread = conn.execute(
+            "SELECT memory_epoch, memory_invalidated_upto FROM threads WHERE id=? AND owner_id=? AND simulation=0",
             (thread_id, job.owner_id),
         ).fetchone()
-        start = saved["upto"] if saved else 0
+        if thread is None or thread["memory_epoch"] != job.payload.get("memory_epoch", 0):
+            return {"skipped": "memory_changed"}
+        epoch, floor = thread["memory_epoch"], thread["memory_invalidated_upto"]
+        saved = conn.execute(
+            "SELECT upto, text FROM thread_summaries WHERE thread_id = ? AND owner_id = ?"
+            " AND memory_epoch = ?",
+            (thread_id, job.owner_id, epoch),
+        ).fetchone()
+        start = max(floor, saved["upto"]) if saved else floor
         if start >= upto:
             return {"skipped": "already_covered"}
         rows = conn.execute(
@@ -131,6 +144,7 @@ async def _run(job: Job, runtime) -> dict:
         "upto": upto,
         "summary": result.data["summary"],
         "at": stamp(runtime.service.clock.now()),
+        "memory_epoch": epoch,
     }
 
 
@@ -138,14 +152,23 @@ def _publish(job: Job, result: dict):
     def publish(conn) -> None:
         if "summary" not in result:
             return
+        thread = conn.execute(
+            "SELECT memory_epoch FROM threads WHERE id=? AND owner_id=? AND simulation=0",
+            (job.payload["thread_id"], job.owner_id),
+        ).fetchone()
+        epoch = result.get("memory_epoch", job.payload.get("memory_epoch", 0))
+        if thread is None or thread["memory_epoch"] != epoch:
+            return
         # A newer summary never gives way to an older one that finished later.
         conn.execute(
-            "INSERT INTO thread_summaries (thread_id, owner_id, upto, text, updated_at)"
-            " VALUES (?, ?, ?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET"
-            " upto = excluded.upto, text = excluded.text, updated_at = excluded.updated_at"
+            "INSERT INTO thread_summaries"
+            " (thread_id, owner_id, upto, text, updated_at, memory_epoch)"
+            " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET"
+            " upto = excluded.upto, text = excluded.text, updated_at = excluded.updated_at,"
+            " memory_epoch = excluded.memory_epoch"
             " WHERE excluded.upto > thread_summaries.upto",
             (job.payload["thread_id"], job.owner_id, result["upto"], result["summary"],
-             result["at"]),
+             result["at"], epoch),
         )  # fmt: skip
 
     return publish

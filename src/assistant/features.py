@@ -34,6 +34,7 @@ from assistant.interview.bank import QuestionBank
 from assistant.jobprep import jobs as _jobprep  # noqa: F401 - registers the job prep job
 from assistant.jobs.service import JobService
 from assistant.jobs.worker import WorkerContext, register_periodic, register_worker_start
+from assistant.learning import activity_jobs as _activity_jobs  # noqa: F401 - companion jobs
 from assistant.learning import exercises as _exercises  # noqa: F401 - exercise jobs
 from assistant.learning import misconceptions
 from assistant.learning import recall as _recall  # noqa: F401 - registers its resolver

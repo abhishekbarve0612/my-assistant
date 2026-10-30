@@ -73,7 +73,8 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     "practice": (
         "Practice: recall questions, recorded answers, labs and DSA problems.",
         ["quiz_me", "recall_result", "record_attempt", "run_lab", "open_problem",
-         "start_practice"],
+         "start_practice", "request_activity", "activity_state", "activity_action",
+         "start_stuck", "stuck_intervention", "stuck_outcome"],
     ),
     "plan": (
         "Their day and continuity: today, reminders, proposals that wait for their OK,"
@@ -204,6 +205,7 @@ def allowed(role: str | None, name: str) -> bool:
 class ToolRegistry:
     def __init__(self, tools: list[Tool] | None = None) -> None:
         self._tools: dict[str, Tool] = {}
+        self.simulation_check = None
         for tool in tools or []:
             self.register(tool)
 
@@ -260,6 +262,8 @@ class ToolRegistry:
     ) -> dict:
         """Run one call. Always returns a result dict: {"ok": True, "result": ...} or
         {"ok": False, "error": {code, message}}."""
+        if self.simulation_check is not None and self.simulation_check(ctx, thread_id):
+            return _error("simulation_only", "Real-world tools are unavailable inside a rehearsal.")
         tool = self._tools.get(name)
         if tool is None or not allowed(role, name):
             return _error("unknown_tool", f"There is no tool named {name}.")
@@ -925,6 +929,9 @@ def default_registry(services) -> ToolRegistry:
         from assistant.maps.tools import map_tools
 
         tools += map_tools(services)
+    if getattr(services, "companion_learning_enabled", False):
+        from assistant.learning.companion_tools import companion_tools
+        tools += companion_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),
@@ -939,7 +946,15 @@ def default_registry(services) -> ToolRegistry:
         service = getattr(services, name, None)
         if service is not None:
             tools += build(service)
-    return ToolRegistry(tools + group_tools(tools))
+    registry = ToolRegistry(tools + group_tools(tools))
+    def simulation_check(ctx, thread_id):
+        if not thread_id:
+            return False
+        with services.workspaces.db.read() as conn:
+            row = conn.execute("SELECT simulation FROM threads WHERE id=? AND owner_id=?", (thread_id,ctx.owner_id)).fetchone()
+        return bool(row and row["simulation"])
+    registry.simulation_check = simulation_check
+    return registry
 
 
 _WIDTH = {"read": 0, "propose": 1, "write": 2}

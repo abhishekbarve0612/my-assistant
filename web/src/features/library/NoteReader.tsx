@@ -9,6 +9,7 @@ import { NoteLinksPanel } from "../maps/MapGraph";
 import { MakeRecall } from "../recall/MakeRecall";
 import { ReviewPanel } from "../review/ReviewPanel";
 import { KIND_LABEL } from "./LibraryBrowser";
+import { NoteLearningPanel } from "./NoteLearningPanel";
 
 /**
  * Reads one note. Stored HTML is only ever shown inside a sandboxed frame with an empty
@@ -87,6 +88,7 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
       </div>
     </header>
     {!isCurrent && <p className="callout">You're reading an earlier version. The current one is version {note.revision_number}.</p>}
+    {!note.trashed && <NoteLearningPanel key={`${note.id}:${revision}`} noteId={note.id} revisionId={revision} />}
     <StoredDocument key={`${note.id}:${revision}`} note={note} revision={revision} compactReading={compactReading} />
     {isCurrent && !note.trashed && <NoteLinksPanel noteId={note.id} workspaceId={note.workspace_id} version={version} />}
     {note.kind === "my_note" && isCurrent && !note.trashed && <ReviewPanel key={note.id} note={note} onAccepted={() => void load()} />}

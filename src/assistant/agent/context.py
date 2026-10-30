@@ -102,6 +102,10 @@ class ContextPacker:
     def __call__(
         self, ctx: OwnerContext, workspace_id: str, thread_id: str, role: str, query: str
     ) -> tuple[str, str]:
+        rehearsals = getattr(self.services, "rehearsals", None)
+        simulation = rehearsals.context_block(ctx, thread_id) if rehearsals else ""
+        if simulation:
+            return "", simulation
         pack = self.pack(ctx, workspace_id, role, query, thread_id)
         volatile = self.render_volatile(pack)
         if pack["role"] == "interviewer":
@@ -151,6 +155,12 @@ class ContextPacker:
             step = learn.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (volatile, step) if p)
         slow = self.render_slow(pack)
+        habits = getattr(self.services, "habits", None)
+        config = getattr(self.services, "companion_personal_enabled", False)
+        if habits is not None and config and pack["role"] == "mentor" and (
+            self.services.workspaces.is_personal(ctx, workspace_id)
+        ):
+            volatile = "\n\n".join(p for p in (volatile, habits.context_block(ctx)) if p)
         preferences = getattr(self.services, "preferences", None)
         if preferences is not None:
             # They change only when he confirms or removes one, so they sit in the slow layer.
@@ -303,7 +313,11 @@ class ContextPacker:
             lines = [f"- {g['title']} (goal id {g['id']})" for g in pack["goals"]]
             parts.append("Active goals in this workspace:\n" + "\n".join(lines))
         if pack["memory"]:
-            lines = [f"- {m['text']}" for m in pack["memory"]]
+            lines = [
+                f"- {m['text']} [basis: {m.get('basis', 'legacy_unknown')}; "
+                f"freshness: {m.get('freshness', 'unknown')}]"
+                for m in pack["memory"]
+            ]
             parts.append("Remembered about the owner:\n" + "\n".join(lines))
         return "\n\n".join(parts)
 

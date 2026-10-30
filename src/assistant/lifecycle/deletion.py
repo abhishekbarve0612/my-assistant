@@ -155,6 +155,12 @@ class DeletionService:
             removed[name] = len(rowids)
 
         # Loose references: rows that name a deleted id without a foreign key.
+        from assistant.notes.overlays import invalidate as invalidate_overlays
+        from assistant.learning.invalidation import invalidate as invalidate_activities
+
+        for erased_id in ids | {target_id}:
+            invalidate_overlays(conn, ctx, erased_id, self.clock)
+        invalidate_activities(conn, ctx, ids | {target_id}, self.clock)
         id_list = sorted(ids)
         if id_list:
             marks = _marks(id_list)
@@ -181,13 +187,9 @@ class DeletionService:
                 (ctx.owner_id, f'%"{target_id}"%'),
             )
         ]
-        # A stored result naming the target must not let a retry recreate it.
-        conn.execute(
-            "UPDATE operation_receipts SET result_json = ? WHERE owner_id = ? AND json_valid("
-            "result_json) AND ? IN (json_extract(result_json, '$.id'),"
-            " json_extract(result_json, '$.source_id'), json_extract(result_json, '$.note_id'))",
-            (json.dumps({"deleted": True}), ctx.owner_id, target_id),
-        )
+        # Receipts can embed snapshots of any erased child, not just the requested root.
+        # Keep their payload hashes as tombstones so retries cannot recreate erased data.
+        _scrub_receipts(conn, ctx, ids | {target_id})
         rebuilt = {base for base in ("source_chunks", "note_chunks") if base in doomed}
         tables.rebuild_indexes(conn, rebuilt)
         if "library_nodes" in doomed and kind != "workspace":
@@ -213,6 +215,40 @@ class DeletionService:
             "may_quote_it": copies,
             "not_erased": NOT_ERASED,
         }
+
+
+def _scrub_receipts(conn: sqlite3.Connection, ctx: OwnerContext, erased_ids: set[str]) -> None:
+    """Erase snapshots mentioning deleted resources, including nested result envelopes.
+
+    Deletion receipts contain IDs for audit/follow-up replay rather than private source
+    snapshots. Preserve those envelopes: apply() needs them to finish idempotent cleanup.
+    """
+
+    def mentions(value: object) -> bool:
+        if isinstance(value, str):
+            return value in erased_ids
+        if isinstance(value, dict):
+            return any(mentions(v) for v in value.values())
+        if isinstance(value, list):
+            return any(mentions(v) for v in value)
+        return False
+
+    rows = conn.execute(
+        "SELECT request_id, result_json FROM operation_receipts "
+        "WHERE owner_id = ? AND operation != 'deletion'",
+        (ctx.owner_id,),
+    ).fetchall()
+    for row in rows:
+        try:
+            result = json.loads(row["result_json"])
+        except (TypeError, ValueError):
+            continue
+        if mentions(result):
+            conn.execute(
+                "UPDATE operation_receipts SET result_json = ? "
+                "WHERE owner_id = ? AND request_id = ?",
+                (json.dumps({"deleted": True}), ctx.owner_id, row["request_id"]),
+            )
 
 
 def _collect(

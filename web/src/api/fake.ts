@@ -45,6 +45,7 @@ import { FakeJobPreps } from "./fakeJobPreps";
 import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
+import { FakeLearningActivities } from "./fakeLearningActivities";
 import { FakeMaps } from "./fakeMaps";
 import { FakeOwnerControls } from "./fakeOwnerControls";
 import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
@@ -131,6 +132,7 @@ export class FakeServer {
   readonly dsa: FakeDsa = new FakeDsa(this);
   readonly debrief: FakeDebrief = new FakeDebrief(this);
   readonly labs: FakeLabs = new FakeLabs(this);
+  readonly learningActivities: FakeLearningActivities = new FakeLearningActivities(this);
   /** Learning maps, Learn mode and today's session (whole-app plan R3-R5). */
   readonly maps: FakeMaps = new FakeMaps(this);
   /** Misconceptions and exercises (V3 Phase C). */
@@ -262,6 +264,8 @@ export class FakeServer {
   };
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
+    const companion = this.learningActivities.route(method, path, query, body);
+    if (companion) return companion;
     if (path === "/labs" || path.startsWith("/labs/")) return this.labs.route(method, path, query, body);
     const mapResponse = this.maps.route(method, path, query, body);
     if (mapResponse) return mapResponse;

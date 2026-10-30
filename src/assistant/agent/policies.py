@@ -26,6 +26,8 @@ from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
 from assistant.continuity.memory import MEMORY_KINDS
 from assistant.core.contracts import DomainError
+from assistant.learning.activity_schema import ACTIVITY_SCHEMA
+from assistant.learning.activity_schema import problems as activity_problems
 from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
 from assistant.notes.spec import problems as note_problems
 
@@ -98,6 +100,7 @@ _ACTION = _object(
 )
 
 SCHEMAS: dict[str, dict] = {
+    "activity": ACTIVITY_SCHEMA,
     # Notes made from sources (notes/spec.py): points, outline, sections, finish, or all in one.
     **NOTE_SCHEMAS,
     "daily_proposal": _object(
@@ -716,6 +719,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "misconceptions": ("misconceptions", "light", 1_200, "tutor", False),
     "exercise": ("exercise", "background", 1_500, "tutor", False),
     "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
+    "activity": ("activity", "background", 3_000, "tutor", False),
+    "activity_grade": ("activity_grade", "conversation", 1_000, "tutor", False),
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
     "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
@@ -750,6 +755,7 @@ _EFFORT: dict[str, Effort] = {
     "dsa_recap": "medium",
 }
 POLICY_NAMES = tuple(_SPECS)
+SCHEMAS["activity_grade"] = SCHEMAS["exercise_grade"]
 CONVERSATION_POLICIES = {
     "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor",
 }  # fmt: skip
@@ -950,7 +956,9 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             quote = squash(note["quote"])
             if not quote or quote not in inputs["answer"]:
                 problems.append(f"notes[{i}] quote is not in the original answer")
-    elif name == "exercise_grade":
+    elif name == "activity":
+        problems += activity_problems(data, inputs)
+    elif name in {"exercise_grade", "activity_grade"}:
         for i, mark in enumerate(data["marks"]):
             quote = squash(mark["quote"])
             if not quote or quote not in inputs["answer"]:

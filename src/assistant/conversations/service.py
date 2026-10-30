@@ -138,6 +138,8 @@ class ConversationService:
         role: str | None = None,
         spoken: bool = False,
         spoken_seconds: float | None = None,
+        *,
+        rehearsal_expected_revision: int | None = None,
     ) -> dict:
         """Create the turn and start its reply. Must be called on the running event loop.
         A `spoken` turn came from live voice mode, and its reply is read aloud;
@@ -149,6 +151,8 @@ class ConversationService:
         if role is not None and role not in get_args(ThreadRole):
             raise DomainError("invalid", f"Unknown role: {role}.")
         payload = {"thread_id": thread_id, "text": text, "role": role, "spoken": spoken}
+        if rehearsal_expected_revision is not None:
+            payload["rehearsal_expected_revision"] = rehearsal_expected_revision
         if spoken_seconds is not None:
             payload["spoken_seconds"] = round(spoken_seconds, 1)
         created = False
@@ -156,6 +160,9 @@ class ConversationService:
         def mutation(conn: sqlite3.Connection) -> dict:
             nonlocal created
             thread = _thread(conn, ctx, thread_id)
+            rehearsals = getattr(self, "rehearsals", None)
+            if rehearsals is not None:
+                rehearsals.guard_start(conn, ctx, thread, role, rehearsal_expected_revision)
             # Interviews keep their own thread: no other role answers in it, and the
             # interviewer answers nowhere else.
             if "interviewer" in (role, thread["role"]) and role not in (None, thread["role"]):
@@ -193,6 +200,8 @@ class ConversationService:
             user_message = _insert_message(
                 conn, ctx, thread_id, turn_id, message_id, "user", text, "complete", None, now
             )
+            if rehearsals is not None:
+                rehearsals.record_turn(conn, ctx, _turn(conn, ctx, turn_id))
             events.append(conn, ctx.owner_id, turn_id, "accepted", {}, now)
             created = True
             return {
@@ -216,6 +225,8 @@ class ConversationService:
         session_id = self.study_sessions.current(ctx)
         with self.db.write() as conn:
             result = apply_once(conn, ctx, request_id, "turn.start", payload, mutation, self.clock)
+            if result.get("deleted"):
+                return result
             state = conn.execute(
                 "SELECT state FROM turns WHERE id = ?", (result["turn_id"],)
             ).fetchone()
@@ -371,6 +382,18 @@ class ConversationService:
     async def _run(self, ctx: OwnerContext, turn_id: str) -> None:
         handle = TurnHandle(self, ctx, turn_id)
         try:
+            rehearsals = getattr(self, "rehearsals", None)
+            if rehearsals is not None and rehearsals.context_block(ctx, handle.thread_id):
+                from assistant.mentor.rehearsals import is_stop
+                if is_stop(handle.user_text()):
+                    handle.text("Rehearsal stopped. You can leave it here.")
+                    handle.complete()
+                    return
+                if care.classify(handle.user_text()):
+                    await care_chat(handle)
+                    return
+                if not is_live(handle.model()) and rehearsals.demo_reply(handle):
+                    return
             await self.runner(handle)
             if handle.running():
                 handle.complete()
@@ -438,6 +461,9 @@ class ConversationService:
             "cost": _turn_cost(conn, turn_id),
         }
         events.append(conn, ctx.owner_id, turn_id, type_, payload, now)
+        rehearsals = getattr(self, "rehearsals", None)
+        if rehearsals is not None:
+            rehearsals.record_turn(conn, ctx, _turn(conn, ctx, turn_id))
         return True
 
     def _settle_call(self, ctx: OwnerContext, call_id: str, failure: dict | None) -> None:
@@ -609,10 +635,14 @@ class TurnHandle:
                 self.ctx, self.workspace_id, self.thread_id, self.role, self.user_text()
             )
         slow, volatile = self._layers
+        rehearsals = getattr(service, "rehearsals", None)
+        simulation = rehearsals.context_block(self.ctx, self.thread_id) if rehearsals else ""
         policy = for_role(self.role, settings)
+        if simulation:
+            tools, server_tools, server_tool_uses = [], [], {}
         if max_output_tokens is None:
             max_output_tokens = reply_tokens(policy, settings)
-        system = list(policy.system_blocks)
+        system = [SystemBlock(simulation, "slow", cache=True)] if simulation else list(policy.system_blocks)
         if slow:
             system.append(SystemBlock(slow, "slow", cache=True))
         system.append(SystemBlock(volatile_text(local_now), "volatile"))

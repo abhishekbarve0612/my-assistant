@@ -671,7 +671,9 @@ def node_evidence(
                 g = fsrs.grade(result, rv["hints"] or 0, rv["confidence"] or "ok")
                 history.append((on, g))
                 events.append(
-                    (on, "mistake" if result == "wrong" else "strength", item["question"][:120])
+                    (on, "mistake" if result == "wrong" else
+                     "strength" if result == "right" and not rv["hints"] else "assisted",
+                     item["question"][:120])
                 )
             memory = fsrs.replay(history)
             if memory is not None:
@@ -731,12 +733,26 @@ def node_evidence(
             if row is not None and row["state"] in ("open", "repairing"):
                 open_misconceptions += 1
     for check in conn.execute(
-        "SELECT created_at, outcome, question FROM learn_checks WHERE node_id = ? AND owner_id = ?",
+        "SELECT created_at, outcome, question FROM learn_checks WHERE node_id = ? AND owner_id = ?"
+        " AND attempt_id IS NULL",
         (node_id, ctx.owner_id),
     ):
-        # A Learn-mode check: right is a strength, wrong a mistake, partly is practice only.
-        kind = {"right": "strength", "wrong": "mistake"}.get(check["outcome"], "partly")
+        # Legacy checks retain no answer or assistance history; a model's "right" alone
+        # cannot establish independent strength. They remain useful practice history.
+        kind = "mistake" if check["outcome"] == "wrong" else "unverified"
         events.append((day(check["created_at"]), kind, check["question"][:120]))
+    for attempt in conn.execute(
+        "SELECT c.submitted_at, c.outcome, c.assistance, a.prompt FROM attempt_contexts c"
+        " JOIN attempts a ON a.id = c.attempt_id JOIN attempt_feedback f ON f.id = c.feedback_id"
+        " WHERE c.topic_id = ? AND c.owner_id = ? AND f.origin IN ('model', 'rule')"
+        " AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.owner_id = c.owner_id"
+        " AND d.target_kind = 'attempt_feedback' AND d.target_id = c.feedback_id)",
+        (node_id, ctx.owner_id),
+    ):
+        kind = "mistake" if attempt["outcome"] == "wrong" else "strength" if (
+            attempt["outcome"] == "right" and attempt["assistance"] == "independent"
+        ) else "assisted"
+        events.append((day(attempt["submitted_at"]), kind, attempt["prompt"][:120]))
     recent = [e for e in events if e[0] >= since]
     mistakes = [e for e in recent if e[1] == "mistake"]
     strengths = [e for e in recent if e[1] == "strength"]
@@ -749,7 +765,7 @@ def node_evidence(
     elif chance is not None and chance < SHAKY_CHANCE:
         state = "fading"
     elif (
-        len(events) >= SOLID_PRACTICE
+        sum(e[1] == "strength" for e in events) >= SOLID_PRACTICE
         and len(days) >= 2
         and not mistakes
         and (chance is None or chance >= SOLID_CHANCE)

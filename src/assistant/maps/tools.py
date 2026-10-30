@@ -138,10 +138,15 @@ def map_tools(services) -> list:
         session = services.learn.finish_step(
             call.ctx, call.thread_id, arguments["finished"], arguments.get("note") or "",
             arguments.get("question") or "", arguments.get("outcome"),
+            activity_run_id=arguments.get("activity_run_id"),
+            checkpoint_id=arguments.get("checkpoint_id"),
+            expected_revision=arguments.get("expected_revision"), request_id=call.request_id,
         )  # fmt: skip
         nxt = session["step"]
         return {
             "step": nxt,
+            "revision": session["revision"],
+            "checkpoint_id": session["checkpoint_id"],
             "note": "Learn session finished." if nxt == "done" else f"Now on {nxt}.",
         }
 
@@ -212,6 +217,9 @@ def map_tools(services) -> list:
                     "note": {"type": "string", "maxLength": 500},
                     "question": {"type": "string", "maxLength": 500},
                     "outcome": {"type": "string", "enum": list(OUTCOMES)},
+                    "activity_run_id": {"type": "string", "maxLength": 200},
+                    "checkpoint_id": {"type": "string", "maxLength": 200},
+                    "expected_revision": {"type": "integer", "minimum": 1},
                 },
                 "required": ["finished"],
                 "additionalProperties": False,

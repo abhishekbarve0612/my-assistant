@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     # "demo" needs no credentials and makes no paid calls. "live" sends model work to the
     # configured provider, and only within a positive daily budget.
     provider_mode: Literal["demo", "live"] = "demo"
+    companion_learning_enabled: bool = False
+    companion_visual_enabled: bool = False
+    companion_personal_enabled: bool = False
+
+    @model_validator(mode="after")
+    def companion_dependencies(self):
+        if self.companion_visual_enabled and not self.companion_learning_enabled:
+            raise ValueError("Visual companion features require learning companion features.")
+        return self
     # The owner's IANA timezone: daily plans, reminders, and daily budgets use its dates.
     timezone: str = "Asia/Kolkata"
     # V1 runs on the owner's Mac. Loopback needs no passphrase; any other address turns

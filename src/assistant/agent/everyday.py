@@ -709,7 +709,7 @@ def find_in_conversations(
         " t.id AS thread_id FROM messages m JOIN threads t ON t.id = m.thread_id"
         " JOIN workspaces w ON w.id = t.workspace_id"
         " WHERE m.owner_id = ? AND w.archived_at IS NULL AND (w.personal = 0 OR ?)"
-        " AND m.thread_id IS NOT ?"
+        " AND m.thread_id IS NOT ? AND t.simulation=0"
     )
     scope = (ctx.owner_id, int(personal), exclude_thread)
     with services.workspaces.db.read() as conn:

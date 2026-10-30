@@ -1,0 +1,554 @@
+{
+  "assistance": {
+    "attempt_ids": [
+      "contract-1"
+    ],
+    "evidence": {
+      "attempt_ids": [
+        "contract-1"
+      ],
+      "delayed": 0,
+      "different_task": 0,
+      "disputed": 0,
+      "independent_in_session": 0,
+      "unknown": 0,
+      "with_help": 1
+    },
+    "level": "independent",
+    "optional": true,
+    "reason": "Try a different reviewed task without hints, if you want.",
+    "reviewed_variant": null
+  },
+  "capabilities": {
+    "learning": true,
+    "personal": false,
+    "visual": false
+  },
+  "catalog": {
+    "items": [
+      {
+        "id": "queue-order",
+        "kind": "choose",
+        "prompt": "Which queue processes the oldest arrival first?",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "handshake",
+        "kind": "order",
+        "prompt": "Put the TCP three-way handshake in order.",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "request-count",
+        "kind": "predict",
+        "prompt": "One worker completes 4 requests each second. With no idle time, how many requests complete in 3 seconds?",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "correlation",
+        "kind": "spot_mistake",
+        "prompt": "A report says umbrella sales and road accidents rise together, so umbrellas cause accidents. What is missing from that reasoning?",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "teach-photosynthesis",
+        "kind": "teach_back",
+        "prompt": "Explain to a beginner what photosynthesis does, including where the energy comes from. Use your own words.",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "feedback-options",
+        "kind": "compare",
+        "prompt": "Compare 'You are careless' with 'This report omitted the dates; can you add them?' Which gives the person a clearer next action, and why?",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "cache-explanation",
+        "kind": "explain",
+        "prompt": "Why might caching make repeated reads faster? Describe one situation where a cached value needs care.",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "request-diagram",
+        "kind": "complete_diagram",
+        "prompt": "Label the two missing parts of this web request: the browser sends a request to A, which reads persistent records from B.",
+        "review": "Authored starter, version 1"
+      }
+    ]
+  },
+  "hinted": {
+    "attempt_id": null,
+    "checkpoint_id": null,
+    "choices": [
+      {
+        "id": "fifo",
+        "text": "FIFO"
+      },
+      {
+        "id": "lifo",
+        "text": "LIFO"
+      }
+    ],
+    "feedback": null,
+    "hints": [
+      "Imagine joining the back of a line."
+    ],
+    "hints_remaining": 0,
+    "id": "contract-2",
+    "kind": "choose",
+    "prompt": "Which queue processes the oldest arrival first?",
+    "revision": 2,
+    "session_id": null,
+    "source_refs": [],
+    "state": "ready",
+    "thread_id": "contract-3",
+    "topic_id": "contract-4",
+    "version": 1,
+    "workspace_id": "contract-5"
+  },
+  "intervention": {
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "failed_interventions": 0,
+    "id": "contract-6",
+    "intervention": "new_example",
+    "interventions": [
+      "clarify",
+      "new_example",
+      "pause",
+      "prerequisite_check",
+      "smaller_step"
+    ],
+    "message": "The order is confusing.",
+    "needs_alternative": false,
+    "outcome": null,
+    "prompt": "Let's try one smaller example with a different setting.",
+    "reason": "unknown",
+    "reason_confirmed": 0,
+    "return_step": "warm_up",
+    "revision": 2,
+    "state": "active",
+    "thread_id": "contract-3",
+    "topic_id": "contract-4",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-5"
+  },
+  "overlay": {
+    "anchor_key": "whole",
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "id": "contract-7",
+    "kind": "trap",
+    "note_id": "contract-8",
+    "revision": 1,
+    "revision_id": "contract-9",
+    "state": "proposed",
+    "supporting_refs": [
+      {
+        "id": "contract-1",
+        "kind": "attempt"
+      }
+    ],
+    "text": "FIFO serves the oldest arrival; compare this with the answer you tried.",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-5"
+  },
+  "overlays": {
+    "items": [
+      {
+        "anchor_key": "whole",
+        "created_at": "2026-10-29T04:00:00.000000+00:00",
+        "id": "contract-7",
+        "kind": "trap",
+        "note_id": "contract-8",
+        "revision": 1,
+        "revision_id": "contract-9",
+        "state": "proposed",
+        "supporting_refs": [
+          {
+            "id": "contract-1",
+            "kind": "attempt"
+          }
+        ],
+        "text": "FIFO serves the oldest arrival; compare this with the answer you tried.",
+        "updated_at": "2026-10-29T04:00:00.000000+00:00",
+        "workspace_id": "contract-5"
+      }
+    ],
+    "manifest": {
+      "complete": true,
+      "segments": [
+        {
+          "anchors": [
+            {
+              "key": "contract-10/section/1",
+              "kind": "section",
+              "label": "Queues"
+            },
+            {
+              "key": "contract-10/section/1/block/1",
+              "kind": "para",
+              "label": "A FIFO queue serves the oldest arrival first. [^p1]"
+            },
+            {
+              "key": "contract-10/section/1/block/2",
+              "kind": "check",
+              "label": "In your own words: what is the main idea of \u201cQueues\u201d?"
+            }
+          ],
+          "diagram": null,
+          "id": "contract-10",
+          "question": {
+            "key": "contract-10/section/1/block/2",
+            "text": "In your own words: what is the main idea of \u201cQueues\u201d?"
+          },
+          "summary": "The main sentences of queues.md, arranged by its headings.",
+          "title": "queues.md",
+          "trap": null
+        }
+      ],
+      "version": 1
+    },
+    "note_id": "contract-8",
+    "revision_id": "contract-9"
+  },
+  "runs": {
+    "cache-explanation": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-11",
+      "kind": "explain",
+      "prompt": "Why might caching make repeated reads faster? Describe one situation where a cached value needs care.",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "correlation": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-12",
+      "kind": "spot_mistake",
+      "prompt": "A report says umbrella sales and road accidents rise together, so umbrellas cause accidents. What is missing from that reasoning?",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "feedback-options": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-13",
+      "kind": "compare",
+      "prompt": "Compare 'You are careless' with 'This report omitted the dates; can you add them?' Which gives the person a clearer next action, and why?",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "handshake": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-14",
+      "items": [
+        {
+          "id": "ack",
+          "text": "Client sends ACK"
+        },
+        {
+          "id": "syn",
+          "text": "Client sends SYN"
+        },
+        {
+          "id": "synack",
+          "text": "Server sends SYN-ACK"
+        }
+      ],
+      "kind": "order",
+      "prompt": "Put the TCP three-way handshake in order.",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "queue-order": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "choices": [
+        {
+          "id": "fifo",
+          "text": "FIFO"
+        },
+        {
+          "id": "lifo",
+          "text": "LIFO"
+        }
+      ],
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 1,
+      "id": "contract-2",
+      "kind": "choose",
+      "prompt": "Which queue processes the oldest arrival first?",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "request-count": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-15",
+      "kind": "predict",
+      "prompt": "One worker completes 4 requests each second. With no idle time, how many requests complete in 3 seconds?",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "unit": "requests",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "request-diagram": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b"
+        }
+      ],
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-16",
+      "kind": "complete_diagram",
+      "nodes": [
+        {
+          "id": "a",
+          "text": "A: request handler"
+        },
+        {
+          "id": "b",
+          "text": "B: persistent records"
+        }
+      ],
+      "prompt": "Label the two missing parts of this web request: the browser sends a request to A, which reads persistent records from B.",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "teach-photosynthesis": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-17",
+      "kind": "teach_back",
+      "prompt": "Explain to a beginner what photosynthesis does, including where the energy comes from. Use your own words.",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    }
+  },
+  "skim": {
+    "complete": true,
+    "diagram": null,
+    "headings": [
+      "Queues"
+    ],
+    "note_id": "contract-8",
+    "question": {
+      "key": "contract-10/section/1/block/2",
+      "text": "In your own words: what is the main idea of \u201cQueues\u201d?"
+    },
+    "revision_id": "contract-9",
+    "summary": "The main sentences of queues.md, arranged by its headings.",
+    "trap": null
+  },
+  "state": {
+    "activity": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b"
+        }
+      ],
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-16",
+      "kind": "complete_diagram",
+      "nodes": [
+        {
+          "id": "a",
+          "text": "A: request handler"
+        },
+        {
+          "id": "b",
+          "text": "B: persistent records"
+        }
+      ],
+      "prompt": "Label the two missing parts of this web request: the browser sends a request to A, which reads persistent records from B.",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "version": 1,
+      "workspace_id": "contract-5"
+    },
+    "learn": {
+      "checkpoint_id": null,
+      "created_at": "2026-10-29T04:00:00.000000+00:00",
+      "ended_at": null,
+      "explains": 0,
+      "id": "contract-18",
+      "node_id": "contract-4",
+      "notes": [],
+      "revision": 1,
+      "state": "active",
+      "step": "warm_up",
+      "thread_id": "contract-3",
+      "workspace_id": "contract-5"
+    },
+    "stuck": {
+      "created_at": "2026-10-29T04:00:00.000000+00:00",
+      "failed_interventions": 0,
+      "id": "contract-6",
+      "intervention": "new_example",
+      "interventions": [
+        "clarify",
+        "new_example",
+        "pause",
+        "prerequisite_check",
+        "smaller_step"
+      ],
+      "message": "The order is confusing.",
+      "needs_alternative": false,
+      "outcome": null,
+      "prompt": "Let's try one smaller example with a different setting.",
+      "reason": "unknown",
+      "reason_confirmed": 0,
+      "return_step": "warm_up",
+      "revision": 2,
+      "state": "active",
+      "thread_id": "contract-3",
+      "topic_id": "contract-4",
+      "updated_at": "2026-10-29T04:00:00.000000+00:00",
+      "workspace_id": "contract-5"
+    }
+  },
+  "stuck": {
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "failed_interventions": 0,
+    "id": "contract-6",
+    "intervention": null,
+    "interventions": [
+      "clarify",
+      "new_example",
+      "pause",
+      "prerequisite_check",
+      "smaller_step"
+    ],
+    "message": "The order is confusing.",
+    "needs_alternative": false,
+    "outcome": null,
+    "prompt": "Choose one small way to work through this.",
+    "reason": "unknown",
+    "reason_confirmed": 0,
+    "return_step": "warm_up",
+    "revision": 1,
+    "state": "active",
+    "thread_id": "contract-3",
+    "topic_id": "contract-4",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-5"
+  },
+  "submitted": {
+    "attempt_id": "contract-1",
+    "checkpoint_id": null,
+    "choices": [
+      {
+        "id": "fifo",
+        "text": "FIFO"
+      },
+      {
+        "id": "lifo",
+        "text": "LIFO"
+      }
+    ],
+    "feedback": {
+      "id": "contract-19",
+      "origin": "rule",
+      "outcome": "right",
+      "rubric": "FIFO serves the first arrival first.",
+      "text": "Correct. FIFO serves the first arrival first."
+    },
+    "hints": [
+      "Imagine joining the back of a line."
+    ],
+    "hints_remaining": 0,
+    "id": "contract-2",
+    "kind": "choose",
+    "prompt": "Which queue processes the oldest arrival first?",
+    "revealed_answer": "fifo",
+    "revision": 3,
+    "session_id": null,
+    "source_refs": [],
+    "state": "submitted",
+    "thread_id": "contract-3",
+    "topic_id": "contract-4",
+    "version": 1,
+    "workspace_id": "contract-5"
+  }
+}

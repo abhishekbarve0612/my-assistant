@@ -137,38 +137,100 @@ class LearnService:
         note: str = "",
         question: str = "",
         outcome: str | None = None,
+        *,
+        activity_run_id: str | None = None,
+        checkpoint_id: str | None = None,
+        expected_revision: int | None = None,
+        request_id: str | None = None,
     ) -> dict:
-        """Finish the current step. The server checks it is the current one and picks the
-        next: check → explain again after a wrong answer (twice at most), else the next."""
+        """Advance one checkpoint; linked checks derive their result from saved assessment."""
+        from assistant.core.receipts import apply_once
+
         note = clean_text(note or "", "The note", 500, required=False)
         now = stamp(self.clock.now())
-        with self.db.write() as conn:
+        payload = dict(
+            thread_id=thread_id,
+            finished=finished,
+            note=note,
+            question=question,
+            outcome=outcome,
+            activity_run_id=activity_run_id,
+            checkpoint_id=checkpoint_id,
+            expected_revision=expected_revision,
+        )
+
+        def mutation(conn):
             row = _current(conn, ctx, thread_id)
-            if row is None or row["state"] != "active":
-                raise DomainError("invalid", "This thread isn't in Learn mode.")
+            if row is None or row["state"] != "active" or row["step"] == "done":
+                raise DomainError("invalid", "This thread has no active Learn checkpoint.")
             step = row["step"]
-            if step == "done":
-                raise DomainError("invalid", "This topic's Learn session is finished.")
             if finished != step:
                 raise DomainError(
                     "invalid",
-                    f"The current step is {step}, not {finished}. Finish {step} first.",
+                    f"The current step is {step}, not {finished}.",
                     details={"step": step},
                 )
-            explains = row["explains"]
+            if expected_revision is not None and expected_revision != row["revision"]:
+                raise DomainError("stale_revision", "This lesson checkpoint changed.")
+            explains, attempt_id = row["explains"], None
+            checked_question, checked_outcome = question, outcome
             if step == "check":
-                question = clean_text(question or "", "The check question", 500)
-                if outcome not in OUTCOMES:
+                if activity_run_id:
+                    if (
+                        not request_id
+                        or checkpoint_id != row["checkpoint_id"]
+                        or expected_revision is None
+                    ):
+                        raise DomainError("invalid", "Use the current checkpoint and revision.")
+                    run = conn.execute(
+                        "SELECT * FROM learning_activity_runs WHERE id = ? AND owner_id = ?",
+                        (activity_run_id, ctx.owner_id),
+                    ).fetchone()
+                    if run is None or (
+                        run["workspace_id"],
+                        run["thread_id"],
+                        run["session_id"],
+                        run["checkpoint_id"],
+                    ) != (row["workspace_id"], thread_id, row["id"], checkpoint_id):
+                        raise DomainError(
+                            "invalid", "That answer belongs to another lesson checkpoint."
+                        )
+                    if not run["feedback_id"] or run["outcome"] not in OUTCOMES:
+                        raise DomainError("conflict", "Wait for this answer's assessment first.")
+                    if conn.execute(
+                        "SELECT 1 FROM disputes WHERE owner_id = ? AND"
+                        " target_kind = 'attempt_feedback' AND target_id = ?",
+                        (ctx.owner_id, run["feedback_id"]),
+                    ).fetchone():
+                        raise DomainError("conflict", "This assessment is disputed.")
+                    attempt_id = run["attempt_id"]
+                    if conn.execute(
+                        "SELECT 1 FROM learn_checks WHERE attempt_id = ?", (attempt_id,)
+                    ).fetchone():
+                        raise DomainError("conflict", "This answer already completed a checkpoint.")
+                    checked_outcome = run["outcome"]
+                    checked_question = json.loads(run["spec_json"])["prompt"][:500]
+                checked_question = clean_text(checked_question or "", "The check question", 500)
+                if checked_outcome not in OUTCOMES:
                     raise DomainError(
                         "invalid", "Give the check's outcome: right, partly or wrong."
                     )
                 conn.execute(
                     "INSERT INTO learn_checks (id, owner_id, session_id, node_id, question,"
-                    " outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (uuid.uuid4().hex, ctx.owner_id, row["id"], row["node_id"], question,
-                     outcome, now),
-                )  # fmt: skip
-                if outcome == "wrong" and explains < MAX_REEXPLAINS:
+                    " outcome, created_at, attempt_id, checkpoint_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        uuid.uuid4().hex,
+                        ctx.owner_id,
+                        row["id"],
+                        row["node_id"],
+                        checked_question,
+                        checked_outcome,
+                        now,
+                        attempt_id,
+                        checkpoint_id if attempt_id else None,
+                    ),
+                )
+                if checked_outcome == "wrong" and explains < MAX_REEXPLAINS:
                     following, explains = "explain", explains + 1
                 else:
                     following = "wrap"
@@ -177,14 +239,32 @@ class LearnService:
             notes = json.loads(row["notes_json"])
             if note:
                 notes.append({"step": step, "note": note})
+            new_checkpoint = uuid.uuid4().hex if following == "check" else None
             conn.execute(
                 "UPDATE learn_sessions SET step = ?, explains = ?, notes_json = ?,"
-                " ended_at = CASE WHEN ? = 'done' THEN ? ELSE ended_at END, updated_at = ?"
-                " WHERE id = ?",
-                (following, explains, json.dumps(notes), following, now, now, row["id"]),
+                " ended_at = CASE WHEN ? = 'done' THEN ? ELSE ended_at END, updated_at = ?,"
+                " revision = revision + 1, checkpoint_id = ? WHERE id = ?",
+                (
+                    following,
+                    explains,
+                    json.dumps(notes),
+                    following,
+                    now,
+                    now,
+                    new_checkpoint,
+                    row["id"],
+                ),
             )
-            row = conn.execute("SELECT * FROM learn_sessions WHERE id = ?", (row["id"],)).fetchone()
-        return self._json(row)
+            return self._json(
+                conn.execute("SELECT * FROM learn_sessions WHERE id = ?", (row["id"],)).fetchone()
+            )
+
+        with self.db.write() as conn:
+            if request_id:
+                return apply_once(
+                    conn, ctx, request_id, "learn.finish_step", payload, mutation, self.clock
+                )
+            return mutation(conn)
 
     def context_block(self, ctx: OwnerContext, thread_id: str) -> str:
         """The step and the learner summary, put last in the turn's context."""
@@ -243,6 +323,8 @@ class LearnService:
             "thread_id": row["thread_id"],
             "node_id": row["node_id"],
             "step": row["step"],
+            "revision": row["revision"],
+            "checkpoint_id": row["checkpoint_id"],
             "explains": row["explains"],
             "notes": json.loads(row["notes_json"]),
             "state": row["state"],

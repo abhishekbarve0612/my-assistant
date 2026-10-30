@@ -54,7 +54,10 @@ class RoutineSource(Protocol):
     """Routine nudge times for a local date (Task 15 owns the routine and its intervals).
 
     Each occurrence is a dict: id, kind, title, at (aware datetime), and optionally
-    calendar (bool) for routine blocks the owner wants on the calendar.
+    calendar (bool) for routine blocks the owner wants on the calendar. Internal
+    is_action (bool, default false) opts a source into the configured daily action cap.
+    Sources may implement pending_allowed(conn, ctx, reminder, now) to recheck their
+    own provenance, including prior-day snoozes; None leaves other targets alone.
     """
 
     def occurrences(self, ctx: OwnerContext, local_date: str) -> list[dict]: ...
@@ -84,6 +87,23 @@ class MentorRoutine:
             }
             for nudge in self.mentor.nudges(ctx, local_date, quiet_hours=quiet)
         ]
+
+
+class CombinedRoutine:
+    """Keep one scheduler in charge of quiet hours, limits, and opt-in sources."""
+
+    def __init__(self, *sources):
+        self.sources = sources
+
+    def occurrences(self, ctx: OwnerContext, local_date: str) -> list[dict]:
+        return [item for source in self.sources for item in source.occurrences(ctx, local_date)]
+
+    def pending_allowed(self, conn, ctx: OwnerContext, reminder, now: datetime) -> bool:
+        return all(
+            check(conn, ctx, reminder, now) is not False
+            for source in self.sources
+            if (check := getattr(source, "pending_allowed", None)) is not None
+        )
 
 
 class ReminderScheduler:
@@ -298,6 +318,12 @@ class ReminderScheduler:
                 (ctx.owner_id, *PENDING, stamp(now), stamp(now - GRACE)),
             ).fetchall()
             for row in rows:
+                if not self._pending_allowed(conn, ctx, row, now):
+                    conn.execute(
+                        "UPDATE reminders SET state='withdrawn', updated_at=? WHERE id=?",
+                        (stamp(now), row["id"]),
+                    )
+                    continue
                 state = "delivered"
                 first_time = row["delivered_at"] is None
                 if row["is_action"] and first_time:
@@ -399,9 +425,15 @@ class ReminderScheduler:
     ) -> Reminder:
         with self.db.write() as conn:
             result = apply_once(conn, ctx, request_id, operation, payload, mutation, self.clock)
+            if result.get("deleted") is True:
+                raise DomainError("not_found", "That reminder was not found.")
             return Reminder.from_row(_owned(conn, ctx, result["id"]))
 
     # Reconciliation
+
+    def _pending_allowed(self, conn, ctx, reminder, now) -> bool:
+        check = getattr(self.routine, "pending_allowed", None)
+        return check is None or check(conn, ctx, reminder, now) is not False
 
     def _wanted(
         self,
@@ -474,6 +506,7 @@ class ReminderScheduler:
                 occurrence["at"],
                 title=occurrence.get("title") or occurrence.get("kind", "Routine"),
                 on_calendar=bool(occurrence.get("calendar")),
+                is_action=bool(occurrence.get("is_action", False)),
                 drop_in_quiet=True,
             )
         return wanted
@@ -518,6 +551,13 @@ class ReminderScheduler:
                     ),
                 )
                 continue
+            # Existing scheduled habit rows predate capped-source classification.
+            # Carry the current source contract forward without changing snooze state.
+            if row["is_action"] != int(spec.get("is_action", False)):
+                conn.execute(
+                    "UPDATE reminders SET is_action=?, updated_at=? WHERE id=?",
+                    (int(spec.get("is_action", False)), stamp_now, row["id"]),
+                )
             moved = row["original_due_at"] != original
             reopened = row["state"] == "withdrawn" or (moved and row["state"] not in OPEN_ROWS)
             if (row["state"] in OPEN_ROWS and moved) or (reopened and spec["due"] >= late):
@@ -546,7 +586,15 @@ class ReminderScheduler:
                 )
         horizon_start = stamp(today_start)
         for key, row in existing.items():
-            if key in wanted or row["state"] not in OPEN_ROWS:
+            if row["state"] not in OPEN_ROWS:
+                continue
+            if not self._pending_allowed(conn, ctx, row, now):
+                conn.execute(
+                    "UPDATE reminders SET state='withdrawn', updated_at=? WHERE id=?",
+                    (stamp_now, row["id"]),
+                )
+                continue
+            if key in wanted:
                 continue
             # Actions are checked whenever they changed; other kinds only inside the horizon,
             # so yesterday's unsent reminders are left to become catch-up items.

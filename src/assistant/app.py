@@ -74,12 +74,16 @@ from assistant.jobs.service import JobService
 from assistant.labs import routes as lab_routes
 from assistant.labs.service import LabService
 from assistant.learning import adaptive_routes
+from assistant.learning import companion_routes as learning_companion_routes
 from assistant.learning import routes as learning_routes
+from assistant.learning.activities import ActivityService
+from assistant.learning.assistance import AssistancePlanner
 from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.recall import RecallService
 from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
+from assistant.learning.stuck import StuckService
 from assistant.learning.workshops import Workshops
 from assistant.library import review
 from assistant.library import routes as library_routes
@@ -101,9 +105,14 @@ from assistant.maps.topic_notes import TopicNotes
 from assistant.mentor import routes as mentor_routes
 from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.service import MentorService
+from assistant.mentor.habits import HabitService
+from assistant.mentor.rehearsals import RehearsalService
+from assistant.mentor import coaching_routes as personal_coaching_routes
 from assistant.mentor.wording import SuggestionWording
 from assistant.notes import routes as notes_routes
 from assistant.notes.service import NotesService
+from assistant.notes import learning_routes as note_learning_routes
+from assistant.notes.overlays import OverlayService
 from assistant.practice import routes as practice_routes
 from assistant.practice.service import PracticeService
 from assistant.prep import routes as prep_routes
@@ -111,7 +120,7 @@ from assistant.prep.returning import ReturnBrief
 from assistant.prep.service import Preparation
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
-from assistant.reminders.scheduler import MentorRoutine, ReminderScheduler, morning_plans
+from assistant.reminders.scheduler import CombinedRoutine, MentorRoutine, ReminderScheduler, morning_plans
 from assistant.research import routes as research_routes
 from assistant.research.brave import BraveSearch
 from assistant.research.engines import SearxngSearch, TavilySearch
@@ -226,6 +235,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         # A chat-only study session still gets its bookmark (continuity is set up below).
         on_turn_start=lambda ctx, workspace_id: services.continuity.note_use(ctx, workspace_id),
     )
+    services.rehearsals = RehearsalService(db, clock, services.conversations, services.workspaces)
     agent_jobs.configure(services.conversations.models, settings.data_dir)
     # Search by meaning when a local embedding model is set (retrieval/embeddings.py).
     embeddings.configure(embeddings.build(settings))
@@ -238,6 +248,11 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         db, clock, services.study_sessions, services.jobs, services.profiles
     )
     services.learning = LearningService(db, clock, services.continuity)
+    services.activities = ActivityService(db, clock, services.jobs)
+    services.stuck = StuckService(db, clock, settings.companion_visual_enabled)
+    services.assistance = AssistancePlanner(db, clock)
+    services.companion_learning_enabled = settings.companion_learning_enabled
+    services.companion_personal_enabled = settings.companion_personal_enabled
     # Scenario labs: exact what-if models; a prediction before a run counts as practice.
     services.labs = LabService(db, clock, services.learning)
     # Learning maps: a subject's topics in teaching order, the spine the study modes share.
@@ -248,6 +263,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.breakdowns = Breakdowns(db, clock, services.jobs)
     services.research = ResearchService(services.sources, services.jobs)
     services.notes = NotesService(db, clock, services.jobs)
+    services.note_overlays = OverlayService(db, clock, services.library, services.notes)
     brave, tavily = settings.brave_api_key, settings.tavily_api_key
     services.web_research = WebResearch(
         db,
@@ -305,6 +321,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.conversations.context_layers = ContextPacker(services)
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)
+    services.habits = HabitService(db, clock)
     services.onboarding = Onboarding(
         db,
         clock,
@@ -373,7 +390,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         ],
         calendar=services.calendar,
         on_morning=morning_plans(services.workspaces, services.daily_plans),
-        routine=MentorRoutine(db, services.mentor),
+        routine=(CombinedRoutine(MentorRoutine(db, services.mentor), services.habits)
+                 if settings.companion_personal_enabled else MentorRoutine(db, services.mentor)),
     )
     # Sessions that closed while the app was not running still get their bookmark jobs.
     services.continuity.sweep_all()
@@ -402,15 +420,18 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(coaching_routes.router)
     api.include_router(conversation_routes.router)
     api.include_router(learning_routes.router)
+    api.include_router(learning_companion_routes.router)
     api.include_router(continuity_routes.router)
     api.include_router(source_routes.router)
     api.include_router(mentor_routes.router)
+    api.include_router(personal_coaching_routes.router)
     api.include_router(reminder_routes.router)
     api.include_router(calendar_routes.router)
     api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
     api.include_router(notes_routes.router)
+    api.include_router(note_learning_routes.router)
     api.include_router(mail_routes.router)
     api.include_router(capture_routes.router)
     api.include_router(ide_routes.router)

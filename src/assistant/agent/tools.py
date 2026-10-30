@@ -68,13 +68,14 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     ),
     "write": (
         "Writing study guides and notes for them to keep.",
-        ["write_study_guide", "start_study_guide", "make_notes"],
+        ["write_study_guide", "start_study_guide", "make_notes", "propose_learning_mark"],
     ),
     "practice": (
         "Practice: recall questions, recorded answers, labs and DSA problems.",
         ["quiz_me", "recall_result", "record_attempt", "run_lab", "open_problem",
          "start_practice", "request_activity", "activity_state", "activity_action",
-         "start_stuck", "stuck_intervention", "stuck_outcome"],
+         "start_stuck", "stuck_intervention", "stuck_outcome", "open_board", "board_state",
+         "board_action", "start_mission", "mission_state", "mission_action"],
     ),
     "plan": (
         "Their day and continuity: today, reminders, proposals that wait for their OK,"
@@ -931,7 +932,12 @@ def default_registry(services) -> ToolRegistry:
         tools += map_tools(services)
     if getattr(services, "companion_learning_enabled", False):
         from assistant.learning.companion_tools import companion_tools
+
         tools += companion_tools(services)
+    if getattr(services, "companion_visual_enabled", False):
+        from assistant.learning.visual_tools import visual_tools
+
+        tools += visual_tools(services)
     for name, build in (
         ("library", library_tools),
         ("coaching", coaching_tools),
@@ -947,12 +953,17 @@ def default_registry(services) -> ToolRegistry:
         if service is not None:
             tools += build(service)
     registry = ToolRegistry(tools + group_tools(tools))
+
     def simulation_check(ctx, thread_id):
         if not thread_id:
             return False
         with services.workspaces.db.read() as conn:
-            row = conn.execute("SELECT simulation FROM threads WHERE id=? AND owner_id=?", (thread_id,ctx.owner_id)).fetchone()
+            row = conn.execute(
+                "SELECT simulation FROM threads WHERE id=? AND owner_id=?",
+                (thread_id, ctx.owner_id),
+            ).fetchone()
         return bool(row and row["simulation"])
+
     registry.simulation_check = simulation_check
     return registry
 

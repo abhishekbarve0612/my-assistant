@@ -1,5 +1,9 @@
 """Simulation ownership and transcript links; no duplicate message text."""
-MIGRATIONS = [(1290, """
+
+MIGRATIONS = [
+    (
+        1290,
+        """
 ALTER TABLE threads ADD COLUMN simulation INTEGER NOT NULL DEFAULT 0 CHECK (simulation IN (0,1));
 CREATE TABLE communication_rehearsals (
  id TEXT PRIMARY KEY,
@@ -29,4 +33,6 @@ CREATE TABLE communication_rehearsal_turns (
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
  UNIQUE (rehearsal_id,accepted_revision), UNIQUE(owner_id,request_id)
 );
-""")]
+""",
+    )
+]

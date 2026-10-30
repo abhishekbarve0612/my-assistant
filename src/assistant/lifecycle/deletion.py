@@ -155,12 +155,16 @@ class DeletionService:
             removed[name] = len(rowids)
 
         # Loose references: rows that name a deleted id without a foreign key.
-        from assistant.notes.overlays import invalidate as invalidate_overlays
+        from assistant.learning.boards.service import invalidate as invalidate_boards
         from assistant.learning.invalidation import invalidate as invalidate_activities
+        from assistant.learning.missions.service import invalidate as invalidate_missions
+        from assistant.notes.overlays import invalidate as invalidate_overlays
 
         for erased_id in ids | {target_id}:
             invalidate_overlays(conn, ctx, erased_id, self.clock)
         invalidate_activities(conn, ctx, ids | {target_id}, self.clock)
+        invalidate_boards(conn, ctx, ids | {target_id}, self.clock)
+        invalidate_missions(conn, ctx, ids | {target_id}, self.clock)
         id_list = sorted(ids)
         if id_list:
             marks = _marks(id_list)

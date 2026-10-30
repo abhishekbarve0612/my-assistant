@@ -28,6 +28,7 @@ class Settings(BaseSettings):
         if self.companion_visual_enabled and not self.companion_learning_enabled:
             raise ValueError("Visual companion features require learning companion features.")
         return self
+
     # The owner's IANA timezone: daily plans, reminders, and daily budgets use its dates.
     timezone: str = "Asia/Kolkata"
     # V1 runs on the owner's Mac. Loopback needs no passphrase; any other address turns

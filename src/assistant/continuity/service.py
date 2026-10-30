@@ -408,7 +408,8 @@ class ContinuityService:
             last = conn.execute(
                 "SELECT m.text AS prompt FROM messages m JOIN turns t ON t.id = m.turn_id"
                 " WHERE t.owner_id = ? AND t.workspace_id = ? AND t.study_session_id = ?"
-        " AND NOT EXISTS (SELECT 1 FROM threads th WHERE th.id=t.thread_id AND th.simulation=1)"
+                " AND NOT EXISTS (SELECT 1 FROM threads th"
+                " WHERE th.id=t.thread_id AND th.simulation=1)"
                 " AND m.role = 'user' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1",
                 (ctx.owner_id, workspace_id, session_id),
             ).fetchone()

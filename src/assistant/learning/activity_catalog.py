@@ -24,8 +24,11 @@ CATALOG = {
         "task_family": "fifo-v1",
         "kind": "choose",
         "prompt": "Mira joins a FIFO support queue, then Ravi, then Lee. Who is served first?",
-        "choices": [{"id": "lee", "text": "Lee"}, {"id": "mira", "text": "Mira"},
-                    {"id": "ravi", "text": "Ravi"}],
+        "choices": [
+            {"id": "lee", "text": "Lee"},
+            {"id": "mira", "text": "Mira"},
+            {"id": "ravi", "text": "Ravi"},
+        ],
         "solution": "mira",
         "rubric": "Mira arrived first, so FIFO serves Mira first.",
     },
@@ -86,7 +89,9 @@ CATALOG = {
         ],
         "edges": [{"from": "a", "to": "b"}],
         "solution": {"a": "application server", "b": "database"},
-        "rubric": "Identify the application/server and persistent storage; equivalent labels count.",
+        "rubric": (
+            "Identify the application/server and persistent storage; equivalent labels count."
+        ),
     },
 }
 
@@ -94,8 +99,12 @@ CATALOG = {
 def fixture(fixture_id):
     if fixture_id not in CATALOG:
         return None
-    return {**deepcopy(BASE), "task_family": f"starter:{fixture_id}:v1",
-            **deepcopy(CATALOG[fixture_id]), "variant_id": fixture_id}
+    return {
+        **deepcopy(BASE),
+        "task_family": f"starter:{fixture_id}:v1",
+        **deepcopy(CATALOG[fixture_id]),
+        "variant_id": fixture_id,
+    }
 
 
 def catalog():

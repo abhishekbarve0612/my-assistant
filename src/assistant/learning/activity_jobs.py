@@ -25,12 +25,13 @@ def queue_generation(service, ctx, run, kind, topic):
         f"activity:{run['id']}:generate",
         input_revision=str(run["revision"]),
     )
-    with service.db.write() as conn:
-        conn.execute(
-            "UPDATE learning_activity_runs SET state = 'preparing'"
-            " WHERE id = ? AND state = 'ready'",
-            (run["id"],),
-        )
+    if job.state in {"queued", "running"}:
+        with service.db.write() as conn:
+            conn.execute(
+                "UPDATE learning_activity_runs SET state = 'preparing'"
+                " WHERE id = ? AND state = 'ready'",
+                (run["id"],),
+            )
     return {**service.get(ctx, run["id"]), "job_id": job.id}
 
 
@@ -43,12 +44,13 @@ def queue_grade(service, ctx, run):
         f"activity:{run['id']}:grade",
         input_revision=str(run["revision"]),
     )
-    with service.db.write() as conn:
-        conn.execute(
-            "UPDATE learning_activity_runs SET review_state = 'pending'"
-            " WHERE id = ? AND feedback_id IS NULL",
-            (run["id"],),
-        )
+    if job.state in {"queued", "running"}:
+        with service.db.write() as conn:
+            conn.execute(
+                "UPDATE learning_activity_runs SET review_state = 'pending'"
+                " WHERE id = ? AND feedback_id IS NULL AND state = 'submitted'",
+                (run["id"],),
+            )
     return {**service.get(ctx, run["id"]), "job_id": job.id}
 
 

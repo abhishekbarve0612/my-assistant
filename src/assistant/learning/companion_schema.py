@@ -75,7 +75,8 @@ ALTER TABLE learn_sessions ADD COLUMN checkpoint_id TEXT;
 ALTER TABLE learn_checks ADD COLUMN attempt_id TEXT REFERENCES attempts(id) ON DELETE SET NULL;
 ALTER TABLE learn_checks ADD COLUMN checkpoint_id TEXT;
 CREATE UNIQUE INDEX learn_check_attempt ON learn_checks(attempt_id) WHERE attempt_id IS NOT NULL;
-CREATE UNIQUE INDEX learn_check_checkpoint ON learn_checks(checkpoint_id) WHERE checkpoint_id IS NOT NULL;
+CREATE UNIQUE INDEX learn_check_checkpoint ON learn_checks(checkpoint_id)
+ WHERE checkpoint_id IS NOT NULL;
 CREATE TABLE stuck_episodes (
     id TEXT PRIMARY KEY,
     owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,

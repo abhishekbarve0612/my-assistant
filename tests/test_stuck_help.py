@@ -142,11 +142,10 @@ def test_new_checkpoint_rejects_late_previous_submission(study):
 
 @pytest.mark.asyncio
 async def test_activity_tools_preserve_role_and_actual_answer_boundaries(study):
-    from assistant.agent.tools import ToolCall, default_registry
+    from assistant.agent.tools import default_registry
 
     s, ctx, workspace, topic, session = study
     tools = default_registry(s)
-    call = ToolCall(ctx, workspace, "activity-tool", thread_id=session["thread_id"], role="mentor")
     denied = await tools.execute(
         ctx,
         workspace,
@@ -157,7 +156,6 @@ async def test_activity_tools_preserve_role_and_actual_answer_boundaries(study):
         role="mentor",
     )
     assert not denied["ok"]
-    call = ToolCall(ctx, workspace, "activity-tool-2", thread_id=session["thread_id"], role="tutor")
     made = await tools.execute(
         ctx,
         workspace,

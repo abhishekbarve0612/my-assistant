@@ -206,9 +206,10 @@ def map_tools(services) -> list:
             name="learn_step",
             description=(
                 "Learn mode only: finish the current step (warm_up, explain, check, wrap) once"
-                " it is done; the server picks the next. For check, give the question you asked,"
-                " the outcome (right, partly or wrong, judged from his answer) and a note on"
-                " what he missed."
+                " it is done; the server picks the next. If a saved activity belongs to this"
+                " check, give its activity_run_id, checkpoint_id and the displayed session"
+                " expected_revision. Its persisted feedback decides the outcome; never invent"
+                " a result. Legacy checks without a linked attempt remain unverified."
             ),
             input_schema={
                 "type": "object",

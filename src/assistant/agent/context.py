@@ -154,11 +154,22 @@ class ContextPacker:
             # Learn mode's step goes last, where the model attends most (whole-app plan R4).
             step = learn.context_block(ctx, thread_id)
             volatile = "\n\n".join(p for p in (volatile, step) if p)
+        if (
+            getattr(self.services, "companion_learning_enabled", False)
+            and thread_id
+            and pack["role"] in ("study", "tutor", "coach")
+        ):
+            from assistant.learning.companion_context import block
+
+            volatile = "\n\n".join(p for p in (volatile, block(self.services, ctx, thread_id)) if p)
         slow = self.render_slow(pack)
         habits = getattr(self.services, "habits", None)
         config = getattr(self.services, "companion_personal_enabled", False)
-        if habits is not None and config and pack["role"] == "mentor" and (
-            self.services.workspaces.is_personal(ctx, workspace_id)
+        if (
+            habits is not None
+            and config
+            and pack["role"] == "mentor"
+            and (self.services.workspaces.is_personal(ctx, workspace_id))
         ):
             volatile = "\n\n".join(p for p in (volatile, habits.context_block(ctx)) if p)
         preferences = getattr(self.services, "preferences", None)

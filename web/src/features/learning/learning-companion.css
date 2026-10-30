@@ -15,3 +15,7 @@
 .note-learning-panel { border-block: 1px solid var(--line); padding: 1rem; margin-block: 1rem; }
 .note-learning-panel summary { cursor: pointer; min-height: 44px; padding-block: .5rem; font-weight: 600; }
 .note-learning-panel li { margin-block: .5rem; }
+.companion-scene { width: 100%; max-height: 28rem; display: block; color: var(--text); }
+.companion-scene rect { fill: var(--surface); stroke: var(--line); stroke-width: 3; }
+.companion-scene text { fill: currentColor; font: 20px sans-serif; }
+.companion-board summary { cursor: pointer; min-height: 44px; padding-block: .5rem; }

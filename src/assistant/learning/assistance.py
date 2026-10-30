@@ -40,7 +40,10 @@ class AssistancePlanner:
             with self.db.read() as conn:
                 for item in catalog():
                     spec = parse_spec(fixture(item["id"]))
-                    if spec.task_family != latest["task_family"] or spec.variant_id == latest["variant_id"]:
+                    if (
+                        spec.task_family != latest["task_family"]
+                        or spec.variant_id == latest["variant_id"]
+                    ):
                         continue
                     seen = conn.execute(
                         "SELECT 1 FROM learning_task_exposures WHERE owner_id = ? AND"
@@ -48,9 +51,18 @@ class AssistancePlanner:
                         (ctx.owner_id, spec.task_family, spec.variant_id, fingerprint(spec)),
                     ).fetchone()
                     if not seen:
-                        result.update(level="independent", reviewed_variant=item,
-                                      reason="Try a different reviewed task without hints, if you want.")
+                        result.update(
+                            level="independent",
+                            reviewed_variant=item,
+                            reason="Try a different reviewed task without hints, if you want.",
+                        )
                         break
             if result["reviewed_variant"] is None:
-                result.update(level="choice", reason="That answer used help. No fresh reviewed task is available yet; choose an explanation or self-review.")
+                result.update(
+                    level="choice",
+                    reason=(
+                        "That answer used help. No fresh reviewed task is available yet; choose "
+                        "an explanation or self-review."
+                    ),
+                )
         return result

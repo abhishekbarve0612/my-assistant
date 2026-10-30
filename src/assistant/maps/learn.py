@@ -216,8 +216,11 @@ class LearnService:
                         "invalid", "Give the check's outcome: right, partly or wrong."
                     )
                 conn.execute(
-                    "INSERT INTO learn_checks (id, owner_id, session_id, node_id, question,"
-                    " outcome, created_at, attempt_id, checkpoint_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        "INSERT INTO learn_checks (id, owner_id, session_id, node_id, "
+                        "question, outcome, created_at, attempt_id, checkpoint_id) VALUES "
+                        "(?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    ),
                     (
                         uuid.uuid4().hex,
                         ctx.owner_id,
@@ -290,6 +293,14 @@ class LearnService:
         )
         again = session["step"] == "explain" and session["explains"] > 0
         lines.append(REEXPLAIN if again else INSTRUCTIONS[session["step"]])
+        if getattr(self, "companion_enabled", False):
+            lines.append(f"Saved lesson revision: {session['revision']}; "
+                         f"checkpoint_id: {session['checkpoint_id'] or 'not at a check yet'}.")
+            if session["step"] == "check":
+                lines.append("Offer a small activity for this topic if the owner wants it. "
+                             "When a bound submitted activity has saved feedback, finish this "
+                             "check using its activity_run_id, checkpoint_id and expected_revision. "
+                             "An unlinked conversational judgment is unverified evidence.")
         lines.append(f"Why it matters: {node['why']}")
         lines.append(node["learner_summary"])
         if node["resources"]:

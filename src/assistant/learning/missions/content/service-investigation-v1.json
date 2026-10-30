@@ -1,0 +1,100 @@
+{
+  "catalog_id": "service-investigation",
+  "version": 1,
+  "title": "Investigate a failing service",
+  "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+  "topic_tags": [
+    "debugging",
+    "reliability"
+  ],
+  "flawed_answer_exercise": false,
+  "assumptions": [
+    "The service and logs are fictional; no real system is contacted.",
+    "The initial observation is that timeouts began after a deployment. A later checkpoint supplies a trace showing database waiting; neither observation alone establishes a cause.",
+    "In this scenario a restart clears the temporary in-memory diagnostic buffer. Other systems may preserve it."
+  ],
+  "review_sources": [
+    {
+      "url": "https://sre.google/sre-book/effective-troubleshooting/",
+      "claim": "Troubleshooting uses observations and tests of hypotheses; avoid confusing correlation with a demonstrated cause."
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "investigate",
+      "kind": "choice",
+      "title": "Choose an investigation",
+      "situation": "Fictional service: requests time out after a deployment. The process still runs. Its temporary diagnostic buffer is not persisted across restarts. What do you do first?",
+      "choices": [
+        {
+          "id": "inspect",
+          "text": "Preserve the buffer and compare failing and healthy request traces",
+          "consequence": "You preserved evidence. A fresh request trace is now available for the next check; the incident remains under investigation.",
+          "next_id": "assess"
+        },
+        {
+          "id": "restart",
+          "text": "Restart immediately and call the deployment the cause",
+          "consequence": "The temporary buffer was lost in this fictional restart. A fresh request was traced for the next check. The scenario does not specify whether service recovered; real incidents may prioritize emergency mitigation.",
+          "next_id": "assess"
+        }
+      ]
+    },
+    {
+      "id": "assess",
+      "kind": "activity",
+      "title": "Check the conclusion",
+      "situation": "A trace shows time spent waiting for a database response. No database metrics or controlled comparison are available.",
+      "activity": {
+        "kind": "choose",
+        "prompt": "Which conclusion is supported by the supplied trace?",
+        "choices": [
+          {
+            "id": "scope",
+            "text": "The observed request waited for the database; more evidence is needed to establish why."
+          },
+          {
+            "id": "cause",
+            "text": "The database deployment is definitely the root cause."
+          },
+          {
+            "id": "fixed",
+            "text": "Restarting has proved the service is permanently fixed."
+          }
+        ],
+        "solution": "scope",
+        "rubric": "A measured wait locates an observation in this request. It does not establish the cause or prove a permanent repair.",
+        "hints": [
+          "Separate what this trace directly observed from a causal explanation."
+        ],
+        "task_family": "mission-service-investigation-v1",
+        "variant_id": "checkpoint-a-v1",
+        "reviewed": true
+      },
+      "next_id": "next-step",
+      "consequence": "Your conclusion was saved using the activity assessment. The fictional investigation still requires a hypothesis and a discriminating check."
+    },
+    {
+      "id": "next-step",
+      "kind": "choice",
+      "title": "Choose a next attempt",
+      "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+      "choices": [
+        {
+          "id": "practice",
+          "text": "Try a different example without hints",
+          "consequence": "You selected another practice task. A genuinely different checked variant is needed before making a transfer claim.",
+          "next_id": null
+        },
+        {
+          "id": "review",
+          "text": "Review the explanation and revisit this example",
+          "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+          "next_id": null
+        }
+      ]
+    }
+  ],
+  "debrief": "You chose what evidence to preserve and tested how far one trace supports a conclusion. Review the saved activity feedback for the focus of this check: observation versus diagnosis.",
+  "limitations": "These are deterministic fictional teaching consequences, not a diagnosis, measured service recovery, or demonstrated incident-handling ability."
+}

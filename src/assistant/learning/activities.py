@@ -93,80 +93,100 @@ class ActivityService:
             "topic_id": topic_id,
             "thread_id": thread_id,
             "prompt": f"Explain {topic} in your own words. Give an example and one uncertainty.",
-            "solution": "Compare your explanation with your sources; no checked answer is available.",
+            "solution": (
+                "Compare your explanation with your sources; no checked answer is available."
+            ),
             "rubric": "States the idea, gives an example and identifies an uncertainty.",
             "reviewed": False,
         }
-        run = self.create(ctx, workspace_id, found, request_id)
+        from assistant.agent.jobs import live_model
+
+        generation = self.jobs is not None and live_model("background", "activity") is not None
+        run = self.create(
+            ctx,
+            workspace_id,
+            found,
+            request_id,
+            request_context={
+                "requested_kind": kind,
+                "target_kind": target_kind,
+                "target_id": target_id,
+                "generation": generation,
+            },
+        )
         if run.get("deleted"):
             return run
-        if self.jobs is not None:
-            from assistant.agent.jobs import live_model
+        if generation:
+            from assistant.learning.activity_jobs import queue_generation
 
-            if live_model("background", "activity") is not None:
-                from assistant.learning.activity_jobs import queue_generation
-
-                return queue_generation(self, ctx, run, kind, topic)
+            return queue_generation(self, ctx, run, kind, topic)
         return run
 
-    def create(self, ctx, workspace_id, spec, request_id):
+    def create(self, ctx, workspace_id, spec, request_id, *, request_context=None):
         spec = checked_spec(spec)
         payload = {"workspace_id": workspace_id, "spec": spec.model_dump()}
-
-        def mutation(conn):
-            validate_scope(conn, ctx, workspace_id, spec.topic_id, spec.thread_id)
-            material = validate_refs(conn, ctx, workspace_id, spec.source_refs)
-            new_id, now = uuid.uuid4().hex, stamp(self.clock.now())
-            conn.execute(
-                "INSERT INTO learning_activity_runs (id, owner_id, workspace_id, topic_id,"
-                " thread_id, spec_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    new_id,
-                    ctx.owner_id,
-                    workspace_id,
-                    spec.topic_id,
-                    spec.thread_id,
-                    spec.model_dump_json(),
-                    now,
-                    now,
-                ),
-            )
-            if spec.thread_id:
-                session = conn.execute(
-                    "SELECT * FROM learn_sessions WHERE owner_id = ? AND thread_id = ?"
-                    " AND state = 'active' AND step = 'check'",
-                    (ctx.owner_id, spec.thread_id),
-                ).fetchone()
-                if session is not None:
-                    if session["node_id"] != spec.topic_id:
-                        raise DomainError(
-                            "invalid", "Use the current lesson's topic for its check."
-                        )
-                    checkpoint = session["checkpoint_id"] or uuid.uuid4().hex
-                    conn.execute(
-                        "UPDATE learn_sessions SET checkpoint_id = ? WHERE id = ?",
-                        (checkpoint, session["id"]),
-                    )
-                    conn.execute(
-                        "UPDATE learning_activity_runs SET session_id = ?, checkpoint_id = ?"
-                        " WHERE id = ?",
-                        (session["id"], checkpoint, new_id),
-                    )
-            for ref in material:
-                link(
-                    conn,
-                    ctx,
-                    ("learning_activity", new_id),
-                    (ref["kind"], ref["id"]),
-                    "derived_from",
-                    self.clock,
-                )
-            return self._view(conn, ctx, self._row(conn, ctx, new_id))
-
+        if request_context is not None:
+            payload["request_context"] = request_context
         with self.db.write() as conn:
             return apply_once(
-                conn, ctx, request_id, "activity.create", payload, mutation, self.clock
+                conn,
+                ctx,
+                request_id,
+                "activity.create",
+                payload,
+                lambda current: self.create_in_transaction(current, ctx, workspace_id, spec),
+                self.clock,
             )
+
+    def create_in_transaction(self, conn, ctx, workspace_id, spec, *, bind_learn=True):
+        """Share the same checked creation path with an atomic mission checkpoint."""
+        spec = checked_spec(spec)
+        validate_scope(conn, ctx, workspace_id, spec.topic_id, spec.thread_id)
+        material = validate_refs(conn, ctx, workspace_id, spec.source_refs)
+        new_id, now = uuid.uuid4().hex, stamp(self.clock.now())
+        conn.execute(
+            "INSERT INTO learning_activity_runs (id, owner_id, workspace_id, topic_id,"
+            " thread_id, spec_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                new_id,
+                ctx.owner_id,
+                workspace_id,
+                spec.topic_id,
+                spec.thread_id,
+                spec.model_dump_json(),
+                now,
+                now,
+            ),
+        )
+        if bind_learn and spec.thread_id:
+            session = conn.execute(
+                "SELECT * FROM learn_sessions WHERE owner_id = ? AND thread_id = ?"
+                " AND state = 'active' AND step = 'check'",
+                (ctx.owner_id, spec.thread_id),
+            ).fetchone()
+            if session is not None:
+                if session["node_id"] != spec.topic_id:
+                    raise DomainError("invalid", "Use the current lesson's topic for its check.")
+                checkpoint = session["checkpoint_id"] or uuid.uuid4().hex
+                conn.execute(
+                    "UPDATE learn_sessions SET checkpoint_id = ? WHERE id = ?",
+                    (checkpoint, session["id"]),
+                )
+                conn.execute(
+                    "UPDATE learning_activity_runs SET session_id = ?, checkpoint_id = ?"
+                    " WHERE id = ?",
+                    (session["id"], checkpoint, new_id),
+                )
+        for ref in material:
+            link(
+                conn,
+                ctx,
+                ("learning_activity", new_id),
+                (ref["kind"], ref["id"]),
+                "derived_from",
+                self.clock,
+            )
+        return self._view(conn, ctx, self._row(conn, ctx, new_id))
 
     def get(self, ctx, run_id):
         with self.db.read() as conn:
@@ -244,7 +264,12 @@ class ActivityService:
             result = apply_once(
                 conn, ctx, request_id, "activity.act", payload, mutation, self.clock
             )
-        if self.jobs is not None and not result.get("deleted") and result["attempt_id"] and not result["feedback"]:
+        if (
+            self.jobs is not None
+            and not result.get("deleted")
+            and result["attempt_id"]
+            and not result["feedback"]
+        ):
             from assistant.agent.jobs import live_model
 
             if live_model("conversation", "activity_grade") is not None:
@@ -334,8 +359,11 @@ class ActivityService:
 
     def _expose(self, conn, ctx, row, spec, exposure):
         conn.execute(
-            "INSERT OR IGNORE INTO learning_task_exposures (id, owner_id, workspace_id,"
-            " task_family, variant_id, fingerprint, exposure, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "INSERT OR IGNORE INTO learning_task_exposures (id, owner_id, "
+                "workspace_id, task_family, variant_id, fingerprint, exposure, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            ),
             (
                 uuid.uuid4().hex,
                 ctx.owner_id,
@@ -376,6 +404,8 @@ class ActivityService:
             "session_id": row["session_id"],
             "checkpoint_id": row["checkpoint_id"],
         }
+        if spec.kind == "predict":
+            result["prediction_type"] = "boolean" if isinstance(spec.solution, bool) else "number"
         if row["revealed"]:
             result["revealed_answer"] = spec.solution
         if row["feedback_id"]:

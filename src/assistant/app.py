@@ -78,8 +78,12 @@ from assistant.learning import companion_routes as learning_companion_routes
 from assistant.learning import routes as learning_routes
 from assistant.learning.activities import ActivityService
 from assistant.learning.assistance import AssistancePlanner
+from assistant.learning.boards import routes as board_routes
+from assistant.learning.boards.service import BoardService
 from assistant.learning.exercises import Exercises
 from assistant.learning.misconceptions import Misconceptions
+from assistant.learning.missions import routes as mission_routes
+from assistant.learning.missions.service import MissionService
 from assistant.learning.recall import RecallService
 from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
@@ -102,17 +106,17 @@ from assistant.maps.breakdown import Breakdowns
 from assistant.maps.learn import LearnService
 from assistant.maps.service import MapService
 from assistant.maps.topic_notes import TopicNotes
-from assistant.mentor import routes as mentor_routes
-from assistant.mentor.onboarding import Onboarding
-from assistant.mentor.service import MentorService
-from assistant.mentor.habits import HabitService
-from assistant.mentor.rehearsals import RehearsalService
 from assistant.mentor import coaching_routes as personal_coaching_routes
+from assistant.mentor import routes as mentor_routes
+from assistant.mentor.habits import HabitService
+from assistant.mentor.onboarding import Onboarding
+from assistant.mentor.rehearsals import RehearsalService
+from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
-from assistant.notes import routes as notes_routes
-from assistant.notes.service import NotesService
 from assistant.notes import learning_routes as note_learning_routes
+from assistant.notes import routes as notes_routes
 from assistant.notes.overlays import OverlayService
+from assistant.notes.service import NotesService
 from assistant.practice import routes as practice_routes
 from assistant.practice.service import PracticeService
 from assistant.prep import routes as prep_routes
@@ -120,7 +124,12 @@ from assistant.prep.returning import ReturnBrief
 from assistant.prep.service import Preparation
 from assistant.reminders import routes as reminder_routes
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
-from assistant.reminders.scheduler import CombinedRoutine, MentorRoutine, ReminderScheduler, morning_plans
+from assistant.reminders.scheduler import (
+    CombinedRoutine,
+    MentorRoutine,
+    ReminderScheduler,
+    morning_plans,
+)
 from assistant.research import routes as research_routes
 from assistant.research.brave import BraveSearch
 from assistant.research.engines import SearxngSearch, TavilySearch
@@ -249,9 +258,12 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     )
     services.learning = LearningService(db, clock, services.continuity)
     services.activities = ActivityService(db, clock, services.jobs)
+    services.boards = BoardService(db, clock)
+    services.missions = MissionService(db, clock, services.activities)
     services.stuck = StuckService(db, clock, settings.companion_visual_enabled)
     services.assistance = AssistancePlanner(db, clock)
     services.companion_learning_enabled = settings.companion_learning_enabled
+    services.companion_visual_enabled = settings.companion_visual_enabled
     services.companion_personal_enabled = settings.companion_personal_enabled
     # Scenario labs: exact what-if models; a prediction before a run counts as practice.
     services.labs = LabService(db, clock, services.learning)
@@ -259,6 +271,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.maps = MapService(db, clock, services.retrieval)
     # Learn mode: a tutor thread teaching one topic in fixed steps the server keeps.
     services.learn = LearnService(db, clock, services.maps, services.workspaces)
+    services.learn.companion_enabled = settings.companion_learning_enabled
     # Break this down: the next level under one topic, kept as a proposal for his OK.
     services.breakdowns = Breakdowns(db, clock, services.jobs)
     services.research = ResearchService(services.sources, services.jobs)
@@ -390,8 +403,11 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         ],
         calendar=services.calendar,
         on_morning=morning_plans(services.workspaces, services.daily_plans),
-        routine=(CombinedRoutine(MentorRoutine(db, services.mentor), services.habits)
-                 if settings.companion_personal_enabled else MentorRoutine(db, services.mentor)),
+        routine=(
+            CombinedRoutine(MentorRoutine(db, services.mentor), services.habits)
+            if settings.companion_personal_enabled
+            else MentorRoutine(db, services.mentor)
+        ),
     )
     # Sessions that closed while the app was not running still get their bookmark jobs.
     services.continuity.sweep_all()
@@ -421,6 +437,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(conversation_routes.router)
     api.include_router(learning_routes.router)
     api.include_router(learning_companion_routes.router)
+    api.include_router(board_routes.router)
+    api.include_router(mission_routes.router)
     api.include_router(continuity_routes.router)
     api.include_router(source_routes.router)
     api.include_router(mentor_routes.router)

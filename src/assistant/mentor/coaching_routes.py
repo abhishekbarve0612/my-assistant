@@ -101,43 +101,43 @@ class RehearsalRevision(Strict):
 
 
 class RehearsalState(RehearsalRevision):
-    state: Literal['active', 'paused', 'ended']
+    state: Literal["active", "paused", "ended"]
 
 
 def rehearsals(request):
-    return enabled(request, 'personal').rehearsals
+    return enabled(request, "personal").rehearsals
 
 
-@router.post('/me/rehearsals', status_code=201)
+@router.post("/me/rehearsals", status_code=201)
 def start_rehearsal(body: NewRehearsal, ctx: Owner, request: Request):
     return rehearsals(request).start(
-        ctx, RehearsalInput(**body.model_dump(exclude={'request_id'})), body.request_id
+        ctx, RehearsalInput(**body.model_dump(exclude={"request_id"})), body.request_id
     )
 
 
-@router.get('/me/rehearsals')
+@router.get("/me/rehearsals")
 def list_rehearsals(ctx: Owner, request: Request):
-    return {'items': rehearsals(request).list(ctx)}
+    return {"items": rehearsals(request).list(ctx)}
 
 
-@router.get('/me/rehearsals/{rehearsal_id}')
+@router.get("/me/rehearsals/{rehearsal_id}")
 def get_rehearsal(rehearsal_id: str, ctx: Owner, request: Request):
     return rehearsals(request).get(ctx, rehearsal_id)
 
 
-@router.post('/me/rehearsals/{rehearsal_id}/replies', status_code=201)
+@router.post("/me/rehearsals/{rehearsal_id}/replies", status_code=201)
 async def reply_rehearsal(rehearsal_id: str, body: RehearsalReply, ctx: Owner, request: Request):
     return rehearsals(request).reply(
         ctx, rehearsal_id, body.message, body.expected_revision, body.request_id
     )
 
 
-@router.post('/me/rehearsals/{rehearsal_id}/finish')
+@router.post("/me/rehearsals/{rehearsal_id}/finish")
 def finish_rehearsal(rehearsal_id: str, body: RehearsalRevision, ctx: Owner, request: Request):
     return rehearsals(request).finish(ctx, rehearsal_id, body.expected_revision, body.request_id)
 
 
-@router.post('/me/rehearsals/{rehearsal_id}/state')
+@router.post("/me/rehearsals/{rehearsal_id}/state")
 def state_rehearsal(rehearsal_id: str, body: RehearsalState, ctx: Owner, request: Request):
     return rehearsals(request).transition(
         ctx, rehearsal_id, body.state, body.expected_revision, body.request_id

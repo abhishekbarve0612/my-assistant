@@ -139,14 +139,21 @@ class NotesService:
 
     def build_for_revision(self, ctx: OwnerContext, note_id: str, revision_id: str) -> dict | None:
         with self.db.read() as conn:
-            row = conn.execute("SELECT * FROM note_builds WHERE owner_id = ? AND note_id = ?"
-                               " AND note_revision = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-                               (ctx.owner_id, note_id, revision_id)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM note_builds WHERE owner_id = ? AND note_id = ?"
+                " AND note_revision = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (ctx.owner_id, note_id, revision_id),
+            ).fetchone()
         if row is None:
             return None
-        return {"note_id": note_id, "note_revision": revision_id,
-                "spec": json.loads(row["spec_json"]), "points": json.loads(row["points_json"]),
-                "report": json.loads(row["report_json"]), "created_at": row["created_at"]}
+        return {
+            "note_id": note_id,
+            "note_revision": revision_id,
+            "spec": json.loads(row["spec_json"]),
+            "points": json.loads(row["points_json"]),
+            "report": json.loads(row["report_json"]),
+            "created_at": row["created_at"],
+        }
 
     def build(self, ctx: OwnerContext, note_id: str) -> dict:
         """How a note was made: its last build's report and spec."""

@@ -5,7 +5,7 @@ import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
 
-interface PendingSend { text: string; role: ThreadRole; requestId: string }
+interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number }
 const isPendingSend = (value: unknown): value is PendingSend => {
   if (!value || typeof value !== "object") return false;
   const pending = value as Record<string, unknown>;
@@ -95,7 +95,7 @@ export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
  * connection reconnects from the last event sequence it saw, so the message is never reposted
  * and the provider is never called again.
  */
-export function useTurns(threadId: string) {
+export function useTurns(threadId: string, rehearsalRevision?: number) {
   const pendingKey = `conversation-send:${threadId}`;
   const uncertain = useMemo(() => ({ current: readDraft(pendingKey, isPendingSend) }), [pendingKey]);
   const [items, setItems] = useState<ChatItem[] | null>(null);
@@ -213,7 +213,8 @@ export function useTurns(threadId: string) {
       return false;
     }
     const requestId = pending?.requestId ?? newRequestId();
-    const attempt: PendingSend = { text: message, role, requestId };
+    const revision = pending?.rehearsalRevision ?? rehearsalRevision;
+    const attempt: PendingSend = { text: message, role, requestId, ...(revision === undefined ? {} : { rehearsalRevision: revision }) };
     uncertain.current = attempt;
     writeDraft(pendingKey, attempt);
     const clearPending = () => {
@@ -223,7 +224,7 @@ export function useTurns(threadId: string) {
     sendingLock.current = true;
     setSending(true); setNotice(null);
     try {
-      const turn = await createTurn(threadId, message, role, requestId, spoken, spokenSeconds);
+      const turn = await createTurn(threadId, message, role, requestId, spoken, spokenSeconds, revision);
       clearPending();
       if (!mounted.current) return true;
       lastSeq.current = 0;
@@ -257,7 +258,7 @@ export function useTurns(threadId: string) {
       sendingLock.current = false;
       if (mounted.current) setSending(false);
     }
-  }, [threadId, running, follow, items, loadError, uncertain, pendingKey]);
+  }, [threadId, running, follow, items, loadError, uncertain, pendingKey, rehearsalRevision]);
 
   const stop = useCallback(async () => {
     if (!running) return;

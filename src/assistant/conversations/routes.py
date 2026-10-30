@@ -22,6 +22,7 @@ class StartTurn(BaseModel):
     spoken: bool = False
     # How long the owner spoke for this turn (live voice), for interview delivery notes.
     spoken_seconds: float | None = Field(default=None, ge=0, le=3600)
+    rehearsal_expected_revision: int | None = Field(default=None, ge=1, strict=True)
 
 
 class StopTurn(BaseModel):
@@ -51,6 +52,7 @@ async def start_turn(thread_id: str, body: StartTurn, ctx: Owner, request: Reque
         role=body.role,
         spoken=body.spoken,
         spoken_seconds=body.spoken_seconds if body.spoken else None,
+        rehearsal_expected_revision=body.rehearsal_expected_revision,
     )
 
 

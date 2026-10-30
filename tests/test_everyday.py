@@ -44,9 +44,7 @@ def run(services, ctx, workspace, name, arguments, role="study", call_id="c1"):
     registry = services.conversations.runner.registry
     import asyncio
 
-    return asyncio.run(
-        registry.execute(ctx, workspace, call_id, name, arguments, role=role, message_id="m1")
-    )
+    return asyncio.run(registry.execute(ctx, workspace, call_id, name, arguments, role=role))
 
 
 def test_set_reminder_makes_an_accepted_todo_with_a_due_time(services, ctx, workspace):

@@ -145,7 +145,8 @@ class LearningEvidence:
             if node is None:
                 raise not_found("topic")
             rows = conn.execute(
-                "SELECT c.*, f.origin, EXISTS(SELECT 1 FROM disputes d WHERE d.owner_id = c.owner_id"
+                "SELECT c.*, f.origin, EXISTS(SELECT 1 FROM disputes d"
+                " WHERE d.owner_id = c.owner_id"
                 " AND d.target_kind = 'attempt_feedback' AND d.target_id = c.feedback_id) disputed"
                 " FROM attempt_contexts c LEFT JOIN attempt_feedback f ON f.id = c.feedback_id"
                 " WHERE c.owner_id = ? AND c.topic_id = ? ORDER BY c.submitted_at, c.rowid",

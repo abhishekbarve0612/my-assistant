@@ -4,6 +4,8 @@ import { openPersonalSpace } from "../../api/mentor";
 import type { Thread } from "../../api/contracts";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import { ConversationView } from "../conversation/ConversationView";
+import { useSearch } from "../../router";
+import { CommunicationRehearsal } from "./CommunicationRehearsal";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 
 /**
@@ -11,15 +13,18 @@ import type { ShellData } from "../workspaces/WorkspaceShell";
  * thread Telegram writes to, so a chat started on the phone carries on here.
  */
 export function ChatView({ data }: { data: ShellData }) {
+  const rehearsal = new URLSearchParams(useSearch()).get("rehearsal");
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
+    if (rehearsal) return;
     setError(null);
     try { setThread((await openPersonalSpace()).thread); }
     catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't open the conversation."); }
-  }, []);
+  }, [rehearsal]);
   useEffect(() => { void load(); }, [load]);
 
+  if (rehearsal) return <CommunicationRehearsal key={rehearsal} id={rehearsal} providerMode={data.providerMode} />;
   return <section className="workspace talk">
     <header className="workspace-header">
       <h1>Talk</h1>

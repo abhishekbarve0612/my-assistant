@@ -1,0 +1,100 @@
+{
+  "catalog_id": "design-under-constraints",
+  "version": 1,
+  "title": "Design under changing constraints",
+  "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+  "topic_tags": [
+    "system-design",
+    "transactions"
+  ],
+  "flawed_answer_exercise": false,
+  "assumptions": [
+    "A fictional shop has a read-heavy public catalog and a shared inventory database.",
+    "For the assessed step the requirement changes: two concurrent purchases must not sell the same final unit.",
+    "The assessed step uses PostgreSQL Read Committed isolation. The transaction option means an atomic conditional inventory update in the authoritative database; an unguarded read-then-write transaction at this isolation is not sufficient."
+  ],
+  "review_sources": [
+    {
+      "url": "https://www.postgresql.org/docs/18/transaction-iso.html",
+      "claim": "Concurrency behavior depends on isolation and write coordination. Concurrent updates to the same row wait and re-evaluate their WHERE condition in PostgreSQL Read Committed."
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "design",
+      "kind": "choice",
+      "title": "Choose an initial design",
+      "situation": "Fictional shop: the public product catalog is read-heavy and brief staleness in product descriptions is acceptable. Choose a starting design.",
+      "choices": [
+        {
+          "id": "cache",
+          "text": "Cache the public product descriptions",
+          "consequence": "Your fictional draft caches public descriptions; readers may see a stale description within the stated tolerance. The team now adds an inventory requirement.",
+          "next_id": "assess"
+        },
+        {
+          "id": "transaction",
+          "text": "Read public descriptions directly from the authoritative database",
+          "consequence": "Your fictional draft reads descriptions directly from the database. The team now adds an inventory requirement. Load and latency have not been measured.",
+          "next_id": "assess"
+        }
+      ]
+    },
+    {
+      "id": "assess",
+      "kind": "activity",
+      "title": "Handle the new constraint",
+      "situation": "The shop now requires that two simultaneous buyers cannot both buy the last unit. Inventory is authoritative in one PostgreSQL database at its default Read Committed isolation.",
+      "activity": {
+        "kind": "choose",
+        "prompt": "Which mechanism enforces the last-unit requirement under these assumptions?",
+        "choices": [
+          {
+            "id": "cache",
+            "text": "Let each buyer trust a cached stock value."
+          },
+          {
+            "id": "transaction",
+            "text": "Use an atomic conditional UPDATE on authoritative stock and accept the purchase only if it changed a row."
+          },
+          {
+            "id": "read-write",
+            "text": "Read stock, then write stock in an ordinary transaction without checking concurrent change."
+          }
+        ],
+        "solution": "transaction",
+        "rubric": "An atomic conditional UPDATE coordinates the shared row and checks remaining stock. Caches and an unguarded read-then-write sequence do not enforce this condition.",
+        "hints": [
+          "Two buyers can read the same old value. Which operation checks and changes the authoritative row atomically?"
+        ],
+        "task_family": "mission-design-under-constraints-v1",
+        "variant_id": "checkpoint-a-v1",
+        "reviewed": true
+      },
+      "next_id": "next-step",
+      "consequence": "Your design check was saved using the activity assessment. The fictional stock constraint concerns correctness; throughput and latency remain unmeasured."
+    },
+    {
+      "id": "next-step",
+      "kind": "choice",
+      "title": "Choose a next attempt",
+      "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+      "choices": [
+        {
+          "id": "practice",
+          "text": "Try a different example without hints",
+          "consequence": "You selected another practice task. A genuinely different checked variant is needed before making a transfer claim.",
+          "next_id": null
+        },
+        {
+          "id": "review",
+          "text": "Review the explanation and revisit this example",
+          "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+          "next_id": null
+        }
+      ]
+    }
+  ],
+  "debrief": "You chose a read path, then revisited the design when inventory correctness became explicit. Review the activity feedback for the focus of this check: read caching versus coordinated stock changes.",
+  "limitations": "These deterministic fictional consequences do not prove a production design is safe or fast. Payment, reservation expiry, retries, idempotency, and multi-database consistency are outside this exercise."
+}

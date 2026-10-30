@@ -55,7 +55,7 @@ export interface ConversationLive {
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel, live }: {
+export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel, live, rehearsalRevision }: {
   thread: Thread; providerMode: Health["provider_mode"]; closed?: string; sendLocked?: string; active?: boolean; onThreadsChanged?: () => void;
   fixedRole?: ThreadRole; afterMessage?: (item: ChatItem) => ReactNode; onTurnState?: (running: boolean) => void;
   sessionTools?: ReactNode;
@@ -65,8 +65,10 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   outcomesVisible?: boolean;
   headerActions?: ReactNode; contextLabel?: string;
   live?: ConversationLive;
+  rehearsalRevision?: number;
 }) {
-  const turns = useTurns(thread.id);
+  const turns = useTurns(thread.id, rehearsalRevision);
+  const [learningVersion, setLearningVersion] = useState(0);
   const [role, setRole] = useState<ThreadRole>(thread.role);
   const previousThreadRole = useRef(thread.role);
   useEffect(() => {
@@ -209,8 +211,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     </div>
 
     {sessionTools}
-    {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={finished} />}
-    {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} />}
+    {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
+    {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
     {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Thread settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
     <p className="muted thread-settings-intro">{thread.title} · Settings stay available whenever you need them.</p>
     {!closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}

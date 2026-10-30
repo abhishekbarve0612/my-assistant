@@ -43,10 +43,16 @@ def propose(note_id: str, body: Proposal, ctx: Owner, request: Request):
 
 
 @router.post("/note-learning-overlays/{overlay_id}/{decision}")
-def decide(overlay_id: str, decision: Literal["accept", "dismiss"], body: Decide,
-           ctx: Owner, request: Request):
-    return enabled(request).note_overlays.decide(ctx, overlay_id, decision,
-                                                body.expected_revision, body.request_id)
+def decide(
+    overlay_id: str,
+    decision: Literal["accept", "dismiss"],
+    body: Decide,
+    ctx: Owner,
+    request: Request,
+):
+    return enabled(request).note_overlays.decide(
+        ctx, overlay_id, decision, body.expected_revision, body.request_id
+    )
 
 
 @router.get("/notes/{note_id}/skim")
@@ -56,4 +62,6 @@ def skim(note_id: str, revision_id: str, ctx: Owner, request: Request):
 
 @router.post("/notes/{note_id}/skim/reveal")
 def reveal(note_id: str, body: Reveal, ctx: Owner, request: Request):
-    return enabled(request).note_overlays.reveal_question(ctx, note_id, body.revision_id, body.request_id)
+    return enabled(request).note_overlays.reveal_question(
+        ctx, note_id, body.revision_id, body.request_id
+    )

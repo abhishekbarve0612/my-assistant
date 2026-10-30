@@ -1,4 +1,6 @@
-from test_stuck_help import study  # noqa: F401, F811 - shared test fixture
+from test_stuck_help import study as _study
+
+study = _study
 
 
 def test_guided_success_offers_independent_variant_without_forcing_it(study):
@@ -15,22 +17,26 @@ def test_guided_success_offers_independent_variant_without_forcing_it(study):
     assert suggestion["attempt_ids"]
     variant = suggestion["reviewed_variant"]
     assert variant and variant["id"] != "queue-order"
-    fresh = s.activities.request(ctx, workspace, variant["kind"], "fresh",
-                                 fixture_id=variant["id"], topic_id=topic)
+    fresh = s.activities.request(
+        ctx, workspace, variant["kind"], "fresh", fixture_id=variant["id"], topic_id=topic
+    )
     assert fresh["prompt"] != run["prompt"]
 
 
 def test_independent_latest_success_suggests_revisit_even_after_helped_history(study):
     s, ctx, workspace, topic, _ = study
-    run = s.activities.request(ctx, workspace, "choose", "run",
-                               fixture_id="queue-order", topic_id=topic)
+    run = s.activities.request(
+        ctx, workspace, "choose", "run", fixture_id="queue-order", topic_id=topic
+    )
     hinted = s.activities.act(ctx, run["id"], {"type": "hint"}, 1, "hint")
-    s.activities.act(ctx, run["id"], {"type": "submit", "value": "fifo"},
-                      hinted["revision"], "answer")
+    s.activities.act(
+        ctx, run["id"], {"type": "submit", "value": "fifo"}, hinted["revision"], "answer"
+    )
     variant = s.assistance.suggest(ctx, topic)["reviewed_variant"]
     assert variant
-    fresh = s.activities.request(ctx, workspace, variant["kind"], "fresh",
-                                 fixture_id=variant["id"], topic_id=topic)
+    fresh = s.activities.request(
+        ctx, workspace, variant["kind"], "fresh", fixture_id=variant["id"], topic_id=topic
+    )
     s.activities.act(ctx, fresh["id"], {"type": "submit", "value": "mira"}, 1, "independent")
     assert s.assistance.suggest(ctx, topic)["level"] == "revisit"
 

@@ -12,6 +12,8 @@ import sqlite3
 
 # Exported with `WHERE owner_id = ?`.
 OWNER_TABLES = {
+    "teaching_boards", "teaching_board_events",
+    "learning_mission_runs", "learning_mission_events", "learning_mission_activities",
     "learning_activity_runs", "learning_activity_events", "learning_task_exposures",
     "attempt_contexts",
     "stuck_episodes", "stuck_events",

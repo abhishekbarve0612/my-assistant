@@ -17,12 +17,176 @@
     "level": "independent",
     "optional": true,
     "reason": "Try a different reviewed task without hints, if you want.",
-    "reviewed_variant": null
+    "reviewed_variant": {
+      "id": "queue-arrivals",
+      "kind": "choose",
+      "prompt": "Mira joins a FIFO support queue, then Ravi, then Lee. Who is served first?",
+      "review": "Authored starter, version 1"
+    }
   },
+  "boards": [
+    {
+      "edges": [],
+      "id": "contract-2",
+      "marks": {
+        "connections": [],
+        "labels": {}
+      },
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "Browser",
+          "x": 160.0,
+          "y": 150.0
+        }
+      ],
+      "revision": 1,
+      "step": 0,
+      "step_count": 3,
+      "steps": [
+        {
+          "caption": "The browser starts a request.",
+          "visible": [
+            "browser"
+          ]
+        }
+      ],
+      "thread_id": "contract-3",
+      "title": "Follow a web request",
+      "unavailable": false,
+      "workspace_id": "contract-4"
+    },
+    {
+      "edges": [
+        {
+          "from_id": "browser",
+          "id": "request",
+          "label": "request",
+          "to_id": "server"
+        }
+      ],
+      "id": "contract-2",
+      "marks": {
+        "connections": [],
+        "labels": {}
+      },
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "Browser",
+          "x": 160.0,
+          "y": 150.0
+        },
+        {
+          "id": "server",
+          "label": "Application server",
+          "x": 510.0,
+          "y": 350.0
+        }
+      ],
+      "revision": 2,
+      "step": 1,
+      "step_count": 3,
+      "steps": [
+        {
+          "caption": "The browser starts a request.",
+          "visible": [
+            "browser"
+          ]
+        },
+        {
+          "caption": "The application receives it and decides what work is needed.",
+          "visible": [
+            "browser",
+            "server",
+            "request"
+          ]
+        }
+      ],
+      "thread_id": "contract-3",
+      "title": "Follow a web request",
+      "unavailable": false,
+      "workspace_id": "contract-4"
+    },
+    {
+      "edges": [
+        {
+          "from_id": "browser",
+          "id": "request",
+          "label": "request",
+          "to_id": "server"
+        },
+        {
+          "from_id": "server",
+          "id": "query",
+          "label": "query",
+          "to_id": "database"
+        }
+      ],
+      "id": "contract-2",
+      "marks": {
+        "connections": [],
+        "labels": {}
+      },
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "Browser",
+          "x": 160.0,
+          "y": 150.0
+        },
+        {
+          "id": "server",
+          "label": "Application server",
+          "x": 510.0,
+          "y": 350.0
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "x": 840.0,
+          "y": 540.0
+        }
+      ],
+      "revision": 3,
+      "step": 2,
+      "step_count": 3,
+      "steps": [
+        {
+          "caption": "The browser starts a request.",
+          "visible": [
+            "browser"
+          ]
+        },
+        {
+          "caption": "The application receives it and decides what work is needed.",
+          "visible": [
+            "browser",
+            "server",
+            "request"
+          ]
+        },
+        {
+          "caption": "For stored records, the application queries a database. This is one common arrangement, not every web request.",
+          "visible": [
+            "browser",
+            "server",
+            "database",
+            "request",
+            "query"
+          ]
+        }
+      ],
+      "thread_id": "contract-3",
+      "title": "Follow a web request",
+      "unavailable": false,
+      "workspace_id": "contract-4"
+    }
+  ],
   "capabilities": {
     "learning": true,
-    "personal": false,
-    "visual": false
+    "personal": true,
+    "visual": true
   },
   "catalog": {
     "items": [
@@ -30,6 +194,12 @@
         "id": "queue-order",
         "kind": "choose",
         "prompt": "Which queue processes the oldest arrival first?",
+        "review": "Authored starter, version 1"
+      },
+      {
+        "id": "queue-arrivals",
+        "kind": "choose",
+        "prompt": "Mira joins a FIFO support queue, then Ravi, then Lee. Who is served first?",
         "review": "Authored starter, version 1"
       },
       {
@@ -76,6 +246,152 @@
       }
     ]
   },
+  "habit_active": {
+    "action": "Read one page",
+    "action_id": null,
+    "active_since": "2026-10-29T04:00:00.000000+00:00",
+    "audit": [
+      {
+        "at": "2026-10-29T04:00:00.000000+00:00",
+        "event": "proposed",
+        "request_id": "habit",
+        "revision": 1
+      },
+      {
+        "at": "2026-10-29T04:00:00.000000+00:00",
+        "event": "accepted",
+        "request_id": "habit-accept",
+        "revision": 2
+      }
+    ],
+    "base_id": null,
+    "base_revision": null,
+    "checkins": [],
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "cue": "After tea",
+    "goal_id": "contract-5",
+    "id": "contract-6",
+    "obstacle": "Tired after work",
+    "personal": true,
+    "practice_id": null,
+    "reminder": null,
+    "review_on": null,
+    "revision": 2,
+    "smaller_action": "Read one sentence",
+    "state": "active",
+    "superseded_by": null,
+    "support_message": "Keep, change, shrink, pause, or drop: your choice.",
+    "support_mode": "listen",
+    "support_state": "available",
+    "title": "Read one page",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-7"
+  },
+  "habit_checked": {
+    "action": "Read one page",
+    "action_id": null,
+    "active_since": "2026-10-29T04:00:00.000000+00:00",
+    "audit": [
+      {
+        "at": "2026-10-29T04:00:00.000000+00:00",
+        "event": "proposed",
+        "request_id": "habit",
+        "revision": 1
+      },
+      {
+        "at": "2026-10-29T04:00:00.000000+00:00",
+        "event": "accepted",
+        "request_id": "habit-accept",
+        "revision": 2
+      }
+    ],
+    "base_id": null,
+    "base_revision": null,
+    "checkins": [
+      {
+        "created_at": "2026-10-29T04:00:00.000000+00:00",
+        "experiment_id": "contract-6",
+        "experiment_revision": 2,
+        "id": "contract-8",
+        "local_date": "2026-10-29",
+        "note": "A tired day",
+        "outcome": "smaller",
+        "personal": true,
+        "request_id": "habit-check",
+        "self_report": true,
+        "timezone": "Asia/Kolkata",
+        "workspace_id": "contract-7"
+      }
+    ],
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "cue": "After tea",
+    "goal_id": "contract-5",
+    "id": "contract-6",
+    "obstacle": "Tired after work",
+    "personal": true,
+    "practice_id": null,
+    "reminder": null,
+    "review_on": null,
+    "revision": 2,
+    "smaller_action": "Read one sentence",
+    "state": "active",
+    "superseded_by": null,
+    "support_message": "Keep, change, shrink, pause, or drop: your choice.",
+    "support_mode": "listen",
+    "support_state": "available",
+    "title": "Read one page",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-7"
+  },
+  "habit_checkin": {
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "experiment_id": "contract-6",
+    "experiment_revision": 2,
+    "id": "contract-8",
+    "local_date": "2026-10-29",
+    "note": "A tired day",
+    "outcome": "smaller",
+    "personal": true,
+    "request_id": "habit-check",
+    "self_report": true,
+    "timezone": "Asia/Kolkata",
+    "workspace_id": "contract-7"
+  },
+  "habit_proposed": {
+    "action": "Read one page",
+    "action_id": null,
+    "active_since": null,
+    "audit": [
+      {
+        "at": "2026-10-29T04:00:00.000000+00:00",
+        "event": "proposed",
+        "request_id": "habit",
+        "revision": 1
+      }
+    ],
+    "base_id": null,
+    "base_revision": null,
+    "checkins": [],
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "cue": "After tea",
+    "goal_id": "contract-5",
+    "id": "contract-6",
+    "obstacle": "Tired after work",
+    "personal": true,
+    "practice_id": null,
+    "reminder": null,
+    "review_on": null,
+    "revision": 1,
+    "smaller_action": "Read one sentence",
+    "state": "proposed",
+    "superseded_by": null,
+    "support_message": "Proposal awaiting your acceptance; no commitment.",
+    "support_mode": "listen",
+    "support_state": "proposed",
+    "title": "Read one page",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-7"
+  },
   "hinted": {
     "attempt_id": null,
     "checkpoint_id": null,
@@ -94,7 +410,7 @@
       "Imagine joining the back of a line."
     ],
     "hints_remaining": 0,
-    "id": "contract-2",
+    "id": "contract-9",
     "kind": "choose",
     "prompt": "Which queue processes the oldest arrival first?",
     "revision": 2,
@@ -102,17 +418,18 @@
     "source_refs": [],
     "state": "ready",
     "thread_id": "contract-3",
-    "topic_id": "contract-4",
+    "topic_id": "contract-10",
     "version": 1,
-    "workspace_id": "contract-5"
+    "workspace_id": "contract-4"
   },
   "intervention": {
     "created_at": "2026-10-29T04:00:00.000000+00:00",
     "failed_interventions": 0,
-    "id": "contract-6",
+    "id": "contract-11",
     "intervention": "new_example",
     "interventions": [
       "clarify",
+      "diagram",
       "new_example",
       "pause",
       "prerequisite_check",
@@ -128,18 +445,945 @@
     "revision": 2,
     "state": "active",
     "thread_id": "contract-3",
-    "topic_id": "contract-4",
+    "topic_id": "contract-10",
     "updated_at": "2026-10-29T04:00:00.000000+00:00",
-    "workspace_id": "contract-5"
+    "workspace_id": "contract-4"
+  },
+  "memory_explanation": {
+    "basis": "legacy_unknown",
+    "can_edit": true,
+    "can_forget": true,
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "freshness": "unconfirmed",
+    "id": "contract-12",
+    "kind": "preference",
+    "last_confirmed_at": null,
+    "message_id": null,
+    "origin": "assistant",
+    "personal": false,
+    "refs": [],
+    "review_after": null,
+    "revision": "contract-13",
+    "supporting_refs": [],
+    "text": "Small examples help me get started.",
+    "thread_id": null,
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": null
+  },
+  "mission_catalog": {
+    "items": [
+      {
+        "catalog_id": "service-investigation",
+        "checkpoint_count": 3,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "version": 1
+      },
+      {
+        "catalog_id": "design-under-constraints",
+        "checkpoint_count": 3,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "version": 1
+      },
+      {
+        "catalog_id": "challenge-the-explanation",
+        "checkpoint_count": 3,
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "version": 1
+      }
+    ]
+  },
+  "missions": {
+    "challenge-the-explanation": [
+      {
+        "catalog_id": "challenge-the-explanation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "accept",
+              "text": "Accept the assistant answer without checking"
+            },
+            {
+              "id": "challenge",
+              "text": "Request a reference and check the claim before using it"
+            }
+          ],
+          "id": "challenge",
+          "kind": "choice",
+          "situation": "Deliberately flawed answer exercise: an assistant says, \"Use GET /purchase to charge a card because GET is safe. Safe means the purchase is guaranteed harmless.\" No purchase will be executed. How do you respond?",
+          "title": "Evaluate the assistant answer"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 0,
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "history": [],
+        "id": "contract-14",
+        "revision": 1,
+        "state": "active",
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "thread_id": "contract-3",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "challenge-the-explanation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": null,
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "get",
+                "text": "GET guarantees every server operation is harmless."
+              },
+              {
+                "id": "post",
+                "text": "A purchase changes state; use an appropriate state-changing method such as POST, with separate authorization and duplicate-request safeguards."
+              },
+              {
+                "id": "secure",
+                "text": "Switching to POST guarantees that a payment is secure and can never be duplicated."
+              }
+            ],
+            "feedback": null,
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-15",
+            "kind": "choose",
+            "prompt": "Which correction is accurate?",
+            "revision": 1,
+            "session_id": null,
+            "source_refs": [],
+            "state": "ready",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "Keep the correction precise. The exercise asks about HTTP semantics and does not implement or execute a payment.",
+          "title": "Choose a bounded correction"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "history": [
+          {
+            "checkpoint_id": "challenge",
+            "choice_id": "accept",
+            "choice_text": "Accept the assistant answer without checking",
+            "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-14",
+        "revision": 2,
+        "state": "active",
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "thread_id": "contract-3",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "challenge-the-explanation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": "contract-16",
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "get",
+                "text": "GET guarantees every server operation is harmless."
+              },
+              {
+                "id": "post",
+                "text": "A purchase changes state; use an appropriate state-changing method such as POST, with separate authorization and duplicate-request safeguards."
+              },
+              {
+                "id": "secure",
+                "text": "Switching to POST guarantees that a payment is secure and can never be duplicated."
+              }
+            ],
+            "feedback": {
+              "id": "contract-17",
+              "origin": "rule",
+              "outcome": "right",
+              "rubric": "Safe describes intended HTTP semantics, not a guarantee of harmless server behavior. POST fits a state change but does not supply authorization or duplicate-request safeguards by itself.",
+              "text": "Correct. Safe describes intended HTTP semantics, not a guarantee of harmless server behavior. POST fits a state change but does not supply authorization or duplicate-request safeguards by itself."
+            },
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-15",
+            "kind": "choose",
+            "prompt": "Which correction is accurate?",
+            "revealed_answer": "post",
+            "revision": 2,
+            "session_id": null,
+            "source_refs": [],
+            "state": "submitted",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "Keep the correction precise. The exercise asks about HTTP semantics and does not implement or execute a payment.",
+          "title": "Choose a bounded correction"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "history": [
+          {
+            "checkpoint_id": "challenge",
+            "choice_id": "accept",
+            "choice_text": "Accept the assistant answer without checking",
+            "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-14",
+        "revision": 2,
+        "state": "active",
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "thread_id": "contract-3",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "challenge-the-explanation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "practice",
+              "text": "Try a different example without hints"
+            },
+            {
+              "id": "review",
+              "text": "Review the explanation and revisit this example"
+            }
+          ],
+          "id": "next-step",
+          "kind": "choice",
+          "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+          "title": "Choose a next attempt"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 2,
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "history": [
+          {
+            "checkpoint_id": "challenge",
+            "choice_id": "accept",
+            "choice_text": "Accept the assistant answer without checking",
+            "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-15",
+            "attempt_id": "contract-16",
+            "checkpoint_id": "assess",
+            "consequence": "Your correction was saved using the activity assessment. The fictional answer is reviewed for its claim, not for the assistant's confidence or real payment execution.",
+            "kind": "activity",
+            "outcome": "right"
+          }
+        ],
+        "id": "contract-14",
+        "revision": 3,
+        "state": "active",
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "thread_id": "contract-3",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "challenge-the-explanation",
+        "catalog_version": 1,
+        "checkpoint": null,
+        "checkpoint_count": 3,
+        "checkpoint_index": 3,
+        "debrief": {
+          "attempt_ids": [
+            "contract-16"
+          ],
+          "limitations": "This deliberately flawed answer exercise uses deterministic fictional consequences. It does not perform a payment, validate an implementation, or demonstrate general misinformation-detection ability.",
+          "selected_next_step": "review",
+          "supported_gap": null,
+          "text": "You decided whether to challenge a confident claim, then chose a bounded correction. Review the activity feedback for the focus of this check: HTTP semantics versus security guarantees."
+        },
+        "fictional": true,
+        "flawed_answer_exercise": true,
+        "history": [
+          {
+            "checkpoint_id": "challenge",
+            "choice_id": "accept",
+            "choice_text": "Accept the assistant answer without checking",
+            "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-15",
+            "attempt_id": "contract-16",
+            "checkpoint_id": "assess",
+            "consequence": "Your correction was saved using the activity assessment. The fictional answer is reviewed for its claim, not for the assistant's confidence or real payment execution.",
+            "kind": "activity",
+            "outcome": "right"
+          },
+          {
+            "checkpoint_id": "next-step",
+            "choice_id": "review",
+            "choice_text": "Review the explanation and revisit this example",
+            "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-14",
+        "revision": 4,
+        "state": "completed",
+        "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+        "thread_id": "contract-3",
+        "title": "Challenge a flawed explanation",
+        "topic_tags": [
+          "http",
+          "critical-reading"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      }
+    ],
+    "design-under-constraints": [
+      {
+        "catalog_id": "design-under-constraints",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "cache",
+              "text": "Cache the public product descriptions"
+            },
+            {
+              "id": "transaction",
+              "text": "Read public descriptions directly from the authoritative database"
+            }
+          ],
+          "id": "design",
+          "kind": "choice",
+          "situation": "Fictional shop: the public product catalog is read-heavy and brief staleness in product descriptions is acceptable. Choose a starting design.",
+          "title": "Choose an initial design"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 0,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [],
+        "id": "contract-18",
+        "revision": 1,
+        "state": "active",
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "thread_id": "contract-3",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "design-under-constraints",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": null,
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "cache",
+                "text": "Let each buyer trust a cached stock value."
+              },
+              {
+                "id": "transaction",
+                "text": "Use an atomic conditional UPDATE on authoritative stock and accept the purchase only if it changed a row."
+              },
+              {
+                "id": "read-write",
+                "text": "Read stock, then write stock in an ordinary transaction without checking concurrent change."
+              }
+            ],
+            "feedback": null,
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-19",
+            "kind": "choose",
+            "prompt": "Which mechanism enforces the last-unit requirement under these assumptions?",
+            "revision": 1,
+            "session_id": null,
+            "source_refs": [],
+            "state": "ready",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "The shop now requires that two simultaneous buyers cannot both buy the last unit. Inventory is authoritative in one PostgreSQL database at its default Read Committed isolation.",
+          "title": "Handle the new constraint"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "design",
+            "choice_id": "cache",
+            "choice_text": "Cache the public product descriptions",
+            "consequence": "Your fictional draft caches public descriptions; readers may see a stale description within the stated tolerance. The team now adds an inventory requirement.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-18",
+        "revision": 2,
+        "state": "active",
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "thread_id": "contract-3",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "design-under-constraints",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": "contract-20",
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "cache",
+                "text": "Let each buyer trust a cached stock value."
+              },
+              {
+                "id": "transaction",
+                "text": "Use an atomic conditional UPDATE on authoritative stock and accept the purchase only if it changed a row."
+              },
+              {
+                "id": "read-write",
+                "text": "Read stock, then write stock in an ordinary transaction without checking concurrent change."
+              }
+            ],
+            "feedback": {
+              "id": "contract-21",
+              "origin": "rule",
+              "outcome": "right",
+              "rubric": "An atomic conditional UPDATE coordinates the shared row and checks remaining stock. Caches and an unguarded read-then-write sequence do not enforce this condition.",
+              "text": "Correct. An atomic conditional UPDATE coordinates the shared row and checks remaining stock. Caches and an unguarded read-then-write sequence do not enforce this condition."
+            },
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-19",
+            "kind": "choose",
+            "prompt": "Which mechanism enforces the last-unit requirement under these assumptions?",
+            "revealed_answer": "transaction",
+            "revision": 2,
+            "session_id": null,
+            "source_refs": [],
+            "state": "submitted",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "The shop now requires that two simultaneous buyers cannot both buy the last unit. Inventory is authoritative in one PostgreSQL database at its default Read Committed isolation.",
+          "title": "Handle the new constraint"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "design",
+            "choice_id": "cache",
+            "choice_text": "Cache the public product descriptions",
+            "consequence": "Your fictional draft caches public descriptions; readers may see a stale description within the stated tolerance. The team now adds an inventory requirement.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-18",
+        "revision": 2,
+        "state": "active",
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "thread_id": "contract-3",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "design-under-constraints",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "practice",
+              "text": "Try a different example without hints"
+            },
+            {
+              "id": "review",
+              "text": "Review the explanation and revisit this example"
+            }
+          ],
+          "id": "next-step",
+          "kind": "choice",
+          "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+          "title": "Choose a next attempt"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 2,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "design",
+            "choice_id": "cache",
+            "choice_text": "Cache the public product descriptions",
+            "consequence": "Your fictional draft caches public descriptions; readers may see a stale description within the stated tolerance. The team now adds an inventory requirement.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-19",
+            "attempt_id": "contract-20",
+            "checkpoint_id": "assess",
+            "consequence": "Your design check was saved using the activity assessment. The fictional stock constraint concerns correctness; throughput and latency remain unmeasured.",
+            "kind": "activity",
+            "outcome": "right"
+          }
+        ],
+        "id": "contract-18",
+        "revision": 3,
+        "state": "active",
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "thread_id": "contract-3",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "design-under-constraints",
+        "catalog_version": 1,
+        "checkpoint": null,
+        "checkpoint_count": 3,
+        "checkpoint_index": 3,
+        "debrief": {
+          "attempt_ids": [
+            "contract-20"
+          ],
+          "limitations": "These deterministic fictional consequences do not prove a production design is safe or fast. Payment, reservation expiry, retries, idempotency, and multi-database consistency are outside this exercise.",
+          "selected_next_step": "review",
+          "supported_gap": null,
+          "text": "You chose a read path, then revisited the design when inventory correctness became explicit. Review the activity feedback for the focus of this check: read caching versus coordinated stock changes."
+        },
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "design",
+            "choice_id": "cache",
+            "choice_text": "Cache the public product descriptions",
+            "consequence": "Your fictional draft caches public descriptions; readers may see a stale description within the stated tolerance. The team now adds an inventory requirement.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-19",
+            "attempt_id": "contract-20",
+            "checkpoint_id": "assess",
+            "consequence": "Your design check was saved using the activity assessment. The fictional stock constraint concerns correctness; throughput and latency remain unmeasured.",
+            "kind": "activity",
+            "outcome": "right"
+          },
+          {
+            "checkpoint_id": "next-step",
+            "choice_id": "review",
+            "choice_text": "Review the explanation and revisit this example",
+            "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-18",
+        "revision": 4,
+        "state": "completed",
+        "summary": "Adapt a read-heavy design when the scenario adds a strict shared-stock requirement.",
+        "thread_id": "contract-3",
+        "title": "Design under changing constraints",
+        "topic_tags": [
+          "system-design",
+          "transactions"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      }
+    ],
+    "service-investigation": [
+      {
+        "catalog_id": "service-investigation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "inspect",
+              "text": "Preserve the buffer and compare failing and healthy request traces"
+            },
+            {
+              "id": "restart",
+              "text": "Restart immediately and call the deployment the cause"
+            }
+          ],
+          "id": "investigate",
+          "kind": "choice",
+          "situation": "Fictional service: requests time out after a deployment. The process still runs. Its temporary diagnostic buffer is not persisted across restarts. What do you do first?",
+          "title": "Choose an investigation"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 0,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [],
+        "id": "contract-22",
+        "revision": 1,
+        "state": "active",
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "thread_id": "contract-3",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "service-investigation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": null,
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "scope",
+                "text": "The observed request waited for the database; more evidence is needed to establish why."
+              },
+              {
+                "id": "cause",
+                "text": "The database deployment is definitely the root cause."
+              },
+              {
+                "id": "fixed",
+                "text": "Restarting has proved the service is permanently fixed."
+              }
+            ],
+            "feedback": null,
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-23",
+            "kind": "choose",
+            "prompt": "Which conclusion is supported by the supplied trace?",
+            "revision": 1,
+            "session_id": null,
+            "source_refs": [],
+            "state": "ready",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "A trace shows time spent waiting for a database response. No database metrics or controlled comparison are available.",
+          "title": "Check the conclusion"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "investigate",
+            "choice_id": "inspect",
+            "choice_text": "Preserve the buffer and compare failing and healthy request traces",
+            "consequence": "You preserved evidence. A fresh request trace is now available for the next check; the incident remains under investigation.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-22",
+        "revision": 2,
+        "state": "active",
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "thread_id": "contract-3",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "service-investigation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "activity": {
+            "attempt_id": "contract-24",
+            "checkpoint_id": null,
+            "choices": [
+              {
+                "id": "scope",
+                "text": "The observed request waited for the database; more evidence is needed to establish why."
+              },
+              {
+                "id": "cause",
+                "text": "The database deployment is definitely the root cause."
+              },
+              {
+                "id": "fixed",
+                "text": "Restarting has proved the service is permanently fixed."
+              }
+            ],
+            "feedback": {
+              "id": "contract-25",
+              "origin": "rule",
+              "outcome": "right",
+              "rubric": "A measured wait locates an observation in this request. It does not establish the cause or prove a permanent repair.",
+              "text": "Correct. A measured wait locates an observation in this request. It does not establish the cause or prove a permanent repair."
+            },
+            "hints": [],
+            "hints_remaining": 1,
+            "id": "contract-23",
+            "kind": "choose",
+            "prompt": "Which conclusion is supported by the supplied trace?",
+            "revealed_answer": "scope",
+            "revision": 2,
+            "session_id": null,
+            "source_refs": [],
+            "state": "submitted",
+            "thread_id": "contract-3",
+            "topic_id": null,
+            "version": 1,
+            "workspace_id": "contract-4"
+          },
+          "id": "assess",
+          "kind": "activity",
+          "situation": "A trace shows time spent waiting for a database response. No database metrics or controlled comparison are available.",
+          "title": "Check the conclusion"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 1,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "investigate",
+            "choice_id": "inspect",
+            "choice_text": "Preserve the buffer and compare failing and healthy request traces",
+            "consequence": "You preserved evidence. A fresh request trace is now available for the next check; the incident remains under investigation.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-22",
+        "revision": 2,
+        "state": "active",
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "thread_id": "contract-3",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "service-investigation",
+        "catalog_version": 1,
+        "checkpoint": {
+          "choices": [
+            {
+              "id": "practice",
+              "text": "Try a different example without hints"
+            },
+            {
+              "id": "review",
+              "text": "Review the explanation and revisit this example"
+            }
+          ],
+          "id": "next-step",
+          "kind": "choice",
+          "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+          "title": "Choose a next attempt"
+        },
+        "checkpoint_count": 3,
+        "checkpoint_index": 2,
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "investigate",
+            "choice_id": "inspect",
+            "choice_text": "Preserve the buffer and compare failing and healthy request traces",
+            "consequence": "You preserved evidence. A fresh request trace is now available for the next check; the incident remains under investigation.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-23",
+            "attempt_id": "contract-24",
+            "checkpoint_id": "assess",
+            "consequence": "Your conclusion was saved using the activity assessment. The fictional investigation still requires a hypothesis and a discriminating check.",
+            "kind": "activity",
+            "outcome": "right"
+          }
+        ],
+        "id": "contract-22",
+        "revision": 3,
+        "state": "active",
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "thread_id": "contract-3",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      },
+      {
+        "catalog_id": "service-investigation",
+        "catalog_version": 1,
+        "checkpoint": null,
+        "checkpoint_count": 3,
+        "checkpoint_index": 3,
+        "debrief": {
+          "attempt_ids": [
+            "contract-24"
+          ],
+          "limitations": "These are deterministic fictional teaching consequences, not a diagnosis, measured service recovery, or demonstrated incident-handling ability.",
+          "selected_next_step": "review",
+          "supported_gap": null,
+          "text": "You chose what evidence to preserve and tested how far one trace supports a conclusion. Review the saved activity feedback for the focus of this check: observation versus diagnosis."
+        },
+        "fictional": true,
+        "flawed_answer_exercise": false,
+        "history": [
+          {
+            "checkpoint_id": "investigate",
+            "choice_id": "inspect",
+            "choice_text": "Preserve the buffer and compare failing and healthy request traces",
+            "consequence": "You preserved evidence. A fresh request trace is now available for the next check; the incident remains under investigation.",
+            "kind": "choice"
+          },
+          {
+            "activity_run_id": "contract-23",
+            "attempt_id": "contract-24",
+            "checkpoint_id": "assess",
+            "consequence": "Your conclusion was saved using the activity assessment. The fictional investigation still requires a hypothesis and a discriminating check.",
+            "kind": "activity",
+            "outcome": "right"
+          },
+          {
+            "checkpoint_id": "next-step",
+            "choice_id": "review",
+            "choice_text": "Review the explanation and revisit this example",
+            "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+            "kind": "choice"
+          }
+        ],
+        "id": "contract-22",
+        "revision": 4,
+        "state": "completed",
+        "summary": "Choose evidence to gather, separate an observation from a diagnosis, and plan a next check.",
+        "thread_id": "contract-3",
+        "title": "Investigate a failing service",
+        "topic_tags": [
+          "debugging",
+          "reliability"
+        ],
+        "unavailable": false,
+        "workspace_id": "contract-4"
+      }
+    ]
   },
   "overlay": {
     "anchor_key": "whole",
     "created_at": "2026-10-29T04:00:00.000000+00:00",
-    "id": "contract-7",
+    "id": "contract-26",
     "kind": "trap",
-    "note_id": "contract-8",
+    "note_id": "contract-27",
     "revision": 1,
-    "revision_id": "contract-9",
+    "revision_id": "contract-28",
     "state": "proposed",
     "supporting_refs": [
       {
@@ -149,18 +1393,18 @@
     ],
     "text": "FIFO serves the oldest arrival; compare this with the answer you tried.",
     "updated_at": "2026-10-29T04:00:00.000000+00:00",
-    "workspace_id": "contract-5"
+    "workspace_id": "contract-4"
   },
   "overlays": {
     "items": [
       {
         "anchor_key": "whole",
         "created_at": "2026-10-29T04:00:00.000000+00:00",
-        "id": "contract-7",
+        "id": "contract-26",
         "kind": "trap",
-        "note_id": "contract-8",
+        "note_id": "contract-27",
         "revision": 1,
-        "revision_id": "contract-9",
+        "revision_id": "contract-28",
         "state": "proposed",
         "supporting_refs": [
           {
@@ -170,7 +1414,7 @@
         ],
         "text": "FIFO serves the oldest arrival; compare this with the answer you tried.",
         "updated_at": "2026-10-29T04:00:00.000000+00:00",
-        "workspace_id": "contract-5"
+        "workspace_id": "contract-4"
       }
     ],
     "manifest": {
@@ -179,25 +1423,25 @@
         {
           "anchors": [
             {
-              "key": "contract-10/section/1",
+              "key": "contract-29/section/1",
               "kind": "section",
               "label": "Queues"
             },
             {
-              "key": "contract-10/section/1/block/1",
+              "key": "contract-29/section/1/block/1",
               "kind": "para",
               "label": "A FIFO queue serves the oldest arrival first. [^p1]"
             },
             {
-              "key": "contract-10/section/1/block/2",
+              "key": "contract-29/section/1/block/2",
               "kind": "check",
               "label": "In your own words: what is the main idea of \u201cQueues\u201d?"
             }
           ],
           "diagram": null,
-          "id": "contract-10",
+          "id": "contract-29",
           "question": {
-            "key": "contract-10/section/1/block/2",
+            "key": "contract-29/section/1/block/2",
             "text": "In your own words: what is the main idea of \u201cQueues\u201d?"
           },
           "summary": "The main sentences of queues.md, arranged by its headings.",
@@ -207,8 +1451,51 @@
       ],
       "version": 1
     },
-    "note_id": "contract-8",
-    "revision_id": "contract-9"
+    "note_id": "contract-27",
+    "revision_id": "contract-28"
+  },
+  "personal_goal": {
+    "created_at": "2026-10-29T04:00:00.000000+00:00",
+    "id": "contract-5",
+    "personal": true,
+    "revision": "contract-30",
+    "state": "active",
+    "title": "Read with more ease",
+    "updated_at": "2026-10-29T04:00:00.000000+00:00",
+    "workspace_id": "contract-7"
+  },
+  "personal_space": {
+    "created_at": "2026-10-29T04:00:00+00:00",
+    "thread": {
+      "created_at": "2026-10-29T04:00:00+00:00",
+      "id": "contract-31",
+      "role": "mentor",
+      "title": "Me",
+      "workspace_id": "contract-7"
+    },
+    "title": "Me",
+    "workspace_id": "contract-7"
+  },
+  "rehearsal": {
+    "completed_turns": 0,
+    "continuation_of": null,
+    "counterpart_role": "A fictional colleague",
+    "created_at": "2026-10-29T04:00:00+00:00",
+    "debrief": null,
+    "debrief_json": null,
+    "desired_behavior": "State a concrete request",
+    "id": "contract-32",
+    "intensity": "gentle",
+    "personal": true,
+    "revision": 1,
+    "simulation": true,
+    "situation": "Ask for a clearer deadline",
+    "state": "active",
+    "support_mode": "listen",
+    "thread_id": "contract-33",
+    "turns": [],
+    "updated_at": "2026-10-29T04:00:00+00:00",
+    "workspace_id": "contract-7"
   },
   "runs": {
     "cache-explanation": {
@@ -217,7 +1504,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-11",
+      "id": "contract-34",
       "kind": "explain",
       "prompt": "Why might caching make repeated reads faster? Describe one situation where a cached value needs care.",
       "revision": 1,
@@ -225,9 +1512,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "correlation": {
       "attempt_id": null,
@@ -235,7 +1522,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-12",
+      "id": "contract-35",
       "kind": "spot_mistake",
       "prompt": "A report says umbrella sales and road accidents rise together, so umbrellas cause accidents. What is missing from that reasoning?",
       "revision": 1,
@@ -243,9 +1530,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "feedback-options": {
       "attempt_id": null,
@@ -253,7 +1540,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-13",
+      "id": "contract-36",
       "kind": "compare",
       "prompt": "Compare 'You are careless' with 'This report omitted the dates; can you add them?' Which gives the person a clearer next action, and why?",
       "revision": 1,
@@ -261,9 +1548,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "handshake": {
       "attempt_id": null,
@@ -271,7 +1558,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-14",
+      "id": "contract-37",
       "items": [
         {
           "id": "ack",
@@ -293,9 +1580,41 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
+    },
+    "queue-arrivals": {
+      "attempt_id": null,
+      "checkpoint_id": null,
+      "choices": [
+        {
+          "id": "lee",
+          "text": "Lee"
+        },
+        {
+          "id": "mira",
+          "text": "Mira"
+        },
+        {
+          "id": "ravi",
+          "text": "Ravi"
+        }
+      ],
+      "feedback": null,
+      "hints": [],
+      "hints_remaining": 0,
+      "id": "contract-38",
+      "kind": "choose",
+      "prompt": "Mira joins a FIFO support queue, then Ravi, then Lee. Who is served first?",
+      "revision": 1,
+      "session_id": null,
+      "source_refs": [],
+      "state": "ready",
+      "thread_id": "contract-3",
+      "topic_id": "contract-10",
+      "version": 1,
+      "workspace_id": "contract-4"
     },
     "queue-order": {
       "attempt_id": null,
@@ -313,7 +1632,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 1,
-      "id": "contract-2",
+      "id": "contract-9",
       "kind": "choose",
       "prompt": "Which queue processes the oldest arrival first?",
       "revision": 1,
@@ -321,9 +1640,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "request-count": {
       "attempt_id": null,
@@ -331,18 +1650,19 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-15",
+      "id": "contract-39",
       "kind": "predict",
+      "prediction_type": "number",
       "prompt": "One worker completes 4 requests each second. With no idle time, how many requests complete in 3 seconds?",
       "revision": 1,
       "session_id": null,
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "unit": "requests",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "request-diagram": {
       "attempt_id": null,
@@ -356,7 +1676,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-16",
+      "id": "contract-40",
       "kind": "complete_diagram",
       "nodes": [
         {
@@ -374,9 +1694,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     },
     "teach-photosynthesis": {
       "attempt_id": null,
@@ -384,7 +1704,7 @@
       "feedback": null,
       "hints": [],
       "hints_remaining": 0,
-      "id": "contract-17",
+      "id": "contract-41",
       "kind": "teach_back",
       "prompt": "Explain to a beginner what photosynthesis does, including where the energy comes from. Use your own words.",
       "revision": 1,
@@ -392,9 +1712,9 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     }
   },
   "skim": {
@@ -403,71 +1723,209 @@
     "headings": [
       "Queues"
     ],
-    "note_id": "contract-8",
+    "note_id": "contract-27",
     "question": {
-      "key": "contract-10/section/1/block/2",
+      "key": "contract-29/section/1/block/2",
       "text": "In your own words: what is the main idea of \u201cQueues\u201d?"
     },
-    "revision_id": "contract-9",
+    "revision_id": "contract-28",
     "summary": "The main sentences of queues.md, arranged by its headings.",
     "trap": null
   },
+  "skim_answer": {
+    "answer": "A FIFO queue serves the oldest arrival first.",
+    "key": "contract-29/section/1/block/2"
+  },
   "state": {
     "activity": {
-      "attempt_id": null,
+      "attempt_id": "contract-16",
       "checkpoint_id": null,
-      "edges": [
+      "choices": [
         {
-          "from": "a",
-          "to": "b"
-        }
-      ],
-      "feedback": null,
-      "hints": [],
-      "hints_remaining": 0,
-      "id": "contract-16",
-      "kind": "complete_diagram",
-      "nodes": [
-        {
-          "id": "a",
-          "text": "A: request handler"
+          "id": "get",
+          "text": "GET guarantees every server operation is harmless."
         },
         {
-          "id": "b",
-          "text": "B: persistent records"
+          "id": "post",
+          "text": "A purchase changes state; use an appropriate state-changing method such as POST, with separate authorization and duplicate-request safeguards."
+        },
+        {
+          "id": "secure",
+          "text": "Switching to POST guarantees that a payment is secure and can never be duplicated."
         }
       ],
-      "prompt": "Label the two missing parts of this web request: the browser sends a request to A, which reads persistent records from B.",
-      "revision": 1,
+      "feedback": {
+        "id": "contract-17",
+        "origin": "rule",
+        "outcome": "right",
+        "rubric": "Safe describes intended HTTP semantics, not a guarantee of harmless server behavior. POST fits a state change but does not supply authorization or duplicate-request safeguards by itself.",
+        "text": "Correct. Safe describes intended HTTP semantics, not a guarantee of harmless server behavior. POST fits a state change but does not supply authorization or duplicate-request safeguards by itself."
+      },
+      "hints": [],
+      "hints_remaining": 1,
+      "id": "contract-15",
+      "kind": "choose",
+      "prompt": "Which correction is accurate?",
+      "revealed_answer": "post",
+      "revision": 2,
       "session_id": null,
       "source_refs": [],
-      "state": "ready",
+      "state": "submitted",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": null,
       "version": 1,
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
+    },
+    "board": {
+      "edges": [
+        {
+          "from_id": "browser",
+          "id": "request",
+          "label": "request",
+          "to_id": "server"
+        },
+        {
+          "from_id": "server",
+          "id": "query",
+          "label": "query",
+          "to_id": "database"
+        }
+      ],
+      "id": "contract-2",
+      "marks": {
+        "connections": [],
+        "labels": {}
+      },
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "Browser",
+          "x": 160.0,
+          "y": 150.0
+        },
+        {
+          "id": "server",
+          "label": "Application server",
+          "x": 510.0,
+          "y": 350.0
+        },
+        {
+          "id": "database",
+          "label": "Database",
+          "x": 840.0,
+          "y": 540.0
+        }
+      ],
+      "revision": 3,
+      "step": 2,
+      "step_count": 3,
+      "steps": [
+        {
+          "caption": "The browser starts a request.",
+          "visible": [
+            "browser"
+          ]
+        },
+        {
+          "caption": "The application receives it and decides what work is needed.",
+          "visible": [
+            "browser",
+            "server",
+            "request"
+          ]
+        },
+        {
+          "caption": "For stored records, the application queries a database. This is one common arrangement, not every web request.",
+          "visible": [
+            "browser",
+            "server",
+            "database",
+            "request",
+            "query"
+          ]
+        }
+      ],
+      "thread_id": "contract-3",
+      "title": "Follow a web request",
+      "unavailable": false,
+      "workspace_id": "contract-4"
     },
     "learn": {
       "checkpoint_id": null,
       "created_at": "2026-10-29T04:00:00.000000+00:00",
       "ended_at": null,
       "explains": 0,
-      "id": "contract-18",
-      "node_id": "contract-4",
+      "id": "contract-42",
+      "node_id": "contract-10",
       "notes": [],
       "revision": 1,
       "state": "active",
       "step": "warm_up",
       "thread_id": "contract-3",
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
+    },
+    "mission": {
+      "catalog_id": "challenge-the-explanation",
+      "catalog_version": 1,
+      "checkpoint": null,
+      "checkpoint_count": 3,
+      "checkpoint_index": 3,
+      "debrief": {
+        "attempt_ids": [
+          "contract-16"
+        ],
+        "limitations": "This deliberately flawed answer exercise uses deterministic fictional consequences. It does not perform a payment, validate an implementation, or demonstrate general misinformation-detection ability.",
+        "selected_next_step": "review",
+        "supported_gap": null,
+        "text": "You decided whether to challenge a confident claim, then chose a bounded correction. Review the activity feedback for the focus of this check: HTTP semantics versus security guarantees."
+      },
+      "fictional": true,
+      "flawed_answer_exercise": true,
+      "history": [
+        {
+          "checkpoint_id": "challenge",
+          "choice_id": "accept",
+          "choice_text": "Accept the assistant answer without checking",
+          "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+          "kind": "choice"
+        },
+        {
+          "activity_run_id": "contract-15",
+          "attempt_id": "contract-16",
+          "checkpoint_id": "assess",
+          "consequence": "Your correction was saved using the activity assessment. The fictional answer is reviewed for its claim, not for the assistant's confidence or real payment execution.",
+          "kind": "activity",
+          "outcome": "right"
+        },
+        {
+          "checkpoint_id": "next-step",
+          "choice_id": "review",
+          "choice_text": "Review the explanation and revisit this example",
+          "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+          "kind": "choice"
+        }
+      ],
+      "id": "contract-14",
+      "revision": 4,
+      "state": "completed",
+      "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+      "thread_id": "contract-3",
+      "title": "Challenge a flawed explanation",
+      "topic_tags": [
+        "http",
+        "critical-reading"
+      ],
+      "unavailable": false,
+      "workspace_id": "contract-4"
     },
     "stuck": {
       "created_at": "2026-10-29T04:00:00.000000+00:00",
       "failed_interventions": 0,
-      "id": "contract-6",
+      "id": "contract-11",
       "intervention": "new_example",
       "interventions": [
         "clarify",
+        "diagram",
         "new_example",
         "pause",
         "prerequisite_check",
@@ -483,18 +1941,19 @@
       "revision": 2,
       "state": "active",
       "thread_id": "contract-3",
-      "topic_id": "contract-4",
+      "topic_id": "contract-10",
       "updated_at": "2026-10-29T04:00:00.000000+00:00",
-      "workspace_id": "contract-5"
+      "workspace_id": "contract-4"
     }
   },
   "stuck": {
     "created_at": "2026-10-29T04:00:00.000000+00:00",
     "failed_interventions": 0,
-    "id": "contract-6",
+    "id": "contract-11",
     "intervention": null,
     "interventions": [
       "clarify",
+      "diagram",
       "new_example",
       "pause",
       "prerequisite_check",
@@ -510,9 +1969,9 @@
     "revision": 1,
     "state": "active",
     "thread_id": "contract-3",
-    "topic_id": "contract-4",
+    "topic_id": "contract-10",
     "updated_at": "2026-10-29T04:00:00.000000+00:00",
-    "workspace_id": "contract-5"
+    "workspace_id": "contract-4"
   },
   "submitted": {
     "attempt_id": "contract-1",
@@ -528,7 +1987,7 @@
       }
     ],
     "feedback": {
-      "id": "contract-19",
+      "id": "contract-43",
       "origin": "rule",
       "outcome": "right",
       "rubric": "FIFO serves the first arrival first.",
@@ -538,7 +1997,7 @@
       "Imagine joining the back of a line."
     ],
     "hints_remaining": 0,
-    "id": "contract-2",
+    "id": "contract-9",
     "kind": "choose",
     "prompt": "Which queue processes the oldest arrival first?",
     "revealed_answer": "fifo",
@@ -547,8 +2006,8 @@
     "source_refs": [],
     "state": "submitted",
     "thread_id": "contract-3",
-    "topic_id": "contract-4",
+    "topic_id": "contract-10",
     "version": 1,
-    "workspace_id": "contract-5"
+    "workspace_id": "contract-4"
   }
 }

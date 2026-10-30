@@ -2239,12 +2239,20 @@ from assistant.learning.companion_schema import MIGRATIONS as COMPANION_MIGRATIO
 
 MIGRATIONS.extend(COMPANION_MIGRATIONS)
 MIGRATIONS.extend(MEMORY_MIGRATIONS)
-from assistant.notes.overlay_schema import MIGRATIONS as OVERLAY_MIGRATIONS  # noqa: E402
 from assistant.mentor.habit_schema import MIGRATIONS as HABIT_MIGRATIONS  # noqa: E402
+from assistant.notes.overlay_schema import MIGRATIONS as OVERLAY_MIGRATIONS  # noqa: E402
+
 MIGRATIONS.extend(OVERLAY_MIGRATIONS)
 MIGRATIONS.extend(HABIT_MIGRATIONS)
 from assistant.mentor.rehearsal_schema import MIGRATIONS as REHEARSAL_MIGRATIONS  # noqa: E402
+
 MIGRATIONS.extend(REHEARSAL_MIGRATIONS)
+from assistant.learning.boards.schema import MIGRATIONS as BOARD_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(BOARD_MIGRATIONS)
+from assistant.learning.missions.schema import MIGRATIONS as MISSION_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(MISSION_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

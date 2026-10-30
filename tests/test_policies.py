@@ -37,6 +37,8 @@ REQUIRED = {
     "misconceptions",
     "exercise",
     "exercise_grade",
+    "activity",
+    "activity_grade",
     "answer_rewrite",
     "workshop_plan",
     "workshop_review",
@@ -71,6 +73,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "suggestion",
         "question_extract",
         "exercise",
+        "activity",
         "workshop_plan",
     }
     # Small structured jobs run on the light tier (V4 H4).

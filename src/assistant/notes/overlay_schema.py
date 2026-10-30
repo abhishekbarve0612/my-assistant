@@ -1,6 +1,9 @@
 """Exact-revision anchor manifests and separate personal teaching marks."""
 
-MIGRATIONS = [(1240, """
+MIGRATIONS = [
+    (
+        1240,
+        """
 CREATE TABLE note_revision_manifests (
     id TEXT PRIMARY KEY REFERENCES note_revisions(id) ON DELETE CASCADE,
     owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
@@ -27,4 +30,6 @@ CREATE TABLE note_learning_overlays (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX note_overlays_revision ON note_learning_overlays(owner_id, note_id, revision_id)
-""")]
+""",
+    )
+]

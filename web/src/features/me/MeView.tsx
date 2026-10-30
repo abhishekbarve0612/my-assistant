@@ -13,6 +13,8 @@ import { ReminderSettingsSection, RoutineSettings } from "./RoutineSettings";
 import { WeeklyCheckIn } from "./WeeklyCheckIn";
 import { LookBacks } from "./LookBacks";
 import { MemoryProposals } from "../memory/MemoryProposals";
+import { HabitExperiments } from "./HabitExperiments";
+import { RehearsalLauncher } from "./CommunicationRehearsal";
 
 /**
  * Me: About me, personal goals and the small practices chosen for them, routine nudges and
@@ -29,6 +31,8 @@ export function MeView({ data }: { data: ShellData }) {
     <AboutMe />
     <MemoryProposals personal />
     <PersonalGoals key={goalsVersion} workspaces={data.workspaces} />
+    <HabitExperiments />
+    <RehearsalLauncher />
     <Wellbeing />
     <WeeklyCheckIn onGoalsChanged={() => setGoalsVersion((v) => v + 1)} />
     <LookBacks />

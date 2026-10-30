@@ -36,7 +36,17 @@ def test_tests_ignore_personal_dotenv_configuration(tmp_path, monkeypatch):
 def test_memory_basis_and_review_due_are_visible_to_the_model():
     from assistant.agent.context import ContextPacker
 
-    text = ContextPacker.render_slow({"profile": {}, "goals": [], "memory": [{
-        "text": "Evenings are available", "basis": "owner_statement", "freshness": "review_due"
-    }]})
+    text = ContextPacker.render_slow(
+        {
+            "profile": {},
+            "goals": [],
+            "memory": [
+                {
+                    "text": "Evenings are available",
+                    "basis": "owner_statement",
+                    "freshness": "review_due",
+                }
+            ],
+        }
+    )
     assert "owner_statement" in text and "review_due" in text

@@ -158,6 +158,8 @@ def learning_state(thread_id: str, ctx: Owner, request: Request):
         "activity": services.activities.get(ctx, run[0]) if run else None,
         "stuck": services.stuck.get(ctx, episode[0]) if episode else None,
         "learn": services.learn.for_thread(ctx, thread_id),
+        "board": services.boards.for_thread(ctx, thread_id),
+        "mission": services.missions.for_thread(ctx, thread_id),
     }
 
 
@@ -174,6 +176,12 @@ def finish_checkpoint(thread_id: str, body: FinishCheckpoint, ctx: Owner, reques
     services = enabled(request)
     if body.finished == "check" and not body.activity_run_id:
         raise DomainError("invalid", "Submit this checkpoint's activity before continuing.")
-    return services.learn.finish_step(ctx, thread_id, body.finished,
-        activity_run_id=body.activity_run_id, checkpoint_id=body.checkpoint_id,
-        expected_revision=body.expected_revision, request_id=body.request_id)
+    return services.learn.finish_step(
+        ctx,
+        thread_id,
+        body.finished,
+        activity_run_id=body.activity_run_id,
+        checkpoint_id=body.checkpoint_id,
+        expected_revision=body.expected_revision,
+        request_id=body.request_id,
+    )

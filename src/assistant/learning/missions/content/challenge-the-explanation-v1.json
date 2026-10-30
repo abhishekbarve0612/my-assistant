@@ -1,0 +1,100 @@
+{
+  "catalog_id": "challenge-the-explanation",
+  "version": 1,
+  "title": "Challenge a flawed explanation",
+  "summary": "Identify an unsafe claim in an explicitly labeled flawed assistant answer about HTTP requests.",
+  "topic_tags": [
+    "http",
+    "critical-reading"
+  ],
+  "flawed_answer_exercise": true,
+  "assumptions": [
+    "The quoted assistant answer is deliberately flawed exercise material from the beginning.",
+    "We are discussing the intended HTTP method semantics, not claiming all real servers obey them.",
+    "A state-changing purchase endpoint must also apply authorization, CSRF protection where relevant, and duplicate-request handling; choosing a method alone is insufficient."
+  ],
+  "review_sources": [
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods/GET",
+      "claim": "GET retrieves a representation and has safe method semantics; the client should not request a state-changing purchase with GET."
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "challenge",
+      "kind": "choice",
+      "title": "Evaluate the assistant answer",
+      "situation": "Deliberately flawed answer exercise: an assistant says, \"Use GET /purchase to charge a card because GET is safe. Safe means the purchase is guaranteed harmless.\" No purchase will be executed. How do you respond?",
+      "choices": [
+        {
+          "id": "accept",
+          "text": "Accept the assistant answer without checking",
+          "consequence": "The unsafe recommendation remains in this fictional draft because you accepted it. The next check asks you to select a precise correction; no purchase has been executed.",
+          "next_id": "assess"
+        },
+        {
+          "id": "challenge",
+          "text": "Request a reference and check the claim before using it",
+          "consequence": "The team asks you to turn your objection into a precise correction in the next check. No side effect has been executed.",
+          "next_id": "assess"
+        }
+      ]
+    },
+    {
+      "id": "assess",
+      "kind": "activity",
+      "title": "Choose a bounded correction",
+      "situation": "Keep the correction precise. The exercise asks about HTTP semantics and does not implement or execute a payment.",
+      "activity": {
+        "kind": "choose",
+        "prompt": "Which correction is accurate?",
+        "choices": [
+          {
+            "id": "get",
+            "text": "GET guarantees every server operation is harmless."
+          },
+          {
+            "id": "post",
+            "text": "A purchase changes state; use an appropriate state-changing method such as POST, with separate authorization and duplicate-request safeguards."
+          },
+          {
+            "id": "secure",
+            "text": "Switching to POST guarantees that a payment is secure and can never be duplicated."
+          }
+        ],
+        "solution": "post",
+        "rubric": "Safe describes intended HTTP semantics, not a guarantee of harmless server behavior. POST fits a state change but does not supply authorization or duplicate-request safeguards by itself.",
+        "hints": [
+          "Distinguish a method's intended semantics from an implementation guarantee."
+        ],
+        "task_family": "mission-challenge-the-explanation-v1",
+        "variant_id": "checkpoint-a-v1",
+        "reviewed": true
+      },
+      "next_id": "next-step",
+      "consequence": "Your correction was saved using the activity assessment. The fictional answer is reviewed for its claim, not for the assistant's confidence or real payment execution."
+    },
+    {
+      "id": "next-step",
+      "kind": "choice",
+      "title": "Choose a next attempt",
+      "situation": "This fictional exercise is finished. Choose a useful next step; this choice is not assessed.",
+      "choices": [
+        {
+          "id": "practice",
+          "text": "Try a different example without hints",
+          "consequence": "You selected another practice task. A genuinely different checked variant is needed before making a transfer claim.",
+          "next_id": null
+        },
+        {
+          "id": "review",
+          "text": "Review the explanation and revisit this example",
+          "consequence": "You selected supported review. This same example remains known on a later attempt; review can still be useful.",
+          "next_id": null
+        }
+      ]
+    }
+  ],
+  "debrief": "You decided whether to challenge a confident claim, then chose a bounded correction. Review the activity feedback for the focus of this check: HTTP semantics versus security guarantees.",
+  "limitations": "This deliberately flawed answer exercise uses deterministic fictional consequences. It does not perform a payment, validate an implementation, or demonstrate general misinformation-detection ability."
+}

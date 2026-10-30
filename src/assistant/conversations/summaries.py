@@ -113,7 +113,10 @@ async def _run(job: Job, runtime) -> dict:
     thread_id, upto = job.payload["thread_id"], job.payload["upto"]
     with db.read() as conn:
         thread = conn.execute(
-            "SELECT memory_epoch, memory_invalidated_upto FROM threads WHERE id=? AND owner_id=? AND simulation=0",
+            (
+                "SELECT memory_epoch, memory_invalidated_upto FROM threads WHERE id=? "
+                "AND owner_id=? AND simulation=0"
+            ),
             (thread_id, job.owner_id),
         ).fetchone()
         if thread is None or thread["memory_epoch"] != job.payload.get("memory_epoch", 0):

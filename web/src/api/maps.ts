@@ -24,7 +24,7 @@ export interface LearningMapSummary { id: string; workspace_id: string; title: s
 export interface LearningMap extends LearningMapSummary { nodes: MapNode[] }
 export interface StarterMap { id: string; title: string; summary: string; topics: number }
 export type LearnStep = "warm_up" | "explain" | "check" | "wrap" | "done";
-export interface LearnSession { id: string; workspace_id: string; thread_id: string; node_id: string; step: LearnStep; explains: number; notes: { step: string; note: string }[]; state: "active" | "ended"; created_at: string; ended_at: string | null }
+export interface LearnSession { id: string; workspace_id: string; thread_id: string; node_id: string; step: LearnStep; explains: number; notes: { step: string; note: string }[]; state: "active" | "ended"; created_at: string; ended_at: string | null; revision?: number; checkpoint_id?: string | null }
 
 export type SessionPart =
   | { kind: "warm_up"; title: string; minutes: number; items: { recall_id: string; question: string; topic: string | null; chance: number | null }[] }

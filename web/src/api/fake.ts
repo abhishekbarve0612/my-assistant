@@ -46,6 +46,9 @@ import { FakeDsa } from "./fakeDsa";
 import { FakeDebrief } from "./fakeDebrief";
 import { FakeLabs } from "./fakeLabs";
 import { FakeLearningActivities } from "./fakeLearningActivities";
+import { FakeTeachingBoards } from "./fakeTeachingBoards";
+import { FakeLearningMissions } from "./fakeLearningMissions";
+import { FakePersonalCoaching } from "./fakePersonalCoaching";
 import { FakeMaps } from "./fakeMaps";
 import { FakeOwnerControls } from "./fakeOwnerControls";
 import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
@@ -133,6 +136,9 @@ export class FakeServer {
   readonly debrief: FakeDebrief = new FakeDebrief(this);
   readonly labs: FakeLabs = new FakeLabs(this);
   readonly learningActivities: FakeLearningActivities = new FakeLearningActivities(this);
+  readonly teachingBoards = new FakeTeachingBoards(this);
+  readonly learningMissions = new FakeLearningMissions(this);
+  readonly personalCoaching = new FakePersonalCoaching(this);
   /** Learning maps, Learn mode and today's session (whole-app plan R3-R5). */
   readonly maps: FakeMaps = new FakeMaps(this);
   /** Misconceptions and exercises (V3 Phase C). */
@@ -264,6 +270,9 @@ export class FakeServer {
   };
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
+    const board = this.teachingBoards.route(method, path, body); if (board) return board;
+    const mission = this.learningMissions.route(method, path, body); if (mission) return mission;
+    const personalCoach = this.personalCoaching.route(method, path, body); if (personalCoach) return personalCoach;
     const companion = this.learningActivities.route(method, path, query, body);
     if (companion) return companion;
     if (path === "/labs" || path.startsWith("/labs/")) return this.labs.route(method, path, query, body);

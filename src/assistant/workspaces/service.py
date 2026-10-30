@@ -190,7 +190,8 @@ class WorkspaceService:
             "SELECT w.id AS workspace_id, w.title, w.created_at, t.id AS thread_id,"
             " t.title AS thread_title, t.created_at AS thread_created_at"
             " FROM workspaces w JOIN threads t"
-            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id AND t.role = 'mentor' AND t.simulation=0"
+            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id"
+            " AND t.role = 'mentor' AND t.simulation=0"
             " WHERE w.owner_id = ? AND w.personal = 1 AND w.archived_at IS NULL"
             " ORDER BY t.created_at, t.id LIMIT 1",
             (ctx.owner_id,),
@@ -283,7 +284,8 @@ class SettingsService:
             "SELECT w.id AS workspace_id, w.title, w.created_at, t.id AS thread_id,"
             " t.title AS thread_title, t.created_at AS thread_created_at"
             " FROM workspaces w JOIN threads t"
-            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id AND t.role = 'mentor' AND t.simulation=0"
+            " ON t.workspace_id = w.id AND t.owner_id = w.owner_id"
+            " AND t.role = 'mentor' AND t.simulation=0"
             " WHERE w.owner_id = ? AND w.personal = 1 AND w.archived_at IS NULL"
             " ORDER BY t.created_at, t.id LIMIT 1",
             (ctx.owner_id,),

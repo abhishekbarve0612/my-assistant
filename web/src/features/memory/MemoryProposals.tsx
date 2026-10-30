@@ -5,6 +5,7 @@ import { useStoredDraft } from "../../drafts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
+import { BASIS_LABELS } from "./MemoryBasis";
 
 interface Draft { base: string; text: string; requestId: string; pending: "accept" | "dismiss" | null }
 const valid = (v: unknown): v is Draft => !!v && typeof v === "object" && "base" in v && typeof v.base === "string" && "text" in v && typeof v.text === "string" && "requestId" in v && typeof v.requestId === "string" && "pending" in v && [null, "accept", "dismiss"].includes(v.pending as null);
@@ -72,6 +73,9 @@ function MemoryCard({ proposal, locked, onCheck, onResolved }: { proposal: Memor
   const check = async () => { if (await onCheck()) setChecked(true); };
   return <article className="card" aria-label={`Remember: ${proposal.text}`}>
     <p>{proposal.text}</p><p className="muted">{proposal.personal ? "Personal" : "Learning"} · Proposed from {proposal.origin === "session" ? "a session" : "a conversation"}</p>
+    <p className="muted">{BASIS_LABELS[proposal.basis ?? "legacy_unknown"]}</p>
+    {proposal.update_record_id && <p className="callout">New evidence for an existing memory. Review it before replacing the earlier version.</p>}
+    {proposal.refs?.length ? <p className="muted">Based on {proposal.refs.length} saved reference(s), subject to your review.</p> : null}
     {editing ? <form className="correct-form" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); void decide("accept"); }}>
       <Field label="Memory text" hint="Up to 1,000 characters."><textarea rows={3} disabled={disabled} maxLength={1000} value={value.text} onChange={(e) => draft.setValue({ ...value, text: e.target.value, requestId: newRequestId() })} /></Field>
       <div className="card-actions"><Button type="submit" variant="primary" busy={busy} disabled={disabled || !value.text.trim()}>Save and remember</Button><Button disabled={disabled} onClick={() => { draft.setValue({ ...value, text: proposal.text, requestId: newRequestId(), pending: null }); setEditing(false); }}>Cancel correction</Button></div>

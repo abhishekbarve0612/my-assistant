@@ -385,6 +385,7 @@ class ConversationService:
             rehearsals = getattr(self, "rehearsals", None)
             if rehearsals is not None and rehearsals.context_block(ctx, handle.thread_id):
                 from assistant.mentor.rehearsals import is_stop
+
                 if is_stop(handle.user_text()):
                     handle.text("Rehearsal stopped. You can leave it here.")
                     handle.complete()
@@ -642,7 +643,11 @@ class TurnHandle:
             tools, server_tools, server_tool_uses = [], [], {}
         if max_output_tokens is None:
             max_output_tokens = reply_tokens(policy, settings)
-        system = [SystemBlock(simulation, "slow", cache=True)] if simulation else list(policy.system_blocks)
+        system = (
+            [SystemBlock(simulation, "slow", cache=True)]
+            if simulation
+            else list(policy.system_blocks)
+        )
         if slow:
             system.append(SystemBlock(slow, "slow", cache=True))
         system.append(SystemBlock(volatile_text(local_now), "volatile"))

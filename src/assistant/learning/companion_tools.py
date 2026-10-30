@@ -134,7 +134,43 @@ def companion_tools(services):
             effect=effect,
         )
 
+    def mark(call, args):
+        note = services.library.get_note(call.ctx, args["note_id"], args["revision_id"])
+        if note["workspace_id"] != call.workspace_id:
+            raise DomainError("not_found", "That note is not in this learning workspace.")
+        return services.note_overlays.propose(
+            call.ctx,
+            {
+                "note_id": args["note_id"],
+                "revision_id": args["revision_id"],
+                "anchor_key": args.get("anchor_key", "whole"),
+                "kind": args["kind"],
+                "text": args["text"],
+                "supporting_refs": [{"kind": "attempt", "id": args["supporting_attempt_id"]}],
+            },
+            call.request_id,
+        )
+
     return [
+        build(
+            "propose_learning_mark",
+            "Propose a short teaching mark tied to an exact note revision and a real learning "
+            "attempt. It waits for owner acceptance; never use personal Me material.",
+            {
+                "note_id": ID,
+                "revision_id": ID,
+                "anchor_key": ID,
+                "kind": {
+                    "type": "string",
+                    "enum": ["trap", "helpful_example", "question", "connection", "return_here"],
+                },
+                "text": {"type": "string", "minLength": 1, "maxLength": 600},
+                "supporting_attempt_id": ID,
+            },
+            ["note_id", "revision_id", "kind", "text", "supporting_attempt_id"],
+            mark,
+            "propose",
+        ),
         build(
             "request_activity",
             "Offer one small activity; specify a topic or authored fixture.",

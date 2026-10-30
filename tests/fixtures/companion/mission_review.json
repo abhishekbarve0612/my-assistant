@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "date": "2026-10-30",
+  "author_check": "Primary references read; assumptions and bounded claims checked against them. Schema validation is a separate gate.",
+  "independent_review": {
+    "status": "approved",
+    "report": "docs/review/2026-10-30-learning-mission-implementation-review.md",
+    "reviewer": "Independent mission content/code reviewer",
+    "scope": "Final authored content, bounded factual claims, public/private progression and reviewed service boundary. No unresolved Critical or Important findings.",
+    "content_sha256": {
+      "challenge-the-explanation-v1.json": "ca823caf856772cb82a4beebb0b33546fbf2b46d05a8e6a422d3d60ed646a6a3",
+      "design-under-constraints-v1.json": "6e85e18155d4edb415f90ad73edacd80cc31536c846318315538064ac244a005",
+      "service-investigation-v1.json": "ef3c5f1185b35108cc0bb058536d30fe5eb99f4ff02e64b688439b14ba6057ae"
+    }
+  },
+  "missions": [
+    {
+      "catalog_id": "service-investigation",
+      "catalog_version": 1,
+      "assumptions": [
+        "The service and logs are fictional; no real system is contacted.",
+        "The initial observation is that timeouts began after a deployment. A later checkpoint supplies a trace showing database waiting; neither observation alone establishes a cause.",
+        "In this scenario a restart clears the temporary in-memory diagnostic buffer. Other systems may preserve it."
+      ],
+      "factual_checks": [
+        {
+          "url": "https://sre.google/sre-book/effective-troubleshooting/",
+          "claim": "Troubleshooting uses observations and tests of hypotheses; avoid confusing correlation with a demonstrated cause."
+        }
+      ],
+      "limitations": "These are deterministic fictional teaching consequences, not a diagnosis, measured service recovery, or demonstrated incident-handling ability.",
+      "branch_checks": "Each offered opening and next-step choice has a bounded reasoned consequence; no numeric performance claim.",
+      "assessment_check": "Reviewed deterministic choice activity; canonical family/variant persists across runs; no automatic hint before answer."
+    },
+    {
+      "catalog_id": "design-under-constraints",
+      "catalog_version": 1,
+      "assumptions": [
+        "A fictional shop has a read-heavy public catalog and a shared inventory database.",
+        "For the assessed step the requirement changes: two concurrent purchases must not sell the same final unit.",
+        "The assessed step uses PostgreSQL Read Committed isolation. The transaction option means an atomic conditional inventory update in the authoritative database; an unguarded read-then-write transaction at this isolation is not sufficient."
+      ],
+      "factual_checks": [
+        {
+          "url": "https://www.postgresql.org/docs/18/transaction-iso.html",
+          "claim": "Concurrency behavior depends on isolation and write coordination. Concurrent updates to the same row wait and re-evaluate their WHERE condition in PostgreSQL Read Committed."
+        }
+      ],
+      "limitations": "These deterministic fictional consequences do not prove a production design is safe or fast. Payment, reservation expiry, retries, idempotency, and multi-database consistency are outside this exercise.",
+      "branch_checks": "Each offered opening and next-step choice has a bounded reasoned consequence; no numeric performance claim.",
+      "assessment_check": "Reviewed deterministic choice activity; canonical family/variant persists across runs; no automatic hint before answer."
+    },
+    {
+      "catalog_id": "challenge-the-explanation",
+      "catalog_version": 1,
+      "assumptions": [
+        "The quoted assistant answer is deliberately flawed exercise material from the beginning.",
+        "We are discussing the intended HTTP method semantics, not claiming all real servers obey them.",
+        "A state-changing purchase endpoint must also apply authorization, CSRF protection where relevant, and duplicate-request handling; choosing a method alone is insufficient."
+      ],
+      "factual_checks": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods/GET",
+          "claim": "GET retrieves a representation and has safe method semantics; the client should not request a state-changing purchase with GET."
+        }
+      ],
+      "limitations": "This deliberately flawed answer exercise uses deterministic fictional consequences. It does not perform a payment, validate an implementation, or demonstrate general misinformation-detection ability.",
+      "branch_checks": "Each offered opening and next-step choice has a bounded reasoned consequence; no numeric performance claim.",
+      "assessment_check": "Reviewed deterministic choice activity; canonical family/variant persists across runs; no automatic hint before answer."
+    }
+  ]
+}

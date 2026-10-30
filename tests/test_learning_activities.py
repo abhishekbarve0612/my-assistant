@@ -171,6 +171,8 @@ def test_generated_activity_is_checked_and_graded_with_actual_answer(app):
         run_jobs(s)
         ready = s.activities.get(ctx, run["id"])
         assert ready["state"] == "ready" and ready["kind"] == "explain"
+        replayed = s.activities.request(ctx, workspace, "explain", "generated")
+        assert replayed["state"] == "ready" and replayed["prompt"] == ready["prompt"]
         submitted = s.activities.act(
             ctx,
             ready["id"],
@@ -214,14 +216,31 @@ def test_deleted_supporting_source_invalidates_activity_and_its_replay(app):
     s = app.state.services
     ctx = s.identity.local_context()
     workspace = s.workspaces.create(ctx, "Sources", "ws")["id"]
-    source = s.sources.ingest(ctx, workspace,
-        SourceInput("markdown", "private.md", b"# Old teaching material\nSecret example."), "source")
-    spec = {"kind": "explain", "prompt": "Secret example from the source",
-            "solution": "Secret reference", "rubric": "Secret rubric",
-            "source_refs": [{"kind": "source", "id": source.source_id}]}
+    source = s.sources.ingest(
+        ctx,
+        workspace,
+        SourceInput("markdown", "private.md", b"# Old teaching material\nSecret example."),
+        "source",
+    )
+    spec = {
+        "kind": "explain",
+        "prompt": "Secret example from the source",
+        "solution": "Secret reference",
+        "rubric": "Secret rubric",
+        "source_refs": [{"kind": "source", "id": source.source_id}],
+    }
     run = s.activities.create(ctx, workspace, spec, "create")
     s.deletions.apply(ctx, "source", source.source_id, "delete")
     saved = s.activities.get(ctx, run["id"])
     assert saved["state"] == "ended" and "Secret" not in json.dumps(saved)
     assert saved["revision"] > run["revision"]
     assert "Secret" not in json.dumps(s.activities.create(ctx, workspace, spec, "create"))
+
+
+def test_fallback_request_identity_includes_the_requested_format(app):
+    s = app.state.services
+    ctx = s.identity.local_context()
+    workspace = s.workspaces.create(ctx, "No model", "ws")["id"]
+    s.activities.request(ctx, workspace, "explain", "request")
+    with pytest.raises(DomainError, match="different change"):
+        s.activities.request(ctx, workspace, "order", "request")

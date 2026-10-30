@@ -671,9 +671,15 @@ def node_evidence(
                 g = fsrs.grade(result, rv["hints"] or 0, rv["confidence"] or "ok")
                 history.append((on, g))
                 events.append(
-                    (on, "mistake" if result == "wrong" else
-                     "strength" if result == "right" and not rv["hints"] else "assisted",
-                     item["question"][:120])
+                    (
+                        on,
+                        "mistake"
+                        if result == "wrong"
+                        else "strength"
+                        if result == "right" and not rv["hints"]
+                        else "assisted",
+                        item["question"][:120],
+                    )
                 )
             memory = fsrs.replay(history)
             if memory is not None:
@@ -749,9 +755,13 @@ def node_evidence(
         " AND d.target_kind = 'attempt_feedback' AND d.target_id = c.feedback_id)",
         (node_id, ctx.owner_id),
     ):
-        kind = "mistake" if attempt["outcome"] == "wrong" else "strength" if (
-            attempt["outcome"] == "right" and attempt["assistance"] == "independent"
-        ) else "assisted"
+        kind = (
+            "mistake"
+            if attempt["outcome"] == "wrong"
+            else "strength"
+            if (attempt["outcome"] == "right" and attempt["assistance"] == "independent")
+            else "assisted"
+        )
         events.append((day(attempt["submitted_at"]), kind, attempt["prompt"][:120]))
     recent = [e for e in events if e[0] >= since]
     mistakes = [e for e in recent if e[1] == "mistake"]

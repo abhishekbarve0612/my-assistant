@@ -2,7 +2,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CommunicationRehearsal } from "./CommunicationRehearsal";
+import { CommunicationRehearsal, RehearsalLauncher } from "./CommunicationRehearsal";
+import { parseRoute } from "../../router";
 
 vi.mock("../conversation/ConversationView", () => ({ ConversationView: ({ onTurnState, closed }: { onTurnState: (running: boolean) => void; closed?: string }) => <div><button onClick={() => onTurnState(true)}>Begin held counterpart reply</button>{closed && <p>{closed}</p>}</div> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -38,4 +39,18 @@ it("requests feedback explicitly and keeps cancellation available while it is pe
   await user.click(screen.getByRole("button", { name: "Cancel AI feedback" }));
   await screen.findByText("Feedback cancelled.");
   expect(posts[1]).toBe("/api/v1/me/rehearsals/feedback/feedback/cancel");
+});
+
+it("opens a created rehearsal through the canonical Talk route", async () => {
+  const user = userEvent.setup(); window.history.replaceState(null, "", "/me");
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init) => Response.json(url.includes("capabilities") ? { personal: true } : init.method === "GET" ? { items: [] } : { id: "created" })));
+  render(<RehearsalLauncher />);
+  await user.click(await screen.findByText("Set up a short rehearsal"));
+  await user.type(screen.getByLabelText("What situation would I like to practice?"), "Ask for time");
+  await user.type(screen.getByLabelText("What would I like to try doing?"), "Be specific");
+  await user.type(screen.getByLabelText("Who should the fictional counterpart play?"), "Colleague");
+  await user.click(screen.getByRole("button", { name: "Start fictional rehearsal" }));
+  await waitFor(() => expect(window.location.search).toBe("?rehearsal=created"));
+  expect(parseRoute(window.location.pathname)).toEqual({ area: "chat" });
+  window.history.replaceState(null, "", "/");
 });

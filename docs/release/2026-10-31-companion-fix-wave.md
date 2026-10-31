@@ -36,3 +36,7 @@ All commands explicitly used this checkout's Python sources, Node 24, demo confi
 ## Remaining acceptance boundaries
 
 Actual live teaching/coaching quality, next-day unaided transfer, provider latency and cost require a separately authorized numeric provider budget and human observation. These results establish software mechanics, not learning benefit or medical outcomes. New capability flags remain default false. No merge, push, publication, external communication, or reference-checkout modification was performed.
+
+## Browser-discovered route correction in the same wave
+
+Actual rehearsal creation reached the missing-page view because C4 used `/talk` while the application's canonical Talk URL is `/chat`. Launcher, saved rehearsal, continuation and return links now use `/chat`. The added launcher regression dispatches a real router navigation and checks `parseRoute` rather than mocking navigation: **1 failed / 4 passed before correction; 5 passed afterward**. This addendum was sent to the already-running scoped reviewer before its verdict; it extends the same correction wave.

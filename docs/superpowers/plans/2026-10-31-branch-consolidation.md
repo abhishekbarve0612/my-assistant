@@ -17,9 +17,9 @@
 
 - [x] Inventory local/remote refs, worktrees, staging and stashes; fetch without pruning.
 - [x] Preserve source tips and establish writable isolated integration checkout.
-- [ ] Capture focused baseline; merge companion, UI and voice histories while preserving newer features.
+- [x] Capture focused baseline; merge companion, UI and voice histories while preserving newer features.
 - [ ] Independently review voice/UI work and resolve all blocking findings with regression tests. Review packages/reports are under `/private/tmp/my-assistant-consolidation-audit` until copied into delivery evidence.
-- [ ] Remove tracked dependency links without touching their targets; reuse installed dependencies locally. Resolve migration-number collision and verify both existing branch database upgrade paths.
+- [x] Remove tracked dependency links without touching their targets; reuse installed dependencies locally. Resolve migration-number collision and verify both existing branch database upgrade paths.
 - [ ] Run focused checks, full backend/web/typecheck/build, synthetic demo/backup and browser integration checks. No paid provider calls or owner-data migration.
 - [ ] Independent combined review, fix blocking findings and record exact evidence.
 - [ ] Recheck source tips/main for concurrent changes; fast-forward local main only to the tested consolidation. Preserve source branches and do not push.
@@ -37,3 +37,14 @@
 - Ruling: the user's explicit consolidation request authorizes routine local merges, conflict resolution and necessary fixes; no repeated approval is requested. Cost if wrong: reversible local commits, with originals preserved; no external publication.
 - Ruling: the native integration worktree is read-only under current filesystem policy and cannot be archived as the task's primary checkout. Leave it detached at the baseline and reuse its integration branch in a writable temporary worktree. Cost: the app attachment points at the baseline checkout; the temporary checkout and branch are authoritative until integration.
 - Ruling: dependency symlinks included in a source snapshot are machine artifacts, not feature content. Remove only those tracked links from the integration, preserve installed targets, and ignore local replacements. Cost: fresh checkouts install dependencies from the existing lockfiles as usual.
+
+
+## Integration record
+
+- Baseline: 39 focused voice/map/lifecycle tests passed in 12.79s.
+- Companion history fast-forwarded to59f7252; UI merged asb5ccdc8 with MapPanel/topic URLs, sole-workspace auto-selection, Talk navigation, AskBox/SessionCard, 30-minute initial plan and hidden-empty active-project behavior preserved.
+- UI regression: Talk navigation failed before correction; merged navigation/Learn/Today/material/source suites passed25tests afterward.
+- Gemini history merged after review; voice repair is delegated to the reviewer as implementer, with a separate combined reviewer still required.
+- Migration repair: voice step1300 is unique; known Gemini1220voice-only metadata is reclassified transactionally before companion1220runs. Six disposable tests cover fresh, main, companion, Gemini and unknown-shape rollback; existing settings/owner rows survive and restart is idempotent.
+- Orphan audit: the only unreachable commit18cdd4a is an earlier documentation snapshot. Compared with source tip59f7252, only the two dependency symlinks differ; no unique product work is stranded there.
+- Ruling: preserve newer main's sole-workspace auto-selection rather than the older UI branch's explicit-only selection. Explicit workspace/topic URLs still control deep links and changing workspace clears the old topic. Cost if wrong: restoring the older selection preference would be a small UI change; no saved work is changed.

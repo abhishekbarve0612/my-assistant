@@ -2234,7 +2234,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ),
     (
         # Live voice mode evolution (voice phase 3): rich vs conversational response mode.
-        1220,
+        1300,
         """
         ALTER TABLE voice_settings ADD COLUMN live_mode TEXT NOT NULL DEFAULT 'rich'
         """,
@@ -2270,6 +2270,21 @@ def migrate(db: Database) -> None:
             " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
         )
         applied = {row[0] for row in conn.execute("SELECT version FROM schema_version")}
+        # Gemini's independently used branch assigned its voice column to 1220, the
+        # companion branch's activity-table step. Recognize that exact old shape and
+        # reclassify only its migration marker, preserving settings and applied_at.
+        # The missing companion step then runs normally in this same transaction.
+        if 1220 in applied and not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_activity_runs'"
+        ).fetchone():
+            if _voice_mode_exists(conn) and 1300 not in applied:
+                conn.execute("UPDATE schema_version SET version=1300 WHERE version=1220")
+                applied.remove(1220)
+                applied.add(1300)
+            else:
+                raise UnsupportedSchemaError(
+                    "schema step 1220 has an unrecognized shape; the database was not changed"
+                )
         unknown = applied - {version for version, _ in MIGRATIONS}
         if unknown:
             raise UnsupportedSchemaError(
@@ -2278,12 +2293,19 @@ def migrate(db: Database) -> None:
         for version, sql in sorted(MIGRATIONS):
             if version in applied:
                 continue
-            for statement in _statements(sql):
-                conn.execute(statement)
+            # A legacy voice column may already exist even when its new marker does
+            # not. Recording the new step must not add the column a second time.
+            if version != 1300 or not _voice_mode_exists(conn):
+                for statement in _statements(sql):
+                    conn.execute(statement)
             conn.execute(
                 "INSERT INTO schema_version (version, applied_at) VALUES (?, datetime('now'))",
                 (version,),
             )
+
+
+def _voice_mode_exists(conn) -> bool:
+    return any(row[1] == "live_mode" for row in conn.execute("PRAGMA table_info(voice_settings)"))
 
 
 def _statements(sql: str) -> list[str]:

@@ -81,6 +81,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const { value: draft, setValue: setDraft } = stored;
   const storedRef = useRef(stored);
   storedRef.current = stored;
+  const liveDraft = useStoredDraft(`conversation-live:${thread.id}`, "", (value): value is string => typeof value === "string");
+  const liveDraftRef = useRef(liveDraft); liveDraftRef.current = liveDraft;
   const input = useRef<HTMLTextAreaElement>(null);
   const messages = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -102,7 +104,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const liveVoice = useLiveVoice({
     available: liveAvailable, active, closed, settings: voice.data?.settings ?? null, interview, latestReply,
     send: (text, seconds) => { following.current = true; setAtLatest(true); return turns.send(text, fixedRole ?? role, true, seconds); },
-    stopReply: () => { void turns.stop(); },
+    stopReply: () => turns.stop(),
     vocabulary: live?.vocabulary,
     onCommand: (command) => {
       if (command === "repeat_question" && live?.announcement) { liveVoice.say(live.announcement.text); return true; }
@@ -190,7 +192,10 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     speech.cancel();
     recording.cancel(); voice.stop();
     const pending = turns.notice?.pending;
-    if (pending && await turns.send(pending.text, pending.role) && storedRef.current.value.trim() === pending.text) storedRef.current.clear();
+    if (!pending || !await turns.send(pending.text, pending.role, pending.spoken, pending.spokenSeconds)) return;
+    if (pending.spoken) {
+      if (liveDraftRef.current.value.trim() === pending.text) liveDraftRef.current.clear();
+    } else if (storedRef.current.value.trim() === pending.text) storedRef.current.clear();
   };
 
   return <div className="conversation">
@@ -251,7 +256,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
         {turns.notice.settingsLink && <> <Link to={turns.notice.settingsLink.to}>{turns.notice.settingsLink.label}</Link>.</>}
       </Notice>}
-      {liveVoice.live ? <LivePanel live={liveVoice} interview={interview} interruptBySpeaking={voice.data?.settings.live_interrupt !== false} />
+      {liveVoice.live ? <LivePanel live={liveVoice} interview={interview} interruptBySpeaking={voice.data?.settings.live_interrupt !== false}
+        text={liveDraft.value} onTextChange={liveDraft.setValue} onAccepted={(text) => { if (liveDraftRef.current.value === text) liveDraftRef.current.clear(); }} />
       : <form className="composer" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className={`composer-input${tooLong ? " is-invalid" : ""}`}>
           <label htmlFor={`message-${thread.id}`} className="sr-only">Message</label>
@@ -272,6 +278,9 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
             : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
         </p>
       </form>}
+      {!liveVoice.live && liveDraft.value && <p className="muted" role="status">Unsent live text is kept. <Button onClick={() => {
+        setDraft(previous => previous ? `${previous.trimEnd()}\n${liveDraft.value}` : liveDraft.value); liveDraft.clear();
+      }}>Add live text to message draft</Button></p>}
       <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : liveAvailable ? "Local voice · Live voice ready" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice">Voice settings</Link>
         {!voice.data && !voice.loading && <Button onClick={() => void voice.reload()}>Retry voice</Button>}
       </div>

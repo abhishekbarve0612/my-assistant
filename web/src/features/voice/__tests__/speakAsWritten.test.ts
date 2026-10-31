@@ -49,3 +49,28 @@ describe("liveCommand", () => {
     expect(liveCommand("I would stop listening to the queue and use a hint of caching")).toBeNull();
   });
 });
+
+
+it.each(["~~~", "````"])("never advances inside %s fences across stream chunks", (fence) => {
+  const initial = `Before.\n${fence}python\n# A comment.\nprint("secret");\n`;
+  const first = nextPiece(initial, 0, false);
+  expect(first.speech).toBe("Before.");
+  expect(first.next).toBeLessThanOrEqual(initial.indexOf(fence));
+  const full = initial + `${fence}\nAfter.`;
+  const rest = nextPiece(full, first.next, true);
+  expect(rest.speech).toBe("After.");
+  expect(rest.next).toBe(full.length);
+});
+
+
+it("keeps shorter embedded fences inside a long fence silent and consumes code-only replies", () => {
+  const open = "Before.\n````markdown\n```js\nconst value = 1; // Sentence.\n```\n";
+  const first = nextPiece(open, 0, false);
+  expect(first.speech).toBe("Before.");
+  expect(nextPiece(open, first.next, false)).toEqual({ speech: "", next: first.next });
+  const full = open + "````\nAfter.";
+  expect(nextPiece(full, first.next, true).speech).toBe("After.");
+  const code = "~~~python\nprint('silent')\n~~~\n";
+  expect(nextPiece(code, 0, false)).toEqual({ speech: "", next: code.length });
+  expect(nextPiece("~~~python\nprint('silent')", 0, true).speech).toBe("");
+});

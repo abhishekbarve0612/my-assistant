@@ -5,12 +5,15 @@ import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
 
-interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number }
+interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number; spoken?: boolean; spokenSeconds?: number }
 const isPendingSend = (value: unknown): value is PendingSend => {
   if (!value || typeof value !== "object") return false;
   const pending = value as Record<string, unknown>;
   return typeof pending.text === "string" && typeof pending.requestId === "string" &&
-    ["study", "tutor", "dsa_tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role));
+    ["study", "tutor", "dsa_tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role)) &&
+    (pending.spoken === undefined || typeof pending.spoken === "boolean") &&
+    (pending.spokenSeconds === undefined || typeof pending.spokenSeconds === "number" && Number.isFinite(pending.spokenSeconds) && pending.spokenSeconds >= 0) &&
+    (pending.rehearsalRevision === undefined || typeof pending.rehearsalRevision === "number" && Number.isInteger(pending.rehearsalRevision) && pending.rehearsalRevision >= 0);
 };
 
 export type ItemState = "complete" | "partial" | "streaming" | "stopped" | "failed";
@@ -107,6 +110,12 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
   const controller = useRef<AbortController | null>(null);
   const lastSeq = useRef(0);
   const sendingLock = useRef(false);
+  const runningRef = useRef<string | null>(null);
+  const terminalWaiters = useRef(new Set<(confirmed: boolean) => void>());
+  const finishWaiters = (confirmed: boolean) => {
+    for (const done of terminalWaiters.current) done(confirmed);
+    terminalWaiters.current.clear();
+  };
   const loadGeneration = useRef(0);
   const mounted = useRef(true);
 
@@ -122,7 +131,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
-    setRunning(turnId);
+    runningRef.current = turnId; setRunning(turnId);
     setNotice(null);
     for (let attempt = 0; attempt <= RECONNECT_DELAYS_MS.length; attempt++) {
       try {
@@ -132,7 +141,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
           attempt = 0;
           updateReply(turnId, (item) => applyEvent(item, event));
           if (event.type === "completed" || event.type === "stopped" || event.type === "error") {
-            setRunning(null);
+            runningRef.current = null; setRunning(null); finishWaiters(true);
             setAnnouncement(event.type === "completed" ? "Reply finished." : event.type === "stopped" ? "Reply stopped." : "The reply failed.");
             recordsChanged();
             // Persisted action summaries are written before the terminal event. Reconcile
@@ -190,7 +199,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
   useEffect(() => {
     mounted.current = true;
     void load();
-    return () => { mounted.current = false; ++loadGeneration.current; controller.current?.abort(); };
+    return () => { mounted.current = false; ++loadGeneration.current; controller.current?.abort(); finishWaiters(false); };
   }, [load]);
 
   /** Reconcile only persisted metadata; never replace a running reply or replay a turn. */
@@ -206,15 +215,17 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
   /** Returns true when the message was accepted, so the composer can clear its draft. */
   const send = useCallback(async (text: string, role: ThreadRole, spoken = false, spokenSeconds?: number): Promise<boolean> => {
     const message = text.trim();
-    if (!message || sendingLock.current || running || items === null || loadError) return false;
+    if (!message || sendingLock.current || runningRef.current || items === null || loadError) return false;
     const pending = uncertain.current ?? readDraft(pendingKey, isPendingSend);
     if (pending && (pending.text !== message || pending.role !== role)) {
       setNotice({ ...pendingNotice(pending), message: "An earlier message is still unconfirmed. Retry it before sending a different message. Your current draft is kept." });
       return false;
     }
     const requestId = pending?.requestId ?? newRequestId();
-    const revision = pending?.rehearsalRevision ?? rehearsalRevision;
-    const attempt: PendingSend = { text: message, role, requestId, ...(revision === undefined ? {} : { rehearsalRevision: revision }) };
+    const revision = pending ? pending.rehearsalRevision : rehearsalRevision;
+    const attemptSpoken = pending ? pending.spoken ?? false : spoken;
+    const attemptSeconds = pending ? pending.spokenSeconds : spokenSeconds;
+    const attempt: PendingSend = { text: message, role, requestId, spoken: attemptSpoken, ...(attemptSeconds === undefined ? {} : { spokenSeconds: attemptSeconds }), ...(revision === undefined ? {} : { rehearsalRevision: revision }) };
     uncertain.current = attempt;
     writeDraft(pendingKey, attempt);
     const clearPending = () => {
@@ -224,7 +235,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     sendingLock.current = true;
     setSending(true); setNotice(null);
     try {
-      const turn = await createTurn(threadId, message, role, requestId, spoken, spokenSeconds, revision);
+      const turn = await createTurn(threadId, message, role, requestId, attemptSpoken, attemptSeconds, revision);
       clearPending();
       if (!mounted.current) return true;
       lastSeq.current = 0;
@@ -258,16 +269,30 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
       sendingLock.current = false;
       if (mounted.current) setSending(false);
     }
-  }, [threadId, running, follow, items, loadError, uncertain, pendingKey, rehearsalRevision]);
+  }, [threadId, follow, items, loadError, uncertain, pendingKey, rehearsalRevision]);
 
-  const stop = useCallback(async () => {
-    if (!running) return;
+  // HTTP acknowledgement alone does not make a streamed turn terminal. A replacement
+  // must observe its terminal event before another provider turn can be admitted.
+  const stop = useCallback(async (): Promise<boolean> => {
+    const turnId = runningRef.current;
+    if (!turnId) return true;
+    let complete!: (confirmed: boolean) => void;
+    const terminal = new Promise<boolean>((resolve) => { complete = resolve; });
+    terminalWaiters.current.add(complete);
+    const timer = window.setTimeout(() => complete(false), 5000);
     try {
-      await stopTurn(running);
+      await stopTurn(turnId);
+      const confirmed = runningRef.current !== turnId || await terminal;
+      if (!confirmed && mounted.current) setNotice({ message: "Couldn't confirm the reply stopped. Your next message is kept; reconnect or try again." });
+      return confirmed && mounted.current;
     } catch (error) {
-      setNotice({ message: error instanceof ApiError ? error.message : "Couldn't confirm the reply stopped. It may still finish." });
+      if (mounted.current) setNotice({ message: error instanceof ApiError ? error.message : "Couldn't confirm the reply stopped. It may still finish." });
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+      terminalWaiters.current.delete(complete);
     }
-  }, [running]);
+  }, []);
 
   return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop };
 }

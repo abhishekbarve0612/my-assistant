@@ -1,13 +1,13 @@
 # Voice Mode Evolution — Phase 3 Specification (Hybrid Input & Rich Spoken Replies)
 
-**Date:** 30 October 2026  
-**Status:** Proposed design package awaiting owner review. No product implementation or code edits authorized until review.
+**Date:** 30 October 2026
+**Status:** Implemented on the Gemini branch; owner-authorized consolidation and correctness repairs are recorded in the 31 October review/fix evidence. Historical proposed status is superseded by that explicit authorization.
 
 ---
 
 ## 1. Intent and Scope
 
-Phase 2 delivered hands-free live voice conversations on the local Mac using local Whisper (STT) and Kokoro (TTS), operating with zero cloud API cost and zero audio leaving the device. 
+Phase 2 delivered hands-free live voice conversations on the local Mac using local Whisper (STT) and Kokoro (TTS), using no paid speech-provider APIs when the configured speech server runs locally. Chat generation still uses the selected model and can incur charges within the existing spending limits. External dictation tools and browser voices may use network services under their own configuration; local privacy is not guaranteed by this application for those paths.
 
 While functional, Phase 2 has two operational limitations:
 1. **Audio-only input dependency:** All live input requires microphone capture, VAD segmentation, and local Whisper transcription. This introduces latency on every turn and prevents using high-speed dictation tools (macOS system dictation, WhisperFlow, or quick typed clarifications) directly in live mode.
@@ -17,7 +17,7 @@ While functional, Phase 2 has two operational limitations:
 - **Hybrid Live Input:** Enable direct text input within `LivePanel`. Users can dictate via external STT (WhisperFlow, macOS native dictation) or type short corrections without exiting live mode. Turns are submitted with `spoken: true` so the assistant continues speaking its replies.
 - **Rich Reply Mode (Default Everywhere):** The model writes normal, rich markdown responses with complete code blocks and formatting. The web interface streams and renders the complete response visually, while the TTS pipeline selectively reads only the prose and **silently skips code blocks**.
 - **Configurable Live Voice Mode:** Provide a setting (`live_mode`: `'rich'` | `'conversational'`), defaulting to `'rich'`.
-- **Local-First & Zero Cost:** Maintain the local speech server architecture without introducing required third-party paid APIs. Cloud TTS providers (e.g. OpenAI `tts-1`, Deepgram) are deferred to a subsequent phase.
+- **Local Speech Without Required Paid Voice APIs:** Maintain the local speech server architecture without introducing required third-party paid APIs. Cloud TTS providers (e.g. OpenAI `tts-1`, Deepgram) are deferred to a subsequent phase.
 
 ---
 
@@ -54,13 +54,14 @@ flowchart TD
 
 ### 2.1 Database & Migrations
 
-A new schema version (migration 1220) adds `live_mode` to `voice_settings`:
+The consolidated schema uses migration 1300 to add `live_mode` to `voice_settings`:
 
 ```sql
--- Migration 1220
+-- Consolidated migration 1300 (original Gemini branch used 1220)
 ALTER TABLE voice_settings ADD COLUMN live_mode TEXT NOT NULL DEFAULT 'rich';
 ```
 
+- The original Gemini branch used version 1220 for this column. Consolidation reserves companion migration 1220 and transactionally recognizes the legacy Gemini voice-only marker before applying the companion schema and voice step 1300. Disposable upgrade tests cover both shapes; do not infer that historical branch tests used version 1300.
 - Allowed values: `'rich'`, `'conversational'`.
 - Default: `'rich'`.
 
@@ -136,13 +137,13 @@ To prevent intrusive auditory interruptions while reading rich responses:
 
 2. **Frontend Streaming Segmenter (`web/src/features/voice/speakAsWritten.ts`):**
    - In `nextPiece(markdown, from, final)`:
-     When an unclosed code block ```` ``` ```` is encountered, the segmenter waits for the closing fence or final stream completion.
+     When an unclosed line fence (tildes or backticks, with matching character and sufficient closing length) is encountered, the segmenter waits for the closing fence or final stream completion.
      Once closed, the code block produces `""` via `speechText`. The segmenter advances `next` past the code fence without queuing audible speech, seamlessly transitioning to the subsequent text sentence.
 
 3. **Backend Push-To-Talk Sanitizer (`src/assistant/voice/speech.py`):**
    ```python
    def speakable(text: str) -> str:
-       text = re.sub(r"```.*?```", " ", text, flags=re.S)  # Silent replacement
+       # Strip matching line fences (tilde or backtick), including an unclosed final block.
        ...
    ```
 
@@ -153,20 +154,24 @@ To prevent intrusive auditory interruptions while reading rich responses:
 The `LivePanel` replaces the regular message composer while live voice mode is active. In Phase 3, it provides both hands-free voice detection and direct text submission:
 
 1. **`useLiveVoice.ts` API Extension:**
-   - Expose `sendText(text: string): void`.
+   - Expose `sendText(text: string): Promise<boolean>`.
    - Behavior:
      - If audio is currently playing or thinking, abort the speaker and clear awaiting state.
      - Reset VAD segmenter to clean state.
      - Move phase to `"thinking"`.
      - Set `awaiting.current = { before: options.latestReply?.key ?? null, key: null }`.
-     - Dispatch `options.send(text.trim(), undefined)` with `spoken: true`.
+     - If replacing an active reply, await successful stop acknowledgement and its terminal stream event before dispatching. A stop refusal/timeout keeps the replacement draft and does not queue a new turn.
+     - Await `options.send(text.trim(), undefined)` with `spoken: true`; clear only the accepted draft snapshot. False/exceptional results preserve the per-thread live draft and end the live loop with an actionable notice.
+     - Keep retry identity, spoken timing and rehearsal revision attached to the pending request, including after remount. Ambiguous submissions require an explicit retry.
+     - Ignore stale transcription/command/send callbacks using session and utterance generations.
      - Stream and speak the incoming reply sentence-by-sentence, then return to `"listening"`.
 
 2. **`LivePanel.tsx` UI Enhancement:**
    - Render a compact, accessible input row at the bottom of the panel:
      - Text input / single-line composer: `placeholder="Type or dictate with WhisperFlow/Mac STT..."`.
      - "Send" button (submits the entered text via `sendText`).
-     - Enter key handler (submits text if non-empty).
+     - Enter key handler (submits non-empty text outside IME composition; handle isComposing and legacy keyCode229).
+   - Store hybrid text in a separate per-thread persistent draft. Preserve it on End, idle timeout, background, navigation and remount. Typing renews the listening idle timer. Explicit restoration appends to an existing ordinary message draft without overwriting it.
    - Audio VAD indicator, phase status, "Interrupt", and "End live voice" buttons remain present and functional.
    - If user speaks into the microphone, VAD triggers as normal. If user dictates or types into the input box and hits Enter, the turn sends immediately without needing microphone activity.
 
@@ -189,10 +194,14 @@ In `web/src/features/settings/SpeechSettings.tsx`:
 
 ---
 
+### Consolidation acceptance checks
+
+Hold a synthetic reply stream while audio is playing; acknowledge stop before emitting its terminal event and assert no replacement is sent early. Confirm the replacement is spoken and returns to listening. Also cover stop refusal, End during stop confirmation, definitive refusal, explicit ambiguous retry with its original request/spoken/rehearsal identity, IME Enter, separate drafts on timeout/remount, and streaming tilde/long-backtick fences with shorter embedded fences. No real microphone or paid provider is required.
+
 ## 4. Verification & Testing Strategy
 
 1. **Backend Tests:**
-   - Migration test verifying schema 1220 applies cleanly and defaults `live_mode` to `'rich'`.
+   - Migration test verifying schema 1300 applies cleanly and defaults `live_mode` to `'rich'`.
    - Settings test verifying `PUT /settings/voice` updates and validates `live_mode`.
    - Prompt assembly test verifying `spoken_rich` is selected by default for spoken turns.
    - Speech sanitizer test verifying `speakable()` strips code blocks without `"code shown on screen"`.

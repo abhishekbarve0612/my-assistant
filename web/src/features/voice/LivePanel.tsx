@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useRef, type CSSProperties, type FormEvent } from "react";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import type { LivePhase, LiveVoice } from "./useLiveVoice";
@@ -14,17 +14,17 @@ const LABELS: Record<Exclude<LivePhase, "off">, string> = {
 };
 
 /** Takes the composer's place while live voice is on; the conversation above stays visible. */
-export function LivePanel({ live, interview, interruptBySpeaking }: { live: LiveVoice; interview: boolean; interruptBySpeaking: boolean }) {
-  const [text, setText] = useState("");
+export function LivePanel({ live, interview, interruptBySpeaking, text, onTextChange, onAccepted }: { live: LiveVoice; interview: boolean; interruptBySpeaking: boolean; text: string; onTextChange: (text: string) => void; onAccepted: (text: string) => void }) {
+  const composing = useRef(false);
   const phase = live.phase === "off" ? "starting" : live.phase;
   const replying = phase === "speaking" || phase === "thinking";
   const busy = phase === "thinking" || phase === "starting";
 
-  const submitText = (event?: FormEvent) => {
+  const submitText = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (!text.trim() || busy) return;
-    live.sendText(text);
-    setText("");
+    if (!text.trim() || busy || composing.current) return;
+    const sent = text;
+    if (await live.sendText(sent)) onAccepted(sent);
   };
 
   return <section className={`live-panel is-${phase}`} aria-label="Live voice">
@@ -43,18 +43,21 @@ export function LivePanel({ live, interview, interruptBySpeaking }: { live: Live
       {replying && <Button onClick={live.interrupt}>Interrupt</Button>}
       <Button variant="primary" onClick={live.end}><Icon name="stop" size={18} />End live voice</Button>
     </div>
-    <form className="live-input-row" onSubmit={submitText}>
+    <form className="live-input-row" onSubmit={(event) => void submitText(event)}>
       <input
         type="text"
         className="live-text-input"
         placeholder="Type or dictate with WhisperFlow / Mac STT…"
         value={text}
         disabled={busy}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => { onTextChange(event.target.value); live.activity(); }}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey) {
+            if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) { event.preventDefault(); return; }
             event.preventDefault();
-            submitText();
+            void submitText();
           }
         }}
         aria-label="Spoken turn text"

@@ -1,6 +1,6 @@
 import { Lexer, type MarkedToken, type Token } from "marked";
 
-/** Plain speech for both transports; code is described, never recited. */
+/** Plain speech for both transports; fenced code is silently skipped. */
 export function speechText(markdown: string): string {
   function words(tokens: Token[]): string {
     return tokens.map((value) => {

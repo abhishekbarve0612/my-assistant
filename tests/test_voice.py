@@ -146,3 +146,11 @@ def test_voice_settings_keep_what_was_not_changed(app):
         bad = client.put("/api/v1/settings/voice", json={"speed": 5}, headers=HEADERS)
     assert first["enabled"] and second["auto_read"] and second["speed"] == 0.9
     assert bad.status_code == 422
+
+
+@pytest.mark.parametrize("fence", ["~~~", "````"])
+def test_speech_skips_variable_fences_including_unclosed_final_blocks(fence):
+    assert (
+        speakable(f"Before.\n{fence}python\nprint('secret')\n{fence}\nAfter.") == "Before.\nAfter."
+    )
+    assert speakable(f"Before.\n{fence}python\nprint('secret')") == "Before."

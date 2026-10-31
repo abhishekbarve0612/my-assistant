@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Formal implementation plan awaiting owner review. Checkboxes are future implementation work. No product implementation or code edits authorized until review.
+**Status:** Historical Gemini implementation checklist; owner has authorized consolidation and repairs. Some original checkboxes name tests or changes absent from that branch. The 31 October review and fix evidence supersede those completion claims and record actual checks.
 
 **Goal:** Deliver Voice Phase 3: hybrid live voice input (typing/external dictation via WhisperFlow or macOS dictation alongside the microphone) and rich response rendering (full markdown/code rendered on screen while TTS speaks conversational prose and silently skips code blocks).
 
-**Architecture:** Extend FastAPI voice settings and prompt assembly on the backend. Extend React `LivePanel`, `useLiveVoice`, and `speakAsWritten`/`speechText` on the web client. Retain the zero-cost local speech server and browser TTS fallback.
+**Architecture:** Extend FastAPI voice settings and prompt assembly on the backend. Extend React `LivePanel`, `useLiveVoice`, and `speakAsWritten`/`speechText` on the web client. Retain the local speech server and browser TTS fallback. Local speech adds no paid voice-provider calls; selected chat models can cost money and external dictation/browser voice privacy depends on their configuration.
 
 **Tech Stack:** Python 3.12+, FastAPI, SQLite, Pydantic, pytest; React 18, TypeScript 5.6, Vite, Vitest.
 
@@ -14,13 +14,15 @@
 
 ---
 
+The original Gemini implementation used voice migration 1220. Consolidation reserves companion step 1220, assigns voice step 1300, and recognizes legacy Gemini’s voice-only 1220 shape transactionally. Original reported test counts remain historical branch results.
+
 ## Global Constraints
 
-- Zero paid provider/cloud voice API calls. Audio processing remains strictly local (mlx-audio Whisper/Kokoro) or client-side (Web SpeechSynthesis fallback).
+- Zero paid provider/cloud voice API calls. The built-in path uses local mlx-audio Whisper/Kokoro when configured locally. Browser speech and external dictation may use network services; this app cannot promise their processing is local.
 - Cloud TTS (OpenAI `tts-1`, Deepgram) is deferred to a future phase per owner decision.
 - All live voice turns must retain `spoken: true` in SQLite (`turns.spoken`), ensuring consistency for conversational context, delivery tracking, and interview feedback.
 - Do not modify or bypass existing database transactions, owner context checks, or workspace isolation.
-- Preserve backward compatibility for existing voice settings; older databases must cleanly migrate to migration 1220 with default `'rich'` mode.
+- Preserve backward compatibility for existing voice settings; older databases must cleanly migrate to consolidated voice migration 1300 with default `'rich'` mode.
 - Speech sanitization must silently skip fenced code blocks without speaking `"Code shown on screen"`. Inline code remains speakable.
 
 ---
@@ -44,9 +46,9 @@
 - Modify: `src/assistant/voice/routes.py`
 - Test: `tests/test_voice_settings_migration.py` (or existing `tests/test_voice.py`)
 
-- [x] Write a failing test in `tests/test_voice.py` verifying migration 1220 adds `live_mode` to `voice_settings`, defaults to `'rich'`, and `GET /voice` + `PUT /settings/voice` accept and persist `live_mode` (`"rich"` | `"conversational"`).
+- [x] Write a failing test in `tests/test_voice.py` verifying consolidated voice migration 1300 adds `live_mode` to `voice_settings`, defaults to `'rich'`, and `GET /voice` + `PUT /settings/voice` accept and persist `live_mode` (`"rich"` | `"conversational"`).
 - [x] Run `uv run pytest -q tests/test_voice.py` and confirm failure.
-- [x] Add migration 1220 to `src/assistant/core/migrations.py`:
+- [x] Add consolidated voice migration 1300 to `src/assistant/core/migrations.py`:
   ```sql
   ALTER TABLE voice_settings ADD COLUMN live_mode TEXT NOT NULL DEFAULT 'rich';
   ```

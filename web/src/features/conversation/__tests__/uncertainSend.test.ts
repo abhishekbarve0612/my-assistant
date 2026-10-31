@@ -53,3 +53,45 @@ it("admits only one synchronous send", async () => {
   });
   expect(fake.requests("POST", "/threads/")).toHaveLength(1);
 });
+
+
+it("preserves spoken timing and rehearsal identity on an explicit retry after remount", async () => {
+  const fake = new FakeServer({ replies: "manual" });
+  const thread = fake.addThread(fake.addWorkspace("Speech").id, "Retry speech");
+  vi.stubGlobal("fetch", fake.fetch);
+  fake.failNext(`POST /threads/${thread.id}/turns`, { network: true });
+  fake.failNext(`POST /threads/${thread.id}/turns`, { network: true });
+  const first = renderHook(() => useTurns(thread.id, 3));
+  await waitFor(() => expect(first.result.current.items).not.toBeNull());
+  await act(async () => { expect(await first.result.current.send("Spoken retry", "tutor", true, 1.5)).toBe(false); });
+  const original = fake.requests("POST", "/threads/")[0].body!;
+  first.unmount();
+  const second = renderHook(() => useTurns(thread.id, 4));
+  await waitFor(() => expect(second.result.current.items).not.toBeNull());
+  await act(async () => { await second.result.current.send("Spoken retry", "tutor"); });
+  const retried = fake.requests("POST", "/threads/").at(-1)!.body!;
+  expect(retried).toMatchObject({ request_id: original.request_id, spoken: true, spoken_seconds: 1.5, rehearsal_expected_revision: 3 });
+});
+
+it("refuses replacement after a stop acknowledgement without terminal confirmation", async () => {
+  const fake = new FakeServer({ replies: "manual" });
+  const thread = fake.addThread(fake.addWorkspace("Speech").id, "Stop timeout");
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith("/stop")
+    ? new Response('{"ok":true}', { headers: { "Content-Type": "application/json" } }) : fake.fetch(input, init));
+  const hook = renderHook(() => useTurns(thread.id));
+  await waitFor(() => expect(hook.result.current.items).not.toBeNull());
+  await act(async () => { await hook.result.current.send("First", "tutor", true); });
+  vi.useFakeTimers();
+  try {
+    let confirmed = true;
+    await act(async () => {
+      const stopping = hook.result.current.stop();
+      await vi.advanceTimersByTimeAsync(5001);
+      confirmed = await stopping;
+    });
+    expect(confirmed).toBe(false);
+    expect(hook.result.current.notice?.message).toContain("Couldn't confirm");
+    await act(async () => { expect(await hook.result.current.send("Replacement", "tutor", true)).toBe(false); });
+    expect(fake.requests("POST", "/threads/")).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});

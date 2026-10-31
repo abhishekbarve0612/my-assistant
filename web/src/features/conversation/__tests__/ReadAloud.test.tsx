@@ -28,7 +28,7 @@ it("reads a reply only when asked and keeps code and URLs out of speech", async 
   await user.click(read);
   await waitFor(() => expect(browser.utterances).toHaveLength(1));
   expect(browser.utterances[0].text).toContain("A lock.");
-  expect(browser.utterances[0].text).toContain("Code shown on screen.");
+  expect(browser.utterances[0].text).not.toContain("Code shown on screen.");
   expect(browser.utterances[0].text).not.toMatch(/secretCode|https:|```|\*\*/);
   expect(browser.utterances[0]).toMatchObject({ rate: 1.25, lang: "hi-IN" });
   await user.click(screen.getByRole("button", { name: "Stop read-aloud" }));

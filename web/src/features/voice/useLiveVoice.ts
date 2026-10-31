@@ -30,7 +30,7 @@ export interface LiveVoiceOptions {
   latestReply: LiveReply | null;
   /** Send the owner's spoken words as a turn, with how long they spoke; false when it wasn't accepted. */
   send: (text: string, seconds?: number) => Promise<boolean>;
-  stopReply: () => void;
+  stopReply: () => Promise<boolean>;
   /** Words the speech may contain (the topic, the current question). */
   vocabulary?: string;
   /** Spoken commands other than "stop listening"; true when handled. An unhandled one is
@@ -78,6 +78,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
   const speaker = useRef<Speaker | null>(null);
   const session = useRef(0);
   const utterance = useRef(0);
+  const textSending = useRef<number | null>(null);
   const lastActivity = useRef(0);
   const partialAt = useRef(0);
   const partialBusy = useRef(false);
@@ -110,6 +111,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
   const end = useCallback((reason: LiveEnd = "owner", message?: string) => {
     if (phaseRef.current === "off") return;
     session.current++;
+    textSending.current = null;
     transcribing.current?.abort(); transcribing.current = null;
     silenceSpeaker();
     mic.current?.stop(); mic.current = null;
@@ -243,7 +245,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
       setNotice(failure instanceof Error ? failure.message : "Couldn't write that down. Say it again.");
       listen(); return;
     } finally { if (transcribing.current === controller) transcribing.current = null; }
-    if (mine !== session.current || id !== utterance.current) return;
+    if (controller.signal.aborted || mine !== session.current || id !== utterance.current) return;
     setPartial(text);
     if (!text) { setNotice("Didn't catch that. Say it again."); listen(); return; }
     setNotice("");
@@ -252,7 +254,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     if (command) {
       let handled = false;
       try { handled = !!current.onCommand && await current.onCommand(command); } catch { handled = false; }
-      if (mine !== session.current) return;
+      if (mine !== session.current || id !== utterance.current) return;
       if (handled) { if (phaseRef.current === "transcribing") listen(); return; }
       const reply = current.latestReply;
       if (command.startsWith("repeat") && reply?.text) { say(reply.text); return; }
@@ -265,7 +267,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     const clipMs = (event.audio.length / LIVE_RATE) * 1000;
     const seconds = Math.max(event.speechMs, clipMs - 400 - pauseFor(current)) / 1000;
     const sent = await current.send(text, seconds);
-    if (mine !== session.current) return;
+    if (mine !== session.current || id !== utterance.current) return;
     if (!sent) { awaiting.current = null; opts.current.onUnsent?.(text); end("unsent"); }
   }, [end, listen, move, say]);
 
@@ -315,18 +317,37 @@ export function useLiveVoice(options: LiveVoiceOptions) {
   }, []);
 
   /** Send directly typed or dictated text as a spoken turn. */
-  const sendText = useCallback((text: string) => {
+  const activity = useCallback(() => { lastActivity.current = performance.now(); setIdleLeft(null); }, []);
+  const sendText = useCallback(async (text: string): Promise<boolean> => {
     const trimmed = text.trim();
-    if (phaseRef.current === "off" || !trimmed) return;
+    if (phaseRef.current === "off" || !trimmed || textSending.current !== null) return false;
+    const mine = session.current;
+    const id = ++utterance.current;
+    textSending.current = id;
+    const stopping = !!awaiting.current;
+    awaiting.current = null;
     silenceSpeaker();
-    if (awaiting.current) opts.current.stopReply();
-    if (transcribing.current) { transcribing.current.abort(); transcribing.current = null; }
-    const seg = segmenter.current;
-    if (seg) { seg.reset(); seg.mode = listenMode(); }
-    awaiting.current = { before: opts.current.latestReply?.key ?? null, key: null };
-    move("thinking");
-    opts.current.send(trimmed, undefined);
-  }, [listenMode, move, silenceSpeaker]);
+    transcribing.current?.abort(); transcribing.current = null;
+    segmenter.current?.reset();
+    if (segmenter.current) segmenter.current.mode = "mute";
+    move("thinking"); setPartial("");
+    try {
+      if (stopping && !await opts.current.stopReply()) {
+        if (mine === session.current) end("unsent", "Couldn’t confirm the reply stopped. Your live text draft is kept.");
+        return false;
+      }
+      if (mine !== session.current || id !== utterance.current) return false;
+      awaiting.current = { before: opts.current.latestReply?.key ?? null, key: null };
+      if (segmenter.current) segmenter.current.mode = listenMode();
+      const sent = await opts.current.send(trimmed, undefined);
+      if (mine !== session.current || id !== utterance.current) return sent;
+      if (!sent) { awaiting.current = null; end("unsent", "Live voice paused because that message wasn't sent. Your live text draft is kept."); }
+      return sent;
+    } catch {
+      if (mine === session.current && id === utterance.current) { awaiting.current = null; end("unsent", "Couldn't confirm that message was sent. Your live text draft is kept; check the message notice before retrying."); }
+      return false;
+    } finally { if (textSending.current === id) textSending.current = null; }
+  }, [end, move, silenceSpeaker]);
 
   // The reply this loop waits for: speak it as it is written, then listen again.
   const reply = options.latestReply;
@@ -397,7 +418,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
 
   return {
     phase, live: phase !== "off", partial, level, idleLeft, error, notice,
-    start, end: () => end("owner"), interrupt, sendNow, sendText, say,
+    start, end: () => end("owner"), interrupt, sendNow, sendText, activity, say,
     clearError: () => setError(null), clearNotice: () => setNotice(""),
   };
 }

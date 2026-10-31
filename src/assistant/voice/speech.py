@@ -60,7 +60,24 @@ class SpeechConfig:
 
 def speakable(text: str) -> str:
     """A reply as it should sound: no code, markup, links or citation marks."""
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    # Match Markdown line fences, including tilde fences and unfinished final blocks.
+    lines = []
+    fence = None
+    for line in text.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", line)
+        if fence is None:
+            if marker and not (marker[1][0] == "`" and "`" in marker[2]):
+                fence = marker[1]
+            else:
+                lines.append(line)
+        elif (
+            marker
+            and marker[1][0] == fence[0]
+            and len(marker[1]) >= len(fence)
+            and not marker[2].strip()
+        ):
+            fence = None
+    text = "".join(lines)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # images
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)  # links keep their words

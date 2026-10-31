@@ -314,6 +314,20 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     if (event) segmentHandler.current(event);
   }, []);
 
+  /** Send directly typed or dictated text as a spoken turn. */
+  const sendText = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (phaseRef.current === "off" || !trimmed) return;
+    silenceSpeaker();
+    if (awaiting.current) opts.current.stopReply();
+    if (transcribing.current) { transcribing.current.abort(); transcribing.current = null; }
+    const seg = segmenter.current;
+    if (seg) { seg.reset(); seg.mode = listenMode(); }
+    awaiting.current = { before: opts.current.latestReply?.key ?? null, key: null };
+    move("thinking");
+    opts.current.send(trimmed, undefined);
+  }, [listenMode, move, silenceSpeaker]);
+
   // The reply this loop waits for: speak it as it is written, then listen again.
   const reply = options.latestReply;
   useEffect(() => {
@@ -383,7 +397,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
 
   return {
     phase, live: phase !== "off", partial, level, idleLeft, error, notice,
-    start, end: () => end("owner"), interrupt, sendNow, say,
+    start, end: () => end("owner"), interrupt, sendNow, sendText, say,
     clearError: () => setError(null), clearNotice: () => setNotice(""),
   };
 }

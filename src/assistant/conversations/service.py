@@ -44,6 +44,7 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.usage.service import BudgetService, StudySessions, UsageOutcome
+from assistant.voice.settings import VoiceSettings
 from assistant.workspaces.service import SettingsService, ThreadRole
 
 log = logging.getLogger(__name__)
@@ -619,7 +620,8 @@ class TurnHandle:
         if volatile:
             system.append(SystemBlock(volatile, "volatile"))
         if self.spoken:
-            system.append(SystemBlock(spoken_text(self.role), "volatile"))
+            mode = VoiceSettings(service.db, service.clock).get(self.ctx).get("live_mode", "rich")
+            system.append(SystemBlock(spoken_text(self.role, mode), "volatile"))
         system += [SystemBlock(text, "volatile") for text in extra_volatile]
         return ModelRequest(
             system=system,

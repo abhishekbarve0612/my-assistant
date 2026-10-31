@@ -39,8 +39,19 @@ async def test_a_spoken_turn_asks_for_a_reply_written_to_be_heard(db, clock, own
     assert flag == 1
     volatile = request.system_text("volatile")
     assert "read aloud" in volatile and "speech-to-text" in volatile
+    assert "visual display" in volatile
     # The stable, cached layer is the same as a typed turn's.
     assert spoken_text("study") not in request.system_text("stable")
+
+
+async def test_spoken_turn_with_conversational_mode(db, clock, owner):
+    from assistant.voice.settings import VoiceSettings
+
+    VoiceSettings(db, clock).update(owner, {"live_mode": "conversational"})
+    request, _ = await _reply(db, clock, owner, spoken=True)
+    volatile = request.system_text("volatile")
+    assert "visual display" not in volatile
+    assert "No code unless they ask for it" in volatile
 
 
 async def test_a_typed_turn_is_unchanged(db, clock, owner):
@@ -61,15 +72,22 @@ def test_live_settings_have_defaults_and_bounds(tmp_path, clock):
         assert settings["live_idle_seconds"] == 35
         assert settings["live_interview_idle_seconds"] == 90
         assert settings["live_interrupt"] is True
+        assert settings["live_mode"] == "rich"
         changed = client.put(
             "/api/v1/settings/voice",
-            json={"live_idle_seconds": 40, "live_interrupt": False},
+            json={"live_idle_seconds": 40, "live_interrupt": False, "live_mode": "conversational"},
             headers=HEADERS,
         ).json()
         assert changed["live_idle_seconds"] == 40 and changed["live_interrupt"] is False
+        assert changed["live_mode"] == "conversational"
         assert changed["live_pause_ms"] == 1400
         again = client.put("/api/v1/settings/voice", json={"speed": 1.1}, headers=HEADERS).json()
         assert again["live_idle_seconds"] == 40
+        assert again["live_mode"] == "conversational"
+        bad_mode = client.put(
+            "/api/v1/settings/voice", json={"live_mode": "invalid_mode"}, headers=HEADERS
+        )
+        assert bad_mode.status_code == 422
         too_short = client.put(
             "/api/v1/settings/voice", json={"live_pause_ms": 100}, headers=HEADERS
         )

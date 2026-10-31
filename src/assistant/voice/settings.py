@@ -19,6 +19,7 @@ DEFAULTS = {
     "live_idle_seconds": 35,
     "live_interview_idle_seconds": 90,
     "live_interrupt": True,
+    "live_mode": "rich",
 }
 COLUMNS = tuple(DEFAULTS)
 FLAGS = {"enabled", "auto_read", "live_interrupt"}

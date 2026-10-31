@@ -3,10 +3,10 @@ import { ApiError } from "./errors";
 
 export interface VoicePreferences {
   enabled: boolean; voice: string | null; speed: number; auto_read: boolean; language: string | null;
-  /** Live voice mode: the pause that ends a spoken turn, the quiet that ends live mode, and speaking over a reply. */
-  live_pause_ms: number; live_idle_seconds: number; live_interview_idle_seconds: number; live_interrupt: boolean;
+  /** Live voice mode: the pause that ends a spoken turn, the quiet that ends live mode, speaking over a reply, and rich vs conversational mode. */
+  live_pause_ms: number; live_idle_seconds: number; live_interview_idle_seconds: number; live_interrupt: boolean; live_mode: "rich" | "conversational";
 }
-export const LIVE_DEFAULTS = { live_pause_ms: 1400, live_idle_seconds: 35, live_interview_idle_seconds: 90, live_interrupt: true } as const;
+export const LIVE_DEFAULTS = { live_pause_ms: 1400, live_idle_seconds: 35, live_interview_idle_seconds: 90, live_interrupt: true, live_mode: "rich" } as const;
 const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 export interface VoiceStatus { server: { configured: boolean; reachable: boolean; voices: { id: string; label: string }[]; fallback: "browser" | null }; settings: VoicePreferences }
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -17,9 +17,9 @@ function preferences(value: unknown): VoicePreferences {
     || !(data.voice === null || typeof data.voice === "string") || !(data.language === null || typeof data.language === "string")) return invalid();
   // A server from before live voice mode has no live settings: use the defaults.
   const live = { ...LIVE_DEFAULTS, ...Object.fromEntries(Object.keys(LIVE_DEFAULTS).filter((key) => key in data).map((key) => [key, data[key]])) };
-  if (!whole(live.live_pause_ms, 600, 5000) || !whole(live.live_idle_seconds, 10, 600) || !whole(live.live_interview_idle_seconds, 10, 900) || typeof live.live_interrupt !== "boolean") return invalid();
+  if (!whole(live.live_pause_ms, 600, 5000) || !whole(live.live_idle_seconds, 10, 600) || !whole(live.live_interview_idle_seconds, 10, 900) || typeof live.live_interrupt !== "boolean" || (live.live_mode !== "rich" && live.live_mode !== "conversational")) return invalid();
   return { enabled: data.enabled, voice: data.voice as string | null, speed: data.speed, auto_read: data.auto_read, language: data.language as string | null,
-    live_pause_ms: live.live_pause_ms, live_idle_seconds: live.live_idle_seconds, live_interview_idle_seconds: live.live_interview_idle_seconds, live_interrupt: live.live_interrupt };
+    live_pause_ms: live.live_pause_ms, live_idle_seconds: live.live_idle_seconds, live_interview_idle_seconds: live.live_interview_idle_seconds, live_interrupt: live.live_interrupt, live_mode: live.live_mode };
 }
 export async function getVoiceStatus(signal?: AbortSignal): Promise<VoiceStatus> {
   const data = record(await request<unknown>("GET", "/voice", undefined, signal));

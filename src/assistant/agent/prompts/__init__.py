@@ -56,11 +56,13 @@ def prompt(name: str) -> str:
     return resources.files(__package__).joinpath(f"{name}.md").read_text("utf-8").strip()
 
 
-def spoken_text(role: str) -> str:
+def spoken_text(role: str, mode: str = "rich") -> str:
     """How to reply when the owner spoke the message in live voice mode and hears the reply."""
     if role == "interviewer":
         return prompt("spoken_interviewer")
-    return prompt("spoken")
+    if mode == "conversational":
+        return prompt("spoken")
+    return prompt("spoken_rich")
 
 
 def style(settings: dict, *, voiced: bool = False, conversation: bool = False) -> str:

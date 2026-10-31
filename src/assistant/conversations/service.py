@@ -546,6 +546,12 @@ class TurnHandle:
                 payload,
                 service.clock.now().isoformat(),
             )
+            if type_ == "text_delta" and payload.get("text"):
+                # Uninstrumented tutor prose may contain an answer. Record that uncertainty
+                # before streaming it, including partial replies that are stopped later.
+                from assistant.learning.activities import record_tutor_output
+
+                record_tutor_output(conn, self.ctx, self.thread_id, service.clock)
         service._notify(self.turn_id)
         return True
 

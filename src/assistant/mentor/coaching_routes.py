@@ -142,3 +142,19 @@ def state_rehearsal(rehearsal_id: str, body: RehearsalState, ctx: Owner, request
     return rehearsals(request).transition(
         ctx, rehearsal_id, body.state, body.expected_revision, body.request_id
     )
+
+
+@router.post("/me/rehearsals/{rehearsal_id}/feedback")
+def feedback_rehearsal(rehearsal_id: str, body: RehearsalRevision, ctx: Owner, request: Request):
+    return rehearsals(request).request_debrief(
+        ctx, rehearsal_id, body.expected_revision, body.request_id
+    )
+
+
+@router.post("/me/rehearsals/{rehearsal_id}/feedback/cancel")
+def cancel_feedback_rehearsal(
+    rehearsal_id: str, body: RehearsalRevision, ctx: Owner, request: Request
+):
+    return rehearsals(request).cancel_debrief(
+        ctx, rehearsal_id, body.expected_revision, body.request_id
+    )

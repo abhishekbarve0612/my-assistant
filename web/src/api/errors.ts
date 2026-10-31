@@ -17,3 +17,7 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+/** The server definitively refused this command; retain text, release its sealed send. */
+export const rejectedMutation = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;

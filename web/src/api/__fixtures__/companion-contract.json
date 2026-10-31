@@ -336,9 +336,9 @@
     "smaller_action": "Read one sentence",
     "state": "active",
     "superseded_by": null,
-    "support_message": "Keep, change, shrink, pause, or drop: your choice.",
+    "support_message": "The smaller version is enough; skipping is fine too.",
     "support_mode": "listen",
-    "support_state": "available",
+    "support_state": "smaller",
     "title": "Read one page",
     "updated_at": "2026-10-29T04:00:00.000000+00:00",
     "workspace_id": "contract-7"
@@ -1512,7 +1512,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     },
@@ -1530,7 +1530,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     },
@@ -1548,7 +1548,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     },
@@ -1580,7 +1580,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     },
@@ -1659,7 +1659,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "unit": "requests",
       "version": 1,
       "workspace_id": "contract-4"
@@ -1694,7 +1694,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     },
@@ -1712,7 +1712,7 @@
       "source_refs": [],
       "state": "ready",
       "thread_id": "contract-3",
-      "topic_id": "contract-10",
+      "topic_id": null,
       "version": 1,
       "workspace_id": "contract-4"
     }

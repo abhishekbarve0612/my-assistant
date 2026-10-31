@@ -27,3 +27,12 @@ it("does not reveal a next step locally when saving fails", async () => {
   expect(changed).not.toHaveBeenCalled();
   expect(screen.queryByText("Connect")).toBeNull();
 });
+
+it("replay hides later drawing elements while retaining the saved exposure description", () => {
+  const view = render(<TeachingBoard board={board} onChange={vi.fn()} />);
+  expect(screen.getByRole("img").textContent).toContain("Server");
+  view.rerender(<TeachingBoard board={{ ...board, step: 0 }} onChange={vi.fn()} />);
+  expect(screen.getByRole("img").textContent).not.toContain("Server");
+  expect(screen.getByRole("region", { name: "Scrollable teaching drawing" }).tabIndex).toBe(0);
+  expect(screen.getByText("Browser → Server: request")).toBeTruthy();
+});

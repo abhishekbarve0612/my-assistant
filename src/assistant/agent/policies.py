@@ -28,6 +28,8 @@ from assistant.continuity.memory import MEMORY_KINDS
 from assistant.core.contracts import DomainError
 from assistant.learning.activity_schema import ACTIVITY_SCHEMA
 from assistant.learning.activity_schema import problems as activity_problems
+from assistant.mentor.rehearsal_feedback import SCHEMA as REHEARSAL_SCHEMA
+from assistant.mentor.rehearsal_feedback import problems as rehearsal_problems
 from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
 from assistant.notes.spec import problems as note_problems
 
@@ -101,6 +103,7 @@ _ACTION = _object(
 
 SCHEMAS: dict[str, dict] = {
     "activity": ACTIVITY_SCHEMA,
+    "rehearsal_debrief": REHEARSAL_SCHEMA,
     # Notes made from sources (notes/spec.py): points, outline, sections, finish, or all in one.
     **NOTE_SCHEMAS,
     "daily_proposal": _object(
@@ -721,6 +724,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "exercise_grade": ("exercise_grade", "conversation", 1_000, "tutor", False),
     "activity": ("activity", "background", 3_000, "tutor", False),
     "activity_grade": ("activity_grade", "conversation", 1_000, "tutor", False),
+    "rehearsal_debrief": ("rehearsal_debrief", "conversation", 1_600, "mentor", True),
     "answer_rewrite": ("answer_rewrite", "conversation", 2_500, "tutor", False),
     "workshop_plan": ("workshop_plan", "background", 5_000, "tutor", False),
     "workshop_review": ("workshop_review", "conversation", 2_000, "tutor", False),
@@ -956,6 +960,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             quote = squash(note["quote"])
             if not quote or quote not in inputs["answer"]:
                 problems.append(f"notes[{i}] quote is not in the original answer")
+    elif name == "rehearsal_debrief":
+        problems += rehearsal_problems(data, inputs)
     elif name == "activity":
         problems += activity_problems(data, inputs)
     elif name in {"exercise_grade", "activity_grade"}:

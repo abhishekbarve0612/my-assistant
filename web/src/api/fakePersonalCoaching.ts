@@ -26,13 +26,13 @@ export class FakePersonalCoaching {
     const value = isHabit ? this.habits.find(h => h.id === decodeURIComponent(path.split("/")[3])) : this.rehearsals.find(r => r.id === decodeURIComponent(path.split("/")[3]));
     if (!value) return fail("That saved practice is unavailable.", 404);
     if (method === "GET") return Response.json(value);
-    const operation = path.split("/")[4]; const receipt = `${isHabit ? "habit" : "rehearsal"}.${operation}`;
+    const operation = path.endsWith("/feedback/cancel") ? "cancel_feedback" : path.split("/")[4]; const receipt = `${isHabit ? "habit" : "rehearsal"}.${operation}`;
     const replay = this.fake.replay(body, body, receipt); if (replay) return replay;
     if (body!.expected_revision !== value.revision) return fail("This saved practice changed. Reload it.", 409);
     return this.fake.once(body, receipt, body, operation === "check-ins" ? 201 : 200, () => {
       value.revision++;
       if (isHabit) { const habit = value as Habit; if (operation === "decision") habit.state = body!.decision === "accept" ? "active" : "dismissed"; else if (operation === "state") habit.state = String(body!.state); else if (operation === "check-ins") { const check = { ...structuredClone(recorded.habit_checkin), id: this.fake.nextId("checkin"), experiment_id: habit.id, outcome: String(body!.outcome), note: body!.note as string | null }; habit.checkins.push(check); return check; } }
-      else { const rehearsal = value as Rehearsal; rehearsal.state = operation === "finish" ? "finished" : body!.state as Rehearsal["state"]; if (operation === "finish") rehearsal.debrief = { status: "unavailable", reason: "This authored preview has no model feedback.", quote: null, observation: null, alternative: null, experiment: null }; }
+      else { const rehearsal = value as Rehearsal; if (["feedback", "cancel_feedback"].includes(operation)) { rehearsal.debrief = { status: "unavailable", reason: "Optional AI feedback is unavailable in this authored preview. Use the real backend for budgeted feedback.", quote: null, observation: null, alternative: null, experiment: null }; return structuredClone(rehearsal); } rehearsal.state = operation === "finish" ? "finished" : body!.state as Rehearsal["state"]; if (operation === "finish") rehearsal.debrief = { status: "unavailable", reason: "This authored preview has no model feedback.", quote: null, observation: null, alternative: null, experiment: null }; }
       return structuredClone(value);
     });
   }

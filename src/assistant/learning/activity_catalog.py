@@ -95,6 +95,20 @@ CATALOG = {
     },
 }
 
+# Reviewed relevance is deliberately narrow. A global starter remains usable outside
+# these topics, but cannot certify an arbitrary currently open lesson.
+REVIEWED_TOPICS = {
+    "queue-order": {"queues", "fifo queues", "stacks and queues"},
+    "queue-arrivals": {"queues", "fifo queues", "stacks and queues"},
+    "handshake": {"tcp three-way handshake", "tcp handshake"},
+    "cache-explanation": {"caching", "cache invalidation"},
+    "teach-photosynthesis": {"photosynthesis"},
+}
+
+
+def relevant(fixture_id, topic_title):
+    return topic_title.strip().casefold() in REVIEWED_TOPICS.get(fixture_id, set())
+
 
 def fixture(fixture_id):
     if fixture_id not in CATALOG:

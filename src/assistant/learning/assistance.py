@@ -19,7 +19,10 @@ class AssistancePlanner:
         }
         with self.db.read() as conn:
             latest = conn.execute(
-                "SELECT c.* FROM attempt_contexts c WHERE c.owner_id = ? AND c.topic_id = ?"
+                "SELECT c.* FROM attempt_contexts c JOIN attempt_feedback f ON f.id=c.feedback_id"
+                " WHERE c.owner_id = ? AND c.topic_id = ? AND f.origin IN ('model','rule')"
+                " AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.owner_id=c.owner_id"
+                " AND d.target_kind='attempt_feedback' AND d.target_id=c.feedback_id)"
                 " ORDER BY c.submitted_at DESC, c.rowid DESC LIMIT 1",
                 (ctx.owner_id, topic_id),
             ).fetchone()

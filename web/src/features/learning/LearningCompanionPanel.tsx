@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { rejectedMutation } from "../../api/errors";
 import { newRequestId } from "../../api/client";
 import { activityCatalog, companionCapabilities, getAssistance, learningState, newActivity, type Activity, type Assistance, type CatalogItem, type LearningState } from "../../api/learningActivities";
 import { Button } from "../../ui/Button";
@@ -19,20 +20,30 @@ type Create = Parameters<typeof newActivity>[0];
 const valid = (v: unknown): v is { pending: Create | null } => !!v && typeof v === "object" && "pending" in v;
 function Companion({ threadId, workspaceId, refreshKey, visual, onLearnChange }: { threadId: string; workspaceId: string; refreshKey?: unknown; visual: boolean; onLearnChange?: () => void }) {
   const panel = useRef<HTMLDetailsElement>(null);
+  const suggestionVersion = useRef(0);
   const [state, setState] = useState<LearningState | null>(null); const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [suggestion, setSuggestion] = useState<Assistance | null>(null); const [selected, setSelected] = useState("");
   const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false); const live = useRef(true);
   const draft = useStoredDraft(`activity-request:${threadId}`, { pending: null } as { pending: Create | null }, valid);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const refreshSuggestion = useCallback(async (topic?: string | null, signal?: AbortSignal) => {
+    const version = ++suggestionVersion.current;
+    if (!topic) { setSuggestion(null); return; }
+    try { const next = await getAssistance(topic, signal); if (live.current && !signal?.aborted && version === suggestionVersion.current) setSuggestion(next); }
+    catch { if (live.current && !signal?.aborted && version === suggestionVersion.current) setSuggestion(null); }
+  }, []);
   const load = useCallback(async (signal?: AbortSignal) => {
     try { const [next, starters] = await Promise.all([learningState(threadId, signal), activityCatalog(signal)]); if (!live.current || signal?.aborted) return; setState(next); setCatalog(starters.items); setError(null);
       const topic = next.activity?.topic_id ?? next.learn?.node_id;
-      if (topic) { const help = await getAssistance(topic, signal); if (live.current && !signal?.aborted) setSuggestion(help); }
+      await refreshSuggestion(topic, signal);
     } catch { if (live.current && !signal?.aborted) setError("Couldn't load the saved learning tools. You can keep chatting."); }
-  }, [threadId]);
+  }, [threadId, refreshSuggestion]);
   useEffect(() => { const abort = new AbortController(); void load(abort.signal); return () => abort.abort(); }, [load, refreshKey]);
-  const changed = useCallback((activity: Activity) => setState(previous => previous ? { ...previous, activity } : previous), []);
-  const create = async (body: Create) => { setBusy(true); setError(null); draft.setValue({ pending: body }); try { const activity = await newActivity(body); if (live.current) { changed(activity); draft.clear(); setSuggestion(null); } } catch (failure) { if (live.current) setError(failure instanceof Error ? failure.message : "Couldn't confirm this activity. Retry the saved request."); } finally { if (live.current) setBusy(false); } };
+  const changed = useCallback((activity: Activity) => {
+    setState(previous => previous ? { ...previous, activity } : previous);
+    void refreshSuggestion(activity.topic_id ?? state?.learn?.node_id);
+  }, [refreshSuggestion, state?.learn?.node_id]);
+  const create = async (body: Create) => { setBusy(true); setError(null); draft.setValue({ pending: body }); try { const activity = await newActivity(body); if (live.current) { changed(activity); draft.clear(); } } catch (failure) { if (live.current) { if (rejectedMutation(failure)) draft.clear(); setError(failure instanceof Error ? failure.message : "Couldn't confirm this activity. Retry the saved request."); } } finally { if (live.current) setBusy(false); } };
   const prepare = (item?: CatalogItem) => void create({ workspace_id: workspaceId, thread_id: threadId, ...(state?.learn?.node_id ? { topic_id: state.learn.node_id } : {}), kind: item?.kind ?? "teach_back", ...(item ? { fixture_id: item.id } : {}), request_id: newRequestId() });
   return <details ref={panel} className="learning-companion"><summary>Practice &amp; learning help{state?.activity && <span className="muted"> · {state.activity.state === "submitted" ? "answer saved" : "activity saved"}</span>}</summary><div className="learning-companion-body">
     <p className="muted">Optional small attempts and different ways to understand. Your conversation remains yours to steer.</p>

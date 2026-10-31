@@ -41,6 +41,8 @@ def record():
         client = TestClient(app)
         workspace = s.workspaces.create(ctx, "Queues", "workspace")["id"]
         topic = s.maps.adopt_seed(ctx, workspace, "dsa", "map")["nodes"][0]["id"]
+        with s.activities.db.write() as conn:
+            conn.execute("UPDATE map_nodes SET title='Queues' WHERE id=?", (topic,))
         session = s.learn.start(ctx, topic, "learn")
         thread = session["thread_id"]
 

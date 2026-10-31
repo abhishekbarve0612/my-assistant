@@ -8,6 +8,7 @@ from assistant.agent.policies import squash
 from assistant.core.clock import FrozenClock, stamp
 from assistant.core.contracts import DomainError
 from assistant.jobs.handlers import Handler, register
+from assistant.jobs.service import queue_in
 from assistant.learning.activity_schema import decode
 from assistant.learning.evidence import validate_refs
 from assistant.learning.service import insert_feedback
@@ -16,42 +17,65 @@ from assistant.retrieval.service import RetrievalService
 GENERATE, GRADE = "learning.activity", "learning.activity_grade"
 
 
+def _queue(service, ctx, run, kind, payload, purpose):
+    with service.db.write() as conn:
+        job_id = queue_in(
+            conn,
+            ctx,
+            stamp(service.clock.now()),
+            run["workspace_id"],
+            kind,
+            {"run_id": run["id"], **payload},
+            f"activity:{run['id']}:{purpose}",
+            input_revision=str(run["revision"]),
+        )
+        job = conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if job["state"] in {"queued", "running"}:
+            if kind == GENERATE:
+                conn.execute(
+                    "UPDATE learning_activity_runs SET state='preparing'"
+                    " WHERE id=? AND state='ready'",
+                    (run["id"],),
+                )
+            else:
+                conn.execute(
+                    "UPDATE learning_activity_runs SET review_state='pending'"
+                    " WHERE id=? AND feedback_id IS NULL AND state='submitted'",
+                    (run["id"],),
+                )
+    return {**service.get(ctx, run["id"]), "job_id": job_id}
+
+
 def queue_generation(service, ctx, run, kind, topic):
-    job = service.jobs.enqueue(
-        ctx,
-        run["workspace_id"],
-        GENERATE,
-        {"run_id": run["id"], "kind": kind, "topic": topic},
-        f"activity:{run['id']}:generate",
-        input_revision=str(run["revision"]),
-    )
-    if job.state in {"queued", "running"}:
-        with service.db.write() as conn:
-            conn.execute(
-                "UPDATE learning_activity_runs SET state = 'preparing'"
-                " WHERE id = ? AND state = 'ready'",
-                (run["id"],),
-            )
-    return {**service.get(ctx, run["id"]), "job_id": job.id}
+    return _queue(service, ctx, run, GENERATE, {"kind": kind, "topic": topic}, "generate")
 
 
 def queue_grade(service, ctx, run):
-    job = service.jobs.enqueue(
-        ctx,
-        run["workspace_id"],
-        GRADE,
-        {"run_id": run["id"]},
-        f"activity:{run['id']}:grade",
-        input_revision=str(run["revision"]),
-    )
-    if job.state in {"queued", "running"}:
-        with service.db.write() as conn:
+    return _queue(service, ctx, run, GRADE, {}, "grade")
+
+
+def reconcile(conn, ctx, run_id):
+    """A terminal queue record cannot leave work waiting forever. Never redispatch on read."""
+    for job in conn.execute(
+        "SELECT kind,state FROM jobs WHERE owner_id=? AND kind IN (?,?)"
+        " AND json_extract(payload_json,'$.run_id')=?",
+        (ctx.owner_id, GENERATE, GRADE, run_id),
+    ).fetchall():
+        if job["state"] in {"queued", "running"}:
+            continue
+        problem = "AI work ended without a result. Your work is kept; self-review is available."
+        if job["kind"] == GENERATE:
             conn.execute(
-                "UPDATE learning_activity_runs SET review_state = 'pending'"
-                " WHERE id = ? AND feedback_id IS NULL AND state = 'submitted'",
-                (run["id"],),
+                "UPDATE learning_activity_runs SET state='ready', problem=?"
+                " WHERE id=? AND owner_id=? AND state='preparing'",
+                (problem, run_id, ctx.owner_id),
             )
-    return {**service.get(ctx, run["id"]), "job_id": job.id}
+        else:
+            conn.execute(
+                "UPDATE learning_activity_runs SET review_state='self_review', problem=?"
+                " WHERE id=? AND owner_id=? AND review_state='pending' AND feedback_id IS NULL",
+                (problem, run_id, ctx.owner_id),
+            )
 
 
 def row_for(conn, job):

@@ -162,7 +162,10 @@ class DeletionService:
 
         for erased_id in ids | {target_id}:
             invalidate_overlays(conn, ctx, erased_id, self.clock)
-        invalidate_activities(conn, ctx, ids | {target_id}, self.clock)
+        derived = invalidate_activities(conn, ctx, ids | {target_id}, self.clock)
+        ids.update(derived)
+        for erased_id in derived:
+            invalidate_overlays(conn, ctx, erased_id, self.clock)
         invalidate_boards(conn, ctx, ids | {target_id}, self.clock)
         invalidate_missions(conn, ctx, ids | {target_id}, self.clock)
         id_list = sorted(ids)

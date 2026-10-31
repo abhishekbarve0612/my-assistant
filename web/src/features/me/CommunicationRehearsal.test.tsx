@@ -21,3 +21,21 @@ it.each([ ["Pause rehearsal", "state", "paused"], ["End rehearsal now", "state",
   expect(posts[0].body.expected_revision).toBe(2);
   expect(await screen.findByText(/transcript is saved/i)).toBeTruthy();
 });
+
+it("requests feedback explicitly and keeps cancellation available while it is pending", async () => {
+  const user = userEvent.setup(); const posts: string[] = [];
+  let item = { id: "feedback", thread_id: "thread", workspace_id: "personal", revision: 3, completed_turns: 1, state: "finished", situation: "Ask for time", desired_behavior: "Speak clearly", counterpart_role: "Colleague", intensity: "gentle", support_mode: "listen", simulation: true, turns: [{ user_message_id: "owner" }], debrief: { status: "unavailable", reason: "No feedback requested.", quote: null, observation: null, alternative: null, experiment: null } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init) => {
+    if (init.method !== "GET") { posts.push(url); const body = JSON.parse(init.body); expect(body.expected_revision).toBe(item.revision); item = { ...item, revision: item.revision + 1, debrief: { ...item.debrief, status: url.endsWith("/cancel") ? "unavailable" : "pending", reason: url.endsWith("/cancel") ? "Feedback cancelled." : "Feedback pending." } }; }
+    return Response.json(item);
+  }));
+  render(<CommunicationRehearsal id="feedback" providerMode="demo" />);
+  await screen.findByRole("button", { name: "Request AI feedback on my words" });
+  expect(posts).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Request AI feedback on my words" }));
+  await screen.findByRole("button", { name: "Cancel AI feedback" });
+  expect(posts).toEqual(["/api/v1/me/rehearsals/feedback/feedback"]);
+  await user.click(screen.getByRole("button", { name: "Cancel AI feedback" }));
+  await screen.findByText("Feedback cancelled.");
+  expect(posts[1]).toBe("/api/v1/me/rehearsals/feedback/feedback/cancel");
+});

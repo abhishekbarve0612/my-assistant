@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { rejectedMutation } from "../../api/errors";
 import { ApiError, newRequestId } from "../../api/client";
 import { actOnBoard, getBoard, type BoardAction, type TeachingBoardData } from "../../api/teachingBoards";
 import { useStoredDraft } from "../../drafts";
@@ -18,21 +19,31 @@ export function TeachingBoard({ board, onChange }: { board: TeachingBoardData; o
   const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const send = async (command: Command) => { setBusy(true); setError(null); draft.setValue(p => ({ ...p, pending: command }));
     try { const next = await actOnBoard(board.id, command); if (live.current) { onChange(next); draft.setValue(p => ({ ...p, pending: null })); } }
-    catch (e) { if (live.current) { setConflict(e instanceof ApiError && e.code === "stale_revision"); setError(e instanceof Error ? e.message : "Couldn't save the board. Your draft is kept here."); } }
+    catch (e) { if (live.current) { if (rejectedMutation(e)) draft.setValue(p => ({ ...p, pending: null })); setConflict(e instanceof ApiError && e.code === "stale_revision"); setError(e instanceof Error ? e.message : "Couldn't save the board. Your draft is kept here."); } }
     finally { if (live.current) setBusy(false); }
   };
   const act = (action: BoardAction) => void send({ action, expected_revision: board.revision, request_id: newRequestId() });
   const reload = async () => { setBusy(true); try { const next = await getBoard(board.id); if (live.current) { onChange(next); draft.setValue(p => ({ ...p, pending: null })); setError(null); setConflict(false); } } catch { if (live.current) setError("Couldn't reload the board. Your marks are kept here."); } finally { if (live.current) setBusy(false); } };
-  const locked = busy || !!draft.value.pending; const node = (id: string) => board.nodes.find(n => n.id === id);
+  const locked = busy || !!draft.value.pending;
+  const visible = new Set(board.steps[board.step]?.visible ?? []);
+  const nodes = board.nodes.filter(n => visible.has(n.id));
+  const node = (id: string) => nodes.find(n => n.id === id);
+  const left = Math.min(...nodes.map(n => n.x), 1000) - 130;
+  const top = Math.min(...nodes.map(n => n.y), 700) - 90;
+  const width = Math.max(260, ...nodes.map(n => n.x - left + 130));
+  const height = Math.max(180, ...nodes.map(n => n.y - top + 90));
   if (board.unavailable) return <Notice notice={{ message: "This drawing's supporting material was removed. Open another board to continue." }} />;
   return <section className="companion-board companion-activity" aria-label="Teaching board" aria-busy={busy}>
     <p className="eyebrow">Step {board.step + 1} of {board.step_count} · saved drawing</p><h3>{board.title}</h3>
     <p className="callout" role="status">{board.steps[board.step]?.caption}</p>
-    <svg viewBox="-130 -90 1260 880" role="img" aria-label={`${board.title}. Equivalent drawing description follows.`} className="companion-scene">
-      {board.edges.map(edge => { const from = node(edge.from_id), to = node(edge.to_id); return from && to ? <g key={edge.id}><line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" strokeWidth="3" /><text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 12} textAnchor="middle">{edge.label}</text></g> : null; })}
+    <p id={`board-pan-${board.id}`} className="muted">The drawing keeps readable labels. Scroll inside it to explore; focus it and use arrow keys, or use the text description below.</p>
+    <div className="companion-scene-viewport" tabIndex={0} role="region" aria-label="Scrollable teaching drawing" aria-describedby={`board-pan-${board.id}`}>
+    <svg viewBox={`${left} ${top} ${width} ${height}`} width={width} height={height} role="img" aria-label={`${board.title}. Equivalent drawing description follows.`} className="companion-scene">
+      {board.edges.filter(edge => visible.has(edge.id)).map(edge => { const from = node(edge.from_id), to = node(edge.to_id); return from && to ? <g key={edge.id}><line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" strokeWidth="3" /><text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 12} textAnchor="middle">{edge.label}</text></g> : null; })}
       {board.marks.connections.map((edge, i) => { const from = node(edge.from_id), to = node(edge.to_id); return from && to ? <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="currentColor" strokeWidth="4" strokeDasharray="12 8" /> : null; })}
-      {board.nodes.map(n => <g key={n.id} transform={`translate(${n.x} ${n.y})`}><rect x="-105" y="-55" width="210" height="110" rx="10" /><text textAnchor="middle">{lines(n.label).map((line, i) => <tspan key={i} x="0" dy={i ? 22 : -14}>{line.trim()}</tspan>)}</text></g>)}
+      {nodes.map(n => <g key={n.id} transform={`translate(${n.x} ${n.y})`}><rect x="-105" y="-55" width="210" height="110" rx="10" /><text textAnchor="middle">{lines(n.label).map((line, i) => <tspan key={i} x="0" dy={i ? 22 : -38}>{line.trim()}</tspan>)}</text></g>)}
     </svg>
+    </div>
     <div className="form-actions"><Button disabled={locked || board.step === 0} onClick={() => act({ type: "previous" })}>Previous drawing step</Button><Button variant="primary" disabled={locked || board.step + 1 >= board.step_count} onClick={() => act({ type: "next" })}>Next drawing step</Button><Button disabled={locked || board.step === 0} onClick={() => act({ type: "restart" })}>Replay drawing</Button></div>
     <TeachingBoardText board={board} />
     <details><summary>Add my labels and connections</summary><p className="muted">Your marks stay separate from the teacher's drawing. All controls work with a keyboard.</p>

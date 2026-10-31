@@ -36,6 +36,23 @@ def checked_spec(value):
         raise DomainError("invalid", "That activity description is not valid.") from exc
 
 
+def record_tutor_output(conn, ctx, thread_id, clock):
+    """Conservatively retain possible answer exposure without inspecting prose semantics."""
+    for row in conn.execute(
+        "SELECT * FROM learning_activity_runs WHERE owner_id=? AND thread_id=?"
+        " AND state IN ('ready','active','paused','preparing')",
+        (ctx.owner_id, thread_id),
+    ).fetchall():
+        spec = checked_spec(json.loads(row["spec_json"]))
+        ActivityService(None, clock)._expose(conn, ctx, row, spec, "tutor_output")
+        conn.execute(
+            "INSERT OR IGNORE INTO learning_activity_events"
+            " (id,owner_id,workspace_id,run_id,sequence,action,payload_json,created_at)"
+            " VALUES (?,?,?,?,0,'tutor_output','{}',?)",
+            (uuid.uuid4().hex, ctx.owner_id, row["workspace_id"], row["id"], stamp(clock.now())),
+        )
+
+
 class ActivityService:
     def __init__(self, db, clock, jobs=None):
         self.db, self.clock = db, clock
@@ -55,16 +72,22 @@ class ActivityService:
         target_kind=None,
         target_id=None,
     ):
-        from assistant.learning.activity_catalog import fixture
+        from assistant.learning.activity_catalog import fixture, relevant
 
         if fixture_id:
             found = fixture(fixture_id)
             if found is None or found["kind"] != kind:
                 raise DomainError("invalid", "Choose an activity of the requested format.")
+            with self.db.read() as conn:
+                validate_scope(conn, ctx, workspace_id, topic_id, thread_id)
+                title = conn.execute(
+                    "SELECT title FROM map_nodes WHERE id=?", (topic_id,)
+                ).fetchone()
+            bound_topic = topic_id if title and relevant(fixture_id, title[0]) else None
             return self.create(
                 ctx,
                 workspace_id,
-                {**found, "topic_id": topic_id, "thread_id": thread_id},
+                {**found, "topic_id": bound_topic, "thread_id": thread_id},
                 request_id,
             )
         topic = "the concept you are studying"
@@ -158,7 +181,7 @@ class ActivityService:
                 now,
             ),
         )
-        if bind_learn and spec.thread_id:
+        if bind_learn and spec.thread_id and spec.topic_id:
             session = conn.execute(
                 "SELECT * FROM learn_sessions WHERE owner_id = ? AND thread_id = ?"
                 " AND state = 'active' AND step = 'check'",
@@ -189,7 +212,10 @@ class ActivityService:
         return self._view(conn, ctx, self._row(conn, ctx, new_id))
 
     def get(self, ctx, run_id):
-        with self.db.read() as conn:
+        with self.db.write() as conn:
+            from assistant.learning.activity_jobs import reconcile
+
+            reconcile(conn, ctx, run_id)
             return self._view(conn, ctx, self._row(conn, ctx, run_id))
 
     def act(self, ctx, run_id, action, expected_revision, request_id):
@@ -200,6 +226,9 @@ class ActivityService:
         payload = {"id": run_id, "action": action.model_dump(), "revision": expected_revision}
 
         def mutation(conn):
+            from assistant.learning.activity_jobs import reconcile
+
+            reconcile(conn, ctx, run_id)
             row = self._row(conn, ctx, run_id)
             if row["revision"] != expected_revision:
                 raise DomainError(
@@ -303,16 +332,28 @@ class ActivityService:
             not isinstance(value, dict) or set(value) != set(spec.solution)
         ):
             raise DomainError("invalid", "Label every requested diagram node.")
+        if conn.execute(
+            "SELECT 1 FROM learning_activity_events WHERE run_id=? AND action='tutor_output'",
+            (row["id"],),
+        ).fetchone():
+            self._expose(conn, ctx, row, spec, "tutor_output")
         exposures = conn.execute(
             "SELECT exposure FROM learning_task_exposures WHERE owner_id = ? AND"
-            " ((task_family = ? AND variant_id = ?) OR fingerprint = ?)",
+            " ((task_family != '' AND variant_id != '' AND task_family = ? AND variant_id = ?)"
+            " OR fingerprint = ?)",
             (ctx.owner_id, spec.task_family, spec.variant_id, fingerprint(spec)),
         ).fetchall()
         exposure = {r["exposure"] for r in exposures}
         assistance = (
             "worked_example"
             if row["revealed"] or "solution" in exposure
-            else ("guided" if row["hints"] or exposure else "independent")
+            else (
+                "guided"
+                if row["hints"] or exposure - {"tutor_output"}
+                else "unknown"
+                if "tutor_output" in exposure
+                else "independent"
+            )
         )
         deterministic = spec.reviewed and spec.kind in {"choose", "order", "predict"}
         context = SubmissionContext(

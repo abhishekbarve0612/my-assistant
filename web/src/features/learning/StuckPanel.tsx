@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "../../api/client";
-import { changeStuck, startStuck, type StuckEpisode } from "../../api/learningActivities";
+import { rejectedMutation } from "../../api/errors";
+import { changeStuck, startStuck, learningState, type StuckEpisode } from "../../api/learningActivities";
 import { useStoredDraft } from "../../drafts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
@@ -20,7 +21,10 @@ export function StuckPanel({ threadId, episode, onChange }: { threadId: string; 
     try {
       const next = pending.type === "start" ? await startStuck({ thread_id: threadId, message: pending.message, ...(pending.reason ? { reason: pending.reason } : {}), request_id: pending.request_id }) : await changeStuck(pending.episode, pending.type, pending.value, pending.request_id);
       if (live.current) { draft.setValue(p => ({ ...p, pending: null })); onChange(next); }
-    } catch (failure) { if (live.current) setError(failure instanceof Error ? failure.message : "Couldn't save this choice. Retry it before choosing another."); }
+    } catch (failure) { if (live.current) {
+      if (rejectedMutation(failure)) draft.setValue(p => ({ ...p, pending: null }));
+      setError(failure instanceof Error ? failure.message : "Couldn't save this choice. Retry it before choosing another.");
+    } }
     finally { if (live.current) setBusy(false); }
   };
   const change = (type: "intervention" | "outcome", value: string) => { if (episode) void send({ type, value, episode, request_id: newRequestId() }); };
@@ -39,7 +43,9 @@ export function StuckPanel({ threadId, episode, onChange }: { threadId: string; 
       <Field label="What might help explain it?" hint="It's fine not to know. This is your description, not a judgment about you."><select value={draft.value.reason} disabled={locked} onChange={e => draft.setValue(p => ({ ...p, reason: e.target.value }))}><option value="">I'm not sure yet</option><option value="unclear_term">A word or step is unclear</option><option value="missing_prerequisite">I may be missing an earlier idea</option><option value="cannot_apply">I understand it but can't apply it</option><option value="too_large">There is too much at once</option><option value="hard_to_start">Getting started is difficult</option></select></Field>
       <Button type="submit" disabled={locked || !draft.value.message.trim()}>Find a smaller way in</Button>
     </form>}
-    {error && <Notice notice={{ message: error }} />}
+    {error && <Notice notice={{ message: error, action: { label: "Reload saved help", run: () => {
+      void learningState(threadId).then(next => { if (live.current && next.stuck) { onChange(next.stuck); setError(null); } }).catch(() => { if (live.current) setError("Couldn't reload. Your writing is kept here."); });
+    } } }} />}
     {draft.value.pending && <Button busy={busy} disabled={busy} onClick={() => void send(draft.value.pending!)}>Retry saved choice</Button>}
   </section>;
 }

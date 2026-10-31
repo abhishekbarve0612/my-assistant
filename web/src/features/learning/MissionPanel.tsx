@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { rejectedMutation } from "../../api/errors";
 import { ApiError, newRequestId } from "../../api/client";
 import { actOnMission, getMission, type Mission, type MissionAction } from "../../api/learningMissions";
 import type { Activity } from "../../api/learningActivities";
@@ -13,7 +14,7 @@ export function MissionPanel({ mission, onChange, onReturn }: { mission: Mission
   const draft = useStoredDraft(`mission:${mission.id}`, { pending: null as Command | null }, valid);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [conflict, setConflict] = useState(false);
   const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const send = async (command: Command) => { setBusy(true); setError(null); draft.setValue({ pending: command }); try { const next = await actOnMission(mission.id, command); if (live.current) { onChange(next); draft.clear(); } } catch (e) { if (live.current) { setConflict(e instanceof ApiError && ["stale_revision", "conflict", "revision_conflict"].includes(e.code)); setError(e instanceof Error ? e.message : "Couldn't confirm this choice. Your mission stays saved."); } } finally { if (live.current) setBusy(false); } };
+  const send = async (command: Command) => { setBusy(true); setError(null); draft.setValue({ pending: command }); try { const next = await actOnMission(mission.id, command); if (live.current) { onChange(next); draft.clear(); } } catch (e) { if (live.current) { if (rejectedMutation(e)) draft.clear(); setConflict(e instanceof ApiError && ["stale_revision", "conflict", "revision_conflict"].includes(e.code)); setError(e instanceof Error ? e.message : "Couldn't confirm this choice. Your mission stays saved."); } } finally { if (live.current) setBusy(false); } };
   const act = (action: MissionAction) => void send({ action, expected_revision: mission.revision, request_id: newRequestId() });
   const reload = async () => { setBusy(true); try { const next = await getMission(mission.id); if (live.current) { onChange(next); draft.clear(); setError(null); setConflict(false); } } catch { if (live.current) setError("Couldn't reload this mission. Your saved work remains available."); } finally { if (live.current) setBusy(false); } };
   const activityChanged = useCallback((activity: Activity) => { if (mission.checkpoint?.kind === "activity") onChange({ ...mission, checkpoint: { ...mission.checkpoint, activity } }); }, [mission, onChange]);

@@ -39,6 +39,7 @@ REQUIRED = {
     "exercise_grade",
     "activity",
     "activity_grade",
+    "rehearsal_debrief",
     "answer_rewrite",
     "workshop_plan",
     "workshop_review",
@@ -137,6 +138,7 @@ def test_personal_records_reach_only_mentor_policies():
         "mail_extract",
         "day_note",
         "week_note",
+        "rehearsal_debrief",
     }
 
 

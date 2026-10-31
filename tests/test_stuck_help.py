@@ -15,6 +15,8 @@ def study(tmp_path, clock):
     ctx = s.identity.local_context()
     workspace = s.workspaces.create(ctx, "DSA", "workspace")["id"]
     topic = s.maps.adopt_seed(ctx, workspace, "dsa", "map")["nodes"][0]["id"]
+    with s.activities.db.write() as conn:
+        conn.execute("UPDATE map_nodes SET title='Queues' WHERE id=?", (topic,))
     session = s.learn.start(ctx, topic, "learn")
     return s, ctx, workspace, topic, session
 

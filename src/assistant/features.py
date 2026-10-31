@@ -53,6 +53,7 @@ from assistant.mail.service import build_mail
 from assistant.maps import breakdown as _map_breakdown  # noqa: F401 - the breakdown job
 from assistant.maps import builder as _map_builder  # noqa: F401 - the map build job
 from assistant.mentor import ports as mentor_ports
+from assistant.mentor import rehearsal_jobs as _rehearsal_jobs  # noqa: F401 - opt-in feedback
 from assistant.mentor.service import MentorService
 from assistant.notes import engine as _notes_engine  # noqa: F401 - the make_notes job
 from assistant.practice import drafts as _practice_drafts  # noqa: F401 - the draft job

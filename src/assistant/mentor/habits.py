@@ -8,6 +8,7 @@ completion-credit counter or implicit goal/action completion.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -351,6 +352,31 @@ class HabitService:
                     stamp(self.clock.now()),
                 ),
             )
+            # A report in this feature is itself a care report. Commit the scoped signal
+            # with the check-in/receipt so retries cannot duplicate it or miss suppression.
+            note = data["note"] or ""
+            patterns = {
+                "stop": r"\b(stop|do not remind|don['’]?t remind|no more reminders)\b",
+                "pain": r"\b(pain|hurts?|injur\w*)\b",
+                "illness": r"\b(ill|unwell|sick|fever)\b",
+                "tired": r"\b(tired|exhausted)\b",
+            }
+            for kind, pattern in patterns.items():
+                if re.search(pattern, note, re.IGNORECASE):
+                    conn.execute(
+                        "INSERT INTO wellbeing_signals"
+                        " (id,owner_id,kind,goal_id,note,local_date,created_at)"
+                        " VALUES (?,?,?,?,?,?,?)",
+                        (
+                            uuid.uuid4().hex,
+                            ctx.owner_id,
+                            kind,
+                            row["goal_id"],
+                            note[:500],
+                            owner_today(conn, ctx, self.clock).isoformat(),
+                            stamp(self.clock.now()),
+                        ),
+                    )
             return self._check_json(
                 conn.execute("SELECT * FROM habit_checkins WHERE id=?", (check_id,)).fetchone()
             )
@@ -499,4 +525,6 @@ class HabitService:
             if h["checkins"]:
                 c = h["checkins"][-1]
                 lines.append(f"  Latest self-report {c['local_date']}: {c['outcome']}.")
+                if c["note"]:
+                    lines.append(f"  Owner's check-in note: {c['note']}")
         return "\n".join(lines)

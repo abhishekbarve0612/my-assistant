@@ -181,6 +181,9 @@ class LearningEvidence:
                 continue
             assisted = row["assistance"] in {"guided", "worked_example"}
             independent = row["assistance"] == "independent"
+            if not assisted and not independent:
+                result["unknown"] += 1
+                continue
             result[
                 "with_help" if assisted else "independent_in_session" if independent else "unknown"
             ] += 1

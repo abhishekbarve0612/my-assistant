@@ -6,6 +6,7 @@ from assistant.core.clock import stamp
 
 
 def invalidate(conn, ctx, erased_ids, clock):
+    affected = set()
     rows = conn.execute(
         "SELECT * FROM learning_activity_runs WHERE owner_id = ?", (ctx.owner_id,)
     ).fetchall()
@@ -13,6 +14,24 @@ def invalidate(conn, ctx, erased_ids, clock):
         spec = json.loads(row["spec_json"])
         if not any(ref.get("id") in erased_ids for ref in spec.get("source_refs", [])):
             continue
+        affected.add(row["id"])
+        if row["attempt_id"]:
+            affected.add(row["attempt_id"])
+            feedback = conn.execute(
+                "SELECT id FROM attempt_feedback WHERE attempt_id=? AND origin IN ('model','rule')",
+                (row["attempt_id"],),
+            ).fetchall()
+            affected.update(f["id"] for f in feedback)
+            conn.execute(
+                "DELETE FROM attempt_feedback WHERE attempt_id=? AND origin IN ('model','rule')",
+                (row["attempt_id"],),
+            )
+            conn.execute(
+                "UPDATE attempts SET prompt='Supporting material was removed.',"
+                " source_refs_json='[]', evidence_type='artifact_submitted' WHERE id=?",
+                (row["attempt_id"],),
+            )
+            conn.execute("DELETE FROM repair_proposals WHERE attempt_id=?", (row["attempt_id"],))
         placeholder = {
             "kind": "teach_back",
             "prompt": "This activity's supporting material was removed.",
@@ -47,3 +66,5 @@ def invalidate(conn, ctx, erased_ids, clock):
             " AND json_extract(result_json, '$.id') = ?",
             (json.dumps({"deleted": True}), ctx.owner_id, row["id"]),
         )
+        conn.execute("DELETE FROM learning_activity_events WHERE run_id=?", (row["id"],))
+    return affected

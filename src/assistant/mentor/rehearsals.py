@@ -62,6 +62,22 @@ class RehearsalService:
         out.pop("owner_id")
         out["simulation"] = out["personal"] = True
         out["debrief"] = json.loads(out.pop("debrief_json")) if row["debrief_json"] else None
+        if out["debrief"] and out["debrief"]["status"] == "pending":
+            job = conn.execute(
+                "SELECT state FROM jobs WHERE id=? AND owner_id=?",
+                (out["debrief"]["job_id"], ctx.owner_id),
+            ).fetchone()
+            if not job or job["state"] not in {"queued", "running"}:
+                out["debrief"] = {
+                    "status": "unavailable",
+                    "simulation": True,
+                    "reason": "AI feedback ended without a result. Your transcript is saved.",
+                    "quote": None,
+                    "message_id": None,
+                    "observation": None,
+                    "alternative": None,
+                    "experiment": None,
+                }
         rows = conn.execute(
             "SELECT turn_id,user_message_id,assistant_message_id,state,accepted_revision "
             "FROM communication_rehearsal_turns WHERE rehearsal_id=? AND owner_id=? ORDER BY rowid",
@@ -241,6 +257,103 @@ class RehearsalService:
             if event := self.conversations._stops.get(turn_id):
                 event.set()
             self.conversations._notify(turn_id)
+
+    def request_debrief(self, ctx, rehearsal_id, expected_revision, request_id):
+        from assistant.jobs.service import queue_in
+        from assistant.mentor.rehearsal_jobs import KIND, transcript
+
+        def mutation(conn):
+            row = self._row(conn, ctx, rehearsal_id)
+            self._revision(row, expected_revision)
+            if row["state"] not in {"finished", "ended"}:
+                raise DomainError(
+                    "conflict", "Finish or end the rehearsal before requesting feedback."
+                )
+            current = self._json(conn, ctx, row)["debrief"]
+            if current and current["status"] == "pending":
+                raise DomainError("conflict", "Feedback is already pending. You can cancel it.")
+            if not transcript(conn, ctx.owner_id, rehearsal_id):
+                raise DomainError(
+                    "invalid", "Save some of your own dialogue before requesting feedback."
+                )
+            revision = row["revision"] + 1
+            now = self.clock.now().isoformat()
+            job_id = queue_in(
+                conn,
+                ctx,
+                now,
+                row["workspace_id"],
+                KIND,
+                {"rehearsal_id": rehearsal_id},
+                f"rehearsal:{rehearsal_id}:{request_id}",
+                input_revision=str(revision),
+            )
+            pending = {
+                "status": "pending",
+                "job_id": job_id,
+                "simulation": True,
+                "reason": "Optional AI feedback requested; your transcript is saved.",
+                "quote": None,
+                "message_id": None,
+                "observation": None,
+                "alternative": None,
+                "experiment": None,
+            }
+            conn.execute(
+                "UPDATE communication_rehearsals SET debrief_json=?,revision=?,updated_at=?"
+                " WHERE id=?",
+                (json.dumps(pending), revision, now, rehearsal_id),
+            )
+            return self._json(conn, ctx, self._row(conn, ctx, rehearsal_id))
+
+        with self.db.write() as conn:
+            return apply_once(
+                conn,
+                ctx,
+                request_id,
+                "rehearsal.feedback",
+                {"id": rehearsal_id, "expected_revision": expected_revision},
+                mutation,
+                self.clock,
+            )
+
+    def cancel_debrief(self, ctx, rehearsal_id, expected_revision, request_id):
+        from assistant.jobs.service import JobService
+
+        def mutation(conn):
+            row = self._row(conn, ctx, rehearsal_id)
+            self._revision(row, expected_revision)
+            current = json.loads(row["debrief_json"] or "{}")
+            if current.get("status") != "pending":
+                raise DomainError("conflict", "No feedback request is pending.")
+            job = conn.execute(
+                "SELECT id FROM jobs WHERE id=? AND owner_id=? AND state IN ('queued','running')",
+                (current["job_id"], ctx.owner_id),
+            ).fetchone()
+            now = self.clock.now().isoformat()
+            if job:
+                JobService._settle(conn, job["id"], "cancelled", now)
+            current.update(
+                status="unavailable", reason="Feedback cancelled. Your transcript is saved."
+            )
+            conn.execute(
+                "UPDATE communication_rehearsals SET debrief_json=?,"
+                " revision=revision+1,updated_at=?"
+                " WHERE id=?",
+                (json.dumps(current), now, rehearsal_id),
+            )
+            return self._json(conn, ctx, self._row(conn, ctx, rehearsal_id))
+
+        with self.db.write() as conn:
+            return apply_once(
+                conn,
+                ctx,
+                request_id,
+                "rehearsal.cancel_feedback",
+                {"id": rehearsal_id, "expected_revision": expected_revision},
+                mutation,
+                self.clock,
+            )
 
     def finish(self, ctx, rehearsal_id, expected_revision, request_id):
         stopped = []

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, newRequestId } from "../../api/client";
+import { rejectedMutation } from "../../api/errors";
 import { actOnActivity, getActivity, type Activity, type ActivityCommand, type Answer } from "../../api/learningActivities";
 import { useStoredDraft } from "../../drafts";
 import { Button } from "../../ui/Button";
@@ -18,6 +19,14 @@ export function ActivityPanel({ run, onChange }: { run: Activity; onChange: (run
   const [conflict, setConflict] = useState(false); const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
+    if (run.state === "preparing" || draft.value.pending) return;
+    const answer = draft.value.answer;
+    if (run.kind === "order" && !Array.isArray(answer) ||
+        run.kind === "complete_diagram" && (typeof answer !== "object" || Array.isArray(answer))) {
+      draft.setValue(p => ({ ...p, answer: initial(run) }));
+    }
+  }, [run.kind, run.state, draft.value.answer, draft.value.pending, draft.setValue]);
+  useEffect(() => {
     if (run.review_status !== "pending" && run.state !== "preparing") return;
     const controller = new AbortController();
     const timer = setInterval(() => { void getActivity(run.id, controller.signal).then(next => { if (!controller.signal.aborted) onChange(next); }).catch(() => {}); }, 4000);
@@ -33,7 +42,8 @@ export function ActivityPanel({ run, onChange }: { run: Activity; onChange: (run
     } catch (failure) {
       if (!live.current) return;
       const stale = failure instanceof ApiError && ["stale_revision", "conflict"].includes(failure.code);
-      setConflict(stale); setError(stale ? "This activity changed. Reload its saved state; your draft will stay here." : "Couldn't confirm this action. Your answer is kept here. Retry the same action to check whether it saved.");
+      if (rejectedMutation(failure)) draft.setValue(p => ({ ...p, pending: null }));
+      setConflict(stale); setError(stale ? "This activity changed. Reload its saved state; your draft will stay here." : rejectedMutation(failure) ? failure.message : "Couldn't confirm this action. Your answer is kept here. Retry the same action to check whether it saved.");
     } finally { if (live.current) setBusy(false); }
   };
   const action = (type: ActivityCommand["action"]["type"], value?: Answer) => void send({ action: { type, ...(value === undefined ? {} : { value }) }, expected_revision: run.revision, request_id: newRequestId() });
@@ -62,7 +72,7 @@ export function ActivityPanel({ run, onChange }: { run: Activity; onChange: (run
     {run.feedback && <div className="callout" role="status"><strong>{run.feedback.outcome === "right" ? "This answer checks out" : "Feedback on this attempt"}</strong><p>{run.feedback.text}</p><p className="muted">{run.feedback.rubric} · {run.feedback.origin === "model" ? "AI review" : "Checked activity"}. This attempt alone does not establish mastery.</p></div>}
     {run.review_status && <p role="status">{run.review_status === "pending" ? "Your answer is saved; review is pending." : "Your answer is saved for self-review. No checked grade is available."}</p>}
     {draft.status === "unavailable" && <Notice tone="info" notice={{ message: "Browser storage is unavailable. Keep this page open to retain your draft." }} />}
-    {error && <Notice notice={{ message: error, action: { label: conflict ? "Reload activity" : "Retry unconfirmed action", run: () => { if (conflict) void reload(); else if (draft.value.pending) void send(draft.value.pending); } } }} />}
+    {error && <Notice notice={{ message: error, ...(conflict ? { action: { label: "Reload activity", run: () => void reload() } } : draft.value.pending ? { action: { label: "Retry unconfirmed action", run: () => void send(draft.value.pending!) } } : {}) }} />}
     <div className="form-actions">
       {editable && <Button variant="primary" disabled={run.prediction_type === "boolean" ? typeof draft.value.answer !== "boolean" : run.kind === "choose" && !text || !["order", "complete_diagram", "choose"].includes(run.kind) && !text.trim()} onClick={() => action("submit", run.kind === "predict" && run.prediction_type !== "boolean" ? Number(text) : draft.value.answer)}>Save answer</Button>}
       {editable && run.hints_remaining > 0 && <Button onClick={() => action("hint")}>Give me a hint</Button>}

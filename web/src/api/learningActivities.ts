@@ -24,7 +24,7 @@ export interface LearningState { activity: Activity | null; stuck: StuckEpisode 
 export interface Assistance { level: string; reason: string; optional: boolean; reviewed_variant: CatalogItem | null }
 export interface Overlay { id: string; revision: number; state: string; kind: string; text: string; anchor_key: string; supporting_refs: { kind: string; id: string }[] }
 export interface OverlayList { note_id: string; revision_id: string; items: Overlay[]; manifest: { complete: boolean; segments: { anchors: { key: string; label: string; kind: string }[] }[] } }
-export interface Skim { note_id: string; revision_id: string; complete: boolean; summary: string; headings: string[]; trap: string | null; diagram: unknown; question: { key: string; text: string } | null }
+export interface Skim { note_id: string; revision_id: string; complete: boolean; summary: string; headings: string[]; trap: string | null; diagram: { title: string; text: string; variant: string; nodes: { id: string; label: string; sub: string }[]; edges: { from: string; to: string; label: string }[] } | null; question: { key: string; text: string } | null }
 export interface ActivityCommand { action: { type: "hint" | "reveal" | "submit" | "pause" | "resume"; value?: Answer }; expected_revision: number; request_id: string }
 const id = encodeURIComponent;
 export const companionCapabilities = (signal?: AbortSignal) => request<{ learning: boolean; visual: boolean; personal: boolean }>("GET", "/learning/companion-capabilities", undefined, signal);

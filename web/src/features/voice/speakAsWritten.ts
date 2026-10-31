@@ -39,25 +39,68 @@ export function nextPiece(markdown: string, from: number, final: boolean): { spe
     if (end < 0 && final) end = markdown.length;
   }
   if (end <= from) return { speech: "", next: from };
-  return { speech: speechText(markdown.slice(from, end)), next: end };
+  // Strip ranges using the full document's container context. Re-lexing a slice
+  // without its preceding list item can otherwise turn lazy code continuation into prose.
+  let cursor = from;
+  let prose = "";
+  for (const fence of fences) {
+    if (fence.end <= from || fence.start >= end) continue;
+    prose += markdown.slice(cursor, Math.max(cursor, fence.start)) + "\n";
+    cursor = Math.min(end, fence.end);
+  }
+  prose += markdown.slice(cursor, end);
+  return { speech: speechText(prose), next: end };
 }
 
 /** Markdown fences are line-based, with matching characters and a closing run at
  * least as long as the opener. Never slice a streaming piece inside one. */
 function fenceRanges(markdown: string): { start: number; end: number; closed: boolean }[] {
   const ranges: { start: number; end: number; closed: boolean }[] = [];
-  let open: { start: number; marker: string } | null = null;
-  const lines = markdown.matchAll(/[^\n]*(?:\n|$)/g);
-  for (const line of lines) {
+  let open: { start: number; marker: string; quotes: number; indent: number; blank: boolean } | null = null;
+  let listIndents: number[] = [];
+  let previousQuotes = 0;
+  // Remove only the enclosing quote markers, preserving any > characters inside code.
+  const unquote = (line: string, count = Infinity) => {
+    let quotes = 0;
+    while (quotes < count) {
+      const prefix = /^ {0,3}>[ \t]?/.exec(line);
+      if (!prefix) break;
+      line = line.slice(prefix[0].length); quotes++;
+    }
+    return { body: line, quotes };
+  };
+  for (const line of markdown.matchAll(/[^\n]*(?:\n|$)/g)) {
     if (!line[0]) continue;
-    const match = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(line[0]);
-    if (!match) continue;
-    if (!open) {
-      if (match[1][0] === "`" && match[2].includes("`")) continue;
-      open = { start: line.index!, marker: match[1] };
-    } else if (match[1][0] === open.marker[0] && match[1].length >= open.marker.length && !match[2].trim()) {
-      ranges.push({ start: open.start, end: line.index! + line[0].length, closed: true });
-      open = null;
+    if (open) {
+      const nested = unquote(line[0], open.quotes);
+      const indentation = /^ */.exec(nested.body)![0].length;
+      if (nested.quotes < open.quotes || nested.body.trim() && indentation < open.indent && open.blank) {
+        // Leaving a quote/list also closes its unfinished fenced block.
+        ranges.push({ start: open.start, end: line.index!, closed: true }); open = null;
+      } else {
+        const body = indentation >= open.indent ? nested.body.slice(open.indent) : nested.body;
+        open.blank = !nested.body.trim();
+        const closing = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(body);
+        if (closing && closing[1][0] === open.marker[0] && closing[1].length >= open.marker.length && !closing[2].trim()) {
+          ranges.push({ start: open.start, end: line.index! + line[0].length, closed: true }); open = null;
+        }
+        continue;
+      }
+    }
+    const nested = unquote(line[0]);
+    if (nested.quotes !== previousQuotes) listIndents = [];
+    previousQuotes = nested.quotes;
+    const item = /^( *)(?:[-+*]|\d+[.)])[ \t]+/.exec(nested.body);
+    const indentation = /^ */.exec(nested.body)![0].length;
+    if (nested.body.trim()) {
+      while (listIndents.length && indentation < listIndents.at(-1)!) listIndents.pop();
+      if (item) listIndents.push(item[0].length);
+    }
+    const indent = listIndents.at(-1) ?? 0;
+    const body = item ? nested.body.slice(item[0].length) : nested.body.slice(indent);
+    const marker = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(body);
+    if (marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
+      open = { start: line.index!, marker: marker[1], quotes: nested.quotes, indent, blank: false };
     }
   }
   if (open) ranges.push({ start: open.start, end: markdown.length, closed: false });

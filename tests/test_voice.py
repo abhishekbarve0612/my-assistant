@@ -154,3 +154,35 @@ def test_speech_skips_variable_fences_including_unclosed_final_blocks(fence):
         speakable(f"Before.\n{fence}python\nprint('secret')\n{fence}\nAfter.") == "Before.\nAfter."
     )
     assert speakable(f"Before.\n{fence}python\nprint('secret')") == "Before."
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+@pytest.mark.parametrize(
+    "prefix,heading",
+    [
+        ("> ", ""),
+        ("    ", "1. Example:\n\n"),
+        ("> > ", ""),
+        ("     ", "1. Example:\n   - Inner:\n\n"),
+    ],
+)
+def test_speech_skips_fences_nested_in_quotes_and_lists(prefix, heading, fence):
+    text = (
+        f"Before.\n{heading}{prefix}{fence}python\n"
+        f"{prefix}# A comment.\n{prefix}print('secret')\n{prefix}{fence}\nAfter."
+    )
+    spoken = speakable(text)
+    assert "Before." in spoken and "After." in spoken
+    assert "secret" not in spoken and "comment" not in spoken and "python" not in spoken
+
+
+@pytest.mark.parametrize("prefix,heading", [("> ", ""), ("    ", "1. Example:\n\n")])
+def test_speech_keeps_prose_after_an_unfinished_container_fence(prefix, heading):
+    text = f"Before.\n{heading}{prefix}```python\n{prefix}print('silent')\n\nAfter."
+    spoken = speakable(text)
+    assert "After." in spoken and "silent" not in spoken
+
+
+def test_speech_skips_lazy_list_continuation_in_unfinished_code():
+    text = "1. Example:\n\n    ```python\n    # A comment.\nprint('secret');\n"
+    assert "secret" not in speakable(text)

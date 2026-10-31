@@ -60,23 +60,59 @@ class SpeechConfig:
 
 def speakable(text: str) -> str:
     """A reply as it should sound: no code, markup, links or citation marks."""
-    # Match Markdown line fences, including tilde fences and unfinished final blocks.
+    # Track quote/list containers as well as the fence's character and length.
     lines = []
     fence = None
+    list_indents = []
+    previous_quotes = 0
+
+    def unquote(line, count=float("inf")):
+        quotes = 0
+        while quotes < count:
+            prefix = re.match(r"^ {0,3}>[ \t]?", line)
+            if not prefix:
+                break
+            line = line[len(prefix[0]) :]
+            quotes += 1
+        return line, quotes
+
     for line in text.splitlines(keepends=True):
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", line)
-        if fence is None:
-            if marker and not (marker[1][0] == "`" and "`" in marker[2]):
-                fence = marker[1]
+        if fence is not None:
+            marker, quote_count, indent, blank = fence
+            body, quotes = unquote(line, quote_count)
+            indentation = len(body) - len(body.lstrip(" "))
+            if quotes < quote_count or (body.strip() and indentation < indent and blank):
+                fence = None
             else:
-                lines.append(line)
-        elif (
-            marker
-            and marker[1][0] == fence[0]
-            and len(marker[1]) >= len(fence)
-            and not marker[2].strip()
-        ):
-            fence = None
+                content = body[indent:] if indentation >= indent else body
+                fence = (marker, quote_count, indent, not body.strip())
+                closing = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", content)
+                if (
+                    closing
+                    and closing[1][0] == marker[0]
+                    and len(closing[1]) >= len(marker)
+                    and not closing[2].strip()
+                ):
+                    fence = None
+                continue
+        body, quotes = unquote(line)
+        if quotes != previous_quotes:
+            list_indents = []
+        previous_quotes = quotes
+        item = re.match(r"^( *)(?:[-+*]|\d+[.)])[ \t]+", body)
+        indentation = len(body) - len(body.lstrip(" "))
+        if body.strip():
+            while list_indents and indentation < list_indents[-1]:
+                list_indents.pop()
+            if item:
+                list_indents.append(len(item[0]))
+        indent = list_indents[-1] if list_indents else 0
+        content = body[len(item[0]) :] if item else body[indent:]
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", content)
+        if marker and not (marker[1][0] == "`" and "`" in marker[2]):
+            fence = (marker[1], quotes, indent, False)
+        else:
+            lines.append(line)
     text = "".join(lines)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # images

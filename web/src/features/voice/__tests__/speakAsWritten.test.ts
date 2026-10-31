@@ -74,3 +74,35 @@ it("keeps shorter embedded fences inside a long fence silent and consumes code-o
   expect(nextPiece(code, 0, false)).toEqual({ speech: "", next: code.length });
   expect(nextPiece("~~~python\nprint('silent')", 0, true).speech).toBe("");
 });
+
+it.each(["```", "~~~", "````"].flatMap(fence => [
+  { name: "quoted", prefix: "> ", heading: "", fence },
+  { name: "list nested", prefix: "    ", heading: "1. Example:\n\n", fence },
+  { name: "double quoted", prefix: "> > ", heading: "", fence },
+  { name: "nested list", prefix: "     ", heading: "1. Example:\n   - Inner:\n\n", fence },
+]))("does not speak from inside $name $fence fences", ({ prefix, heading, fence }) => {
+  const start = `Before.\n${heading}${prefix}${fence}python\n${prefix}# A comment.\n${prefix}print("secret");\n`;
+  const first = nextPiece(start, 0, false);
+  expect(first.next).toBeLessThanOrEqual(start.indexOf(prefix + fence));
+  const full = start + `${prefix}${fence}\nAfter.`;
+  const rest = nextPiece(full, first.next, true);
+  expect([first.speech, rest.speech].join(" ")).toContain("After.");
+  expect(rest.speech).not.toMatch(/secret|comment|python/);
+});
+
+it.each([
+  "Before.\n> ```python\n> print('silent')\nAfter.",
+  "Before.\n1. Example:\n\n    ```python\n    print('silent')\n\nAfter.",
+])("retains prose after an unfinished fence leaves its Markdown container", (text) => {
+  const piece = nextPiece(text, 0, true);
+  expect(piece.speech).toContain("After.");
+  expect(piece.speech).not.toContain("silent");
+});
+
+
+it("keeps unindented lazy list continuation inside an unfinished code fence silent", () => {
+  const start = "1. Example:\n\n    ```python\n    # A comment.\nprint('secret');\n";
+  const first = nextPiece(start, 0, false);
+  expect(first.next).toBeLessThanOrEqual(start.indexOf("    ```"));
+  expect(nextPiece(start, first.next, true).speech).not.toContain("secret");
+});

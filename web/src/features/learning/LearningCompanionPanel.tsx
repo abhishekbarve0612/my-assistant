@@ -44,6 +44,7 @@ function Companion({ threadId, workspaceId, refreshKey, visual, onLearnChange }:
     void refreshSuggestion(activity.topic_id ?? state?.learn?.node_id);
   }, [refreshSuggestion, state?.learn?.node_id]);
   const create = async (body: Create) => { setBusy(true); setError(null); draft.setValue({ pending: body }); try { const activity = await newActivity(body); if (live.current) { changed(activity); draft.clear(); } } catch (failure) { if (live.current) { if (rejectedMutation(failure)) draft.clear(); setError(failure instanceof Error ? failure.message : "Couldn't confirm this activity. Retry the saved request."); } } finally { if (live.current) setBusy(false); } };
+  const missionOwnsActivity = !!state?.activity && (state.mission?.checkpoint?.kind === "activity" && state.mission.checkpoint.activity.id === state.activity.id || state.mission?.history.some(step => step.activity_run_id === state.activity!.id));
   const prepare = (item?: CatalogItem) => void create({ workspace_id: workspaceId, thread_id: threadId, ...(state?.learn?.node_id ? { topic_id: state.learn.node_id } : {}), kind: item?.kind ?? "teach_back", ...(item ? { fixture_id: item.id } : {}), request_id: newRequestId() });
   return <details ref={panel} className="learning-companion"><summary>Practice &amp; learning help{state?.activity && <span className="muted"> · {state.activity.state === "submitted" ? "answer saved" : "activity saved"}</span>}</summary><div className="learning-companion-body">
     <p className="muted">Optional small attempts and different ways to understand. Your conversation remains yours to steer.</p>
@@ -52,8 +53,8 @@ function Companion({ threadId, workspaceId, refreshKey, visual, onLearnChange }:
     {state && <>
       <StuckPanel key={`stuck:${threadId}`} threadId={threadId} episode={state.stuck} onChange={stuck => setState(p => p ? { ...p, stuck } : p)} />
       {suggestion && <div className="callout"><p>{suggestion.reason}</p>{suggestion.reviewed_variant && <Button disabled={busy || !!draft.value.pending} onClick={() => prepare(suggestion.reviewed_variant!)}>Try the suggested task</Button>}</div>}
-      {state.activity && <ActivityPanel key={state.activity.id} run={state.activity} onChange={changed} />}
-      {state.activity && state.learn && <FinishCheckpoint key={`${state.learn.id}:${state.learn.checkpoint_id}`} run={state.activity} session={state.learn} onFinished={learn => { setState(p => p ? { ...p, learn } : p); onLearnChange?.(); }} />}
+      {state.activity && !missionOwnsActivity && <ActivityPanel key={state.activity.id} run={state.activity} onChange={changed} />}
+      {state.activity && !missionOwnsActivity && state.learn && <FinishCheckpoint key={`${state.learn.id}:${state.learn.checkpoint_id}`} run={state.activity} session={state.learn} onFinished={learn => { setState(p => p ? { ...p, learn } : p); onLearnChange?.(); }} />}
       {visual && <VisualLearningPanel key={`visual:${threadId}`} threadId={threadId} workspaceId={workspaceId} board={state.board} mission={state.mission} onBoard={board => setState(p => p ? { ...p, board } : p)} onMission={mission => setState(p => p ? { ...p, mission } : p)} onReturn={() => { if (panel.current) panel.current.open = false; document.getElementById(`message-${threadId}`)?.focus(); }} />}
       <section aria-label="Choose a new activity"><h3>Try something small</h3>
         <Field label="Authored starter"><select value={selected} disabled={busy || !!draft.value.pending} onChange={e => setSelected(e.target.value)}><option value="">Choose a starter</option>{catalog.map(item => <option key={item.id} value={item.id}>{item.kind.replaceAll("_", " ")} · {item.prompt}</option>)}</select></Field>

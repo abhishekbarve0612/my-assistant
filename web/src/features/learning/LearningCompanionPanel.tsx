@@ -50,11 +50,11 @@ function Companion({ threadId, workspaceId, refreshKey, visual, onLearnChange }:
     {error && <Notice notice={{ message: error, action: { label: "Reload learning tools", run: () => void load() } }} />}
     {!state && !error && <Loading label="Opening learning tools…" />}
     {state && <>
-      <StuckPanel key={threadId} threadId={threadId} episode={state.stuck} onChange={stuck => setState(p => p ? { ...p, stuck } : p)} />
+      <StuckPanel key={`stuck:${threadId}`} threadId={threadId} episode={state.stuck} onChange={stuck => setState(p => p ? { ...p, stuck } : p)} />
       {suggestion && <div className="callout"><p>{suggestion.reason}</p>{suggestion.reviewed_variant && <Button disabled={busy || !!draft.value.pending} onClick={() => prepare(suggestion.reviewed_variant!)}>Try the suggested task</Button>}</div>}
       {state.activity && <ActivityPanel key={state.activity.id} run={state.activity} onChange={changed} />}
       {state.activity && state.learn && <FinishCheckpoint key={`${state.learn.id}:${state.learn.checkpoint_id}`} run={state.activity} session={state.learn} onFinished={learn => { setState(p => p ? { ...p, learn } : p); onLearnChange?.(); }} />}
-      {visual && <VisualLearningPanel key={threadId} threadId={threadId} workspaceId={workspaceId} board={state.board} mission={state.mission} onBoard={board => setState(p => p ? { ...p, board } : p)} onMission={mission => setState(p => p ? { ...p, mission } : p)} onReturn={() => { if (panel.current) panel.current.open = false; document.getElementById(`message-${threadId}`)?.focus(); }} />}
+      {visual && <VisualLearningPanel key={`visual:${threadId}`} threadId={threadId} workspaceId={workspaceId} board={state.board} mission={state.mission} onBoard={board => setState(p => p ? { ...p, board } : p)} onMission={mission => setState(p => p ? { ...p, mission } : p)} onReturn={() => { if (panel.current) panel.current.open = false; document.getElementById(`message-${threadId}`)?.focus(); }} />}
       <section aria-label="Choose a new activity"><h3>Try something small</h3>
         <Field label="Authored starter"><select value={selected} disabled={busy || !!draft.value.pending} onChange={e => setSelected(e.target.value)}><option value="">Choose a starter</option>{catalog.map(item => <option key={item.id} value={item.id}>{item.kind.replaceAll("_", " ")} · {item.prompt}</option>)}</select></Field>
         <div className="form-actions"><Button disabled={!selected || busy || !!draft.value.pending} onClick={() => prepare(catalog.find(i => i.id === selected))}>Open starter</Button><Button disabled={busy || !!draft.value.pending} onClick={() => prepare()}>Explain the current idea in my words</Button></div>

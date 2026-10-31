@@ -40,3 +40,5 @@ Actual live teaching/coaching quality, next-day unaided transfer, provider laten
 ## Browser-discovered route correction in the same wave
 
 Actual rehearsal creation reached the missing-page view because C4 used `/talk` while the application's canonical Talk URL is `/chat`. Launcher, saved rehearsal, continuation and return links now use `/chat`. The added launcher regression dispatches a real router navigation and checks `parseRoute` rather than mocking navigation: **1 failed / 4 passed before correction; 5 passed afterward**. This addendum was sent to the already-running scoped reviewer before its verdict; it extends the same correction wave.
+
+A final browser console read identified duplicate sibling keys for StuckPanel and VisualLearningPanel (both used the thread ID). Their keys now carry distinct `stuck:`/`visual:` prefixes, preserving each panel's thread identity without React's duplicate-key warning. This is included in the same scoped review addendum.

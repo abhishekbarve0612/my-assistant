@@ -95,3 +95,20 @@ it("refuses replacement after a stop acknowledgement without terminal confirmati
     expect(fake.requests("POST", "/threads/")).toHaveLength(1);
   } finally { vi.useRealTimers(); }
 });
+
+
+it("persists microphone draft recovery across repeated uncertain retries and remount", async () => {
+  const fake = new FakeServer({ replies: "manual" });
+  const thread = fake.addThread(fake.addWorkspace("Speech").id, "Microphone retry");
+  vi.stubGlobal("fetch", fake.fetch);
+  for (let i = 0; i < 4; i++) fake.failNext(`POST /threads/${thread.id}/turns`, { network: true });
+  const first = renderHook(() => useTurns(thread.id));
+  await waitFor(() => expect(first.result.current.items).not.toBeNull());
+  await act(async () => { await first.result.current.send("Transcript", "tutor", true, 1); });
+  act(() => first.result.current.recordDraftRecovery("Transcript", "Original", "Original Transcript"));
+  await act(async () => { await first.result.current.send("Transcript", "tutor"); });
+  first.unmount();
+  const second = renderHook(() => useTurns(thread.id));
+  await waitFor(() => expect(second.result.current.items).not.toBeNull());
+  expect(second.result.current.notice?.pending).toMatchObject({ spoken: true, recoveredDraft: { before: "Original", after: "Original Transcript" } });
+});

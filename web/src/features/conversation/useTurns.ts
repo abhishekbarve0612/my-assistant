@@ -5,11 +5,12 @@ import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
 
-interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number; spoken?: boolean; spokenSeconds?: number }
+interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number; spoken?: boolean; spokenSeconds?: number; recoveredDraft?: { before: string; after: string } }
 const isPendingSend = (value: unknown): value is PendingSend => {
   if (!value || typeof value !== "object") return false;
   const pending = value as Record<string, unknown>;
-  return typeof pending.text === "string" && typeof pending.requestId === "string" &&
+  const recovery = pending.recoveredDraft as Record<string, unknown> | undefined;
+  return (recovery === undefined || !!recovery && typeof recovery === "object" && typeof recovery.before === "string" && typeof recovery.after === "string") && typeof pending.text === "string" && typeof pending.requestId === "string" &&
     ["study", "tutor", "dsa_tutor", "coach", "mentor", "thinking_partner", "interviewer"].includes(String(pending.role)) &&
     (pending.spoken === undefined || typeof pending.spoken === "boolean") &&
     (pending.spokenSeconds === undefined || typeof pending.spokenSeconds === "number" && Number.isFinite(pending.spokenSeconds) && pending.spokenSeconds >= 0) &&
@@ -225,7 +226,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     const revision = pending ? pending.rehearsalRevision : rehearsalRevision;
     const attemptSpoken = pending ? pending.spoken ?? false : spoken;
     const attemptSeconds = pending ? pending.spokenSeconds : spokenSeconds;
-    const attempt: PendingSend = { text: message, role, requestId, spoken: attemptSpoken, ...(attemptSeconds === undefined ? {} : { spokenSeconds: attemptSeconds }), ...(revision === undefined ? {} : { rehearsalRevision: revision }) };
+    const attempt: PendingSend = { text: message, role, requestId, ...(pending?.recoveredDraft ? { recoveredDraft: pending.recoveredDraft } : {}), spoken: attemptSpoken, ...(attemptSeconds === undefined ? {} : { spokenSeconds: attemptSeconds }), ...(revision === undefined ? {} : { rehearsalRevision: revision }) };
     uncertain.current = attempt;
     writeDraft(pendingKey, attempt);
     const clearPending = () => {
@@ -271,6 +272,17 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     }
   }, [threadId, follow, items, loadError, uncertain, pendingKey, rehearsalRevision]);
 
+  // Microphone recovery appends to the ordinary draft; keep its exact before/after
+  // snapshots with the pending identity so an explicit retry can undo only that append.
+  const recordDraftRecovery = useCallback((text: string, before: string, after: string) => {
+    const pending = uncertain.current;
+    if (!pending || pending.text !== text.trim() || !pending.spoken) return;
+    const recovered = { ...pending, recoveredDraft: { before, after } };
+    uncertain.current = recovered;
+    writeDraft(pendingKey, recovered);
+    setNotice(previous => previous?.pending?.requestId === recovered.requestId ? { ...previous, pending: recovered } : previous);
+  }, [uncertain, pendingKey]);
+
   // HTTP acknowledgement alone does not make a streamed turn terminal. A replacement
   // must observe its terminal event before another provider turn can be admitted.
   const stop = useCallback(async (): Promise<boolean> => {
@@ -294,5 +306,5 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     }
   }, []);
 
-  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop };
+  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop, recordDraftRecovery };
 }

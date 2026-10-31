@@ -407,3 +407,22 @@ it("clears only the accepted live snapshot on explicit uncertain retry and retai
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Ordinary stays");
   expect(screen.queryByRole("button", { name: "Add live text to message draft" })).toBeNull();
 });
+
+it("removes a successfully retried microphone transcript while preserving the original ordinary draft", async () => {
+  const user = userEvent.setup();
+  const { requests, fake } = open();
+  await user.type(await screen.findByLabelText("Message"), "Unrelated ordinary text");
+  const path = `POST /threads/${fake.threads[0].id}/turns`;
+  fake.failNext(path, { network: true }); fake.failNext(path, { network: true });
+  await user.click(screen.getByRole("button", { name: "Start live voice" }));
+  await screen.findByRole("region", { name: "Live voice" });
+  say(600); quiet(1500);
+  await screen.findByRole("button", { name: "Retry unconfirmed message" });
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Live voice" })).toBeNull());
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Unrelated ordinary text What is a mutex");
+  const original = requests.find(r => r.path.endsWith("/turns"))!.body as {request_id:string};
+  await user.click(screen.getByRole("button", { name: "Retry unconfirmed message" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry unconfirmed message" })).toBeNull());
+  expect(requests.filter(r => r.path.endsWith("/turns")).at(-1)!.body).toMatchObject({request_id:original.request_id,spoken:true});
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Unrelated ordinary text");
+});

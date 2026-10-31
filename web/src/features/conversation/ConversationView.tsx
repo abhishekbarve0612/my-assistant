@@ -110,7 +110,12 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       if (command === "repeat_question" && live?.announcement) { liveVoice.say(live.announcement.text); return true; }
       return live?.onCommand?.(command) ?? false;
     },
-    onUnsent: (text) => setDraft((previous) => previous ? `${previous.trimEnd()} ${text}` : text),
+    onUnsent: (text) => {
+      const before = storedRef.current.value;
+      const after = before ? `${before.trimEnd()} ${text}` : text;
+      turns.recordDraftRecovery(text, before, after);
+      setDraft(after);
+    },
   });
   const startLive = () => {
     claimMicrophone(); speech.cancel(); recording.cancel(); voice.stop();
@@ -193,7 +198,12 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     recording.cancel(); voice.stop();
     const pending = turns.notice?.pending;
     if (!pending || !await turns.send(pending.text, pending.role, pending.spoken, pending.spokenSeconds)) return;
-    if (pending.spoken) {
+    if (pending.recoveredDraft) {
+      if (storedRef.current.value === pending.recoveredDraft.after) {
+        if (pending.recoveredDraft.before) setDraft(pending.recoveredDraft.before);
+        else storedRef.current.clear();
+      }
+    } else if (pending.spoken) {
       if (liveDraftRef.current.value.trim() === pending.text) liveDraftRef.current.clear();
     } else if (storedRef.current.value.trim() === pending.text) storedRef.current.clear();
   };

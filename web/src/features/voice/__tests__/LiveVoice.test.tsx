@@ -390,7 +390,7 @@ it("recovers a per-thread live draft after remount without sending it", async ()
 
 it("clears only the accepted live snapshot on explicit uncertain retry and retains the ordinary draft", async () => {
   const user = userEvent.setup();
-  const { requests, fake } = open();
+  const { requests, fake } = open({ manual: true });
   await user.type(await screen.findByLabelText("Message"), "Ordinary stays");
   const path = `POST /threads/${fake.threads[0].id}/turns`;
   fake.failNext(path, { network: true }); fake.failNext(path, { network: true });
@@ -401,6 +401,11 @@ it("clears only the accepted live snapshot on explicit uncertain retry and retai
   const initial = requests.find(r => r.path.endsWith("/turns"))!.body as { request_id: string };
   expect(requests.filter(r => r.path.endsWith("/turns"))).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "Retry unconfirmed message" }));
+  await waitFor(() => expect(requests.filter(r => r.path.endsWith("/turns"))).toHaveLength(3));
+  // Acceptance clears the recovered draft; availability waits for a separate terminal event.
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Add live text to message draft" })).toBeNull());
+  expect(screen.getByRole("button", { name: "Start live voice" }).hasAttribute("disabled")).toBe(true);
+  act(() => fake.emit(fake.lastTurn()!.id, "completed", { text: "Retry accepted.", message_id: "accepted-live-retry" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Start live voice" }).hasAttribute("disabled")).toBe(false));
   const retry = requests.filter(r => r.path.endsWith("/turns")).at(-1)!.body;
   expect(retry).toMatchObject({ request_id: initial.request_id, spoken: true });

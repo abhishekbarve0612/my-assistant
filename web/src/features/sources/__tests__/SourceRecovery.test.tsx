@@ -12,7 +12,7 @@ function setup() {
   });
 }
 async function openPaste() {
-  const summary = await screen.findByText("Add material");
+  const summary = await screen.findByText("Add material", { selector: "summary" });
   if (!summary.closest("details")?.open) await userEvent.click(summary);
   return screen.getByLabelText("Paste text");
 }

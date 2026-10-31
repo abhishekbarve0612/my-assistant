@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, listWorkspaces, logout } from "../../api/client";
 import type { AuthSession, Health, Workspace } from "../../api/contracts";
 import { Link, navigate, parseRoute, useFragment, usePath, type Route } from "../../router";
@@ -156,6 +156,12 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
 ];
 
 function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Route; workspaces: Workspace[] | null; inboxCount: number; onNavigate: () => void }) {
+  const groupId = useId();
+  const groups = [
+    { key: "day", title: "Your day", destinations: ["/today", "/chat", "/inbox", "/me"] },
+    { key: "learning", title: "Learning", destinations: ["/library", "/learn"] },
+    { key: "practice", title: "Practice", destinations: ["/interview", "/dsa", "/projects"] },
+  ];
   const visibleWorkspaces = (workspaces ?? []).slice(0, 20);
   if (route.area === "workspace") {
     const active = workspaces?.find((w) => w.id === route.workspaceId);
@@ -163,14 +169,15 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
   }
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
-    <ul>
-      {NAV.map((item) => <li key={item.to}>
+    {groups.map(group => <div className={`nav-group nav-group-${group.key}`} role="group" aria-labelledby={`${groupId}-${group.key}`} key={group.key}>
+      <h2 className="nav-group-title" id={`${groupId}-${group.key}`}>{group.title}</h2>
+      <ul>{group.destinations.map(destination => NAV.find(item => item.to === destination)!).map((item) => <li key={item.to}>
         <Link to={item.to} className="rail-link" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
           <Icon name={item.icon} />{item.label}
           {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{inboxCount}</span>}
         </Link>
-      </li>)}
-    </ul>
+      </li>)}</ul>
+    </div>)}
     <h2 className="rail-section-label"><Link to="/workspaces" aria-current={current(route.area === "workspaces")} onClick={onNavigate}>Workspaces</Link></h2>
     <ul className="workspace-links">
       {visibleWorkspaces.map((workspace) => <li key={workspace.id}>

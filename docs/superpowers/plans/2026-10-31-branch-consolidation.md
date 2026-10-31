@@ -1,0 +1,39 @@
+# Consolidate outstanding work into main
+
+**Authorization:** the owner explicitly requested all necessary stranded branch work be reviewed, repaired where needed, and brought into local main. A remote push was not requested. This is integration of existing features, not a new product design.
+
+**Baseline:** main/origin/main `3600cb1`. A fresh remote fetch found no additional remote work. Source worktrees were clean after the owner's commits, and no stashes exist. The editable integration checkout is `/private/tmp/my-assistant-consolidation`, branch `codex/consolidate-main`.
+
+## Inventory
+
+| Reference | Disposition |
+| --- | --- |
+| codex/companion-evolution `59f7252` | Nine commits missing from main: reviewed implementation and delivery. Latest snapshot includes `.venv` and `web/node_modules` links to this machine; exclude those environment artifacts from the consolidated product. |
+| codex/ui-ux-refresh `2c1cd09` | Seven unique feature commits from older base `7fd9f15`, actually changing 23 files. Use a three-way merge; do not restore its older whole tree over newer main features. |
+| gemini/voice-mode-improvements `c290924` | One saved phase-3 voice commit, 21 changed files. Review before merge; fix concrete defects and preserve original source branch. |
+| claude/main, remotes/claude/main, v1-completion-backend, remotes/claude/v1-completion-backend, mac-local, model-providers | All already ancestors of main; no duplicate import needed. |
+
+## Steps
+
+- [x] Inventory local/remote refs, worktrees, staging and stashes; fetch without pruning.
+- [x] Preserve source tips and establish writable isolated integration checkout.
+- [ ] Capture focused baseline; merge companion, UI and voice histories while preserving newer features.
+- [ ] Independently review voice/UI work and resolve all blocking findings with regression tests. Review packages/reports are under `/private/tmp/my-assistant-consolidation-audit` until copied into delivery evidence.
+- [ ] Remove tracked dependency links without touching their targets; reuse installed dependencies locally. Resolve migration-number collision and verify both existing branch database upgrade paths.
+- [ ] Run focused checks, full backend/web/typecheck/build, synthetic demo/backup and browser integration checks. No paid provider calls or owner-data migration.
+- [ ] Independent combined review, fix blocking findings and record exact evidence.
+- [ ] Recheck source tips/main for concurrent changes; fast-forward local main only to the tested consolidation. Preserve source branches and do not push.
+
+## Review focus
+
+- Voice interruption or rejected sends must preserve typed text and must not remain stuck thinking.
+- IME composition, draft recovery, stop/start races and code-only TTS must be usable.
+- UI grouping must retain newer Talk/project/map destinations and explicit query-driven selection.
+- Migration1220 exists on both companion and voice branches: an upgrade cannot skip a feature table or voice setting because another branch already marked that version applied.
+- Source branch histories, documentation and user-owned data must survive; environment links must not ship as product content.
+
+## Rulings
+
+- Ruling: the user's explicit consolidation request authorizes routine local merges, conflict resolution and necessary fixes; no repeated approval is requested. Cost if wrong: reversible local commits, with originals preserved; no external publication.
+- Ruling: the native integration worktree is read-only under current filesystem policy and cannot be archived as the task's primary checkout. Leave it detached at the baseline and reuse its integration branch in a writable temporary worktree. Cost: the app attachment points at the baseline checkout; the temporary checkout and branch are authoritative until integration.
+- Ruling: dependency symlinks included in a source snapshot are machine artifacts, not feature content. Remove only those tracked links from the integration, preserve installed targets, and ignore local replacements. Cost: fresh checkouts install dependencies from the existing lockfiles as usual.

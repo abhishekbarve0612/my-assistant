@@ -29,6 +29,18 @@ rounded:
 
 # Assistant design context
 
+## Approved UI/UX refinement — 28 October 2026
+
+Color follow-up: the owner preferred the fuller pale card treatments in reference candidates B and D. Activity surfaces now carry their category tint across the whole card, with a slightly deeper related shade on setup buttons and icon tiles. Category ink colors the text; hover returns the button to the lighter card shade with an underline. Shared opaque `--activity-<category>-action` tokens provide independently checked light/dark button colors. Vellum/Atelier keep ruled, square geometry while also receiving the soft fills. This is a color-only continuation on the same isolated branch.
+
+The owner approved the coordinated refinement in `docs/superpowers/specs/2026-10-28-ui-ux-refresh-design.md` and additionally requested color. It is developed on `codex/ui-ux-refresh`, with a separate demo preview; the original checkout/view remains unchanged.
+
+Navigation groups existing destinations into Your day, Learning and Practice, keeping Workspaces and Settings reachable. Studio renders those groups inline in its masthead. Today uses compact empty plans and workspace shortcuts; only saved bookmarks appear as resume points. Matching suggestions have deliberate focus shortcuts. Acceptance stays distinct from fitting a task into today's plan, and updates do not remount minutes forms.
+
+Learning activities leads with an explicitly selected workspace, one prerequisite message, and five activity choices. The workspace panel uses the shared blue activity surface. Existing self-hosted typography, icons, primary-action colors and preset geometry remain canonical. Category identity uses blue (DSA), sage (interview), amber (project), teal (labs) and olive (workshops) through `--activity-<category>-ink/surface` tokens in `web/src/theme/tokens.css`. Opaque light/dark pairs are contrast-checked across all sixteen preset/mode combinations. Categories always have an activity name and icon and do not communicate grading or status. `web/src/learning-experience.css` owns the shared hierarchy; themes.css continues owning preset structure.
+
+Material promotes Add material, revealing the existing source form without submission, and retains one New note action. Confirmed empty source/note collections get contextual guidance. Global Library stays note-centered and links to workspace Material. Editors, readers, source drafts and sandboxed HTML retain their existing owners. Chat keeps a separate title row and wrapping control groups, with the existing composer and session-tools boundaries.
+
 ## Direction
 
 The client is adapted from Chatty's approved ivory-and-sage notebook (Chatty `DESIGN.md`, 2026-10-16) and keeps its palette, type, Button/Icon/Dialog primitives, focus ring, and honest spending labels. Chatty's character portraits, fictional asides, stickers, and fading-transcript framing are dropped: this is a private working tool, so it reads as a quiet study desk rather than a scrapbook. No raster paper textures. Desk retains flat ivory surfaces and hairline sage rules; the owner may choose another preset or dark mode.

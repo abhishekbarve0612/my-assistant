@@ -186,3 +186,14 @@ def test_speech_keeps_prose_after_an_unfinished_container_fence(prefix, heading)
 def test_speech_skips_lazy_list_continuation_in_unfinished_code():
     text = "1. Example:\n\n    ```python\n    # A comment.\nprint('secret');\n"
     assert "secret" not in speakable(text)
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+@pytest.mark.parametrize("opener,prefix", [("- > ", "  > "), ("> - > ", ">   > ")])
+def test_speech_skips_mixed_list_quote_fences(fence, opener, prefix):
+    text = (
+        f"Before.\n{opener}{fence}python\n{prefix}# A comment.\n"
+        f"{prefix}print('secret')\n{prefix}{fence}\nAfter."
+    )
+    spoken = speakable(text)
+    assert "After." in spoken and "secret" not in spoken

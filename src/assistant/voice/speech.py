@@ -78,14 +78,19 @@ def speakable(text: str) -> str:
 
     for line in text.splitlines(keepends=True):
         if fence is not None:
-            marker, quote_count, indent, blank = fence
+            marker, quote_count, indent, inner_quotes, blank = fence
             body, quotes = unquote(line, quote_count)
             indentation = len(body) - len(body.lstrip(" "))
-            if quotes < quote_count or (body.strip() and indentation < indent and blank):
+            content = body[indent:] if indentation >= indent else body
+            content, nested_quotes = unquote(content, inner_quotes)
+            if (
+                quotes < quote_count
+                or nested_quotes < inner_quotes
+                or (body.strip() and indentation < indent and blank)
+            ):
                 fence = None
             else:
-                content = body[indent:] if indentation >= indent else body
-                fence = (marker, quote_count, indent, not body.strip())
+                fence = (marker, quote_count, indent, inner_quotes, not content.strip())
                 closing = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", content)
                 if (
                     closing
@@ -108,9 +113,10 @@ def speakable(text: str) -> str:
                 list_indents.append(len(item[0]))
         indent = list_indents[-1] if list_indents else 0
         content = body[len(item[0]) :] if item else body[indent:]
+        content, inner_quotes = unquote(content)
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", content)
         if marker and not (marker[1][0] == "`" and "`" in marker[2]):
-            fence = (marker[1], quotes, indent, False)
+            fence = (marker[1], quotes, indent, inner_quotes, False)
         else:
             lines.append(line)
     text = "".join(lines)

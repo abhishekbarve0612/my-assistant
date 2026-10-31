@@ -76,14 +76,16 @@ it("keeps shorter embedded fences inside a long fence silent and consumes code-o
 });
 
 it.each(["```", "~~~", "````"].flatMap(fence => [
-  { name: "quoted", prefix: "> ", heading: "", fence },
-  { name: "list nested", prefix: "    ", heading: "1. Example:\n\n", fence },
-  { name: "double quoted", prefix: "> > ", heading: "", fence },
-  { name: "nested list", prefix: "     ", heading: "1. Example:\n   - Inner:\n\n", fence },
-]))("does not speak from inside $name $fence fences", ({ prefix, heading, fence }) => {
-  const start = `Before.\n${heading}${prefix}${fence}python\n${prefix}# A comment.\n${prefix}print("secret");\n`;
+  { name: "quoted", prefix: "> ", opener: "> ", heading: "", fence },
+  { name: "list nested", prefix: "    ", opener: "    ", heading: "1. Example:\n\n", fence },
+  { name: "double quoted", prefix: "> > ", opener: "> > ", heading: "", fence },
+  { name: "nested list", prefix: "     ", opener: "     ", heading: "1. Example:\n   - Inner:\n\n", fence },
+  { name: "quote inside list", prefix: "  > ", opener: "- > ", heading: "", fence },
+  { name: "quote list quote", prefix: ">   > ", opener: "> - > ", heading: "", fence },
+]))("does not speak from inside $name $fence fences", ({ prefix, heading, fence, opener }) => {
+  const start = `Before.\n${heading}${opener ?? prefix}${fence}python\n${prefix}# A comment.\n${prefix}print("secret");\n`;
   const first = nextPiece(start, 0, false);
-  expect(first.next).toBeLessThanOrEqual(start.indexOf(prefix + fence));
+  expect(first.next).toBeLessThanOrEqual(start.indexOf((opener ?? prefix) + fence));
   const full = start + `${prefix}${fence}\nAfter.`;
   const rest = nextPiece(full, first.next, true);
   expect([first.speech, rest.speech].join(" ")).toContain("After.");

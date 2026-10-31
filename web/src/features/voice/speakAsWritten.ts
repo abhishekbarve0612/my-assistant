@@ -56,7 +56,7 @@ export function nextPiece(markdown: string, from: number, final: boolean): { spe
  * least as long as the opener. Never slice a streaming piece inside one. */
 function fenceRanges(markdown: string): { start: number; end: number; closed: boolean }[] {
   const ranges: { start: number; end: number; closed: boolean }[] = [];
-  let open: { start: number; marker: string; quotes: number; indent: number; blank: boolean } | null = null;
+  let open: { start: number; marker: string; quotes: number; indent: number; innerQuotes: number; blank: boolean } | null = null;
   let listIndents: number[] = [];
   let previousQuotes = 0;
   // Remove only the enclosing quote markers, preserving any > characters inside code.
@@ -74,13 +74,14 @@ function fenceRanges(markdown: string): { start: number; end: number; closed: bo
     if (open) {
       const nested = unquote(line[0], open.quotes);
       const indentation = /^ */.exec(nested.body)![0].length;
-      if (nested.quotes < open.quotes || nested.body.trim() && indentation < open.indent && open.blank) {
+      const content = indentation >= open.indent ? nested.body.slice(open.indent) : nested.body;
+      const inner = unquote(content, open.innerQuotes);
+      if (nested.quotes < open.quotes || inner.quotes < open.innerQuotes || nested.body.trim() && indentation < open.indent && open.blank) {
         // Leaving a quote/list also closes its unfinished fenced block.
         ranges.push({ start: open.start, end: line.index!, closed: true }); open = null;
       } else {
-        const body = indentation >= open.indent ? nested.body.slice(open.indent) : nested.body;
-        open.blank = !nested.body.trim();
-        const closing = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(body);
+        open.blank = !inner.body.trim();
+        const closing = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(inner.body);
         if (closing && closing[1][0] === open.marker[0] && closing[1].length >= open.marker.length && !closing[2].trim()) {
           ranges.push({ start: open.start, end: line.index! + line[0].length, closed: true }); open = null;
         }
@@ -98,9 +99,10 @@ function fenceRanges(markdown: string): { start: number; end: number; closed: bo
     }
     const indent = listIndents.at(-1) ?? 0;
     const body = item ? nested.body.slice(item[0].length) : nested.body.slice(indent);
-    const marker = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(body);
+    const inner = unquote(body);
+    const marker = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(inner.body);
     if (marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
-      open = { start: line.index!, marker: marker[1], quotes: nested.quotes, indent, blank: false };
+      open = { start: line.index!, marker: marker[1], quotes: nested.quotes, indent, innerQuotes: inner.quotes, blank: false };
     }
   }
   if (open) ranges.push({ start: open.start, end: markdown.length, closed: false });

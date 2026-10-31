@@ -2232,6 +2232,13 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX map_node_notes_note ON map_node_notes (note_id)
         """,
     ),
+    (
+        # Live voice mode evolution (voice phase 3): rich vs conversational response mode.
+        1220,
+        """
+        ALTER TABLE voice_settings ADD COLUMN live_mode TEXT NOT NULL DEFAULT 'rich'
+        """,
+    ),
 ]
 
 from assistant.continuity.memory_schema import MIGRATIONS as MEMORY_MIGRATIONS  # noqa: E402

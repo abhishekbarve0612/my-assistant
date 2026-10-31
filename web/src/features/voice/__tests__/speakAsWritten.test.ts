@@ -18,13 +18,13 @@ describe("nextPiece", () => {
     expect(first.speech).toContain("Lock it.");
   });
 
-  it("holds an open code block and describes a closed one", () => {
+  it("holds an open code block and silently skips a closed one", () => {
     const open = "Here it is.\n```java\nlock.lock();";
     const first = nextPiece(open, 0, false);
     expect(first.speech).toBe("Here it is.");
     expect(nextPiece(open, first.next, false)).toEqual({ speech: "", next: first.next });
     const closed = open + "\n```\nThat's all.";
-    expect(nextPiece(closed, first.next, true).speech).toBe("Code shown on screen.\nThat's all.");
+    expect(nextPiece(closed, first.next, true).speech).toBe("That's all.");
   });
 
   it("takes everything finished so far, up to a cap", () => {

@@ -60,7 +60,7 @@ class SpeechConfig:
 
 def speakable(text: str) -> str:
     """A reply as it should sound: no code, markup, links or citation marks."""
-    text = re.sub(r"```.*?```", " (code shown on screen) ", text, flags=re.S)
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # images
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)  # links keep their words

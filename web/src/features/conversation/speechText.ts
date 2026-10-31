@@ -6,7 +6,7 @@ export function speechText(markdown: string): string {
     return tokens.map((value) => {
       const token = value as MarkedToken;
       switch (token.type) {
-        case "code": return "\nCode shown on screen.\n";
+        case "code": return "";
         case "space": case "br": case "hr": return "\n";
         case "html": case "image": case "def": return "";
         case "heading": case "paragraph": case "blockquote": return `${words(token.tokens)}\n`;

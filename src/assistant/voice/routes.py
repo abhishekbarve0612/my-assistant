@@ -43,6 +43,7 @@ class PutVoiceSettings(BaseModel):
     live_idle_seconds: int | None = Field(default=None, ge=10, le=600)
     live_interview_idle_seconds: int | None = Field(default=None, ge=10, le=900)
     live_interrupt: bool | None = None
+    live_mode: Literal["rich", "conversational"] | None = None
 
 
 def _server(request: Request) -> SpeechServer:

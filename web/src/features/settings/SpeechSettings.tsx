@@ -17,7 +17,8 @@ const isPreferences = (value: unknown): value is VoicePreferences => {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<VoicePreferences>;
   return typeof data.enabled === "boolean" && typeof data.auto_read === "boolean" && typeof data.speed === "number" && data.speed >= .5 && data.speed <= 2
-    && (data.voice === null || typeof data.voice === "string") && (data.language === null || typeof data.language === "string");
+    && (data.voice === null || typeof data.voice === "string") && (data.language === null || typeof data.language === "string")
+    && (data.live_mode === undefined || data.live_mode === "rich" || data.live_mode === "conversational");
 };
 const isDraft = (value: unknown): value is VoiceDraft | null => value === null || !!value && typeof value === "object" && "base" in value && "value" in value && isPreferences(value.base) && isPreferences(value.value);
 
@@ -124,6 +125,12 @@ export function SpeechSettings() {
             <legend>Live voice</legend>
             <p className="muted">{local ? "A hands-free conversation: it listens, sends what you say when you pause, and speaks the reply as it is written."
               : "Live voice needs the local speech server (setup step 10), because it writes down what you say on this Mac."}</p>
+            <Field label="Response style" hint="Rich renders full replies with code on screen while speaking prose; conversational is audio-first.">
+              <select value={form.live_mode} onChange={(event) => edit({ live_mode: event.target.value as "rich" | "conversational" })}>
+                <option value="rich">Rich · Code & markdown on screen, prose spoken</option>
+                <option value="conversational">Conversational · Short, audio-first</option>
+              </select>
+            </Field>
             <div className="field-row">
               <Field label="Pause that ends your turn" hint="Interviews wait at least 2.2 seconds."><select value={form.live_pause_ms} onChange={(event) => edit({ live_pause_ms: Number(event.target.value) })}>
                 {!LIVE_PAUSES.includes(form.live_pause_ms) && <option value={form.live_pause_ms}>{seconds(form.live_pause_ms / 1000)} (saved)</option>}

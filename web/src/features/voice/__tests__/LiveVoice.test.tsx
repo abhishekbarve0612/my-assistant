@@ -227,3 +227,17 @@ it("waits out the full pause when the words lead on", async () => {
   quiet(900);
   await waitFor(() => expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(true));
 });
+
+it("sends directly typed or dictated text and speaks the reply", async () => {
+  const user = userEvent.setup();
+  const { requests } = open();
+  await user.click(await screen.findByRole("button", { name: "Start live voice" }));
+  await screen.findByRole("region", { name: "Live voice" });
+  const input = await screen.findByRole("textbox", { name: "Spoken turn text" });
+  await user.type(input, "What is dynamic programming?{Enter}");
+  await waitFor(() => expect(requests.some((r) => r.path.endsWith("/turns"))).toBe(true));
+  expect(requests.find((r) => r.path.endsWith("/turns"))!.body).toMatchObject({
+    text: "What is dynamic programming?",
+    spoken: true,
+  });
+});

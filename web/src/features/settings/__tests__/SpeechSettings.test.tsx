@@ -81,10 +81,11 @@ it("saves live voice timing and interruption with the other voice settings", asy
   await user.selectOptions(await within(section).findByLabelText("Pause that ends your turn"), "2000");
   await user.selectOptions(within(section).getByLabelText("Turn off after quiet"), "60");
   await user.selectOptions(within(section).getByLabelText("In interviews, turn off after"), "120");
+  await user.selectOptions(within(section).getByLabelText("Response style"), "conversational");
   await user.click(within(section).getByLabelText("Interrupt a reply by speaking over it"));
   await user.click(within(section).getByRole("button", { name: "Save voice settings" }));
   await within(section).findByText("Voice settings saved.");
-  expect(server.saved()).toMatchObject({ live_pause_ms: 2000, live_idle_seconds: 60, live_interview_idle_seconds: 120, live_interrupt: false });
+  expect(server.saved()).toMatchObject({ live_pause_ms: 2000, live_idle_seconds: 60, live_interview_idle_seconds: 120, live_interrupt: false, live_mode: "conversational" });
 });
 it("explains that live voice needs the local speech server", async () => {
   setup(false);

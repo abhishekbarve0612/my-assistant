@@ -34,7 +34,7 @@ def test_replies_are_read_without_code_markup_or_links():
         "## Mutex\n\nA **mutex** is a [lock](https://x.y) [1].\n\n"
         "```java\nlock.lock();\n```\n- one\n- `two`"
     )
-    assert speakable(text) == "Mutex\n\nA mutex is a lock .\n\n (code shown on screen) \none\ntwo"
+    assert speakable(text) == "Mutex\n\nA mutex is a lock .\none\ntwo"
 
 
 @pytest.mark.asyncio

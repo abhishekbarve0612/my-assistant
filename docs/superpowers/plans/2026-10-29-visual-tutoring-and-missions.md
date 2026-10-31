@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** owner approved implementation, 29 October 2026. Depends on A2–A4 in the adaptive-learning plan. No paid evaluations are authorized.
+**Status (31 October 2026):** owner-approved implementation is saved on `codex/companion-evolution`; new capabilities remain default-off. B1 board persistence, B2 native drawing/text controls, B3 three reviewed authored missions and B4 native mission controls are implemented. B5 synthetic restart/exposure/no-call and backup flows pass. The browser completed all three mission families, sampled required widths and measured local stepping on a maximum-size scene. Every theme/device combination and live teaching cost/usefulness remain uncertified.
+
+The [delivery evidence](../../release/2026-10-31-companion-delivery-evidence.md) and [correction report](../../release/2026-10-31-companion-fix-wave.md) govern current completion claims. Historical checklist steps that combine implementation with an unperformed acceptance check remain unchecked; they must not be read as a claim that the implemented files are still proposals.
 
 **Goal:** Add resumable step-by-step drawing and three learning missions whose interactions are rendered and evaluated locally where possible.
 
@@ -43,7 +45,7 @@ Store board ID, owner/workspace/thread/topic, immutable private scene, current s
 
 - [ ] Write tests for bounds, NaN/infinity, duplicate IDs, nonexistent edge endpoints, script-looking labels, private future-step omission, cross-owner thread links, restart exposure, receipt replay, stale edits and workspace cascade.
 - [ ] Run `uv run pytest -q tests/test_teaching_boards.py` and confirm missing implementation fails.
-- [ ] Implement strict validation, owner/thread guards, public projections, revision-aware mutations and atomic exposure events. No provider dependency. Reuse label/figure concepts from notes without importing arbitrary source SVG into application markup.
+- [x] Implement strict validation, owner/thread guards, public projections, revision-aware mutations and atomic exposure events. No provider dependency. Reuse label/figure concepts from notes without importing arbitrary source SVG into application markup.
 - [ ] Run focused tests and `tests/test_data_lifecycle.py`, including export/restore and temporary deleted-support data.
 - [ ] Review and commit the board service.
 
@@ -55,7 +57,7 @@ Store board ID, owner/workspace/thread/topic, immutable private scene, current s
 
 - [ ] Use applicable UI skills and write failing tests for next/back/restart, keyboard node labeling and connecting, text-equivalent task completion, failed save retaining draft, stale responses, no-call replay, view changes preserving composer, and reducing motion.
 - [ ] Run the focused Vitest file and confirm intended failures.
-- [ ] Implement native SVG from validated data, explicit step controls, label/connection controls, an equivalent ordered description and save status. Debounce may batch cosmetic draft changes locally, but any reveal used for assessment is persisted before showing protected content. Do not send pen strokes or screenshots to a model. No freehand/vision claim is made for this release.
+- [x] Implement native SVG from validated data, explicit step controls, label/connection controls, an equivalent ordered description and save status. Debounce may batch cosmetic draft changes locally, but any reveal used for assessment is persisted before showing protected content. Do not send pen strokes or screenshots to a model. No freehand/vision claim is made for this release.
 - [ ] Capture real backend fixtures; run typecheck, focused UI/API parity tests and `tests/test_teaching_boards.py`. Browser-check 360/768/1440 widths, keyboard and two themes with opposite modes; run token checks for all themes.
 - [ ] Commit board integration and evidence of local stepping cost (zero dispatched model calls).
 
@@ -69,7 +71,7 @@ Initial catalog IDs: `service-investigation`, `design-under-constraints`, `chall
 
 - [ ] Write tests covering every authored branch, private future branches absent from API payloads, wrong/current checkpoint submission, another run's answer rejection, replay, pause/resume, restart with known answer, unsupported conclusions, and immutable catalog version.
 - [ ] Run `uv run pytest -q tests/test_learning_missions.py` and confirm intended failures.
-- [ ] Implement deterministic transitions and reviewed content; delegate checkpoint answers to A3. Reuse actual computed lab results for arithmetic claims. Freeform/model judgments remain rubric observations, never execution_checked. Completion records the traversed path, linked attempts and selected next step, not a global mastery score.
+- [x] Implement deterministic transitions and reviewed content; delegate checkpoint answers to A3. Reuse actual computed lab results for arithmetic claims. Freeform/model judgments remain rubric observations, never execution_checked. Completion records the traversed path, linked attempts and selected next step, not a global mastery score.
 - [ ] Run focused tests plus `tests/test_labs.py tests/test_learning_activity_evidence.py tests/test_data_lifecycle.py`. Add one test for delayed repeat of an exposed variant remaining assisted/known rather than independent.
 - [ ] Independent content/code review, then commit mission engine and reviewed initial catalog.
 
@@ -90,6 +92,6 @@ Initial catalog IDs: `service-investigation`, `design-under-constraints`, `chall
 
 - [ ] Test topic → board → prediction → mission → attempt summary → restart, including stale callback and already-revealed variant. Assert scene stepping and deterministic choices produce zero model dispatches.
 - [ ] Run focused then full backend/UI/build checks as listed in plan A7; re-run backup drill only after new schema/export changes are complete. Review generated contract fixture changes.
-- [ ] Measure browser interaction locally on representative 12-node scenes; record environment and results. For any owner-approved capped live scene/explanation sample, record dispatch count, latency, actual/held cost and human usefulness separately. Do not extrapolate a monthly bill from an unmeasured token estimate.
+- [x] Measure browser interaction locally on representative 12-node scenes; record environment and results. For any owner-approved capped live scene/explanation sample, record dispatch count, latency, actual/held cost and human usefulness separately. Do not extrapolate a monthly bill from an unmeasured token estimate.
 - [ ] Independent implementation review and owner acceptance; keep live teaching-quality gate open if no capped live sample exists. Enable capabilities only after mechanical/browser gates pass and report limitations plainly.
 - [ ] Commit evidence and actual release notes. C can follow without a handwriting or continuous multimodal feature dependency.

@@ -1,0 +1,178 @@
+[
+  {
+    "theme": "Desk",
+    "mode": "Light",
+    "background": "rgb(255, 254, 250)",
+    "font": "20px",
+    "foreground": "rgb(39, 49, 38)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 13.39
+  },
+  {
+    "theme": "Desk",
+    "mode": "Dark",
+    "background": "rgb(32, 39, 30)",
+    "font": "20px",
+    "foreground": "rgb(237, 241, 231)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 13.38
+  },
+  {
+    "theme": "Vellum",
+    "mode": "Light",
+    "background": "rgb(252, 250, 246)",
+    "font": "20px",
+    "foreground": "rgb(18, 27, 39)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 16.62
+  },
+  {
+    "theme": "Vellum",
+    "mode": "Dark",
+    "background": "rgb(22, 29, 40)",
+    "font": "20px",
+    "foreground": "rgb(237, 233, 225)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 13.98
+  },
+  {
+    "theme": "Cobalt",
+    "mode": "Light",
+    "background": "rgb(252, 253, 254)",
+    "font": "20px",
+    "foreground": "rgb(25, 32, 41)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 16.11
+  },
+  {
+    "theme": "Cobalt",
+    "mode": "Dark",
+    "background": "rgb(20, 25, 32)",
+    "font": "20px",
+    "foreground": "rgb(235, 239, 242)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 15.27
+  },
+  {
+    "theme": "Brutal",
+    "mode": "Light",
+    "background": "rgb(252, 250, 246)",
+    "font": "20px",
+    "foreground": "rgb(17, 12, 9)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 18.65
+  },
+  {
+    "theme": "Brutal",
+    "mode": "Dark",
+    "background": "rgb(21, 17, 13)",
+    "font": "20px",
+    "foreground": "rgb(241, 239, 230)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 16.31
+  },
+  {
+    "theme": "Grid",
+    "mode": "Light",
+    "background": "rgb(251, 252, 254)",
+    "font": "20px",
+    "foreground": "rgb(14, 18, 22)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 18.32
+  },
+  {
+    "theme": "Grid",
+    "mode": "Dark",
+    "background": "rgb(17, 19, 21)",
+    "font": "20px",
+    "foreground": "rgb(236, 239, 241)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 16.12
+  },
+  {
+    "theme": "Studio",
+    "mode": "Light",
+    "background": "rgb(252, 252, 249)",
+    "font": "20px",
+    "foreground": "rgb(24, 22, 17)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 17.59
+  },
+  {
+    "theme": "Studio",
+    "mode": "Dark",
+    "background": "rgb(21, 20, 16)",
+    "font": "20px",
+    "foreground": "rgb(238, 237, 232)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 15.72
+  },
+  {
+    "theme": "Atelier",
+    "mode": "Light",
+    "background": "rgb(253, 249, 242)",
+    "font": "20px",
+    "foreground": "rgb(37, 26, 21)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 16.17
+  },
+  {
+    "theme": "Atelier",
+    "mode": "Dark",
+    "background": "rgb(25, 20, 15)",
+    "font": "20px",
+    "foreground": "rgb(236, 231, 221)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 14.84
+  },
+  {
+    "theme": "Garden",
+    "mode": "Light",
+    "background": "rgb(251, 250, 243)",
+    "font": "20px",
+    "foreground": "rgb(22, 35, 22)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 15.61
+  },
+  {
+    "theme": "Garden",
+    "mode": "Dark",
+    "background": "rgb(15, 25, 17)",
+    "font": "20px",
+    "foreground": "rgb(237, 236, 224)",
+    "nodes": 12,
+    "pageWidth": 360,
+    "viewport": 360,
+    "label_contrast_ratio": 15.14
+  }
+]

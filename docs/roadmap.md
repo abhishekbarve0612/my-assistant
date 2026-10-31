@@ -4,17 +4,17 @@ Date: 2026-10-22. Status: revision 2, after the owner's independent review (revi
 
 The user accepted the ten capabilities discussed in the brainstorm. This roadmap retains all ten and the later candidates. Deferring a capability means preserving its data/interface needs now and evaluating its deeper implementation at the assigned version; it does not mean removing it.
 
-## Companion evolution — 29 October 2026 planning update
+## Companion evolution — 31 October 2026 implementation update
 
-The owner accepted seven further directions: bounded stuck help, varied activities, personal teaching overlays, consequential learning missions, gradually reduced assistance, habit/communication practice, and inspectable memory. The [proposed design](superpowers/specs/2026-10-29-learning-companion-evolution-design.md) reconciles these with the implementation already described in recent release evidence. **Scope is accepted; the detailed package awaits owner review. This is not a new release claim.**
+The owner accepted seven further directions: bounded stuck help, varied activities, personal teaching overlays, consequential learning missions, gradually reduced assistance, habit/communication practice, and inspectable memory. The [approved design](superpowers/specs/2026-10-29-learning-companion-evolution-design.md) governs their implementation on `codex/companion-evolution`. The mechanical foundation and native interfaces are implemented; the independent correction review is accepted, while live quality and exhaustive browser acceptance remain open. All three new capability flags remain default-off.
 
-Candidate delivery sequence:
+Implemented workstreams, with separate acceptance gates:
 
 1. [Adaptive learning and personal notes](superpowers/plans/2026-10-29-adaptive-learning-and-notes.md): synthetic baseline, evidence/correction foundations, activities, stuck help, assistance suggestions and exact-revision overlays.
 2. [Drawing and missions](superpowers/plans/2026-10-29-visual-tutoring-and-missions.md): structured teaching boards and three checked mission families, with local interaction and resumable work.
 3. [Memory and personal coaching](superpowers/plans/2026-10-29-memory-and-personal-coaching.md): richer memory provenance, cue-based habit experiments and communication rehearsals isolated from real personal actions. Memory correctness fixes may ship with the foundation work.
 
-The [independent planning review](review/2026-10-29-learning-companion-evolution-review.md) records required corrections and their disposition. Existing V1–V5 history below remains intact. Provider evaluations still require an explicit numeric USD cap; the owner's available Codex usage is not that cap. Live quality claims remain separate from demo/mechanical checks.
+The [independent planning review](review/2026-10-29-learning-companion-evolution-review.md) records design corrections. The [mechanical evidence](release/2026-10-30-companion-mechanical-evidence.md), [whole-branch implementation review](review/2026-10-30-companion-whole-branch-review.md) and [delivery decisions](release/2026-10-30-companion-delivery-rulings.md) distinguish implementation from acceptance. Existing V1–V5 history below remains intact. Provider evaluations still require an explicit numeric USD cap; the owner's available Codex usage is not that cap. Live quality claims remain separate from demo/mechanical checks.
 
 ## Changes in revision 2
 

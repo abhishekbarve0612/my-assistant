@@ -16,3 +16,17 @@ The owner approved the seven directions and implementation. These decisions pres
 12. No live provider evaluation was run without a separately authorized numeric budget. Mechanical tests use synthetic data, deterministic paths and scripted model responses. Cost: teaching usefulness, coaching quality, real latency and actual live cost remain unassessed.
 
 The fake browser API uses recorded real-backend shapes. Its mission explorer provides one recorded path and explicitly refuses uncaptured alternatives; the real backend's authored branches are covered separately. The production/demo backend is the authoritative source for rehearsal limits, exposure and deletion behavior.
+
+
+## Additional rulings — 31 October 2026
+
+13. The final fix helper hit an account usage limit before editing. The coordinator completed the single correction wave inline and retained independent scoped re-review. Cost: implementation did not get a separate implementer context, but independent verification/review was preserved.
+14. Ordinary tutor prose during an open activity is treated as possible exposure rather than semantically guessing whether it disclosed the answer. Cost: an unrelated tutor reply can conservatively remove independent credit; actual work is still saved.
+15. Only narrow reviewed topic-title mappings attach global starters to a lesson. Cost: broader or differently named topics get optional standalone practice until relevance is reviewed, rather than receiving unsupported topic progress.
+16. Small-phone drawings retain readable labels through local panning and a text equivalent instead of shrinking the whole scene. Cost: larger scenes require local scrolling.
+17. Browser evidence is reported as observed samples rather than all-theme/all-mission/maximum-scene certification. Cost: reduced-motion emulation, physical voice ownership and all combinations remain explicit acceptance work; measured 12-node samples are separately recorded in the browser follow-up, and flags stay opt-in.
+18. The correction reviewer noted minor regression-title naming polish. It is deferred after the accepted correction wave to avoid unreviewed churn. Cost: a few test names still describe their former failure, while their assertions verify the corrected behavior.
+
+The route and component-key corrections discovered in browser testing were included in the same correction wave before its single re-review verdict. The reviewer accepted the final runtime source at `f87215c`.
+
+19. Browser continuation found duplicate mission child activity display after midpoint reload. The mission now owns that display, with a restored-state/advance regression. Cost: mission-linked attempts are read within their mission rather than repeated as standalone activity controls. This is a later browser acceptance follow-up to the accepted correction scope.

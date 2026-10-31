@@ -32,3 +32,10 @@ Measured keyboard action → saved step visible in the accessibility tree:
 These six samples include browser-driver input and accessibility observation overhead. They are a local end-to-end observation, not frame timing, p95/p99, a live model latency baseline or a guaranteed threshold.
 
 Afterward, the disposable database contained **1 board, 6 board events, 0 jobs, 0 model calls and 0 budget reservations**. Viewport overrides were reset. No arbitrary mission generation, freehand/vision grading, external communication, owner data or paid provider was used.
+
+
+## Theme samples and follow-up review
+
+At 360×900, the maximum scene was sampled through the actual Appearance controls in all eight presets (Desk, Vellum, Cobalt, Brutal, Grid, Studio, Atelier, Garden), in both Light and Dark. All 16 computed-style samples retained twelve nodes, a 20px label font and document width equal to the 360px viewport. Opaque SVG label/rectangle colors have a minimum contrast ratio of **13.38:1**, calculated with standard sRGB relative luminance. [Raw observed samples](2026-10-31-companion-theme-samples.json). This checks the drawing's styles and overflow; it does not certify every other control or physical device. The fresh maximum-scene tab returned zero console errors; the temporary viewport override was reset. [Garden dark phone sample](screens/companion-360-garden-dark.png).
+
+The independent [targeted follow-up review](../review/2026-10-31-companion-browser-followup-review.md) accepted the child-activity display guard at `c52be13`, with no findings. It also independently confirmed the Python formatting edit is AST-identical. The original accepted correction verdict remains unchanged.

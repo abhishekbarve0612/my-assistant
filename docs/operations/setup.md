@@ -434,3 +434,22 @@ fine, and nothing has to compile or run.
 - In live mode, one chat message should show a cost in `GET /api/v1/usage/costs`, or $0 for a
   local model.
 - On the phone, Settings > Phone notifications > *Send a test*.
+
+
+## Optional companion learning and coaching
+
+The companion implementation on `codex/companion-evolution` adds optional practice inside a conversation, exact-version note marks/skim, structured drawings and three authored missions, memory basis explanations, small habit experiments and fictional communication rehearsal. See the [delivery evidence](../release/2026-10-31-companion-delivery-evidence.md) for verification and remaining acceptance checks.
+
+After deliberately choosing to try it, set the desired flags in your own `.env` and restart the backend:
+
+```sh
+ASSISTANT_COMPANION_LEARNING_ENABLED=true
+ASSISTANT_COMPANION_VISUAL_ENABLED=true
+ASSISTANT_COMPANION_PERSONAL_ENABLED=true
+```
+
+Each flag defaults false. Visual requires learning; personal coaching can be enabled independently. Turning a flag off hides its controls and disables its new routes/tools while retaining saved work. Memory correction/privacy repairs apply in either state. The flags do not authorize provider charges or change your model settings or spending caps.
+
+In a study conversation, open **Practice & learning help**. Starters, saved drawing steps and fictional mission choices work without AI generation. Topic-based generation/review uses the configured worker and budgets, with self-review when no checked feedback is available. Ordinary tutor help may make an answer's independence uncertain; that is reflected conservatively in evidence.
+
+In Library, open a note version and its companion panel for exact-version marks and skim. In Me, use **Small habit experiments** or **Practice a conversation**. A habit is a proposal until accepted; reminders are an additional explicit choice. Rehearsal uses Talk's normal composer, labels the simulation, and offers immediate finish/end plus a separate optional AI-feedback request. Rehearsal dialogue does not become an ordinary personal memory or real-world commitment.

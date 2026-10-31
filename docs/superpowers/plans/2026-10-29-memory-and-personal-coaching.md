@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** owner approved implementation, 29 October 2026. Unchecked tasks remain outstanding. No paid calls are authorized.
+**Status (31 October 2026):** owner-approved implementation is saved on `codex/companion-evolution`; new capabilities remain default-off. C1 memory correctness, C2 habit experiments, C3 bounded rehearsals with explicit quote-grounded feedback and C4 Me/Talk controls are implemented. C5 synthetic privacy/restart/backup and whole-app regression checks pass. Real-browser habit stop and rehearsal finish/cancel were checked. Human coaching evaluation and owner default enablement remain open.
+
+The [delivery evidence](../../release/2026-10-31-companion-delivery-evidence.md) and [correction report](../../release/2026-10-31-companion-fix-wave.md) govern current completion claims. Historical checklist steps that combine implementation with an unperformed acceptance check remain unchecked; they must not be read as a claim that the implemented files are still proposals.
 
 **Goal:** Make the assistant's memory explainable and correctable, then add chosen habit experiments and useful communication rehearsals in Me.
 
@@ -47,9 +49,9 @@ Duplicate identity is `(owner, workspace-or-global, personal, kind, normalized_t
 - [ ] Write tests for personal/learning same text, two workspaces/global scope, accepted supporting refs, owner-edited proposal text, richer evidence proposal, stale confirmation, retries, memory-disabled behavior, expired hypothesis, inaccessible supporting refs, and legacy migration.
 - [ ] Write a next-turn test with parent → derived child → cached summary: edit parent, then assert obsolete child/summary text is absent and stale running summary cannot publish. Forget should additionally remove derived active text/refs and scrub receipts that could restore it.
 - [ ] Run `uv run pytest -q tests/test_memory_basis.py tests/test_memory_correction_context.py` and confirm intended failures.
-- [ ] Implement metadata, dedup and acceptance. Invalidation traverses registered provenance plus summaries/bookmarks that selected the record; clear/tombstone stale derived text before returning from correction. If a cache lacks record-level dependency IDs, invalidate that workspace/personal summary conservatively. Preserve edited parent text; descendants require regeneration or explicit reconfirmation and never retain old prompt text.
+- [x] Implement metadata, dedup and acceptance. Invalidation traverses registered provenance plus summaries/bookmarks that selected the record; clear/tombstone stale derived text before returning from correction. If a cache lacks record-level dependency IDs, invalidate that workspace/personal summary conservatively. Preserve edited parent text; descendants require regeneration or explicit reconfirmation and never retain old prompt text.
 - [ ] Run focused tests plus existing continuity, personal-scope and lifecycle tests. Confirm correction/forget behavior through the API and actual ContextPacker, not just database state.
-- [ ] Commit this foundation. If A1 reproduced this failure earlier, ship C1 before A6 and mark this task complete with its evidence.
+- [x] Commit this foundation. If A1 reproduced this failure earlier, ship C1 before A6 and mark this task complete with its evidence.
 
 ### Task 2: C2. Cue-based habit experiments and check-ins
 
@@ -61,7 +63,7 @@ API: `POST/GET /me/habits`, `GET /me/habits/{id}`, `POST /me/habits/{id}/decisio
 
 - [ ] Write tests for non-personal goal rejection, active-vs-proposed separation, acceptance replay, changed-base conflict, done/smaller/skipped/blocked, pause/resume/drop, no overdue debt, owner timezone change, no implicit reminder, and deletion/export/restore.
 - [ ] Run `uv run pytest -q tests/test_habit_experiments.py` and confirm expected failures.
-- [ ] Implement deterministic experiment/check-in lifecycle, optional links to an existing practice/action, smaller version and explicit reminder requests. If a habit has an owner-requested reminder, associate it by provenance so pause/drop suppresses that reminder until resumed; do not pause unrelated routine reminders. Resume does not create a burst of missed reminders.
+- [x] Implement deterministic experiment/check-in lifecycle, optional links to an existing practice/action, smaller version and explicit reminder requests. If a habit has an owner-requested reminder, associate it by provenance so pause/drop suppresses that reminder until resumed; do not pause unrelated routine reminders. Resume does not create a burst of missed reminders.
 - [ ] Integrate existing stop/pain/illness behavior and personal-only context, and test an unrelated learning turn receives none of this text. All check-ins remain self-report.
 - [ ] Run focused tests plus `tests/test_mentor.py tests/test_personal_space.py tests/test_data_lifecycle.py`, then review and commit.
 
@@ -75,7 +77,7 @@ API: `POST/GET /me/rehearsals`, `GET /me/rehearsals/{id}`, `POST /me/rehearsals/
 
 - [ ] Write tests for cross-owner threads, duplicate reply, stream cancellation, stale revision while another turn runs, provider/budget refusal preserving text, six-turn boundary, explicit continuation, stop/care behavior, quote-grounded debrief, and no external send. Add generic ConversationService.start bypass, requested-role override, finish/start race and restart recovery tests.
 - [ ] Run `uv run pytest -q tests/test_communication_rehearsals.py` and confirm missing behavior fails.
-- [ ] Implement roleplay scenario and intensity constraints within the mentor conversation path; do not add an uncontrolled model loop. Enforce a rehearsal-only tool allowlist at both advertisement and dispatch; forced reminder/suggestion acceptance/profile/memory/reflection tool calls are rejected. Label transcript/summary data simulation and exclude it from normal memory extraction and ordinary conversation retrieval, including fallback summaries; explicit rehearsal retrieval remains available. Verify fictional "remind me tomorrow" creates no reminder or memory. Debrief has actual quote, observed behavior, optional alternative and optional experiment. No trait diagnosis, readiness percentage or predicted real counterpart behavior. Listening mode does not force a plan. Demo supplies clearly authored counterpart lines and unavailable model feedback, not fake evaluations.
+- [x] Implement roleplay scenario and intensity constraints within the mentor conversation path; do not add an uncontrolled model loop. Enforce a rehearsal-only tool allowlist at both advertisement and dispatch; forced reminder/suggestion acceptance/profile/memory/reflection tool calls are rejected. Label transcript/summary data simulation and exclude it from normal memory extraction and ordinary conversation retrieval, including fallback summaries; explicit rehearsal retrieval remains available. Verify fictional "remind me tomorrow" creates no reminder or memory. Debrief has actual quote, observed behavior, optional alternative and optional experiment. No trait diagnosis, readiness percentage or predicted real counterpart behavior. Listening mode does not force a plan. Demo supplies clearly authored counterpart lines and unavailable model feedback, not fake evaluations.
 - [ ] Run focused conversation/mentor/lifecycle tests and scripted scope/tool checks; verify stop doesn't require waiting for paid feedback or finishing the exercise, ordinary chat cannot bypass segment limits, and a later mentor search cannot treat fictional transcript statements as facts.
 - [ ] Review and commit rehearsal backend.
 
@@ -87,7 +89,7 @@ API: `POST/GET /me/rehearsals`, `GET /me/rehearsals/{id}`, `POST /me/rehearsals/
 
 - [ ] Use applicable UI skills; write tests for missing legacy provenance, inaccessible refs, richer-evidence confirmation, correction conflict, memory disabled, unsaved habit draft recovery, pause/drop feedback, failed reminder request, rehearsal stop/cancel and hidden personal data on learning pages.
 - [ ] Run focused Vitest tests and confirm intended failures.
-- [ ] Implement disclosures and controls using existing form/draft primitives. Distinguish assistant interpretation, observed attempt and user statement in plain language. Preserve current selected conversation and voice ownership; a rehearsal's ongoing turn uses the established composer/stream. No reminders or check-ins inferred merely from viewing a page.
+- [x] Implement disclosures and controls using existing form/draft primitives. Distinguish assistant interpretation, observed attempt and user statement in plain language. Preserve current selected conversation and voice ownership; a rehearsal's ongoing turn uses the established composer/stream. No reminders or check-ins inferred merely from viewing a page.
 - [ ] Export real-backend fixtures, test fake parity, typecheck, and browser-check 360/768/1440 widths, keyboard focus return, themes and reload during pending reply.
 - [ ] Commit UI and contract evidence.
 

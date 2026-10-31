@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** approved by the owner ("start working on it then"), 29 October 2026. Implementation in progress; unchecked steps remain outstanding. No paid calls are authorized.
+**Status (31 October 2026):** owner-approved implementation is saved on `codex/companion-evolution`; new capabilities remain default-off. A1 baseline and A2–A5 backend foundations are implemented. A6 native controls and recorded contracts are implemented, with focused recovery tests and browser samples at 360/768/1440. A7 synthetic whole-loop tests and the full regression suite pass. Human teaching assessment, exhaustive browser combinations and owner enablement remain separate acceptance gates.
+
+The [delivery evidence](../../release/2026-10-31-companion-delivery-evidence.md) and [correction report](../../release/2026-10-31-companion-fix-wave.md) govern current completion claims. Historical checklist steps that combine implementation with an unperformed acceptance check remain unchecked; they must not be read as a claim that the implemented files are still proposals.
 
 **Goal:** Make stuck help, varied activities, reduced assistance, and personalized reading one resumable learning experience with honest evidence.
 
@@ -62,7 +64,7 @@ Every feature uses its existing app service composition pattern. No parallel dat
 
 - [ ] Write tests `test_hint_and_solution_exposure_never_count_as_independent`, `test_reveal_then_new_run_next_day_keeps_exposure`, `test_legacy_right_check_is_unknown`, `test_disputed_and_self_graded_reviews_do_not_promote`, `test_retry_has_one_attempt`, `test_two_owners_cannot_attach_each_others_topics`, and `test_delayed_requires_separate_attempt_after_24_hours`.
 - [ ] Run `uv run pytest -q tests/test_learning_activity_evidence.py` and confirm missing-service failures.
-- [ ] Implement persistence, strict scope/reference validation, public serialization that omits evaluator data, internal assessment assignment and derived summaries. Require reviewed family/variant metadata for a different-task claim. New unsupported evidence stays unknown. Preserve owner topic status; update computed map strength logic so legacy right checks/partial or hinted recall cannot imply independent ability. Add the design's three default-false capability settings and authenticated capability-read contract; reject visual-enabled/learning-disabled configuration. Existing memory correctness fixes are never gated.
+- [x] Implement persistence, strict scope/reference validation, public serialization that omits evaluator data, internal assessment assignment and derived summaries. Require reviewed family/variant metadata for a different-task claim. New unsupported evidence stays unknown. Preserve owner topic status; update computed map strength logic so legacy right checks/partial or hinted recall cannot imply independent ability. Add the design's three default-false capability settings and authenticated capability-read contract; reject visual-enabled/learning-disabled configuration. Existing memory correctness fixes are never gated.
 - [ ] Run the focused suite plus `uv run pytest -q tests/test_maps.py tests/test_data_lifecycle.py`. Include migration of a populated old DB, export/restore, source deletion and workspace cascade in the new test file. Confirm no deadlock/nested transactions.
 - [ ] Review and commit this independently useful evidence foundation.
 
@@ -76,8 +78,8 @@ Every feature uses its existing app service composition pattern. No parallel dat
 
 - [ ] Write tests for valid fixture grading, malformed order keys, ambiguous choices, answer leakage in public payloads, fake citations, unsupported factual keys, invalid diagrams, no-model fallback, replayed hint/submit, and no model dispatch on GET.
 - [ ] Run `uv run pytest -q tests/test_learning_activities.py` and confirm intended failures.
-- [ ] Implement the eight typed activities, reviewed fixtures in software/general-concept/work-communication subjects, one generation repair attempt, model-rubric validation quoting the actual answer, and explicit pending/unavailable feedback. A generated numeric/choice/order key is not deterministic proof until checked against an authored validator; otherwise use model-rubric assessment. Empty model configuration offers reviewed fixtures or teach-back self-review without inventing grades.
-- [ ] Register routes/jobs and run `uv run pytest -q tests/test_learning_activities.py tests/test_exercises.py tests/test_role_tools.py tests/test_features.py`.
+- [x] Implement the eight typed activities, reviewed fixtures in software/general-concept/work-communication subjects, one generation repair attempt, model-rubric validation quoting the actual answer, and explicit pending/unavailable feedback. A generated numeric/choice/order key is not deterministic proof until checked against an authored validator; otherwise use model-rubric assessment. Empty model configuration offers reviewed fixtures or teach-back self-review without inventing grades.
+- [x] Register routes/jobs and run `uv run pytest -q tests/test_learning_activities.py tests/test_exercises.py tests/test_role_tools.py tests/test_features.py`.
 - [ ] Commit the reviewed activity service/API; leave UI capability off until A6 passes.
 
 ### Task 4: A4. Bounded stuck help and linked Learn checks
@@ -91,7 +93,7 @@ Extend `LearnService.finish_step` with keyword-only `activity_run_id: str | None
 - [ ] Write tests for unknown reason, owner correction, cross-thread mismatch, two unsuccessful interventions, preserving return point, pause, absent prerequisite topic, hint-aware check, duplicate step call, result pending, wrong-session attempt, reused attempt, and stale checkpoint callback.
 - [ ] Write selector tests for guided success offering a reviewed independent variant, wrong/partial offering help, independent success suggesting a later revisit, missing reviewed variant remaining unverified, and owner override/no forced quiz; run `uv run pytest -q tests/test_assistance_planner.py` before implementation.
 - [ ] Run `uv run pytest -q tests/test_stuck_help.py tests/test_maps.py` and confirm intended failures.
-- [ ] Implement bounded episodes and AssistancePlanner; choose one small question/action and keep explanation failure attributed to the intervention rather than user personality. Add `practice` actions `start_stuck`, `stuck_intervention`, `stuck_outcome`, `request_activity`, `activity_state`, `activity_action` to existing grouped dispatch with role checks. `diagram` becomes an explicit unavailable choice until B is enabled, with new-example fallback. Display the suggested next help level and reason in A6 without automatically switching the activity.
+- [x] Implement bounded episodes and AssistancePlanner; choose one small question/action and keep explanation failure attributed to the intervention rather than user personality. Add `practice` actions `start_stuck`, `stuck_intervention`, `stuck_outcome`, `request_activity`, `activity_state`, `activity_action` to existing grouped dispatch with role checks. `diagram` becomes an explicit unavailable choice until B is enabled, with new-example fallback. Display the suggested next help level and reason in A6 without automatically switching the activity.
 - [ ] Re-run focused tests plus scope/tool tests. Explicitly test that interviewer/mentor cannot enter learning activity tools by passing a grouped action not advertised to them.
 - [ ] Commit the stuck/Learn integration.
 
@@ -105,7 +107,7 @@ APIs: `GET /notes/{id}/learning-overlays?revision_id=...`, `POST` same path for 
 
 - [ ] Write tests for two revisions with reordered sections, two appended additions with unique anchor namespaces, manual HTML edits, incomplete manifests, missing structured build, ambiguous anchors, cross-workspace refs, no-call skim toggles, deleted supporting attempt/source, overlay accept replay, note trash and export/restore.
 - [ ] Run `uv run pytest -q tests/test_note_learning_overlays.py` and confirm intended failures.
-- [ ] Implement exact revision/build addressing, checked anchors or whole-revision fallback, proposed/accepted/dismissed/unavailable states, provenance invalidation and optional native skim data. Do not change owner-authored note HTML or sandbox permissions. Skim answer exposure must be recorded before it can later count toward the same checked activity.
+- [x] Implement exact revision/build addressing, checked anchors or whole-revision fallback, proposed/accepted/dismissed/unavailable states, provenance invalidation and optional native skim data. Do not change owner-authored note HTML or sandbox permissions. Skim answer exposure must be recorded before it can later count toward the same checked activity.
 - [ ] Run focused tests plus `tests/test_notes_engine.py tests/test_notes_forms.py tests/test_note_review.py tests/test_data_lifecycle.py`.
 - [ ] Commit backend note overlays and skim data.
 
@@ -117,7 +119,7 @@ APIs: `GET /notes/{id}/learning-overlays?revision_id=...`, `POST` same path for 
 
 - [ ] Use applicable design/UI skills before creation; keep existing themes, layout and composer. Write tests for keyboard order/diagram operations, hint/reveal exposure, pending feedback, failed save retaining input, stale-thread replies, conflict reload, no forced activity in Answer mode, skim without another call, and exact earlier revision overlays.
 - [ ] Run focused Vitest files and confirm missing behavior fails.
-- [ ] Implement all activity renderers, typed fallback controls, stuck selection/outcome, note skim/overlay acceptance and explicit unavailable/capped notices. Expand from the current UI; do not add a new top-level product shell. Export contract fixtures using a temporary backend and scripted model only.
+- [x] Implement all activity renderers, typed fallback controls, stuck selection/outcome, note skim/overlay acceptance and explicit unavailable/capped notices. Expand from the current UI; do not add a new top-level product shell. Export contract fixtures using a temporary backend and scripted model only.
 - [ ] Run `npm --prefix web run typecheck` and `npm --prefix web test -- --run` with the new files; verify real browser 360/768/1440 widths, keyboard, dark/light and reduced motion. Retain existing iframe sandbox="".
 - [ ] Commit and document browser evidence; absent browser verification remains outstanding rather than silently passed.
 
@@ -127,7 +129,7 @@ APIs: `GET /notes/{id}/learning-overlays?revision_id=...`, `POST` same path for 
 
 **Produces:** a demonstrable stuck → activity → feedback → overlay → return sequence, and separate reports for mechanical correctness and human judgments.
 
-- [ ] Write an end-to-end API test asserting one persisted answer, correct help classification, cited feedback, exact-revision overlay and next-session summary; include budget refusal, source deletion while a job runs and no-model recovery. Explicitly cover guided success → offered fresh reviewed variant → owner override or independent attempt → later revisit, so reduced assistance delivers behavior beyond evidence labels.
+- [x] Write an end-to-end API test asserting one persisted answer, correct help classification, cited feedback, exact-revision overlay and next-session summary; include budget refusal, source deletion while a job runs and no-model recovery. Explicitly cover guided success → offered fresh reviewed variant → owner override or independent attempt → later revisit, so reduced assistance delivers behavior beyond evidence labels.
 - [ ] Run it, implement any integration fixes, and re-run `uv run pytest -q`, `uv run ruff check src tests evals scripts`, `npm --prefix web run typecheck`, `npm --prefix web test -- --run`, `npm --prefix web run build`, and `uv run python scripts/backup-drill.py`.
 - [ ] Run the frozen synthetic demo evaluation and browser flow. Report failures/skips separately; update baseline comparison without changing frozen inputs to make results look better.
 - [ ] Only after a numeric provider budget is explicitly authorized, run a bounded live sample through the existing runner; review explanation usefulness, actual answers, leaked solutions, grading and actual charged/held amounts. A human must assess teaching quality; no live run means that gate stays open.

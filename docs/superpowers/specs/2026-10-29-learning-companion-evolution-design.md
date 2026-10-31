@@ -1,6 +1,6 @@
 # Learning companion evolution
 
-Date: 29 October 2026. Status: **owner approved implementation; work in progress**. The owner approved this package with "start working on it then". Paid evaluation still requires a separate numeric cap.
+Date: 29 October 2026. Status: **owner-approved implementation delivered opt-in; live quality and final acceptance gates remain open**. The owner approved this package with "start working on it then". Paid evaluation still requires a separate numeric cap.
 
 ## 1. Intent and authorization
 
@@ -146,7 +146,7 @@ No provider calls on reads, rendering, refresh, scene stepping, or deterministic
 
 ## 10. Delivery and acceptance
 
-Candidate implementation plans (prepared for review, not executable approval):
+Owner-approved implementation plans (implementation authorized in this conversation; current evidence and remaining gates are recorded in each plan):
 
 - [A: adaptive learning and personal notes](../plans/2026-10-29-adaptive-learning-and-notes.md).
 - [B: drawing and missions](../plans/2026-10-29-visual-tutoring-and-missions.md).

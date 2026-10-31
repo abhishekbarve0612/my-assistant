@@ -194,3 +194,16 @@ The owner approved replacing permanently visible thread setup with a compact New
 Ordinary chat uses one compact role selector and a Thread settings dialog for the session aim, parked questions, workspace explanation defaults, and editor tools. Once opened, settings stay mounted while hidden so drafts and folder operations survive closing. Specialized interview and DSA controls retain their own lifecycle and role rules.
 
 Threads toggles the loaded list independently. Focus hides primary navigation, workspace tabs, return context, the thread list and side material, preserving the conversation, stream, drafts, selected note and prior sidebar choices. Workspace and thread names remain in the compact header beside Exit Focus. Focus is temporary view state and resets on leaving workspace conversation routes. Existing tokens and structural themes govern all surfaces; no new visual system or setup wizard is introduced.
+
+
+## Companion integration — 31 October 2026
+
+Practice & learning help is an optional native disclosure above the existing conversation. It shares the conversation height budget (up to 45%) and owns its scrolling, so ordinary writing remains available. Collapsing practice and entering Focus preserve the composer and feature drafts. Activity, stuck help, scene and mission controls use the existing palette, field and button primitives across the eight themes. New capabilities are hidden until their separate server flags are enabled.
+
+Activity controls distinguish a definitive rejection from an uncertain send: preserve writing in both cases; retain the same sealed command/request ID only for uncertain sends. Pending generation acquires its answer format when ready. Assistance describes recorded eligible work, excludes disputes, and becomes uncertain after ordinary tutor prose that may contain the answer. Optional global starters certify a current lesson only through reviewed relevance mappings.
+
+Structured SVG drawings keep readable logical-pixel labels in a local keyboard-focusable scroll region, with bounds around the current step. Back/replay changes visible elements while preserving exposure history and owner marks. Native label/connection forms and an ordered text description provide an equivalent path. The note reader keeps its inert iframe unchanged; exact-revision teaching marks and skim content live beside it. Skim includes a text diagram equivalent and explicit unavailable/missing-question notices.
+
+Habit proposals/check-ins stay in Me. Listening, smaller actions, pause and drop remain explicit choices; check-in care reports suppress scoped encouragement. Communication rehearsal opens under the canonical `/chat?rehearsal=...` Talk route and uses the same composer/voice ownership. The simulation label remains visible, finish/end is immediate, and an optional separate feedback request uses the existing budget with cancellation available. Its observations quote actual owner words; listening mode has no unsolicited alternative or experiment.
+
+Browser samples and their limits are recorded in `docs/release/2026-10-31-companion-delivery-evidence.md`. These additions do not constitute an eight-theme/all-device certification or a new visual redesign.

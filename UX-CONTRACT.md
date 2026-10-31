@@ -107,3 +107,15 @@ Regular interview timing, question identity and lifecycle actions remain server-
 `NewThreadDialog.tsx` owns optional creation state, a synchronous submission guard and separate creation/aim request identities. A confirmed thread is reused when retrying a failed optional aim, including after closing/reopening the panel. Open thread navigates to that existing record without promising whether an unconfirmed aim was saved. Closing setup is disabled while its write is pending. Creating a thread never sends a chat message.
 
 `WorkspaceShell.tsx` owns Focus visibility; `WorkspaceView.tsx` owns the independent thread-list choice. CSS visibility and stable component slots preserve transcript/composer identity and stream subscriptions. Exit Focus restores sidebar and material choices. Leaving the conversation route restores navigation. `Dialog.tsx` supports an optional open prop so Thread settings can remain mounted while closed, with native modal behavior and focus restoration on each opening. Session aim/parked questions keep their existing thread scope; explanation preferences remain workspace-wide and are labelled Workspace defaults.
+
+
+## Companion learning and personal practice — 31 October 2026
+
+| Capability | Canonical owner | Behavior |
+| --- | --- | --- |
+| Optional learning panel | `learning/LearningCompanionPanel.tsx` | Existing conversation remains mounted; disclosure has a bounded independent scroll. Capabilities default hidden; accepted activity changes refresh the optional assistance suggestion with a stale-response guard. |
+| Activity/stuck recovery | `learning/ActivityPanel.tsx`, `StuckPanel.tsx`, `drafts.ts` | Preparing response formats initialize when ready. Definite server refusals release a command while retaining writing; uncertain requests keep the same immutable payload and ID. Stale resources offer a read/reload path. Reads never dispatch another model. |
+| Board/mission | `learning/TeachingBoard.tsx`, `TeachingBoardText.tsx`, `MissionPanel.tsx` | Drawing labels stay readable in a local keyboard scroll region. Earlier steps hide later SVG elements without erasing exposure. Native text/forms remain equivalent. Fictional mission consequences and shared attempt feedback cannot imply mastery. |
+| Exact note version | `library/NoteLearningPanel.tsx` | Native overlays and skim sit beside the inert stored page. Missing support shows a content-free unavailable marker. A skim diagram has a native text equivalent; no checked question is explicit. |
+| Habit check-in | `me/HabitExperiments.tsx` | Only accepted experiments are active. Check-ins are self-report and preserve care/stop meaning. Pause/drop, goal-scoped reminder suppression and explicit resume share backend state; viewing creates no reminders. |
+| Rehearsal | `me/CommunicationRehearsal.tsx`, `me/ChatView.tsx` | All launch/saved/continuation/return links use `/chat`. Ordinary Talk composer owns input/stream/stop. Simulation excludes real personal actions. Free finish/end is independent of optional queued quote-grounded feedback; its uncertain command, budget/cancellation and listening behavior remain explicit. |

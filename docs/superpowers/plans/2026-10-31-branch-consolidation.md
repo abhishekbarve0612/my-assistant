@@ -22,7 +22,7 @@
 - [x] Remove tracked dependency links without touching their targets; reuse installed dependencies locally. Resolve migration-number collision and verify both existing branch database upgrade paths.
 - [x] Run focused checks, full backend/web/typecheck/build, synthetic demo/backup and browser integration checks. No paid provider calls or owner-data migration.
 - [x] Independent combined review, fix blocking findings and record exact evidence.
-- [ ] Recheck source tips/main for concurrent changes; fast-forward local main only to the tested consolidation. Preserve source branches and do not push.
+- [x] Recheck source tips/main for concurrent changes; fast-forward local main only to the tested consolidation. Preserve source branches and do not push.
 
 ## Review focus
 
@@ -52,3 +52,7 @@
 - Final independent review accepted production HEAD `ee6e7bf139df151fd6086673d220eadeeb8c72ad` after microphone-retry and nested/mixed-code speech regressions were repaired. The historical findings and follow-up verdict are preserved in the combined review report.
 
 - Final broad checks: backend 1,314 passed / 2 skipped; web 696 passed across 149 files; typecheck/build passed. Independent review also accepted the test-only synchronization correction at `4d9e31c`.
+
+- Local main fast-forwarded from `3600cb1` to reviewed consolidation plus evidence `22eb838`. Source tips were unchanged; all inventoried source histories are ancestors of main. Primary checkout is clean on main; remote main remains `3600cb1`. Post-merge migration/voice backend smoke passed 37 tests in 2.30s. Source branches and worktrees are retained.
+
+- Post-merge frontend check on main: LiveVoice passed 23 tests in 7.90s. An initial command used the wrong test path and selected no files; the corrected path produced this result.

@@ -41,3 +41,9 @@ The independent combined reviewer accepted the production corrections through `e
 The preceding full web run exposed one timing-dependent test: an uncertain-retry assertion waited for an automatic fake reply to finish. The corrected test explicitly controls the terminal event, verifies Start remains disabled before completion, and retains draft/request assertions. The independent reviewer accepted this test-only change; the final full web run above is green. No production change or timeout increase was used to resolve that failure.
 
 These results certify the reviewed consolidated production tree and regression tests; the additional commits recording this evidence change documentation only. Local-main integration is recorded below after the fast-forward is verified.
+
+## Local-main integration
+
+The primary checkout at `/Users/abhishekbarve/experiments/my-assistant` was switched to main and fast-forwarded from `3600cb1` to `22eb838` (the verified consolidation plus review documentation). Every inventoried source tip was unchanged and verified as an ancestor of main. The primary checkout was clean, dependency links were absent from tracked files, and source branches/worktrees were retained. Post-merge migration and voice backend checks passed **37 tests in 2.30 seconds** using main's sources. No remote push occurred; `origin/main` remains `3600cb1`. The subsequent delivery-record commit changes documentation only.
+
+- Post-merge frontend check on main: LiveVoice passed 23 tests in 7.90s. An initial command used the wrong test path and selected no files; the corrected path produced this result.

@@ -18,10 +18,10 @@
 - [x] Inventory local/remote refs, worktrees, staging and stashes; fetch without pruning.
 - [x] Preserve source tips and establish writable isolated integration checkout.
 - [x] Capture focused baseline; merge companion, UI and voice histories while preserving newer features.
-- [ ] Independently review voice/UI work and resolve all blocking findings with regression tests. Review packages/reports are under `/private/tmp/my-assistant-consolidation-audit` until copied into delivery evidence.
+- [x] Independently review voice/UI work and resolve all blocking findings with regression tests. Review packages/reports are under `/private/tmp/my-assistant-consolidation-audit` until copied into delivery evidence.
 - [x] Remove tracked dependency links without touching their targets; reuse installed dependencies locally. Resolve migration-number collision and verify both existing branch database upgrade paths.
-- [ ] Run focused checks, full backend/web/typecheck/build, synthetic demo/backup and browser integration checks. No paid provider calls or owner-data migration.
-- [ ] Independent combined review, fix blocking findings and record exact evidence.
+- [x] Run focused checks, full backend/web/typecheck/build, synthetic demo/backup and browser integration checks. No paid provider calls or owner-data migration.
+- [x] Independent combined review, fix blocking findings and record exact evidence.
 - [ ] Recheck source tips/main for concurrent changes; fast-forward local main only to the tested consolidation. Preserve source branches and do not push.
 
 ## Review focus
@@ -48,3 +48,7 @@
 - Migration repair: voice step1300 is unique; known Gemini1220voice-only metadata is reclassified transactionally before companion1220runs. Six disposable tests cover fresh, main, companion, Gemini and unknown-shape rollback; existing settings/owner rows survive and restart is idempotent.
 - Orphan audit: the only unreachable commit18cdd4a is an earlier documentation snapshot. Compared with source tip59f7252, only the two dependency symlinks differ; no unique product work is stranded there.
 - Ruling: preserve newer main's sole-workspace auto-selection rather than the older UI branch's explicit-only selection. Explicit workspace/topic URLs still control deep links and changing workspace clears the old topic. Cost if wrong: restoring the older selection preference would be a small UI change; no saved work is changed.
+
+- Final independent review accepted production HEAD `ee6e7bf139df151fd6086673d220eadeeb8c72ad` after microphone-retry and nested/mixed-code speech regressions were repaired. The historical findings and follow-up verdict are preserved in the combined review report.
+
+- Final broad checks: backend 1,314 passed / 2 skipped; web 696 passed across 149 files; typecheck/build passed. Independent review also accepted the test-only synchronization correction at `4d9e31c`.

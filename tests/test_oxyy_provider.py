@@ -6,7 +6,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from assistant.agent.catalog import Catalog, parse_models
+from assistant.agent.catalog import Catalog, ModelEntry, Price, parse_models
 from assistant.agent.contracts import ModelMessage, ModelRequest, ToolDefinition, model_for
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.providers import Ports, build_models
@@ -29,6 +29,15 @@ OXYY_MODELS = json.dumps(
         }
     ]
 )
+
+FREE_OXYY_ENTRY = {
+    "id": "oxyy-free",
+    "label": "GLM-4.7-Flash via Oxyy",
+    "tier": "free",
+    "provider": "oxyy",
+    "model": "glm-4.7-flash",
+    "price": {"input": 0, "output": 0},
+}
 
 
 def configured(**kwargs):
@@ -117,7 +126,7 @@ def test_an_oxyy_override_uses_explicit_gateway_prices_instead_of_inherited_pric
     assert quote(cat.get("gpt-5-nano").usage_name, 100, 10).bound() == 280
 
 
-def test_an_oxyy_entry_cannot_opt_out_of_paid_accounting():
+def test_oxyy_entries_do_not_become_free_just_from_a_tier_override():
     raw = json.dumps(
         [
             {"id": "gemini-flash-lite", "provider": "oxyy", "tier": "free"},
@@ -133,6 +142,93 @@ def test_an_oxyy_entry_cannot_opt_out_of_paid_accounting():
     cat = Catalog(parse_models(raw), {"oxyy": "k"})
     assert cat.get("free-gateway") is None
     assert cat.get("gemini-flash-lite").provider == "gemini"
+
+
+@pytest.mark.parametrize("cached", [None, 0])
+def test_explicit_zero_priced_oxyy_models_can_be_free(cached):
+    fields = {**FREE_OXYY_ENTRY, "price": {"input": 0, "output": 0, "cached_input": cached}}
+    cat = Catalog(parse_models(json.dumps([fields])), {"oxyy": "free-test-key"})
+    entry = cat.get("oxyy-free")
+    assert entry is not None and entry.free
+    assert cat.describe(entry)["price"] == {
+        "input_usd_per_mtok": "0",
+        "output_usd_per_mtok": "0",
+    }
+    assert not Ports(cat).get(entry, "conversation").capabilities.paid
+    assert "OXYY_API_KEY" in Catalog(cat.entries, {}).unavailable(entry)
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        None,
+        {"input": 1, "output": 0},
+        {"input": 0, "output": 1},
+        {"input": 0, "output": 0, "cached_input": 1},
+    ],
+)
+def test_free_oxyy_models_cannot_have_missing_or_nonzero_prices(price):
+    fields = {**FREE_OXYY_ENTRY, "price": price}
+    cat = Catalog(parse_models(json.dumps([fields])), {"oxyy": "free-test-key"})
+    assert cat.get("oxyy-free") is None
+
+
+@pytest.mark.parametrize("tier, price", [("free", Price(0, 0)), ("premium", Price(2, 8))])
+def test_replacing_an_oxyy_model_clears_its_old_billing_settings(tier, price):
+    old = ModelEntry("oxyy-choice", "Old choice", tier, "oxyy", "old-model", price=price)
+    raw = json.dumps([{"id": "oxyy-choice", "model": "gpt-5.5"}])
+    cat = Catalog(parse_models(raw, base=(old,)), {"oxyy": "test-key"})
+    changed = cat.get("oxyy-choice")
+    assert changed.model == "gpt-5.5"
+    assert not changed.free and changed.price is None
+    assert isinstance(quote(changed.usage_name, 100, 10), Unpriced)
+
+
+async def test_a_free_oxyy_turn_needs_no_budget_and_records_zero_cost(
+    monkeypatch, db, clock, owner
+):
+    from model_fakes import collect, finished, make_service, make_thread
+
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        assert str(request.url) == "https://api.oxyy.ai/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer free-test-key"
+        return httpx2.Response(
+            200,
+            text=sse(
+                {"choices": [{"delta": {"content": "Hello."}, "finish_reason": "stop"}]},
+                {
+                    "choices": [],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": 0},
+                },
+            ),
+        )
+
+    mock_gateway(monkeypatch, handler)
+    settings = Settings(
+        _env_file=None, models=json.dumps([FREE_OXYY_ENTRY]), oxyy_api_key="free-test-key"
+    )
+    cat = Catalog.from_settings(settings)
+    port = Ports(cat).get(cat.resolve("oxyy:glm-4.7-flash"), "conversation")
+    service = make_service(db, clock, port)
+    thread = make_thread(db, clock, owner, "workspace-a")
+    try:
+        turn_id = service.start(owner, thread, "hello", "free-gateway-turn")["turn_id"]
+        await finished(service, turn_id)
+        events = await collect(service, owner, turn_id)
+        assert events[-1]["type"] == "completed"
+        assert events[-1]["payload"]["cost"]["microusd"] == 0
+        assert len(requests) == 1 and requests[0]["model"] == "glm-4.7-flash"
+        with db.read() as conn:
+            assert conn.execute("SELECT count(*) FROM budget_reservations").fetchone()[0] == 0
+            call = conn.execute("SELECT usage_json, charged_microusd FROM turn_calls").fetchone()
+        assert call["charged_microusd"] == 0
+        part = json.loads(call["usage_json"])["parts"][0]
+        assert part["free"] and part["input_tokens"] == 100 and part["output_tokens"] == 10
+    finally:
+        await port.aclose()
 
 
 def test_oxyy_is_explicit_for_each_stage_and_demo_never_builds_it():
@@ -285,11 +381,13 @@ async def test_oxyy_structured_output_uses_the_existing_schema_adapter(monkeypat
     "status, code, unsent",
     [(401, "provider_auth", True), (429, "rate_limited", True), (500, "provider_error", False)],
 )
+@pytest.mark.parametrize("free", [False, True])
 async def test_oxyy_errors_do_not_silently_dispatch_to_a_direct_provider(
     monkeypatch,
     status,
     code,
     unsent,
+    free,
 ):
     seen = []
 
@@ -298,8 +396,12 @@ async def test_oxyy_errors_do_not_silently_dispatch_to_a_direct_provider(
         return httpx2.Response(status, json={"error": {"message": "Gateway refused"}})
 
     mock_gateway(monkeypatch, handler)
-    cat = Catalog.from_settings(configured())
-    port = Ports(cat).get(cat.resolve("oxyy:gpt-5-nano"), "conversation")
+    settings = configured()
+    if free:
+        settings = settings.model_copy(update={"models": json.dumps([FREE_OXYY_ENTRY])})
+    cat = Catalog.from_settings(settings)
+    name = "oxyy:glm-4.7-flash" if free else "oxyy:gpt-5-nano"
+    port = Ports(cat).get(cat.resolve(name), "conversation")
     try:
         request = ModelRequest(system=[], messages=[], max_output_tokens=300)
         events = [e async for e in port.stream(request)]

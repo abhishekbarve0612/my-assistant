@@ -67,3 +67,26 @@ the real `.env`. Baseline provider checks run before implementation.
   fixture permission errors. The final full run with local test-server access passed:
   **1,343 passed, two skipped** in 174.75 seconds.
 - Project-wide lint reports 60 existing errors outside this change; leave them untouched.
+
+## Follow-up: genuine free Oxyy models
+
+The owner approved this adjustment after clarifying that free models may be distinct
+from starter credits. Use the test-first workflow in this chat; retain current defaults
+and the existing provider adapter. No real `.env` edits or live model calls.
+
+- [x] Test acceptance of explicitly free, zero-priced entries and rejection of missing or
+  nonzero prices; verify a full free turn without spending limits and rate-limit errors.
+- [x] Watch the new acceptance tests fail, then replace the blanket premium-only guard
+  in `src/assistant/agent/catalog.py` with explicit zero-price validation.
+- [x] Clear inherited billing fields when an existing Oxyy entry changes model; test that
+  a paid replacement cannot inherit a former free entry's classification or zero price.
+- [x] Update `.env.example`, model/setup instructions and review the scoped change.
+- [x] Run the focused provider checks, scoped lint, and full backend tests.
+
+Follow-up evidence: work is on `codex/oxyy-free-models`. The five new acceptance/model
+replacement cases failed before the correction. All 62 focused provider checks pass;
+the changed Python files pass lint and the diff passes whitespace checks. Independent
+review found no material issues. The full backend run passed: **1,355 passed, two
+skipped** in 183.09 seconds. The existing
+unmetered turn-summary status is preserved; underlying free token counts and zero
+charges are verified directly. The real `.env` and live model services were not touched.

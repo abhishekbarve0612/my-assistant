@@ -162,7 +162,15 @@ def _complete(fields: dict) -> ModelEntry | None:
         all(isinstance(v, str) and v for v in (entry.id, entry.label, entry.model))
         and entry.tier in ("free", "premium")
         and entry.provider in PROVIDER_IDS
-        and (entry.provider != "oxyy" or entry.tier == "premium")
+        and (
+            entry.provider != "oxyy"
+            or not entry.free
+            or (
+                entry.price is not None
+                and entry.price.input == entry.price.output == 0
+                and entry.price.cached_input in (None, 0)
+            )
+        )
     )
     return entry if ok else None
 
@@ -188,8 +196,11 @@ def parse_models(raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN) -> lis
             continue
         known = by_id.get(item["id"])
         fields = dict(known.__dict__) if known else {}
-        if known and item.get("provider") == "oxyy" and known.provider != "oxyy":
-            # A gateway must not inherit a direct model's price or its free-tier status.
+        target_provider = item.get("provider", known.provider if known else None)
+        if known and target_provider == "oxyy" and (
+            known.provider != "oxyy" or item.get("model", known.model) != known.model
+        ):
+            # A different gateway model must not inherit prices or free-tier status.
             fields.update(tier="premium", price=None)
         fields.update({k: v for k, v in item.items() if k != "enabled"})
         entry = _complete(fields)

@@ -108,7 +108,7 @@ Add the keys you have to `.env`. Each model appears as available once its key is
 | --- | --- | --- | --- |
 | Anthropic | `ANTHROPIC_API_KEY` | https://platform.claude.com/settings/keys | List price, counted against your limits |
 | OpenAI | `OPENAI_API_KEY` | https://platform.openai.com/api-keys | List price, counted against your limits |
-| Oxyy (optional gateway) | `OXYY_API_KEY` | https://oxyy.ai/docs | Explicitly configured Oxyy token prices, counted against your limits |
+| Oxyy (optional gateway) | `OXYY_API_KEY` | https://oxyy.ai/docs | Configured token prices; explicitly zero-priced free models need no budget |
 | Google AI Studio | `GEMINI_API_KEY` | https://aistudio.google.com/apikey | $0 (free tier, rate limited) |
 | Groq | `GROQ_API_KEY` | https://console.groq.com/keys | $0 (free tier, rate limited) |
 | OpenRouter | `OPENROUTER_API_KEY` | https://openrouter.ai/settings/keys | $0 for `:free` models |
@@ -120,6 +120,8 @@ Oxyy keeps its own credentials and model entries. To enable it alongside your cu
 providers, add the models and their prices to `ASSISTANT_MODELS`, then select one in the
 model picker; [Oxyy setup and switching back](models.md#oxyy) has a complete example.
 Adding its key alone leaves your current routing unchanged.
+Genuinely zero-priced Oxyy models can use `tier: "free"` with explicit zero prices;
+free starter credits for a metered model still use `tier: "premium"`.
 
 ### Which model does what
 

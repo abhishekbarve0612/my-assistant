@@ -40,8 +40,9 @@ streaming, function tools and structured JSON.
 
 1. Add `OXYY_API_KEY` to `.env` (`ASSISTANT_OXYY_API_KEY` also works). Keep the key on
    the backend, alongside your existing direct-provider keys.
-2. Add the models you want to `ASSISTANT_MODELS`, with `provider: "oxyy"`,
-   `tier: "premium"` and their Oxyy token prices. Merge entries into an existing array;
+2. Add metered models to `ASSISTANT_MODELS`, with `provider: "oxyy"`,
+   `tier: "premium"` and their Oxyy token prices (see below for genuinely free models).
+   Merge entries into an existing array;
    replacing it would discard your other overrides. This example uses GPT-5.5's standard
    input/output rates from [Oxyy's model page](https://oxyy.ai/models/gpt-5.5), checked on
    2 November 2026. Its current promotional rates are lower; the example estimates
@@ -58,7 +59,7 @@ streaming, function tools and structured JSON.
    model discovery or price refresh: only entries you add appear in the model picker.
    Use rates that cover any long-context or cache-write surcharges for your model; this
    catalog has one configured rate per token kind rather than context-based price bands.
-   Oxyy entries cannot be marked free. Changing an existing entry's provider to `oxyy`
+   Changing an entry's provider to `oxyy`, or changing an existing Oxyy entry's model,
    clears its inherited price and free-tier status; supply fresh Oxyy prices explicitly.
 3. Restart the backend and select **GPT-5.5 via Oxyy** in the existing model picker.
    Alternatively set `ASSISTANT_PRIMARY_MODEL=oxyy-chat` as the default. A saved picker
@@ -86,6 +87,43 @@ reconciliation. Keep rates current. Missing usage retains the existing conservat
 hold behavior. This integration uses application function tools and external search;
 it does not enable Anthropic-native server tools or batch discounts through Oxyy.
 Voice and embeddings retain their existing configuration.
+
+### Free Oxyy models
+
+Free starting credits and zero-priced models are different. Metered models funded by
+starter credits keep `tier: "premium"` and their normal prices, so the app can account
+for the credits consumed. Oxyy's [free GLM models](https://oxyy.ai/blog/glm-api-pricing-z-ai-guide)
+include `glm-4.5-flash`, `glm-4.7-flash` and `glm-4.6v-flash` when checked on
+2 November 2026. Verify current prices and access for your account before selecting one.
+
+For a genuinely zero-priced model, add an entry with `tier: "free"` and explicit zero
+input/output rates. `cached_input` must also be zero if supplied. For example:
+
+```dotenv
+ASSISTANT_PROVIDER_MODE=live
+OXYY_API_KEY=your-key
+ASSISTANT_MODELS=[{"id":"oxyy-free","label":"GLM-4.7-Flash via Oxyy","provider":"oxyy","model":"glm-4.7-flash","tier":"free","schema":false,"price":{"input":0,"output":0}}]
+ASSISTANT_PRIMARY_MODEL=oxyy-free
+```
+
+Merge this entry into any existing `ASSISTANT_MODELS` array, restart, and select it in
+the model picker if you already have a saved choice. This free model needs no session or
+daily spending budget; other paid stages still do. Usage retains token counts at zero
+cost. `schema: false` starts structured requests in JSON-object mode; function tools are
+enabled by default and can be disabled with `tools: false` if needed for your model.
+Free entries with absent/nonzero prices are rejected. Prices are trusted owner settings;
+the app does not verify live pricing or account entitlements. Update the entry if the
+provider changes its pricing. Zero prices are not appropriate for a paid model using
+promotional credits.
+
+The [Chat Completions API](https://oxyy.ai/docs/chat-completions) still requires `model`;
+there is no documented automatic free-pool selector. The app sends the selected model ID.
+Oxyy's [model API](https://oxyy.ai/docs/models) reports `accessible` and `access_reason`
+for your key. Its [rate limits](https://oxyy.ai/docs/rate-limits) vary by tier/key and model;
+the public guide does not establish a universal five-request limit or fixed pool size.
+A `429` is reported as `rate_limited`, without switching to a paid model. App function
+tools can make multiple model calls per turn, so a request limit may be reached before
+the same number of chat messages.
 
 ## API for the model picker
 

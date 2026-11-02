@@ -30,6 +30,30 @@ def search(
     return {"items": [hit.to_json() for hit in hits]}
 
 
+@router.get("/workspaces/{workspace_id}/search/all")
+def search_everything(
+    workspace_id: str,
+    ctx: Owner,
+    request: Request,
+    q: str = Query(min_length=1, max_length=500),
+    personal: bool = False,
+) -> dict:
+    """Material, memories, sessions and past messages for one question (memory research R21).
+    Personal (Me) records only with `personal`, which the app sets in the Me space."""
+    from assistant.retrieval.unified import search_all
+
+    services = request.app.state.services
+    if personal and not services.workspaces.is_personal(ctx, workspace_id):
+        personal = False
+    return search_all(services, ctx, workspace_id, q, personal=personal)
+
+
+@router.get("/workspaces/{workspace_id}/missing-topics")
+def missing_topics(workspace_id: str, ctx: Owner, request: Request) -> dict:
+    """What he asked about that his material doesn't cover well (memory research R19)."""
+    return {"items": retrieval(request).missing_topics(ctx, workspace_id)}
+
+
 @router.get("/search/meaning")
 def meaning_status(ctx: Owner, request: Request) -> dict:
     """Whether search by meaning is on, and how much of the owner's material it covers."""

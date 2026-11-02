@@ -199,6 +199,11 @@ class DeletionService:
         _scrub_receipts(conn, ctx, ids | {target_id})
         rebuilt = {base for base in ("source_chunks", "note_chunks") if base in doomed}
         tables.rebuild_indexes(conn, rebuilt)
+        if rebuilt:
+            # Context sentences and section summaries of the erased chunks (retrieval/enrich).
+            from assistant.retrieval.enrich import prune as prune_enrichment
+
+            prune_enrichment(conn)
         if "library_nodes" in doomed and kind != "workspace":
             conn.execute(
                 "UPDATE library_trees SET revision = ?, updated_at = ? WHERE workspace_id = ?",

@@ -496,3 +496,77 @@ Binder (Library: a "Binder" view for the workspace)
 Elsewhere, already wired
 - Chat: the `make_notes` tool (source ids or up to five links, saved first).
 - Extension 1.2.0: the popup has "Save and make notes"; capture returns `notes_job_id`.
+
+## 17. Memory and finding things again (added 2026-10-29)
+
+Memory now keeps itself current: what he states about his learning or work is saved at once
+(undoable for a week, and only when his own message backs it), anything inferred, personal, sensitive or about other people waits for
+his OK, a fact that changes replaces the old one (kept in history), and dated things get a
+follow-up. Backend in `src/assistant/continuity/` (memory, recall, consolidation, followups,
+tidy, when) and `src/assistant/retrieval/` (enrich, rerank, unified). Plan:
+https://claude.ai/artifact/MLCCYyiuc476YnYBM6pGYY. Routes under `/api/v1`, signed in as usual.
+
+Memory page (Settings › Memory, or its own page)
+- `GET /memory?history=false` -> `{items: [{id, kind, text, workspace_id, personal, origin,
+  basis (owner_statement|observed_attempts|assistant_hypothesis|legacy_unknown, from
+  companion C1), review_after, last_confirmed_at, thread_id, message_id, event_on,
+  valid_until, retired_at, replaced_by, pinned, returns, uses, last_used_at, lasting,
+  undo_until, revision, ...}]}`. Retired ones (history) open in the C1 explanation view too
+  (`GET /memory/{id}/explanation`, `can_edit` false for them).
+  - Group by kind. Show `event_on` as a date chip and `valid_until` as "until 6 Nov".
+  - `lasting` (he came back to it in 2+ sessions, or pinned): a small "lasting" mark.
+  - Keep C1's basis wording. A saved-at-once statement has origin `auto` and links to his
+    message (`message_id`): "from what you said on 29 Oct".
+  - `undo_until` set and in the future: an "Undo" button -> `POST /memory/{id}/undo
+    {request_id}`. It also brings back what an automatic update replaced.
+  - Pin toggle -> `POST /memory/{id}/pin {pinned}`. Pinned ones always reach the assistant.
+  - Edit (a correction: wrong wording) -> `PATCH /memory/{id} {text, expected_revision,
+    event_on?, valid_until?, request_id}`. "It changed" (a new fact) -> `POST
+    /memory/{id}/supersede {text, expected_revision, event_on?, valid_until?, request_id}`.
+    Offer both in the edit sheet: "Fix the wording" and "This changed".
+  - "No longer true" -> `POST /memory/{id}/retire {request_id}`; Forget stays `DELETE
+    /memory/{id}?request_id=` (gone, also from summaries and search).
+  - A "History" switch: `?history=true` adds retired ones, greyed, with "replaced by" links.
+- Proposals (existing list, `GET /memory-proposals`) now carry `op` (add|update|retire),
+  `update_record_id` (the memory an update or retire is about; C1's evidence updates use it
+  too, with op add), `basis`, `event_on`, `valid_until`, `source` (memory_pass, chat, tidy_stale,
+  tidy_merge, insight). Word them by op: add "Remember this?", update "Change this memory?"
+  (show old -> new), retire "Clear this? It hasn't come up in two months" for tidy_stale,
+  insight "A pattern I noticed" (with "Not quite" = dismiss). Accept takes an optional
+  corrected `text`, as before.
+- Switches -> `GET/PATCH /memory-switches {follow_ups, follow_ups_telegram, insights}`, next
+  to the existing memory on/off and "personal in learning".
+
+Chat
+- A small "From memory" disclosure under an assistant reply ("Why did you say that?"):
+  `GET /messages/{message_id}/memory` -> `{items: [{kind (memory|follow_up), id, used, text,
+  memory_kind, retired}]}`. Show used ones first; each memory links to its Memory page row.
+  Hide the disclosure when the list is empty.
+- Tool activity lines already render for the new tools: Remembering..., Updated a memory,
+  Forgot a memory, Checked what it remembers, Looked at recent sessions.
+- When `propose_memory` saved at once the reply says so; a toast "Saved to memory · Undo"
+  (Undo -> the undo route with the new id from the tool result, if you show tool results)
+  is nice but optional.
+
+Follow-ups (Today, Me space)
+- `GET /follow-ups` -> `{items: [{id, text, due_on, state (open|asked), outcome, personal,
+  workspace_id}]}`; `?all=true` adds done and dismissed. A small list on Today in Me:
+  "Coming up: Acme interview, 5 Nov". Each has Done (with an optional outcome line) and
+  Dismiss -> `POST /follow-ups/{id} {state: done|dismissed, outcome?}`.
+
+History (Library, or a "Sessions" tab in a workspace)
+- `GET /episodes?workspace_id=&level=session|week|month&personal=` -> `{items: [{id, level,
+  title, summary, starts_on, ends_on, origin, workspace_id}]}`, newest first. A timeline:
+  months, then weeks, then sessions. `personal=true` only in Me.
+
+Search
+- One box over everything: `GET /workspaces/{ws}/search/all?q=&personal=` -> `{material:
+  [search hits], memories: [{id, kind, text, as_of}], sessions: [{title, summary, from, to,
+  workspace}], messages: [{thread, workspace, who, when, text}], dates: {from, to} | null}`.
+  Show four groups; when `dates` is set, show "Searching 27 Oct" as a removable chip. Time
+  phrases work in the box ("kafka last week").
+- Library "Missing topics": `GET /workspaces/{ws}/missing-topics` -> `{items: [{query, times,
+  last_at, found_nothing}]}`: questions his material didn't answer well. Each row has
+  "Find sources" (opens the existing research or capture flow with the query filled in).
+- Search hits from `/workspaces/{ws}/search` are unchanged; a hit with `score < 2` is a loose
+  match: show it lighter, with "loose match".

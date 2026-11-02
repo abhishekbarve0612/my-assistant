@@ -135,7 +135,7 @@ from assistant.research.brave import BraveSearch
 from assistant.research.engines import SearxngSearch, TavilySearch
 from assistant.research.service import ResearchService
 from assistant.research.web import WebResearch
-from assistant.retrieval import embeddings
+from assistant.retrieval import embeddings, rerank
 from assistant.retrieval import routes as retrieval_routes
 from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
@@ -248,6 +248,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     agent_jobs.configure(services.conversations.models, settings.data_dir)
     # Search by meaning when a local embedding model is set (retrieval/embeddings.py).
     embeddings.configure(embeddings.build(settings))
+    rerank.configure(rerank.build(settings.reranker_url))
     # Turns a previous process left running are closed before any new one starts.
     services.conversations.recover_interrupted()
     services.profiles = ProfileService(db, clock, services.settings)
@@ -332,6 +333,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         default_registry(services), web=services.web_research, ide=services.ide
     )
     services.conversations.context_layers = ContextPacker(services)
+    # Which remembered items each reply was shown and used (memory research R6).
+    services.conversations.after_reply.append(services.conversations.context_layers.after_reply)
     services.recall = RecallService(db, clock)
     services.mentor = MentorService(db, clock, services.profiles)
     services.habits = HabitService(db, clock)

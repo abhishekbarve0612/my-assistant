@@ -22,7 +22,7 @@ import sqlite3
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import get_args
+from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
 from assistant.agent import care
@@ -94,6 +94,9 @@ class CallResult:
     content: list[dict] | None = None
 
 
+ReplyHook = Callable[[sqlite3.Connection, OwnerContext, Any, str, str], None]
+
+
 class ConversationService:
     def __init__(
         self,
@@ -122,6 +125,9 @@ class ConversationService:
         # Checks a new turn must pass, called with (ctx, thread) before it is created; each
         # may raise a DomainError (an interview that has ended refuses new messages).
         self.before_turn: list[Callable[[OwnerContext, dict], None]] = []
+        # Called inside the transaction that saves a reply, with (conn, ctx, turn row,
+        # message id, reply text): memory notes which remembered items the reply used.
+        self.after_reply: list[ReplyHook] = []
         self._tasks: dict[str, asyncio.Task] = {}
         self._stops: dict[str, asyncio.Event] = {}
         self._signals: dict[str, asyncio.Event] = {}
@@ -647,6 +653,8 @@ class ConversationService:
                     "UPDATE messages SET actions_json = ? WHERE id = ?",
                     (json.dumps(notes, ensure_ascii=False), message_id),
                 )
+            for hook in self.after_reply:
+                hook(conn, ctx, turn, message_id, text)
         conn.execute(
             "UPDATE turns SET state = ?, assistant_message_id = ?, error_json = ?,"
             " finished_at = ? WHERE id = ?",

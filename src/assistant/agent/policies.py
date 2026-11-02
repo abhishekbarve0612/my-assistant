@@ -101,6 +101,68 @@ _ACTION = _object(
     }
 )
 
+_DATE = {"type": "string", "minLength": 0, "maxLength": 10}
+_MEMORY_PASS = _object(
+    {
+        "memories": {
+            "type": "array",
+            "maxItems": 5,
+            "items": _object(
+                {
+                    "op": {"type": "string", "enum": ["add", "update", "retire"]},
+                    "target_id": _text(64, 0),
+                    "kind": {"type": "string", "enum": sorted(MEMORY_KINDS)},
+                    "text": _text(300),
+                    "basis": {"type": "string", "enum": ["stated", "inferred"]},
+                    "about_others": {"type": "boolean"},
+                    "scope": {"type": "string", "enum": ["everywhere", "this_workspace"]},
+                    "event_on": _DATE,
+                    "valid_until": _DATE,
+                }
+            ),
+        },
+        "follow_ups": {
+            "type": "array",
+            "maxItems": 3,
+            "items": _object({"text": _text(200), "due_on": _DATE}),
+        },
+        "follow_ups_done": {
+            "type": "array",
+            "maxItems": 5,
+            "items": _object({"id": _text(64), "outcome": _text(300, 0)}),
+        },
+        "summary": _object({"title": _text(80), "text": _text(800)}),
+    }
+)
+
+_MEMORY_WEEK = _object(
+    {
+        "merge": {
+            "type": "array",
+            "maxItems": 5,
+            "items": _object(
+                {
+                    "keep_id": _text(64),
+                    "drop_ids": {"type": "array", "minItems": 1, "maxItems": 4,
+                                 "items": _text(64)},
+                    "text": _text(300),
+                }
+            ),
+        },
+        "insights": {
+            "type": "array",
+            "maxItems": 3,
+            "items": _object(
+                {
+                    "text": _text(300),
+                    "evidence": {"type": "array", "minItems": 2, "maxItems": 5,
+                                 "items": _text(64)},
+                }
+            ),
+        },
+    }
+)  # fmt: skip
+
 SCHEMAS: dict[str, dict] = {
     "activity": ACTIVITY_SCHEMA,
     "rehearsal_debrief": REHEARSAL_SCHEMA,
@@ -146,6 +208,36 @@ SCHEMAS: dict[str, dict] = {
         }
     ),
     "thread_summary": _object({"summary": _text(3_000)}),
+    # The end-of-session memory pass (continuity/consolidation.py, memory research R2).
+    "memory_pass": _MEMORY_PASS,
+    "memory_pass_me": _MEMORY_PASS,
+    # The weekly tidy-up (continuity/weekly.py, R10): merges, and at most three insights.
+    "memory_week": _MEMORY_WEEK,
+    "memory_week_me": _MEMORY_WEEK,
+    # Week and month chapters from session summaries (continuity/episodes.py, R11).
+    "episode_rollup": _object({"title": _text(80), "summary": _text(600)}),
+    "episode_rollup_me": _object({"title": _text(80), "summary": _text(600)}),
+    # One context sentence per chunk (retrieval/enrich.py, R16).
+    "chunk_context": _object(
+        {
+            "contexts": {
+                "type": "array",
+                "maxItems": 40,
+                "items": _object({"location_id": _text(200), "context": _text(300)}),
+            }
+        }
+    ),
+    # Section and document summaries (retrieval/enrich.py, R20).
+    "section_summaries": _object(
+        {
+            "document": _text(700),
+            "sections": {
+                "type": "array",
+                "maxItems": 60,
+                "items": _object({"location_id": _text(200), "summary": _text(400)}),
+            },
+        }
+    ),
     "mail_extract": _object(
         {
             "items": {
@@ -174,17 +266,6 @@ SCHEMAS: dict[str, dict] = {
             "resolved": {"type": "array", "items": _text(300), "maxItems": 5},
             "difficulty": _text(300, 0),
             "next_step": _text(500),
-            "remember": {
-                "type": "array",
-                "maxItems": 3,
-                "items": _object(
-                    {
-                        "kind": {"type": "string", "enum": sorted(MEMORY_KINDS)},
-                        "text": _text(300),
-                        "scope": {"type": "string", "enum": ["everywhere", "this_workspace"]},
-                    }
-                ),
-            },
         }
     ),
     "study_guide": _object(
@@ -734,6 +815,16 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "practice_draft": ("practice_draft", "conversation", 6_000, "tutor", False),
     # Sees only the thread's own messages, never other records.
     "thread_summary": ("thread_summary", "background", 800, "tutor", False),
+    # Memory research round: the session memory pass (Me sessions see personal records),
+    # the weekly tidy-up, chapters, and the import-time context sentences and summaries.
+    "memory_pass": ("memory_pass", "light", 1_200, "tutor", False),
+    "memory_pass_me": ("memory_pass", "light", 1_200, "mentor", True),
+    "memory_week": ("memory_week", "light", 1_000, "coach", False),
+    "memory_week_me": ("memory_week", "light", 1_000, "mentor", True),
+    "episode_rollup": ("episode_rollup", "light", 500, "coach", False),
+    "episode_rollup_me": ("episode_rollup", "light", 500, "mentor", True),
+    "chunk_context": ("chunk_context", "light", 3_000, "tutor", False),
+    "section_summaries": ("section_summaries", "light", 4_000, "tutor", False),
     # The owner's mail is personal; only extracted fields are kept (V4 task J).
     "mail_extract": ("mail_extract", "light", 800, "mentor", True),
     # Learning records only: personal (Me) records never reach the debrief.
@@ -860,7 +951,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
     job_skills {posting} (squashed); map_outline {locations: [(source_id, location_id)]};
-    map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py).
+    map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py);
+    memory_pass {targets: memory ids, follow_ups: follow-up ids} (continuity/consolidation.py).
     """
     problems: list[str] = []
     name = policy_.name
@@ -868,6 +960,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         from assistant.debrief.writer import problems as debrief_problems
 
         problems += debrief_problems(data, inputs)
+    elif name in ("memory_pass", "memory_pass_me"):
+        from assistant.continuity.consolidation import problems as pass_problems
+
+        problems += pass_problems(data, inputs)
     elif name == "mail_extract":
         body = inputs["body"]
         for i, item in enumerate(data["items"]):

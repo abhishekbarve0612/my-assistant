@@ -255,7 +255,12 @@ def test_queued_bookmark_job_is_fenced_before_it_can_claim_old_inputs(db, clock,
     memory.forget(owner, parent["id"], "forget")
     jobs = JobService(db, clock)
     assert jobs.get(owner, job_ids[0]).state == "cancelled"
-    assert jobs.claim("memory-test-worker") is None
+    # The session memory pass reads memory when it runs, so it stays queued; nothing that
+    # would publish the old inputs may be claimed.
+    claimed = []
+    while (job := jobs.claim("memory-test-worker")) is not None:
+        claimed.append(job.kind)
+    assert "write_bookmark" not in claimed
 
 
 def test_obsolete_update_proposal_is_absent_from_full_next_turn_context(tmp_path, clock):

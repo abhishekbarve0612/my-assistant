@@ -49,7 +49,7 @@ class FakeRetrieval:
     def __init__(self) -> None:
         self.queries: list[str] = []
 
-    def context_chunks(self, ctx, workspace_id, query, limit=6):
+    def context_chunks(self, ctx, workspace_id, query, limit=6, meaning_query=None):
         self.queries.append(query)
         return [
             {

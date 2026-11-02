@@ -40,11 +40,37 @@ def workspace(services, ctx):
     return services.workspaces.create(ctx, "Java", "w1")["id"]
 
 
-def run(services, ctx, workspace, name, arguments, role="study", call_id="c1"):
+def run(services, ctx, workspace, name, arguments, role="study", call_id="c1", said=None):
+    """Run a tool; `said` is (thread_id, message_id) of his message the call answers."""
     registry = services.conversations.runner.registry
     import asyncio
 
-    return asyncio.run(registry.execute(ctx, workspace, call_id, name, arguments, role=role))
+    thread_id, message_id = said or (None, None)
+    return asyncio.run(registry.execute(
+        ctx, workspace, call_id, name, arguments, role=role, thread_id=thread_id,
+        message_id=message_id,
+    ))  # fmt: skip
+
+
+def say(services, ctx, workspace, text, role="study"):
+    """His message in a new thread of `workspace`: (thread_id, message_id)."""
+    import uuid
+
+    thread = services.workspaces.create_thread(ctx, workspace, "Chat", role, uuid.uuid4().hex)
+    turn, message = uuid.uuid4().hex, uuid.uuid4().hex
+    now = services.workspaces.clock.now().isoformat()
+    with services.workspaces.db.write() as conn:
+        conn.execute(
+            "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role, state,"
+            " user_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?)",
+            (turn, ctx.owner_id, thread["id"], workspace, turn, role, message, now),
+        )
+        conn.execute(
+            "INSERT INTO messages (id, owner_id, thread_id, turn_id, ordinal, role, text, state,"
+            " created_at) VALUES (?, ?, ?, ?, 0, 'user', ?, 'complete', ?)",
+            (message, ctx.owner_id, thread["id"], turn, text, now),
+        )
+    return thread["id"], message
 
 
 def test_set_reminder_makes_an_accepted_todo_with_a_due_time(services, ctx, workspace):
@@ -76,7 +102,7 @@ def test_memory_is_proposed_then_remembered_once_confirmed(services, ctx, worksp
         ctx,
         workspace,
         "propose_memory",
-        {"kind": "preference", "text": "Prefers Java examples."},
+        {"kind": "preference", "text": "Prefers Java examples.", "basis": "inferred"},
     )
     assert out["ok"] and out["result"]["state"] == "proposed"
     assert services.memory.list(ctx) == []
@@ -85,7 +111,7 @@ def test_memory_is_proposed_then_remembered_once_confirmed(services, ctx, worksp
         ctx,
         workspace,
         "propose_memory",
-        {"kind": "preference", "text": "prefers java examples"},
+        {"kind": "preference", "text": "prefers java examples", "basis": "inferred"},
         call_id="c2",
     )
     assert again["result"]["state"] == "already_proposal"
@@ -107,8 +133,9 @@ def test_memory_is_proposed_then_remembered_once_confirmed(services, ctx, worksp
 def test_a_mentor_memory_is_personal_and_stays_out_of_study(services, ctx, workspace):
     me = services.workspaces.personal_space(ctx, "me")["workspace_id"]
     out = run(
-        services, ctx, me, "propose_memory", {"kind": "fact", "text": "Gym on Mondays."}, "mentor"
-    )
+        services, ctx, me, "propose_memory",
+        {"kind": "fact", "text": "Gym on Mondays.", "basis": "stated"}, "mentor",
+    )  # fmt: skip
     assert services.memory.proposals(ctx)[0]["personal"] is True
     study = run(
         services,
@@ -119,6 +146,46 @@ def test_a_mentor_memory_is_personal_and_stays_out_of_study(services, ctx, works
         call_id="c2",
     )
     assert not study["ok"]
+
+
+def test_what_he_stated_is_saved_and_can_be_updated_recalled_and_forgotten(
+    services, ctx, workspace
+):
+    # "Stated" without his own words behind it is only a proposal.
+    unsaid = run(
+        services, ctx, workspace, "propose_memory",
+        {"kind": "fact", "text": "Interview with Acme on 3 Nov.", "basis": "stated"},
+        call_id="c0",
+    )  # fmt: skip
+    assert unsaid["result"]["state"] == "proposed"
+    services.memory.dismiss_proposal(ctx, unsaid["result"]["id"])
+    said = say(services, ctx, workspace, "My interview with Acme is on 3 Nov.")
+    saved = run(
+        services, ctx, workspace, "propose_memory",
+        {"kind": "fact", "text": "Interview with Acme on 3 Nov.", "basis": "stated",
+         "event_on": "2026-11-03"},
+        said=said,
+    )  # fmt: skip
+    assert saved["result"]["state"] == "saved"
+    assert services.memory.get(ctx, saved["result"]["id"])["basis"] == "owner_statement"
+    memory_id = saved["result"]["id"]
+    query = {"query": "acme interview"}
+    seen = run(services, ctx, workspace, "recall_memories", query, call_id="c2")
+    assert seen["result"]["memories"][0]["id"] == memory_id
+    assert "3 Nov 2026" in seen["result"]["memories"][0]["text"]
+    moved = run(
+        services, ctx, workspace, "update_memory",
+        {"id": memory_id, "text": "Interview with Acme on 5 Nov.", "event_on": "2026-11-05"},
+        call_id="c3", said=say(services, ctx, workspace, "The Acme interview moved to 5 Nov."),
+    )  # fmt: skip
+    assert moved["result"]["state"] == "updated"
+    assert [m["text"] for m in services.memory.list(ctx)] == ["Interview with Acme on 5 Nov."]
+    run(services, ctx, workspace, "forget_memory", {"id": moved["result"]["id"]}, call_id="c4")
+    assert services.memory.list(ctx) == []
+    # A Me memory is not reachable from a study thread.
+    hidden = services.memory.remember(ctx, "note", "Gym on Mondays.", [], "m", personal=True)
+    refused = run(services, ctx, workspace, "forget_memory", {"id": hidden["id"]}, call_id="c5")
+    assert not refused["ok"]
 
 
 def test_a_yes_accepts_a_suggestion_only_in_its_own_workspace(services, ctx, workspace):

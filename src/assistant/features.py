@@ -18,7 +18,8 @@ from assistant.coaching.models import ActionDraft
 from assistant.coaching.weekly import WeeklyCheckIns
 from assistant.companion import summary as evening
 from assistant.companion.push import PushChannel, build_push
-from assistant.continuity import refs
+from assistant.continuity import consolidation as _consolidation  # noqa: F401 - the memory pass
+from assistant.continuity import followups, refs, tidy
 from assistant.continuity import service as continuity
 from assistant.continuity.profile import ProfileService
 from assistant.conversations import summaries as _summaries  # noqa: F401 - the summary job
@@ -61,7 +62,7 @@ from assistant.prep import service as prep
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
 from assistant.reminders.scheduler import MentorRoutine, morning_plans, tick_all
 from assistant.research import service as _research  # noqa: F401 - the study guide job
-from assistant.retrieval import embeddings
+from assistant.retrieval import embeddings, enrich, rerank
 from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources import reextract as _source_reextract  # noqa: F401 - re-read old sources
@@ -136,6 +137,23 @@ def _sweep_closed_sessions(ctx: WorkerContext) -> None:
 
 
 register_periodic("continuity.sweep_closed_sessions", 60, _sweep_closed_sessions)
+
+
+def _memory_week(ctx: WorkerContext) -> None:
+    """On Sunday, queue each owner's weekly memory tidy-up (memory research R10-R12)."""
+    tidy.queue_due(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock))
+
+
+register_periodic("memory.weekly", 60 * 60, _memory_week)
+
+
+def _enrich(ctx: WorkerContext) -> None:
+    """With a live light model, write context sentences and section summaries for newly
+    imported documents (memory research R16, R20)."""
+    enrich.tick(ctx.db, ctx.clock, JobService(ctx.db, ctx.clock))
+
+
+register_periodic("retrieval.enrich", 10 * 60, _enrich)
 
 
 def _telegram_channels(ctx: WorkerContext) -> list:
@@ -282,6 +300,7 @@ def _debriefs(ctx: WorkerContext) -> None:
 register_periodic("debrief.tick", 10 * 60, _debriefs)
 # The morning Telegram message carries the debrief's first strength and main task.
 telegram_digests.MORNING_LINES.append(debrief.telegram_lines)
+telegram_digests.MORNING_LINES.append(followups.telegram_lines)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
@@ -314,6 +333,8 @@ def _worker_models(ctx: WorkerContext) -> None:
     if not agent_jobs.configured():
         agent_jobs.configure(models, ctx.settings.data_dir)
         mail_jobs.configure(build_mail(ctx.db, ctx.clock, ctx.settings).port_factory)
+    if rerank.current() is None:
+        rerank.configure(rerank.build(ctx.settings.reranker_url))
 
 
 register_worker_start(_worker_models)

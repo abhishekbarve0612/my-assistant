@@ -1,10 +1,10 @@
 """Search by meaning: local embeddings beside the keyword indexes.
 
-Every chunk of a current source or note revision, and every finished chat message, gets one
-vector from a local embedding model (Ollama, `nomic-embed-text` by default, free and on the
-Mac). Search then ranks by keywords and by meaning and merges the two lists by rank
-(reciprocal rank fusion), so "how do threads wait for each other" finds a note titled
-"join() and CountDownLatch" that shares no words with the question.
+Every chunk of a current source or note revision, every finished chat message and exchange,
+every live memory and every session summary gets one vector from a local embedding model
+(Ollama, `nomic-embed-text` by default, free and on the Mac). Search then ranks by keywords and
+by meaning and merges the two lists by rank (reciprocal rank fusion), so "how do threads wait
+for each other" finds a note titled "join() and CountDownLatch" that shares no words with it.
 
 Embeddings are an addition, never a dependency: with the model off, not pulled, or Ollama
 stopped, search is exactly the keyword search it was. The `retrieval.embed` periodic task
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import sqlite3
 import time
 from array import array
@@ -43,7 +44,9 @@ MIN_SIMILARITY = 0.45
 COOLDOWN_SECONDS = 60.0
 # Reciprocal rank fusion constant (the usual 60).
 RRF_K = 60
-KINDS = ("source", "note", "message")
+KINDS = ("source", "note", "message", "memory", "episode", "exchange", "piece")
+# qwen3-embedding takes an instruction on the query side only (memory research R17).
+QWEN_QUERY = "Instruct: Given a question, retrieve passages that answer it\nQuery: "
 
 
 class Embedder(Protocol):
@@ -64,6 +67,8 @@ class OllamaEmbedder:
         self._quiet_until = 0.0
 
     def _prefix(self, query: bool) -> str:
+        if "qwen3-embedding" in self.model:
+            return QWEN_QUERY if query else ""
         if "nomic" not in self.model:
             return ""
         return "search_query: " if query else "search_document: "
@@ -144,20 +149,32 @@ def fuse(*rankings: list, k: int = RRF_K) -> list:
 # Vectors are keyed by what they describe, never by a reusable row number: a chunk by its
 # revision and location (immutable), a message by its ID.
 CHUNK_KEY = "c.revision_id || ':' || c.location_id"
+_CONTEXT = (
+    "COALESCE((SELECT x.context || char(10) FROM chunk_contexts x"
+    " WHERE x.kind = '{kind}' AND x.chunk_id = c.id AND x.revision_id = c.revision_id), '')"
+)
+# Memory research R15 (small-to-big): a long chunk also gets one vector per piece of about
+# PIECE_CHARS, keyed `chunk key|n`. A question matching one piece finds the whole chunk, so a
+# detail deep inside a long section isn't averaged away.
+PIECE_CHARS = 500
+PIECE_MIN = 900  # shorter chunks are a piece already
 
 
 def missing(conn: sqlite3.Connection, model: str, limit: int) -> list[tuple[str, str, str, str]]:
     """(kind, key, owner, text) for current chunks and finished messages without a vector."""
     rows = conn.execute(
         f"SELECT 'source' AS kind, {CHUNK_KEY} AS item_key, c.owner_id,"
-        # The document's title and heading path go with the text: "where" is meaning too.
-        " s.name || char(10) || c.heading || char(10) || c.text AS text"
+        # The document's title and heading path go with the text: "where" is meaning too, and
+        # so does the context sentence written at import (retrieval/enrich.py), when there is one.
+        f" {_CONTEXT.format(kind='source')} || s.name || char(10) || c.heading || char(10)"
+        " || c.text AS text"
         " FROM source_chunks c JOIN sources s ON s.id = c.source_id"
         " WHERE c.revision_id = s.current_revision_id AND s.state = 'active'"
         " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'source'"
         f"  AND e.item_key = {CHUNK_KEY} AND e.model = ?)"
         f" UNION ALL SELECT 'note', {CHUNK_KEY}, c.owner_id,"
-        " n.title || char(10) || c.heading || char(10) || c.text"
+        f" {_CONTEXT.format(kind='note')} || n.title || char(10) || c.heading || char(10)"
+        " || c.text"
         " FROM note_chunks c JOIN library_nodes n ON n.id = c.note_id"
         " WHERE c.revision_id = n.current_revision_id"
         " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'note'"
@@ -166,16 +183,72 @@ def missing(conn: sqlite3.Connection, model: str, limit: int) -> list[tuple[str,
         " WHERE m.state = 'complete' AND length(m.text) >= 12"
         " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'message'"
         "  AND e.item_key = m.id AND e.model = ?)"
+        # Memory research R6, R7: live memories, session summaries, and each exchange (his
+        # message with the reply), which LongMemEval found the best unit for finding a chat.
+        " UNION ALL SELECT 'memory', r.id, r.owner_id, r.text FROM memory_records r"
+        " WHERE r.state = 'active' AND r.retired_at IS NULL"
+        " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'memory'"
+        "  AND e.item_key = r.id AND e.model = ?)"
+        " UNION ALL SELECT 'episode', p.id, p.owner_id, p.title || char(10) || p.summary"
+        " FROM episodes p WHERE NOT EXISTS (SELECT 1 FROM chunk_embeddings e"
+        "  WHERE e.kind = 'episode' AND e.item_key = p.id AND e.model = ?)"
+        " UNION ALL SELECT 'exchange', m.id, m.owner_id,"
+        " substr(u.text, 1, 1500) || char(10) || substr(m.text, 1, 2000)"
+        " FROM messages m JOIN turns t ON t.id = m.turn_id JOIN messages u"
+        " ON u.id = t.user_message_id WHERE m.role = 'assistant' AND m.state = 'complete'"
+        " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'exchange'"
+        "  AND e.item_key = m.id AND e.model = ?)"
         " LIMIT ?",
-        (model, model, model, limit),
+        (model, model, model, model, model, model, limit),
     ).fetchall()
     return [(r["kind"], r["item_key"], r["owner_id"], r["text"]) for r in rows]
+
+
+def pieces(text: str) -> list[str]:
+    """A long chunk cut at sentence ends into pieces of about PIECE_CHARS."""
+    if len(text) < PIECE_MIN:
+        return []
+    out, current = [], ""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if current and len(current) + len(sentence) > PIECE_CHARS:
+            out.append(current)
+            current = ""
+        current = f"{current} {sentence}".strip()
+    if current:
+        out.append(current)
+    return out if len(out) > 1 else []
+
+
+def missing_pieces(conn: sqlite3.Connection, model: str, limit: int) -> list:
+    """(kind 'piece', `chunk key|n`, owner, text) for long current chunks without pieces."""
+    rows = conn.execute(
+        f"SELECT {CHUNK_KEY} AS item_key, c.owner_id, c.heading, c.text FROM source_chunks c"
+        " JOIN sources s ON s.id = c.source_id WHERE c.revision_id = s.current_revision_id"
+        f" AND s.state = 'active' AND length(c.text) >= {PIECE_MIN}"
+        " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'piece'"
+        f"  AND e.item_key = {CHUNK_KEY} || '|0' AND e.model = ?)"
+        f" UNION ALL SELECT {CHUNK_KEY}, c.owner_id, c.heading, c.text FROM note_chunks c"
+        " JOIN library_nodes n ON n.id = c.note_id WHERE c.revision_id = n.current_revision_id"
+        f" AND length(c.text) >= {PIECE_MIN}"
+        " AND NOT EXISTS (SELECT 1 FROM chunk_embeddings e WHERE e.kind = 'piece'"
+        f"  AND e.item_key = {CHUNK_KEY} || '|0' AND e.model = ?)"
+        " LIMIT ?",
+        (model, model, max(1, limit // 2)),
+    ).fetchall()
+    out = []
+    for row in rows:
+        for n, piece in enumerate(pieces(row["text"])):
+            out.append(("piece", f"{row['item_key']}|{n}", row["owner_id"],
+                        f"{row['heading'] or ''}\n{piece}"))  # fmt: skip
+    return out[: max(limit, 1)] if out else []
 
 
 def index_some(db: Database, clock: Clock, embedder: Embedder, limit: int = BATCH) -> int:
     """Embed up to `limit` items that have no vector yet. Returns how many were stored."""
     with db.read() as conn:
         todo = missing(conn, embedder.model, limit)
+        if len(todo) < limit:
+            todo += missing_pieces(conn, embedder.model, limit - len(todo))
     if not todo:
         prune(db, embedder.model)
         return 0
@@ -200,14 +273,31 @@ def prune(db: Database, model: str) -> None:
     with db.write() as conn:
         conn.execute("DELETE FROM chunk_embeddings WHERE model != ?", (model,))
         conn.execute(
-            "DELETE FROM chunk_embeddings WHERE kind = 'message'"
+            "DELETE FROM chunk_embeddings WHERE kind IN ('message', 'exchange')"
             " AND item_key NOT IN (SELECT id FROM messages)"
+        )
+        conn.execute(
+            "DELETE FROM chunk_embeddings WHERE kind = 'memory' AND item_key NOT IN"
+            " (SELECT id FROM memory_records WHERE state = 'active' AND retired_at IS NULL)"
+        )
+        conn.execute(
+            "DELETE FROM chunk_embeddings WHERE kind = 'episode'"
+            " AND item_key NOT IN (SELECT id FROM episodes)"
         )
         # Only current revisions are searched, so older revisions' vectors go too.
         conn.execute(
             "DELETE FROM chunk_embeddings WHERE kind = 'source' AND item_key NOT IN"
             f" (SELECT {CHUNK_KEY} FROM source_chunks c JOIN sources s ON s.id = c.source_id"
             "  WHERE c.revision_id = s.current_revision_id AND s.state = 'active')"
+        )
+        conn.execute(
+            "DELETE FROM chunk_embeddings WHERE kind = 'piece' AND substr(item_key, 1,"
+            " length(item_key) - length(replace(item_key, rtrim(item_key, '0123456789'), ''))"
+            " - 1) NOT IN"
+            f" (SELECT {CHUNK_KEY} FROM source_chunks c JOIN sources s ON s.id = c.source_id"
+            "  WHERE c.revision_id = s.current_revision_id AND s.state = 'active'"
+            f"  UNION ALL SELECT {CHUNK_KEY} FROM note_chunks c JOIN library_nodes n"
+            "  ON n.id = c.note_id WHERE c.revision_id = n.current_revision_id)"
         )
         conn.execute(
             "DELETE FROM chunk_embeddings WHERE kind = 'note' AND item_key NOT IN"

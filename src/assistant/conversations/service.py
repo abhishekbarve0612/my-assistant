@@ -243,6 +243,170 @@ class ConversationService:
             self._tasks[turn_id] = loop.create_task(self._run(ctx, turn_id))
         return result
 
+    def _recovery_mode(self, conn: sqlite3.Connection, ctx: OwnerContext, turn: sqlite3.Row) -> str:
+        """Fail closed for workflows whose lifecycle or tools cannot safely be replayed."""
+        thread = _thread(conn, ctx, turn["thread_id"])
+        limited = conn.execute(
+            "SELECT json_extract(payload_json, '$.limited_by') FROM turn_events"
+            " WHERE turn_id = ? AND type = 'completed' ORDER BY seq DESC LIMIT 1",
+            (turn["id"],),
+        ).fetchone()
+        limited_reply = limited is not None and limited[0] in (
+            "time",
+            "length",
+            "rounds",
+            "tool_calls",
+        )
+        if turn["state"] not in ("failed", "stopped") and not (
+            turn["state"] == "completed" and limited_reply
+        ):
+            raise DomainError("conflict", "Only an interrupted reply can be recovered.")
+        latest = conn.execute(
+            "SELECT id FROM turns WHERE thread_id = ? ORDER BY rowid DESC LIMIT 1",
+            (turn["thread_id"],),
+        ).fetchone()
+        if latest["id"] != turn["id"]:
+            raise DomainError("conflict", "Only the latest reply can be recovered.")
+        if turn["role"] not in ("study", "tutor", "coach", "mentor", "thinking_partner") or thread[
+            "role"
+        ] not in ("study", "tutor", "coach", "mentor", "thinking_partner"):
+            raise DomainError(
+                "conflict", "Recovery is unavailable in this specialized conversation."
+            )
+        for table in (
+            "interview_sessions",
+            "dsa_sessions",
+            "learn_sessions",
+            "practice_sessions",
+            "communication_rehearsals",
+        ):
+            if conn.execute(
+                f"SELECT 1 FROM {table} WHERE thread_id = ?", (turn["thread_id"],)
+            ).fetchone():
+                raise DomainError(
+                    "conflict", "Recovery is unavailable in this specialized conversation."
+                )
+        if conn.execute("SELECT simulation FROM threads WHERE id = ?", (thread["id"],)).fetchone()[
+            0
+        ]:
+            raise DomainError("conflict", "Recovery is unavailable for rehearsals.")
+        # Even a running/failed tool event may hide a committed side effect after a crash.
+        if (
+            conn.execute(
+                "SELECT 1 FROM turn_events WHERE turn_id = ? AND type = 'tool_activity'"
+                " AND COALESCE(json_extract(payload_json, '$.name'), '') != 'model_fallback'",
+                (turn["id"],),
+            ).fetchone()
+            or conn.execute(
+                "SELECT 1 FROM messages WHERE turn_id = ? AND actions_json IS NOT NULL"
+                " AND actions_json != '[]'",
+                (turn["id"],),
+            ).fetchone()
+        ):
+            raise DomainError(
+                "conflict",
+                "This reply used tools. Start a new message to avoid repeating saved changes.",
+            )
+        accepted = conn.execute(
+            "SELECT json_extract(payload_json, '$.recovery.mode') FROM turn_events"
+            " WHERE turn_id = ? AND type = 'accepted'",
+            (turn["id"],),
+        ).fetchone()
+        continuing = accepted is not None and accepted[0] == "continue"
+        return (
+            "continue" if continuing or events.received_text(conn, turn["id"]).strip() else "retry"
+        )
+
+    def recover(self, ctx: OwnerContext, turn_id: str, request_id: str, mode: str) -> dict:
+        """Explicit, receipted attempt using the already accepted user message.
+
+        Recovery is a bounded text-only model call: it never replays the tool loop.
+        Its accepted event persists context instructions without a schema migration.
+        """
+        loop = asyncio.get_running_loop()
+        if mode not in ("retry", "continue"):
+            raise DomainError("invalid", "Choose retry or continue.")
+        created = False
+        with self.db.read() as conn:
+            source = dict(_turn(conn, ctx, turn_id))
+            thread = dict(_thread(conn, ctx, source["thread_id"]))
+            replay = conn.execute(
+                "SELECT 1 FROM operation_receipts WHERE owner_id = ? AND request_id = ?",
+                (ctx.owner_id, request_id),
+            ).fetchone()
+        if replay is None:
+            for check in self.before_turn:
+                check(ctx, thread)
+        session_id = self.study_sessions.current(ctx)
+
+        def mutation(conn: sqlite3.Connection) -> dict:
+            nonlocal created
+            original = _turn(conn, ctx, turn_id)
+            available = self._recovery_mode(conn, ctx, original)
+            if mode != available:
+                raise DomainError(
+                    "conflict", "Continue a partial reply, or retry a reply with no text."
+                )
+            now = self.clock.now().isoformat()
+            attempt_id = uuid.uuid4().hex
+            conn.execute(
+                "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
+                " state, study_session_id, user_message_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
+                (
+                    attempt_id,
+                    ctx.owner_id,
+                    original["thread_id"],
+                    original["workspace_id"],
+                    request_id,
+                    original["role"],
+                    session_id,
+                    original["user_message_id"],
+                    now,
+                ),
+            )
+            events.append(
+                conn,
+                ctx.owner_id,
+                attempt_id,
+                "accepted",
+                {"recovery": {"source_turn_id": turn_id, "mode": mode}},
+                now,
+            )
+            user = conn.execute(
+                "SELECT id, role, text, created_at, turn_id, state, answered_as, actions_json"
+                " FROM messages WHERE id = ? AND owner_id = ?",
+                (original["user_message_id"], ctx.owner_id),
+            ).fetchone()
+            created = True
+            return {
+                "turn_id": attempt_id,
+                "thread_id": original["thread_id"],
+                "user_message": _message(user),
+                "state": "running",
+            }
+
+        with self.db.write() as conn:
+            result = apply_once(
+                conn,
+                ctx,
+                request_id,
+                "turn.recover",
+                {"turn_id": turn_id, "mode": mode},
+                mutation,
+                self.clock,
+            )
+            state = _turn(conn, ctx, result["turn_id"])["state"]
+        if created:
+            if self.on_turn_start is not None:
+                try:
+                    self.on_turn_start(ctx, source["workspace_id"])
+                except Exception:  # noqa: BLE001 - a hook must not block the reply
+                    log.exception("turn recovery start hook failed")
+            self._stops[result["turn_id"]] = asyncio.Event()
+            self._tasks[result["turn_id"]] = loop.create_task(self._run(ctx, result["turn_id"]))
+        return {**result, "state": state}
+
     def stop(self, ctx: OwnerContext, turn_id: str, request_id: str) -> dict:
         def mutation(conn: sqlite3.Connection) -> dict:
             turn = _turn(conn, ctx, turn_id)
@@ -295,7 +459,7 @@ class ConversationService:
             _thread(conn, ctx, thread_id)
             rows = conn.execute(
                 "SELECT m.id, m.ordinal, m.role, m.text, m.created_at, m.turn_id, m.state,"
-                " m.answered_as, m.actions_json,"
+                " m.answered_as, m.actions_json, t.state AS turn_state, t.error_json,"
                 " CASE WHEN m.role = 'assistant' THEN"
                 " json_extract(e.payload_json, '$.limited_by') END AS limited_by"
                 " FROM messages m LEFT JOIN turns t ON t.id = m.turn_id AND t.owner_id = m.owner_id"
@@ -309,8 +473,43 @@ class ConversationService:
                 " AND state = 'running'",
                 (ctx.owner_id, thread_id),
             ).fetchone()
+            items = [_message(row) for row in rows]
+            # Old versions omitted empty replies. Project their persisted turn failure as
+            # a stable history item without modifying or renumbering the owner's history.
+            legacy = conn.execute(
+                "SELECT t.*, m.ordinal AS user_ordinal FROM turns t JOIN messages m"
+                " ON m.id = t.user_message_id WHERE t.owner_id = ? AND t.thread_id = ?"
+                " AND t.state IN ('failed', 'stopped') AND t.assistant_message_id IS NULL",
+                (ctx.owner_id, thread_id),
+            ).fetchall()
+            for turn in legacy:
+                item = {
+                    "id": turn["id"],
+                    "turn_id": turn["id"],
+                    "role": "assistant",
+                    "text": "",
+                    "state": "partial",
+                    "answered_as": turn["role"],
+                    "created_at": turn["finished_at"] or turn["created_at"],
+                    "turn_state": turn["state"],
+                    "actions": [],
+                    "_position": turn["user_ordinal"] + 0.5,
+                }
+                if turn["error_json"]:
+                    item["error"] = json.loads(turn["error_json"])
+                items.append(item)
+            items.sort(key=lambda item: item.get("_position", item.get("ordinal", 0)))
+            for item in items:
+                item.pop("_position", None)
+                if item["role"] != "assistant":
+                    continue
+                try:
+                    mode = self._recovery_mode(conn, ctx, _turn(conn, ctx, item["turn_id"]))
+                except DomainError:
+                    continue
+                item["recovery"] = {"turn_id": item["turn_id"], "mode": mode}
         return {
-            "items": [_message(row) for row in rows],
+            "items": items,
             "running_turn": (
                 {"turn_id": running["id"], "last_seq": running["last_seq"]} if running else None
             ),
@@ -396,7 +595,10 @@ class ConversationService:
                     return
                 if not is_live(handle.model()) and rehearsals.demo_reply(handle):
                     return
-            await self.runner(handle)
+            if handle.recovery:
+                await direct_chat(handle)
+            else:
+                await self.runner(handle)
             if handle.running():
                 handle.complete()
         except DomainError as exc:
@@ -425,7 +627,7 @@ class ConversationService:
         text = events.received_text(conn, turn_id)
         message_id = None
         notes = self._notes.pop(turn_id, [])
-        if text:
+        if text or type_ in ("error", "stopped"):
             message_id = uuid.uuid4().hex
             state = "complete" if type_ == "completed" else "partial"
             _insert_message(
@@ -515,6 +717,12 @@ class TurnHandle:
         self._layers: tuple[str, str] | None = None
         self.user_message_id: str = turn["user_message_id"]
         self.spoken: bool = bool(turn["spoken"])
+        with service.db.read() as conn:
+            accepted = conn.execute(
+                "SELECT payload_json FROM turn_events WHERE turn_id = ? AND type = 'accepted'",
+                (turn_id,),
+            ).fetchone()
+        self.recovery = json.loads(accepted["payload_json"]).get("recovery") if accepted else None
 
     # State
 
@@ -600,13 +808,19 @@ class TurnHandle:
                 (self.ctx.owner_id, self.thread_id),
             ).fetchone()[0]
             rows = conn.execute(
-                "SELECT role, text, actions_json FROM messages WHERE owner_id = ?"
+                "SELECT id, role, text, actions_json FROM messages WHERE owner_id = ?"
                 " AND thread_id = ? ORDER BY ordinal LIMIT -1 OFFSET ?",
                 (self.ctx.owner_id, self.thread_id, history_start(total)),
             ).fetchall()
         messages: list[ModelMessage] = []
+        if self.recovery and not any(row["id"] == self.user_message_id for row in rows):
+            # A chain may fill the bounded history with assistant segments. Pin its
+            # accepted request so trimming cannot erase both intent and partial context.
+            messages.append(ModelMessage.text("user", self.user_text()))
         for row in rows:
             text = row["text"]
+            if not text and not row["actions_json"]:
+                continue  # Empty failed replies are history notices, not provider content.
             if row["actions_json"]:
                 # The app's record of what the reply's tools did, ahead of what it said.
                 done = "; ".join(json.loads(row["actions_json"]))
@@ -617,6 +831,17 @@ class TurnHandle:
                 messages[-1] = ModelMessage.text(row["role"], merged)
             else:
                 messages.append(ModelMessage.text(row["role"], text))
+        if self.recovery:
+            messages.append(
+                ModelMessage.text(
+                    "user",
+                    "Continue the interrupted reply from where it stopped. Do not repeat the text"
+                    " already provided. Answer with text only; do not perform any actions."
+                    if self.recovery["mode"] == "continue"
+                    else "Retry the reply to my last request. Answer with text only; "
+                    "do not perform any actions.",
+                )
+            )
         # The history must start with the owner speaking.
         while messages and messages[0].role != "user":
             messages.pop(0)
@@ -856,7 +1081,9 @@ async def care_chat(handle: TurnHandle) -> None:
 
 
 def _message(row: sqlite3.Row) -> dict:
-    item = {key: row[key] for key in row.keys() if key != "actions_json"}
+    item = {key: row[key] for key in row.keys() if key != "actions_json" and key != "error_json"}
+    if "error_json" in row.keys() and row["error_json"] and row["role"] == "assistant":
+        item["error"] = json.loads(row["error_json"])
     # What the reply's tools changed (set a reminder, proposed a memory), one line each.
     item["actions"] = json.loads(row["actions_json"]) if row["actions_json"] else []
     return item

@@ -28,6 +28,10 @@ ANTHROPIC_API_KEY=...                     # or OPENAI_API_KEY, GEMINI_API_KEY, G
 
 Paid work is refused until both limits are set; free and local models need none. [Setup](docs/operations/setup.md) walks through everything in order: keys, Ollama, Google Calendar and Gmail, and the phone over Tailscale. [Models](docs/operations/models.md) covers model configuration and the API for the model picker. [Backup and restore](docs/operations/backup-restore.md) and [hosting](docs/operations/hosting.md) cover the rest of operations.
 
+[Oxyy](docs/operations/models.md#oxyy) is an optional model gateway with its own key and
+catalog entries. Select an Oxyy model per stage or keep your current direct/local models;
+adding the gateway does not change the defaults.
+
 For web development with hot reload, run `npm --prefix web run dev` (http://127.0.0.1:5173, proxied to the API).
 
 ## Check it

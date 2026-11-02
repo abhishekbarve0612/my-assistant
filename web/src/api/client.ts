@@ -215,6 +215,8 @@ export const createTurn = (threadId: string, text: string, role: ThreadRole, req
   request<TurnCreated>("POST", `/threads/${enc(threadId)}/turns`, { text, role, request_id: requestId, ...(rehearsalRevision === undefined ? {} : { rehearsal_expected_revision: rehearsalRevision }), ...(spoken ? { spoken: true, ...(spokenSeconds ? { spoken_seconds: Math.round(spokenSeconds * 10) / 10 } : {}) } : {}) });
 export const stopTurn = (turnId: string) =>
   request<{ ok: true; turn_id: string; state: string }>("POST", `/turns/${enc(turnId)}/stop`, mutation({}));
+export const recoverTurn = (turnId: string, mode: "retry" | "continue", requestId: string) =>
+  request<TurnCreated>("POST", `/turns/${enc(turnId)}/recover`, { request_id: requestId, mode });
 
 // About me (workstream D).
 

@@ -14,6 +14,8 @@ import { SettingsView } from "../settings/SettingsView";
 import { TodayView } from "../today/TodayView";
 import { WorkspaceView, WorkspacesIndex } from "./WorkspaceView";
 import { ConversationLayout } from "./ConversationLayout";
+import { useStoredDraft } from "../../drafts";
+import { useAppViewport } from "./useAppViewport";
 
 export interface ShellData {
   workspaces: Workspace[] | null;
@@ -25,6 +27,7 @@ export interface ShellData {
 
 /** The app frame: primary navigation (rail, or a menu sheet on narrow screens) and the routed view. */
 export function WorkspaceShell({ session, health, onSignedOut }: { session: AuthSession; health: Health; onSignedOut: () => void }) {
+  useAppViewport();
   const path = usePath();
   const fragment = useFragment();
   const route = parseRoute(path);
@@ -37,6 +40,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const [menuOpen, setMenuOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [focusWorkspace, setFocusWorkspace] = useState<string | null>(null);
+  const collapsed = useStoredDraft("navigation-collapsed", false, (value): value is boolean => typeof value === "boolean");
   const focusTarget = route.area === "workspace" && route.view === "conversation" ? route.workspaceId : null;
   const focused = focusTarget !== null && focusWorkspace === focusTarget;
   useEffect(() => { if (focusWorkspace !== focusTarget) setFocusWorkspace(null); }, [focusTarget, focusWorkspace]);
@@ -89,7 +93,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
 
   const nav = <PrimaryNav route={route} workspaces={workspaces} inboxCount={inbox.count} onNavigate={() => setMenuOpen(false)} />;
 
-  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}`}>
+  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${collapsed.value ? " is-nav-collapsed" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="topbar" hidden={focused}>
       <Button type="button" className="icon-button" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></Button>
@@ -98,6 +102,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
       <AppearanceLink compact />
     </header>
     <aside className="rail" hidden={focused}>
+      <Button className="icon-button nav-collapse" aria-label={collapsed.value ? "Expand navigation" : "Collapse navigation"} title={collapsed.value ? "Expand navigation" : "Collapse navigation"} onClick={() => collapsed.setValue(value => !value)}><Icon name="menu" /></Button>
       <div className="brand"><BrandMark /><span className="brand-name">Assistant</span></div>
       {nav}
       <div className="rail-bottom">
@@ -148,10 +153,10 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
   { to: "/chat", label: "Talk", icon: "thread", area: ["chat"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/library", label: "Library", icon: "library", area: ["library"] },
-  { to: "/learn", label: "Learning activities", icon: "workspace", area: ["learn"] },
+  { to: "/learn", label: "Learning activities", icon: "learning", area: ["learn"] },
   { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
-  { to: "/dsa", label: "DSA practice", icon: "workspace", area: ["dsa"] },
-  { to: "/projects", label: "Project practice", icon: "workspace", area: ["projects"] },
+  { to: "/dsa", label: "DSA practice", icon: "algorithm", area: ["dsa"] },
+  { to: "/projects", label: "Project practice", icon: "project", area: ["projects"] },
   { to: "/me", label: "Me", icon: "me", area: ["me", "onboarding"] },
 ];
 
@@ -167,30 +172,42 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
     const active = workspaces?.find((w) => w.id === route.workspaceId);
     if (active && !visibleWorkspaces.some((w) => w.id === active.id)) visibleWorkspaces.push(active);
   }
+  const initials = visibleWorkspaces.map(workspace => {
+    const words = workspace.title.trim().split(/\s+/u);
+    return (words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]).join("") : Array.from(words[0] ?? "").slice(0, 2).join("")).toLocaleUpperCase() || "W";
+  });
+  const usedMonograms = new Set<string>();
+  const monograms = initials.map((value, index) => {
+    let candidate = value;
+    let suffix = index + 1;
+    while (usedMonograms.has(candidate)) candidate = `${Array.from(value)[0]}${(suffix++).toString(36).toUpperCase()}`;
+    usedMonograms.add(candidate);
+    return candidate;
+  });
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
     {groups.map(group => <div className={`nav-group nav-group-${group.key}`} role="group" aria-labelledby={`${groupId}-${group.key}`} key={group.key}>
       <h2 className="nav-group-title" id={`${groupId}-${group.key}`}>{group.title}</h2>
       <ul>{group.destinations.map(destination => NAV.find(item => item.to === destination)!).map((item) => <li key={item.to}>
-        <Link to={item.to} className="rail-link" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
-          <Icon name={item.icon} />{item.label}
+        <Link to={item.to} title={item.label} className="rail-link" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
+          <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
           {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{inboxCount}</span>}
         </Link>
       </li>)}</ul>
     </div>)}
     <h2 className="rail-section-label"><Link to="/workspaces" aria-current={current(route.area === "workspaces")} onClick={onNavigate}>Workspaces</Link></h2>
     <ul className="workspace-links">
-      {visibleWorkspaces.map((workspace) => <li key={workspace.id}>
-        <Link to={`/workspaces/${encodeURIComponent(workspace.id)}`} className="rail-link rail-link-small"
+      {visibleWorkspaces.map((workspace, index) => <li key={workspace.id}>
+        <Link to={`/workspaces/${encodeURIComponent(workspace.id)}`} title={workspace.title} className="rail-link rail-link-small"
           aria-current={current(route.area === "workspace" && route.workspaceId === workspace.id)} onClick={onNavigate}>
-          <Icon name="workspace" size={18} />{workspace.title}
+          <span className="workspace-folder" aria-hidden="true"><Icon name="workspace" size={18} /></span><span className="workspace-monogram" aria-hidden="true">{monograms[index]}</span><span className="nav-label">{workspace.title}</span>
         </Link>
       </li>)}
-      {(workspaces?.length ?? 0) > 20 && <li><Link to="/workspaces" className="rail-link rail-link-small" onClick={onNavigate}>Find in all {workspaces?.length} loaded workspaces</Link></li>}
-      <li><Link to="/workspaces" className="rail-link rail-link-small rail-link-add" onClick={onNavigate}><Icon name="plus" size={18} />New workspace</Link></li>
+      {(workspaces?.length ?? 0) > 20 && <li><Link to="/workspaces" title="All workspaces" className="rail-link rail-link-small" onClick={onNavigate}><Icon name="workspace" size={18} /><span className="nav-label">Find in all {workspaces?.length} loaded workspaces</span></Link></li>}
+      <li><Link to="/workspaces" title="New workspace" className="rail-link rail-link-small rail-link-add" onClick={onNavigate}><Icon name="plus" size={18} /><span className="nav-label">New workspace</span></Link></li>
     </ul>
     <ul className="nav-end">
-      <li><Link to="/settings" className="rail-link" aria-current={current(route.area === "settings")} onClick={onNavigate}><Icon name="settings" />Settings</Link></li>
+      <li><Link to="/settings" title="Settings" className="rail-link" aria-current={current(route.area === "settings")} onClick={onNavigate}><Icon name="settings" /><span className="nav-label">Settings</span></Link></li>
     </ul>
   </nav>;
 }

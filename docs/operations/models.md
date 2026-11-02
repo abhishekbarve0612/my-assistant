@@ -1,8 +1,9 @@
 # Models: configuration and API
 
-The assistant can run on Anthropic, OpenAI, local Ollama models, and the free tiers of
-Google AI Studio, Groq and OpenRouter. Only the primary chat model changes at runtime, from
-the app; every other stage is set in `.env` ([setup.md](setup.md), step 5).
+The assistant can run on Anthropic, OpenAI, the optional Oxyy gateway, local Ollama models,
+and the free tiers of Google AI Studio, Groq and OpenRouter. Only the primary chat model
+changes at runtime, from the app; every other stage is set in `.env`
+([setup.md](setup.md), step 5).
 
 Code: `src/assistant/agent/catalog.py` (the list, availability, prices),
 `agent/providers/__init__.py` (which model serves each tier), `agent/providers/openai_tools.py`
@@ -29,6 +30,62 @@ quote, the call and its trace all name the same model.
 - Fallback happens before a call is sent, so the fallback model is budgeted like any other.
 - Web search with the model's own tool is Claude only. Other models use the app's own
   search (SearXNG, Tavily, then Brave, whichever are set up), and no search otherwise.
+
+## Oxyy
+
+Oxyy is an optional provider alongside the direct providers. Adding its key does not
+reroute existing models. Its [API](https://oxyy.ai/docs) uses OpenAI-compatible Chat
+Completions at `https://api.oxyy.ai/v1`; the assistant reuses its existing adapter for
+streaming, function tools and structured JSON.
+
+1. Add `OXYY_API_KEY` to `.env` (`ASSISTANT_OXYY_API_KEY` also works). Keep the key on
+   the backend, alongside your existing direct-provider keys.
+2. Add the models you want to `ASSISTANT_MODELS`, with `provider: "oxyy"`,
+   `tier: "premium"` and their Oxyy token prices. Merge entries into an existing array;
+   replacing it would discard your other overrides. This example uses GPT-5.5's standard
+   input/output rates from [Oxyy's model page](https://oxyy.ai/models/gpt-5.5), checked on
+   2 November 2026. Its current promotional rates are lower; the example estimates
+   conservatively. Verify your current model, access and prices first:
+
+   ```dotenv
+   OXYY_API_KEY=your-key
+   ASSISTANT_MODELS=[{"id":"oxyy-chat","label":"GPT-5.5 via Oxyy","tier":"premium","provider":"oxyy","model":"gpt-5.5","price":{"input":5,"output":30}}]
+   ```
+
+   Prices are USD per million tokens. Optional `cached_input` sets a separate cache-read
+   rate; when omitted, cached input is estimated at the full input rate. Set `tools` or
+   `schema` to `false` for models without those capabilities. There is no automatic
+   model discovery or price refresh: only entries you add appear in the model picker.
+   Use rates that cover any long-context or cache-write surcharges for your model; this
+   catalog has one configured rate per token kind rather than context-based price bands.
+   Oxyy entries cannot be marked free. Changing an existing entry's provider to `oxyy`
+   clears its inherited price and free-tier status; supply fresh Oxyy prices explicitly.
+3. Restart the backend and select **GPT-5.5 via Oxyy** in the existing model picker.
+   Alternatively set `ASSISTANT_PRIMARY_MODEL=oxyy-chat` as the default. A saved picker
+   choice takes precedence over this default. Live mode and both spending limits are
+   still required; no price means paid dispatch is refused.
+
+Each stage remains independent: `ASSISTANT_BACKGROUND_MODEL=oxyy-chat` opts background
+jobs in, and `ASSISTANT_LIGHT_MODEL` or `ASSISTANT_POLICY_MODELS` can opt other work in.
+Leave their existing values to keep using direct or local models there. An unset
+background stage inherits the configured primary default; an unset light stage inherits
+background. To override the gateway endpoint, set `ASSISTANT_OXYY_URL` (including `/v1`).
+
+**Switch back:** select your previous direct/local chat model in the picker. If you
+changed stage/default/policy values in `.env`, restore those and restart. Resetting the
+saved chat choice with `PUT /api/v1/settings/model` and `{"primary": null}` restores the
+`.env` default. Clear or replace a saved Oxyy choice before removing its entries/key.
+Once no stage or saved choice uses Oxyy, its key and catalog entries can be removed.
+The existing fallback only handles availability known before dispatch; an Oxyy error or
+partial stream does not automatically send another paid request to a direct provider.
+
+Usage records distinguish `oxyy:<model>` from the same model used directly. Spending
+estimates and budget reservations use the configured Oxyy token rates; the gateway's
+reported [`usage.cost`](https://oxyy.ai/docs/usage-and-cost) invoice field is not used for
+reconciliation. Keep rates current. Missing usage retains the existing conservative
+hold behavior. This integration uses application function tools and external search;
+it does not enable Anthropic-native server tools or batch discounts through Oxyy.
+Voice and embeddings retain their existing configuration.
 
 ## API for the model picker
 

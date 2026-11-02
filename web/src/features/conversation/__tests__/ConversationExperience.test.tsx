@@ -6,6 +6,27 @@ import { renderApp, seedThread } from "../../../testing";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("keeps the latest reply visible when the message pane shrinks, without moving an earlier reading position", async () => {
+  const callbacks: (() => void)[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { callbacks.push(callback); }
+    observe() {} disconnect() {}
+  });
+  renderApp("/", {}, fake => {
+    const { workspace, thread } = seedThread(fake);
+    fake.addMessage(thread.id, "assistant", "A saved reply", "tutor");
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  await screen.findByText("A saved reply");
+  const log = screen.getByRole("log");
+  Object.defineProperties(log, { scrollHeight: { value: 2000 }, clientHeight: { value: 300 }, scrollTop: { value: 1500, writable: true } });
+  act(() => callbacks.forEach(callback => callback()));
+  expect(log.scrollTop).toBe(2000);
+  log.scrollTop = 100; fireEvent.scroll(log);
+  act(() => callbacks.forEach(callback => callback()));
+  expect(log.scrollTop).toBe(100);
+});
+
 it("lets the owner read earlier text while a reply streams, then jump back", async () => {
   const user = userEvent.setup();
   const { fake } = renderApp("/", { replies: "manual" }, (fake) => {

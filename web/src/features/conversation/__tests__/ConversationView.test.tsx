@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp, seedThread } from "../../../testing";
 import { sampleAction, type FakeServer } from "../../../api/fake";
@@ -18,6 +18,26 @@ function openThread(seed: (fake: FakeServer, ids: ReturnType<typeof seedThread>)
 const log = () => screen.findByRole("log", { name: "Conversation" });
 
 describe("conversation", () => {
+  it("shows only a loader while accepting a send, then exposes Stop for the running reply", async () => {
+    const user = userEvent.setup();
+    const { fake } = openThread();
+    const box = await screen.findByLabelText("Message");
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST" && String(input).endsWith("/turns")) await gate;
+      return fake.fetch(input, init);
+    });
+    await user.type(box, "Explain a term");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const sending = screen.getByRole("button", { name: "Sending message" }) as HTMLButtonElement;
+    expect(sending.disabled).toBe(true);
+    expect(sending.querySelector("svg")).toBeNull();
+    expect(sending.querySelectorAll(".button-spinner")).toHaveLength(1);
+    await act(async () => release());
+    await screen.findByRole("button", { name: "Stop" });
+    expect(fake.requests("POST", "/threads/")).toHaveLength(1);
+  });
   it("retries an unconfirmed message without replacing a newer draft", async () => {
     const user = userEvent.setup();
     const { fake } = openThread((fake, { thread }) => {

@@ -18,7 +18,7 @@ code, pre, .workshop-submit textarea { font-family: var(--font-code); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
 .button-primary:hover:not(:disabled) { background: var(--primary); box-shadow: inset 0 0 0 2px var(--on-primary); }
 .card, .display-option, .onboarding-card, .boot-card { border-radius: var(--radius-card); }
-.field input, .field textarea, .field select, .inline-form input, .thread-form input, .thread-form select,
+.field input:not([type=checkbox]):not([type=radio]), .field textarea, .field select, .inline-form input:not([type=checkbox]):not([type=radio]), .thread-form input, .thread-form select,
 .rail-link, .folder-list li, .notice, .dialog-confirm, .chip-check span, .toggle { border-radius: var(--radius-control); }
 .composer-input { border-radius: var(--radius-composer); }
 .brand-mark path { fill: var(--primary); }

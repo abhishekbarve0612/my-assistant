@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, createTurn, getMessages, newRequestId, stopTurn } from "../../api/client";
+import { ApiError, createTurn, getMessages, newRequestId, recoverTurn, stopTurn } from "../../api/client";
 import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
 import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
 
 interface PendingSend { text: string; role: ThreadRole; requestId: string; rehearsalRevision?: number; spoken?: boolean; spokenSeconds?: number; recoveredDraft?: { before: string; after: string } }
+interface PendingRecovery { turnId: string; mode: "retry" | "continue"; requestId: string }
+const isPendingRecovery = (value: unknown): value is PendingRecovery => {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.turnId === "string" && typeof item.requestId === "string" && (item.mode === "retry" || item.mode === "continue");
+};
+const recoveryNotice = (recovery: PendingRecovery): TurnNotice => ({ message: "Couldn't confirm the reply recovery. Check the saved request before trying again. Your draft is kept.", recovery });
 const isPendingSend = (value: unknown): value is PendingSend => {
   if (!value || typeof value !== "object") return false;
   const pending = value as Record<string, unknown>;
@@ -23,6 +30,9 @@ export interface ChatItem {
   key: string;
   /** The stored message, once there is one. */
   messageId: string | null;
+  turnId?: string | null;
+  recovery?: Message["recovery"];
+  errorCode?: string | null;
   ordinal?: number | null;
   role: "user" | "assistant";
   text: string;
@@ -43,6 +53,7 @@ export interface TurnNotice {
   settingsLink?: { to: string; label: string };
   reconnect?: () => void;
   pending?: PendingSend;
+  recovery?: PendingRecovery;
 }
 
 const pendingNotice = (pending: PendingSend): TurnNotice => ({
@@ -55,21 +66,24 @@ const PAUSED_CODES = new Set(["budget_exceeded", "budget_not_configured", "budge
 export const fromMessage = (message: Message): ChatItem => ({
   key: message.id,
   messageId: message.id,
+  turnId: message.turn_id,
+  recovery: message.recovery,
+  errorCode: message.error?.code,
   ordinal: message.ordinal ?? null,
   role: message.role,
   text: message.text,
-  state: message.state,
+  state: message.turn_state === "failed" ? "failed" : message.turn_state === "stopped" ? "stopped" : message.state,
   answeredAs: message.answered_as ?? null,
   activities: [],
   outcomes: message.actions ?? [],
   limitedBy: message.limited_by ?? null,
-  error: null,
+  error: message.error?.message ?? null,
   cost: null,
   createdAt: message.created_at,
 });
 
 const replyItem = (turnId: string, role: ThreadRole | null): ChatItem => ({
-  key: `reply-${turnId}`, messageId: null, role: "assistant", text: "", state: "streaming", answeredAs: role, activities: [], error: null, cost: null, createdAt: null,
+  key: `reply-${turnId}`, turnId, messageId: null, role: "assistant", text: "", state: "streaming", answeredAs: role, activities: [], error: null, cost: null, createdAt: null,
 });
 
 /** Applies one turn event to the reply it belongs to. Terminal events carry the saved text. */
@@ -101,12 +115,14 @@ export function applyEvent(item: ChatItem, event: TurnEvent): ChatItem {
  */
 export function useTurns(threadId: string, rehearsalRevision?: number) {
   const pendingKey = `conversation-send:${threadId}`;
+  const recoveryKey = `conversation-recovery:${threadId}`;
+  const uncertainRecovery = useMemo(() => ({ current: readDraft(recoveryKey, isPendingRecovery) }), [recoveryKey]);
   const uncertain = useMemo(() => ({ current: readDraft(pendingKey, isPendingSend) }), [pendingKey]);
   const [items, setItems] = useState<ChatItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<TurnNotice | null>(() => uncertain.current ? pendingNotice(uncertain.current) : null);
+  const [notice, setNotice] = useState<TurnNotice | null>(() => uncertainRecovery.current ? recoveryNotice(uncertainRecovery.current) : uncertain.current ? pendingNotice(uncertain.current) : null);
   const [announcement, setAnnouncement] = useState("");
   const controller = useRef<AbortController | null>(null);
   const lastSeq = useRef(0);
@@ -133,7 +149,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     const abort = new AbortController();
     controller.current = abort;
     runningRef.current = turnId; setRunning(turnId);
-    setNotice(null);
+    setNotice(uncertainRecovery.current ? recoveryNotice(uncertainRecovery.current) : null);
     for (let attempt = 0; attempt <= RECONNECT_DELAYS_MS.length; attempt++) {
       try {
         for await (const event of streamTurnEvents(turnId, lastSeq.current, abort.signal)) {
@@ -151,8 +167,8 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
               if (!mounted.current || abort.signal.aborted) return;
               const saved = new Map(page.items.map((m) => [m.id, m]));
               setItems((previous) => previous?.map((item) => {
-                const message = item.messageId ? saved.get(item.messageId) : undefined;
-                return message ? { ...item, outcomes: message.actions ?? item.outcomes, ordinal: message.ordinal ?? item.ordinal } : item;
+                const message = (item.messageId ? saved.get(item.messageId) : undefined) ?? page.items.find(message => message.turn_id === item.turnId && message.role === item.role);
+                return message ? { ...item, messageId: message.id, recovery: message.recovery, errorCode: message.error?.code, error: message.error?.message ?? item.error, outcomes: message.actions ?? item.outcomes, ordinal: message.ordinal ?? item.ordinal } : item;
               }) ?? null);
             }).catch(() => { /* Saved summaries remain available on explicit history reload. */ });
             return;
@@ -174,7 +190,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
         if (abort.signal.aborted) return;
       }
     }
-  }, [updateReply, threadId]);
+  }, [updateReply, threadId, uncertainRecovery]);
 
   const load = useCallback(async () => {
     const token = ++loadGeneration.current;
@@ -217,6 +233,8 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
   const send = useCallback(async (text: string, role: ThreadRole, spoken = false, spokenSeconds?: number): Promise<boolean> => {
     const message = text.trim();
     if (!message || sendingLock.current || runningRef.current || items === null || loadError) return false;
+    const recovery = uncertainRecovery.current ?? readDraft(recoveryKey, isPendingRecovery);
+    if (recovery) { setNotice(recoveryNotice(recovery)); return false; }
     const pending = uncertain.current ?? readDraft(pendingKey, isPendingSend);
     if (pending && (pending.text !== message || pending.role !== role)) {
       setNotice({ ...pendingNotice(pending), message: "An earlier message is still unconfirmed. Retry it before sending a different message. Your current draft is kept." });
@@ -270,7 +288,53 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
       sendingLock.current = false;
       if (mounted.current) setSending(false);
     }
-  }, [threadId, follow, items, loadError, uncertain, pendingKey, rehearsalRevision]);
+  }, [threadId, follow, items, loadError, uncertain, pendingKey, rehearsalRevision, recoveryKey, uncertainRecovery]);
+
+  const recover = useCallback(async (source?: Message["recovery"]): Promise<boolean> => {
+    const pending = uncertainRecovery.current ?? readDraft(recoveryKey, isPendingRecovery);
+    if (sendingLock.current || !pending && (runningRef.current || !source) || uncertain.current || items === null || loadError) return false;
+    const attempt: PendingRecovery = pending ?? { turnId: source!.turn_id, mode: source!.mode, requestId: newRequestId() };
+    uncertainRecovery.current = attempt;
+    writeDraft(recoveryKey, attempt);
+    sendingLock.current = true; setSending(true); setNotice(null);
+    try {
+      await recoverTurn(attempt.turnId, attempt.mode, attempt.requestId);
+      // A receipt can refer to a completed attempt while another tab has already
+      // started a newer turn. Follow the server's current turn, not that old receipt.
+      const page = await getMessages(threadId);
+      if (readDraft(recoveryKey, isPendingRecovery)?.requestId === attempt.requestId) removeDraft(recoveryKey);
+      uncertainRecovery.current = null;
+      if (!mounted.current) return true;
+      setItems(previous => {
+        const saved = page.items.map(message => {
+          const old = previous?.find(item => item.messageId === message.id || item.turnId === message.turn_id && item.role === message.role);
+          return { ...fromMessage(message), cost: old?.cost ?? null, activities: old?.activities ?? [] };
+        });
+        if (page.running_turn) saved.push(previous?.find(item => item.turnId === page.running_turn!.turn_id && item.role === "assistant") ?? replyItem(page.running_turn.turn_id, null));
+        return saved;
+      });
+      if (page.running_turn) {
+        if (runningRef.current !== page.running_turn.turn_id) { lastSeq.current = 0; void follow(page.running_turn.turn_id); }
+      } else {
+        controller.current?.abort(); runningRef.current = null; setRunning(null);
+      }
+      return true;
+    } catch (error) {
+      const ambiguous = !(error instanceof ApiError) || error.code === "offline" || error.status >= 500 && !PAUSED_CODES.has(error.code);
+      if (!ambiguous) {
+        if (readDraft(recoveryKey, isPendingRecovery)?.requestId === attempt.requestId) removeDraft(recoveryKey);
+        uncertainRecovery.current = null;
+      }
+      if (mounted.current) {
+        const spending = error instanceof ApiError && (error.code.startsWith("budget_") || error.code === "unpriced");
+        setNotice(ambiguous ? recoveryNotice(attempt) : { message: error instanceof ApiError ? error.message : "Couldn't recover the reply.", ...(spending ? { settingsLink: { to: "/settings#settings-spending", label: "Review spending" } } : {}) });
+      }
+      return false;
+    } finally {
+      sendingLock.current = false;
+      if (mounted.current) setSending(false);
+    }
+  }, [follow, items, loadError, recoveryKey, threadId, uncertain, uncertainRecovery]);
 
   // Microphone recovery appends to the ordinary draft; keep its exact before/after
   // snapshots with the pending identity so an explicit retry can undo only that append.
@@ -306,5 +370,5 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     }
   }, []);
 
-  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, stop, recordDraftRecovery };
+  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, recover, stop, recordDraftRecovery };
 }

@@ -47,7 +47,28 @@ to { transform: rotate(360deg) }
 .loading-mark { border: 2px solid var(--line); border-top-color: var(--primary); border-radius: 50%; width: 20px; height: 20px; animation: 1s linear infinite spin }
 .field { gap: var(--space-2); min-width: 0; display: grid }
 .field>label,.field>span { font-size: 13px; font-weight: 500 }
-.field input,.field textarea,.field select,.inline-form input { background: var(--surface); border: 1px solid var(--control-line); border-radius: 10px; width: 100%; min-height: 44px; padding: 10px 12px }
+.field input:not([type=checkbox]):not([type=radio]),.field textarea,.field select,.inline-form input:not([type=checkbox]):not([type=radio]) { background: var(--surface); border: 1px solid var(--control-line); border-radius: 10px; width: 100%; min-height: 44px; padding: 10px 12px }
+/* Keep native popup/keyboard behavior; own the closed control's arrow and its space.
+   The arrow is painted inside the select, so it cannot float over nearby controls. */
+:root select:not([multiple]):not([size]) {
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline-end: 40px;
+  background-image: linear-gradient(45deg, transparent 40%, currentColor 40%, currentColor 60%, transparent 60%), linear-gradient(135deg, transparent 40%, currentColor 40%, currentColor 60%, transparent 60%);
+  background-position: right 19px center, right 13px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+:root select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--focus); }
+:root select:disabled { cursor: default; }
+input:is([type=checkbox],[type=radio]) { flex-shrink: 0; }
+@media (forced-colors: active) {
+  :root select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+}
 .field textarea { resize: vertical; line-height: 1.5 }
 ::placeholder { color: var(--muted); opacity: 1 }
 .field small { color: var(--muted); font-size: 12px; line-height: 1.5 }
@@ -152,6 +173,7 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .proposal-value { font-family: var(--font-reading); font-size: 16px; line-height: 1.5 }
 .card-reason { color: var(--muted); font-size: 14px; line-height: 1.6 }
 .card-actions { flex-wrap: wrap; gap: 8px; display: flex }
+.session-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .correct-form { gap: 12px; display: grid }
 .value-grid { grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; display: grid }
 .action-facts,.about-facts,.usage-facts { gap: 8px; margin: 0; font-size: 14px; display: grid }
@@ -517,7 +539,8 @@ legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 500 }
 .notice p { flex-basis: 100% }
 .segmented span { padding-inline: 12px }
 }
-.checkbox { align-items: center; gap: 8px; margin: 8px 0; display: flex }
+.checkbox { align-items: flex-start; gap: var(--space-2); margin: var(--space-2) 0; padding-block: 10px; min-height: 44px; display: flex; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.checkbox > input[type=checkbox] { flex: 0 0 16px; width: 16px; height: 16px; margin: 2px 0 0; }
 .tag { background: var(--selected); border-radius: 999px; padding: 2px 8px; font-size: .85rem; display: inline-block }
 .plain-list { gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; display: grid }
 .interview-setup { gap: var(--space-5); grid-template-columns: minmax(0,1fr); align-items: start; display: grid }

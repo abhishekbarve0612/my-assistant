@@ -6,6 +6,7 @@ import {
 } from "../../api/maps";
 import { navigate, paths } from "../../router";
 import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
 import { MapGraph } from "./MapGraph";
 import { TopicNotes } from "./TopicNotes";
@@ -99,7 +100,7 @@ function NewMap({ workspaceId, starters, run, onBuilt, intro = false }: { worksp
   const [building, setBuilding] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const watch = async (jobId: string) => {
     for (let i = 0; i < POLLS && live.current; i++) {
       const job = await getJob(jobId).catch(() => null);
@@ -128,22 +129,25 @@ function NewMap({ workspaceId, starters, run, onBuilt, intro = false }: { worksp
   const choice = MADE_FROM[from];
   return <div className="map-new">
     {intro && <p>A map lays a subject out the way roadmap.sh does: topics in teaching order, nested as deep as the subject needs. Start from a goal or a question you couldn't answer (no sources needed), a starter map, or your own sources.</p>}
-    <form className="map-build" onSubmit={(e) => void submit(e)}>
+    <form className="map-build" noValidate onSubmit={(e) => void submit(e)}>
       <fieldset className="map-from"><legend>Start from</legend>
         {(Object.keys(MADE_FROM) as MadeFrom[]).map((k) => <label key={k}><input type="radio" name={`made-from-${workspaceId}`} value={k} checked={from === k} onChange={() => setFrom(k)} /> {MADE_FROM[k].label}</label>)}
       </fieldset>
-      <label>{choice.field}{from === "question"
+      <Field label={choice.field}>{from === "question"
         ? <textarea value={subject} maxLength={1000} rows={3} onChange={(e) => setSubject(e.target.value)} placeholder={choice.placeholder} />
-        : <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder={choice.placeholder} />}</label>
-      <label>Extra instruction (optional)<input value={instruction} maxLength={500} onChange={(e) => setInstruction(e.target.value)} placeholder="e.g. go deep on React, keep CSS short" /></label>
+        : <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder={choice.placeholder} />}</Field>
+      <Field label="Extra instruction (optional)"><input value={instruction} maxLength={500} onChange={(e) => setInstruction(e.target.value)} placeholder="e.g. go deep on React, keep CSS short" /></Field>
       <Button type="submit" variant="primary" disabled={!subject.trim() || building !== null}>Make the map</Button>
     </form>
     <Notice tone="info" notice={building ? { message: building } : null} />
     <Notice notice={outcome ? { message: outcome } : null} />
-    {starters.length > 0 && <>
-      <h3 className="map-starters-heading">Or start from a starter map</h3>
-      <div className="card-list">{starters.map((s) => <article key={s.id} className="card"><h3>{s.title}</h3><p>{s.summary}</p><p className="muted">{s.topics} topics</p><Button variant="outline" onClick={() => void run(() => adoptStarterMap(workspaceId, s.id))}>Propose {s.title}</Button></article>)}</div>
-    </>}
+    {starters.length > 0 && <section className="map-starters" aria-labelledby={`map-starters-${workspaceId}`}>
+      <h3 id={`map-starters-${workspaceId}`}>Or start from a starter map</h3>
+      <div className="map-starter-list">{starters.map((s) => <article key={s.id} className="card map-starter">
+        <h4>{s.title}</h4><p>{s.summary}</p>
+        <div className="map-starter-footer"><span className="muted">{s.topics} topics</span><Button variant="outline" aria-label={`Propose ${s.title}`} onClick={() => void run(() => adoptStarterMap(workspaceId, s.id))}>Propose map</Button></div>
+      </article>)}</div>
+    </section>}
   </div>;
 }
 
@@ -217,10 +221,10 @@ function TopicRow({ node, byId, next, open, expanded, onToggle, onExpand, onShow
       {node.evidence.recent_mistakes.length > 0 && <p className="muted">Recent mistakes: {node.evidence.recent_mistakes.join("; ")}</p>}
       {detail && detail.linked.length > 0 && <p className="muted">Linked practice: {detail.linked.slice(0, 5).map((l) => l.label).join("; ")}{detail.linked.length > 5 ? ` and ${detail.linked.length - 5} more` : ""}</p>}
       {detail && detail.resources.length > 0 && <p className="muted">Study from: {detail.resources.map((r) => [r.title, r.label].filter(Boolean).join(" / ")).join("; ")}</p>}
-      <p className="session-actions">
+      <div className="session-actions">
         <Button variant="primary" busy={busy} onClick={() => void learn()}>Learn this</Button>
-        <label className="map-status">Status <select value={node.status} onChange={(e) => void mark(e.target.value as NodeStatus)}>{(Object.keys(STATUS_LABELS) as NodeStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select></label>
-      </p>
+        <Field label="Status"><select value={node.status} onChange={(e) => void mark(e.target.value as NodeStatus)}>{(Object.keys(STATUS_LABELS) as NodeStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select></Field>
+      </div>
       {detail && !kids.length && <BreakDown node={detail} onChanged={() => { setRefresh((v) => v + 1); onChanged(); }} onError={onError} />}
       {detail && <TopicNotes node={detail} onChanged={() => setRefresh((v) => v + 1)} onError={onError} />}
     </div>}
@@ -255,9 +259,9 @@ function BreakDown({ node, onChanged, onError }: { node: MapNodeDetail; onChange
       <Button variant="outline" disabled={busy} onClick={() => void act(() => dismissBreakdown(breakdown.id), () => setBreakdown(null))}>Not these</Button>
     </p>
   </div>;
-  return <form className="map-build map-breakdown" onSubmit={(e) => { e.preventDefault(); void act(async () => setBreakdown(await breakDown(node.id, instruction.trim()))); }}>
+  return <form className="map-build map-breakdown" noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => setBreakdown(await breakDown(node.id, instruction.trim()))); }}>
     {breakdown?.state === "failed" && <p className="field-error">{breakdown.problem}</p>}
-    <label>Break this down into the topics under it<input value={instruction} maxLength={500} onChange={(e) => setInstruction(e.target.value)} placeholder="Optional: e.g. only what interviews ask" /></label>
+    <Field label="Break this down into the topics under it"><input value={instruction} maxLength={500} onChange={(e) => setInstruction(e.target.value)} placeholder="Optional: e.g. only what interviews ask" /></Field>
     <Button type="submit" variant="outline" busy={busy}>Break this down</Button>
   </form>;
 }

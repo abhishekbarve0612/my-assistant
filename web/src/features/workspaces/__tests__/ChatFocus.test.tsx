@@ -29,6 +29,7 @@ it("preserves the live conversation, draft, and sidebar choice across Focus view
   expect(screen.getByRole("log")).toBe(log);
   expect(screen.getByLabelText("Message")).toBe(box);
   expect((box as HTMLTextAreaElement).value).toBe("My next question");
+  await user.click(screen.getByRole("button", { name: "Reading options" }));
   await user.click(screen.getByRole("button", { name: "Exit Focus" }));
   expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
   expect(screen.queryByRole("complementary", { name: "Threads" })).toBeNull();
@@ -39,6 +40,50 @@ it("preserves the live conversation, draft, and sidebar choice across Focus view
   act(() => navigate("/today"));
   expect(await screen.findByRole("navigation", { name: "Primary" })).toBeTruthy();
   expect(document.querySelector(".app.is-chat-focused")).toBeNull();
+});
+
+it("removes setup from Focus and remembers reading width without replacing the composer", async () => {
+  const user = userEvent.setup();
+  renderApp("/", {}, fake => {
+    const { workspace, thread } = seedThread(fake);
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  const box = await screen.findByLabelText("Message");
+  await user.type(box, "Keep this draft");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Conversation width" }), "full");
+  await user.click(screen.getByRole("button", { name: "Focus" }));
+  expect(screen.queryByRole("button", { name: "Thread settings" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Reply as" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Raft leader election" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Reading options" }));
+  expect((screen.getByRole("combobox", { name: "Conversation width" }) as HTMLSelectElement).value).toBe("full");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Conversation width" }), "reading");
+  await user.click(screen.getByRole("button", { name: "Close Reading options" }));
+  expect(screen.getByLabelText("Message")).toBe(box);
+  expect((box as HTMLTextAreaElement).value).toBe("Keep this draft");
+  expect(document.querySelector(".conversation")?.getAttribute("data-width")).toBe("reading");
+  cleanup();
+  renderApp("/", {}, fake => {
+    const { workspace, thread } = seedThread(fake);
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  await screen.findByLabelText("Message");
+  expect((screen.getByRole("combobox", { name: "Conversation width" }) as HTMLSelectElement).value).toBe("reading");
+});
+
+it("collapses navigation while keeping destinations accessible", async () => {
+  const user = userEvent.setup();
+  renderApp("/", {}, fake => {
+    const { workspace, thread } = seedThread(fake);
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  await screen.findByLabelText("Message");
+  await user.click(screen.getByRole("button", { name: "Collapse navigation" }));
+  expect(document.querySelector(".app.is-nav-collapsed")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Today" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Expand navigation" }));
+  expect(document.querySelector(".app.is-nav-collapsed")).toBeNull();
 });
 
 it("opens settings on demand and keeps settings drafts and the composer mounted", async () => {

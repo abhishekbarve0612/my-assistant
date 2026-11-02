@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     models: str | None = None
     # The local Ollama server.
     ollama_url: str = "http://127.0.0.1:11434"
+    # Optional Oxyy gateway; only models explicitly assigned to "oxyy" use it.
+    oxyy_url: str = "https://api.oxyy.ai/v1"
     # Telegram: a bot token from @BotFather. The app then chats and sends reminders there.
     telegram_bot_token: SecretStr | None = None
     # Search by meaning: an Ollama embedding model (`ollama pull nomic-embed-text`), or "off".
@@ -117,6 +119,10 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("ASSISTANT_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
     )
+    oxyy_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_OXYY_API_KEY", "OXYY_API_KEY"),
+    )
 
     # Brave Search, for research on models without provider search (V4 task I). Its price
     # per search is set in Settings; with no key or no price, Brave research stays off.
@@ -148,7 +154,8 @@ class Settings(BaseSettings):
         "primary_model", "conversation_model", "background_model", "light_model",
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
-        "openrouter_api_key", "brave_api_key", "searxng_url", "tavily_api_key", "backup_dir",
+        "openrouter_api_key", "oxyy_api_key", "brave_api_key", "searxng_url", "tavily_api_key",
+        "backup_dir",
         mode="before",
     )  # fmt: skip
     @classmethod

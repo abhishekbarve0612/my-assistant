@@ -30,3 +30,17 @@ it("never passes the previous route's module to a new renderer", async () => {
   expect(renderSecond).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toContain("Loading second…");
 });
+
+it.each([
+  "Failed to fetch dynamically imported module: /assets/MeView-old.js",
+  "Importing a module script failed.",
+  "error loading dynamically imported module: /assets/LibraryView-old.js",
+  "Unable to preload CSS for /assets/DsaView-old.css",
+])("offers an explicit reload for unavailable app files: %s", async message => {
+  const load = async () => { throw new TypeError(message); };
+  render(<><DeferredPanel name="Library" load={load}>{() => <p>Ready</p>}</DeferredPanel><input aria-label="Unfinished writing" defaultValue="Keep my writing" /></>);
+  await screen.findByRole("button", { name: "Reload app" });
+  expect(screen.getByRole("alert").textContent).toMatch(/app files/i);
+  expect((screen.getByLabelText("Unfinished writing") as HTMLInputElement).value).toBe("Keep my writing");
+  expect(screen.queryByRole("button", { name: "Retry Library" })).toBeNull();
+});

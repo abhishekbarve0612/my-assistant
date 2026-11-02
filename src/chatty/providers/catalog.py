@@ -83,6 +83,14 @@ PROVIDERS: dict[str, ProviderInfo] = {
             key_env=("CHATTY_OPENAI_API_KEY", "OPENAI_API_KEY"),
             caching=True,
         ),
+        ProviderInfo(
+            "oxyy",
+            "Oxyy",
+            "openai_compat",
+            base_url="https://api.oxyy.ai/v1",
+            key_env=("ASSISTANT_OXYY_API_KEY", "OXYY_API_KEY"),
+            caching=True,
+        ),
     )
 }
 

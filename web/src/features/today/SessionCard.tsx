@@ -4,8 +4,10 @@ import type { RecallItem } from "../../api/contracts";
 import { closeSession, startLearn, startSession, stepSession, todaySession, type DailySession, type SessionPart } from "../../api/maps";
 import { Link, navigate, paths } from "../../router";
 import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Form";
 import { Notice } from "../../ui/Notice";
 import { RecallCard } from "./RecallCard";
+import "./session.css";
 
 const LENGTHS = [15, 30, 45, 60];
 
@@ -111,8 +113,8 @@ function LearnPart({ part, session, children }: { part: Extract<SessionPart, { k
 function CloseForm({ busy, onClose }: { busy: boolean; onClose: (note: string) => void }) {
   const [note, setNote] = useState("");
   const submit = (event: FormEvent) => { event.preventDefault(); onClose(note.trim()); };
-  return <form onSubmit={submit} className="session-close">
-    <label>One line on how it went (optional)<input maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What clicked, what didn't" /></label>
+  return <form onSubmit={submit} noValidate className="session-close">
+    <Field label="One line on how it went (optional)"><input maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What clicked, what didn't" /></Field>
     <Button type="submit" variant="primary" disabled={busy}>Close the session</Button>
   </form>;
 }

@@ -276,7 +276,8 @@ async def test_paid_turn_without_a_budget_never_dispatches(db, clock, owner):
     assert events[-1]["payload"]["code"] == "budget_not_configured"
     assert model.dispatches == 0
     # The owner's message is kept; the thread can take the next turn.
-    assert [m["role"] for m in service.messages(owner, thread)["items"]] == ["user"]
+    assert [m["role"] for m in service.messages(owner, thread)["items"]] == ["user", "assistant"]
+    assert service.messages(owner, thread)["items"][-1]["error"]["code"] == "budget_not_configured"
 
 
 async def test_budget_exhaustion_blocks_dispatch(db, clock, owner):

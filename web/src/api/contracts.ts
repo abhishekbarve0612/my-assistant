@@ -246,6 +246,9 @@ export interface Message {
   /** Confirmed tool changes stored with the reply, distinct from transient activity. */
   actions?: string[];
   limited_by?: string | null;
+  turn_state?: "running" | "completed" | "failed" | "stopped";
+  error?: { code: string; message: string; retryable: boolean } | null;
+  recovery?: { turn_id: string; mode: "retry" | "continue" } | null;
 }
 
 export interface ThreadMessages {

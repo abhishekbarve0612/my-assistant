@@ -1,0 +1,387 @@
+"""Optional Oxyy routing uses its own credentials, prices and the existing model API."""
+
+import json
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+
+from assistant.agent.catalog import Catalog, parse_models
+from assistant.agent.contracts import ModelMessage, ModelRequest, ToolDefinition, model_for
+from assistant.agent.costs import charge_from_usage, upper_bound_microusd
+from assistant.agent.providers import Ports, build_models
+from assistant.app import create_app
+from assistant.config import Settings
+from assistant.core.contracts import DomainError
+from assistant.usage.pricing import Priced, Unpriced, quote
+
+HEADERS = {"X-Assistant-Request": "1"}
+# Illustrative test rates, deliberately different from the direct provider's rates.
+OXYY_MODELS = json.dumps(
+    [
+        {
+            "id": "oxyy-chat",
+            "label": "Chat via Oxyy",
+            "tier": "premium",
+            "provider": "oxyy",
+            "model": "gpt-5-nano",
+            "price": {"input": 2, "output": 8, "cached_input": 0.5},
+        }
+    ]
+)
+
+
+def configured(**kwargs):
+    return Settings(
+        _env_file=None,
+        models=OXYY_MODELS,
+        oxyy_api_key="oxyy-test-key",
+        openai_api_key="direct-test-key",
+        **kwargs,
+    )
+
+
+def mock_gateway(monkeypatch, handler):
+    """Keep real client construction/routing/auth; replace only the HTTP transport."""
+    real_client = httpx2.AsyncClient
+
+    def client(**kwargs):
+        return real_client(**kwargs, transport=httpx2.MockTransport(handler))
+
+    monkeypatch.setattr(httpx2, "AsyncClient", client)
+
+
+def sse(*chunks):
+    return "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+
+
+@pytest.mark.parametrize("env", ["OXYY_API_KEY", "ASSISTANT_OXYY_API_KEY"])
+def test_oxyy_key_aliases_and_blank_keys_are_read_without_changing_the_primary(monkeypatch, env):
+    monkeypatch.delenv("OXYY_API_KEY", raising=False)
+    monkeypatch.delenv("ASSISTANT_OXYY_API_KEY", raising=False)
+    monkeypatch.setenv(env, "gateway-key")
+    settings = Settings(_env_file=None, primary_model="gpt-5-nano")
+    assert Catalog.from_settings(settings).keys["oxyy"] == "gateway-key"
+    assert settings.primary_model == "gpt-5-nano"
+    assert "gateway-key" not in repr(settings)
+    monkeypatch.setenv(env, "  ")
+    assert Catalog.from_settings(Settings(_env_file=None)).keys["oxyy"] is None
+
+
+def test_oxyy_models_keep_separate_prices_and_require_their_own_key():
+    settings = configured()
+    cat = Catalog.from_settings(settings)
+    entry = cat.resolve("oxyy:gpt-5-nano")
+    assert entry.id == "oxyy-chat"
+    assert cat.describe(entry)["provider_name"] == "Oxyy"
+    assert cat.describe(entry)["price"]["output_usd_per_mtok"] == "8.0"
+    assert isinstance(quote("oxyy:gpt-5-nano", 100, 10), Priced)
+    assert quote("oxyy:gpt-5-nano", 100, 10).bound() == 280
+    assert quote("openai:gpt-5-nano", 100, 10).bound() == 9
+    assert isinstance(quote("oxyy:unpriced-model", 100, 10), Unpriced)
+    with pytest.raises(DomainError, match="no known price"):
+        upper_bound_microusd(
+            "oxyy:unpriced-model", ModelRequest(system=[], messages=[], max_output_tokens=300)
+        )
+
+    without_gateway_key = Catalog.from_settings(settings.model_copy(update={"oxyy_api_key": None}))
+    assert "OXYY_API_KEY" in without_gateway_key.unavailable(entry)
+    direct = cat.resolve("gpt-5-nano")
+    assert without_gateway_key.unavailable(direct) is None
+    without_direct_key = Catalog.from_settings(settings.model_copy(update={"openai_api_key": None}))
+    assert "OPENAI_API_KEY" in without_direct_key.unavailable(direct)
+    assert without_direct_key.unavailable(entry) is None
+
+
+@pytest.mark.parametrize("id_", ["gpt-5-nano", "gemini-flash-lite"])
+def test_switching_an_existing_entry_to_oxyy_clears_inherited_billing(id_):
+    cat = Catalog(parse_models(json.dumps([{"id": id_, "provider": "oxyy"}])), {"oxyy": "k"})
+    entry = cat.get(id_)
+    assert entry.provider == "oxyy" and entry.tier == "premium"
+    assert entry.price is None
+    assert isinstance(quote(entry.usage_name, 100, 10), Unpriced)
+    assert Ports(cat).get(entry, "conversation").capabilities.paid
+
+
+def test_an_oxyy_override_uses_explicit_gateway_prices_instead_of_inherited_prices():
+    raw = json.dumps(
+        [
+            {
+                "id": "gpt-5-nano",
+                "provider": "oxyy",
+                "price": {"input": 2, "output": 8},
+            }
+        ]
+    )
+    cat = Catalog(parse_models(raw), {"oxyy": "k"})
+    assert quote(cat.get("gpt-5-nano").usage_name, 100, 10).bound() == 280
+
+
+def test_an_oxyy_entry_cannot_opt_out_of_paid_accounting():
+    raw = json.dumps(
+        [
+            {"id": "gemini-flash-lite", "provider": "oxyy", "tier": "free"},
+            {
+                "id": "free-gateway",
+                "label": "Free?",
+                "provider": "oxyy",
+                "model": "some-model",
+                "tier": "free",
+            },
+        ]
+    )
+    cat = Catalog(parse_models(raw), {"oxyy": "k"})
+    assert cat.get("free-gateway") is None
+    assert cat.get("gemini-flash-lite").provider == "gemini"
+
+
+def test_oxyy_is_explicit_for_each_stage_and_demo_never_builds_it():
+    settings = configured(
+        provider_mode="live",
+        primary_model="oxyy-chat",
+        background_model="gpt-5-nano",
+        light_model="oxyy-chat",
+        policy_models={"recall": "gpt-5-nano"},
+    )
+    models = build_models(settings)
+    assert models["conversation"].model == "oxyy:gpt-5-nano"
+    assert models["background"].model == "openai:gpt-5-nano"
+    assert models["light"].model == "oxyy:gpt-5-nano"
+    assert model_for(models, "light", "recall").model == "openai:gpt-5-nano"
+    assert models["conversation"].capabilities.paid
+    assert not models["conversation"].capabilities.server_tools
+    assert not models["conversation"].capabilities.batch
+    demo = build_models(settings.model_copy(update={"provider_mode": "demo"}))
+    assert not demo["conversation"].capabilities.live
+
+
+@pytest.mark.parametrize("override", [None, "https://gateway.example/v1/"])
+async def test_oxyy_streams_and_round_trips_tools_using_only_its_key(monkeypatch, override):
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        expected = (
+            "https://gateway.example/v1/chat/completions"
+            if override
+            else ("https://api.oxyy.ai/v1/chat/completions")
+        )
+        assert str(request.url) == expected
+        assert request.headers["Authorization"] == "Bearer oxyy-test-key"
+        body = seen[-1]
+        assert body["model"] == "gpt-5-nano"
+        assert body["stream_options"] == {"include_usage": True}
+        if len(seen) == 1:
+            assert body["tools"][0]["function"]["name"] == "lookup"
+            return httpx2.Response(
+                200,
+                text=sse(
+                    {
+                        "choices": [
+                            {
+                                "delta": {
+                                    "tool_calls": [
+                                        {
+                                            "index": 0,
+                                            "id": "call-1",
+                                            "function": {
+                                                "name": "lookup",
+                                                "arguments": '{"query":"lock"}',
+                                            },
+                                        }
+                                    ]
+                                },
+                                "finish_reason": "tool_calls",
+                            }
+                        ]
+                    },
+                    {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}},
+                ),
+            )
+        assert body["messages"][-1] == {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "content": "A lock.",
+        }
+        return httpx2.Response(
+            200,
+            text=sse(
+                {"choices": [{"delta": {"content": "A lock."}, "finish_reason": "stop"}]},
+                {
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 10,
+                        "prompt_tokens_details": {"cached_tokens": 40},
+                        "cost": 0.000219,
+                    },
+                },
+            ),
+        )
+
+    mock_gateway(monkeypatch, handler)
+    kwargs = {"oxyy_url": override} if override else {}
+    cat = Catalog.from_settings(configured(**kwargs))
+    port = Ports(cat).get(cat.resolve("oxyy:gpt-5-nano"), "conversation")
+    tools = [ToolDefinition("lookup", "Look up a term.", {"type": "object"})]
+    user = ModelMessage.text("user", "What is a lock?")
+    try:
+        request = ModelRequest(system=[], messages=[user], tools=tools, max_output_tokens=300)
+        events = [e async for e in port.stream(request)]
+        assert events[-1].payload["stop_reason"] == "tool_use"
+        call = next(e for e in events if e.type == "tool_call")
+        assert call.payload == {"id": "call-1", "name": "lookup", "arguments": {"query": "lock"}}
+        follow = ModelRequest(
+            system=[],
+            max_output_tokens=300,
+            messages=[
+                user,
+                ModelMessage("assistant", events[-1].payload["content"]),
+                ModelMessage(
+                    "user", [{"type": "tool_result", "tool_use_id": "call-1", "content": "A lock."}]
+                ),
+            ],
+            tools=tools,
+        )
+        final = [e async for e in port.stream(follow)]
+        assert "".join(e.payload["text"] for e in final if e.type == "text_delta") == "A lock."
+        usage = next(e.payload for e in final if e.type == "usage" and e.payload["final"])
+        assert usage["parts"][0]["model"] == "oxyy:gpt-5-nano"
+        # Configured rates: 60*2 + 40*0.5 + 10*8 micro-USD, not the invoice field.
+        assert charge_from_usage(usage) == 220
+    finally:
+        await port.aclose()
+
+
+async def test_oxyy_structured_output_uses_the_existing_schema_adapter(monkeypatch):
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["response_format"]["type"] == "json_schema"
+        return httpx2.Response(
+            200,
+            text=sse({"choices": [{"delta": {"content": '{"ok":true}'}, "finish_reason": "stop"}]}),
+        )
+
+    mock_gateway(monkeypatch, handler)
+    cat = Catalog.from_settings(configured())
+    port = Ports(cat).get(cat.resolve("oxyy:gpt-5-nano"), "background")
+    try:
+        request = ModelRequest(
+            system=[],
+            max_output_tokens=300,
+            messages=[ModelMessage.text("user", "Check")],
+            output_schema={"type": "object"},
+        )
+        events = [e async for e in port.stream(request)]
+        assert events[-1].type == "completed"
+        assert next(e.payload["text"] for e in events if e.type == "text_delta") == '{"ok":true}'
+        usage = next(e.payload for e in events if e.type == "usage" and e.payload["final"])
+        assert charge_from_usage(usage) is None  # missing usage is never free
+    finally:
+        await port.aclose()
+
+
+@pytest.mark.parametrize(
+    "status, code, unsent",
+    [(401, "provider_auth", True), (429, "rate_limited", True), (500, "provider_error", False)],
+)
+async def test_oxyy_errors_do_not_silently_dispatch_to_a_direct_provider(
+    monkeypatch,
+    status,
+    code,
+    unsent,
+):
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx2.Response(status, json={"error": {"message": "Gateway refused"}})
+
+    mock_gateway(monkeypatch, handler)
+    cat = Catalog.from_settings(configured())
+    port = Ports(cat).get(cat.resolve("oxyy:gpt-5-nano"), "conversation")
+    try:
+        request = ModelRequest(system=[], messages=[], max_output_tokens=300)
+        events = [e async for e in port.stream(request)]
+        assert events[-1].type == "failed"
+        assert events[-1].payload["code"] == code
+        assert events[-1].payload["not_dispatched"] is unsent
+        assert seen == ["https://api.oxyy.ai/v1/chat/completions"]
+    finally:
+        await port.aclose()
+
+
+@pytest.mark.parametrize("budget", [False, True])
+async def test_an_oxyy_turn_obeys_spending_limits_and_records_gateway_costs(
+    monkeypatch,
+    db,
+    clock,
+    owner,
+    budget,
+):
+    from model_fakes import collect, finished, make_service, make_thread, set_budget
+
+    requests = []
+
+    def handler(request):
+        requests.append(str(request.url))
+        return httpx2.Response(
+            200,
+            text=sse(
+                {"choices": [{"delta": {"content": "Hello."}, "finish_reason": "stop"}]},
+                {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}},
+            ),
+        )
+
+    mock_gateway(monkeypatch, handler)
+    cat = Catalog.from_settings(configured())
+    port = Ports(cat).get(cat.resolve("oxyy-chat"), "conversation")
+    service = make_service(db, clock, port)
+    if budget:
+        set_budget(db, clock, owner)
+    thread = make_thread(db, clock, owner, "workspace-a")
+    try:
+        turn_id = service.start(owner, thread, "hello", "gateway-turn")["turn_id"]
+        await finished(service, turn_id)
+        events = await collect(service, owner, turn_id)
+        if not budget:
+            assert events[-1]["type"] == "error"
+            assert events[-1]["payload"]["code"] == "budget_not_configured"
+            assert requests == []
+        else:
+            assert events[-1]["type"] == "completed"
+            assert events[-1]["payload"]["cost"] == {"status": "exact", "microusd": 280}
+            assert requests == ["https://api.oxyy.ai/v1/chat/completions"]
+            with db.read() as conn:
+                reservation = conn.execute("SELECT * FROM budget_reservations").fetchone()
+            assert reservation["state"] == "observed"
+            assert reservation["charged_microusd"] == 280
+            assert reservation["held_microusd"] >= 280
+            assert "oxyy:gpt-5-nano" in reservation["usage_json"]
+    finally:
+        await port.aclose()
+
+
+def test_the_existing_model_api_can_select_oxyy_and_restore_the_direct_default(tmp_path, clock):
+    app = create_app(
+        configured(
+            data_dir=tmp_path,
+            allowed_hosts=["testserver"],
+            primary_model="gpt-5-nano",
+        ),
+        clock=clock,
+    )
+    with TestClient(app) as client:
+        listing = client.get("/api/v1/models")
+        entry = next(m for m in listing.json()["models"] if m["id"] == "oxyy-chat")
+        assert entry["available"] and entry["provider"] == "oxyy"
+        assert "oxyy-test-key" not in listing.text
+        picked = client.put(
+            "/api/v1/settings/model", json={"primary": "oxyy-chat"}, headers=HEADERS
+        )
+        assert picked.status_code == 200
+        assert picked.json()["primary"]["model"]["provider"] == "oxyy"
+        reset = client.put("/api/v1/settings/model", json={"primary": None}, headers=HEADERS)
+        assert reset.status_code == 200
+        assert reset.json()["primary"]["chosen"] is None
+        assert reset.json()["primary"]["model"]["provider"] == "openai"

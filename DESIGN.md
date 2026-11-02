@@ -92,6 +92,10 @@ Preset layouts may adjust the rail, page measure and thread placement as listed 
 
 Runtime spacing uses `--space-1` through `--space-6` in `web/src/styles.css`: 4, 8, 12, 16, 24, and 32px. Related labels and controls use 8–12px gaps, panel content uses 16–24px insets, and separate sections use 32px. Buttons retain a 44px minimum height with room between icon and label; long labels wrap inside their control. Text actions also keep a 44px target.
 
+Learning maps use the same hierarchy: 16px starter titles, 14px descriptions with 1.65 line height, 8px between title and description, and a separated footer for topic count and the Propose map action. Two columns become one when the map's available width is 640px or less. Map creation, topic breakdown and session closing use the shared Field component. Daily-session styles load with the session itself. Preset fonts, colors and geometry remain owned by the existing theme system.
+
+Single-select controls keep native menus and keyboard behavior while the shared stylesheet paints the closed control's chevron 13px inside its edge and reserves 40px of trailing space for it. Forced colors restores the browser arrow. Checkbox/radio inputs are excluded from text-field geometry and cannot shrink in flex rows; ordinary checkbox labels keep a 44px target and align the box with the first text line.
+
 Today uses the full available row for resume cards, with a primary Continue action and visibly separated daily plans. An empty plan offers a direct conversation link when time is available. The library index stays quiet when empty; the main pane carries the reading prompt. Settings has section links and side-by-side preference choices on larger screens, stacking at phone widths. The library title remains visible on phones, and thread creation stacks its fields rather than squeezing them into a narrow row. These refinements preserve the palette, typography, routes, and domain behavior.
 
 Thread creation is a native disclosure on phones, initially closed to leave room for conversation. Its fields remain mounted when collapsed, retaining the unfinished title and selected role. It opens on entering desktop widths; the desktop form remains visible. Me has section shortcuts, a compact About me card with expandable profile details, and a separate routine-settings group. Work hours, routine entries, and goals are displayed as lists inside the profile. The Library toolbar provides the single **New note** entry point; the empty reader directs the owner to it.
@@ -219,3 +223,30 @@ Structured SVG drawings keep readable logical-pixel labels in a local keyboard-f
 Habit proposals/check-ins stay in Me. Listening, smaller actions, pause and drop remain explicit choices; check-in care reports suppress scoped encouragement. Communication rehearsal opens under the canonical `/chat?rehearsal=...` Talk route and uses the same composer/voice ownership. The simulation label remains visible, finish/end is immediate, and an optional separate feedback request uses the existing budget with cancellation available. Its observations quote actual owner words; listening mode has no unsolicited alternative or experiment.
 
 Browser samples and their limits are recorded in `docs/release/2026-10-31-companion-delivery-evidence.md`. These additions do not constitute an eight-theme/all-device certification or a new visual redesign.
+
+
+## Conversation reading and recovery — 2 November 2026
+
+The owner approved the screenshot-based refinement recorded in `docs/superpowers/specs/2026-11-02-chat-focus-recovery-design.md`. Focus hides the title, role, thread/session setup, learning tools and surrounding navigation while preserving mounted drafts and streams. A corner Reading options button opens the shared dialog with Exit Focus and device-local width: Reading (760px), Wide (960px, default), Full. The message column and composer share that measure; width and viewport changes retain the reading anchor or follow the latest reply.
+
+Outside Focus, primary navigation can collapse to a labeled, keyboard-accessible icon rail. Threads remain a vertical left panel on wide windows and an on-demand dialog drawer at 1100px and below. The app follows the available visual viewport height; chat owns its scroll, the composer stays near the bottom, and routine keyboard/voice status shares one wrapping footer. Jump to latest floats inside the message pane and never changes composer geometry. Reply utilities and cost metadata align right; assistant rules are quieter and short bubbles use less padding. `web/src/features/conversation/chat-layout.css` owns these cross-preset geometry refinements.
+
+A lost stream reconnects to its existing turn. Explicit Retry reply and Continue reply use server-provided recovery metadata and retain the accepted user message. Failed empty replies and errors survive history reload. An unconfirmed recovery retains one request identity across refresh and must be checked before another send; resolving an older receipt preserves the actual current stream and history order. Spending setup links accompany recovery actions so correcting a limit does not strand the accepted request.
+
+Recovery currently applies to the latest ordinary interrupted text reply and supported reply limits. It runs a bounded model call without tools, using current spending/session admission. A turn that used tools, a simulation or a specialized practice/interview workflow is excluded to avoid repeating saved changes or bypassing lifecycle rules; those retain ordinary follow-up/session controls. No paid evaluation was run. Browser checks used isolated demo data, including 1280×720, 1280×600, 1280×400 and 375×640; the owner's Dia toolbar behavior and every preset/device combination are not certified by those samples.
+
+
+### Conversation control follow-up — 2 November 2026
+
+Reading-width labels retain the shared 8px field gap so the 2px keyboard outline with 3px offset has clear space above the select. Native dialog focus placement and browser `:focus-visible` behavior remain intact. The shared Button supports `busyContent="replace"` for fixed-size icon actions; conversation Send uses it to show one centered spinner while acceptance is pending, with the accessible name Sending message. Ordinary labeled busy buttons retain their text and inline indicator. Once accepted, the existing Stop control handles the running reply.
+
+The Threads toggle sits in the upper-right corner of the thread panel, separated from its Threads heading. Its quiet, unboxed 16px chevron points left to collapse the panel. The surrounding 44px click target stays visually unobtrusive; keyboard focus remains visible. When closed, a right-pointing chevron stays at the left edge of the chat to reopen it, with reserved title space. Show threads/Hide threads labels and expanded state remain accessible; narrow layouts open the existing drawer and Focus hides the toggle. Session actions remain grouped on the right.
+
+
+### Navigation identity and module recovery — 2 November 2026
+
+Collapsed primary navigation uses distinct graduation-cap, algorithm-tree and project-case icons for Learning activities, DSA practice and Project practice. Workspace shortcuts retain their folders when expanded and show readable two-character monograms when collapsed, with collision suffixes and full names retained for accessible labels/tooltips. Inbox counts overlay their icon rather than widening the rail. The collapsed geometry explicitly overrides masthead layouts to keep icons centered across presets.
+
+Shared editor guidance uses 14px body text, 1.65 line height, 12px paragraph separation and 16px form spacing within the existing disclosure. This applies to thread settings and specialized editor surfaces without changing folder permissions or actions.
+
+Deferred sections distinguish recognized browser module/CSS-download failures from other module errors. Unavailable app files explain that a rebuild or connection issue may be responsible and offer explicit Reload app; ordinary failures retain section-only Retry. Reload never runs automatically, and the notice asks the owner to save unfinished edits first. An older open document can refer to hashed assets removed by a new build; refreshing to load the current document is the recovery for that state.

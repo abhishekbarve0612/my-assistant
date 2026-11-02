@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,6 +25,11 @@ class StartTurn(BaseModel):
     # How long the owner spoke for this turn (live voice), for interview delivery notes.
     spoken_seconds: float | None = Field(default=None, ge=0, le=3600)
     rehearsal_expected_revision: int | None = Field(default=None, ge=1, strict=True)
+
+
+class RecoverTurn(BaseModel):
+    request_id: str = RequestId
+    mode: Literal["retry", "continue"]
 
 
 class StopTurn(BaseModel):
@@ -81,3 +88,8 @@ async def turn_events(
 @router.post("/turns/{turn_id}/stop")
 async def stop_turn(turn_id: str, body: StopTurn, ctx: Owner, request: Request) -> dict:
     return conversations(request).stop(ctx, turn_id, body.request_id)
+
+
+@router.post("/turns/{turn_id}/recover", status_code=201)
+async def recover_turn(turn_id: str, body: RecoverTurn, ctx: Owner, request: Request) -> dict:
+    return conversations(request).recover(ctx, turn_id, body.request_id, body.mode)

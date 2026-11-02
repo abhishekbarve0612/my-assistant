@@ -25,6 +25,8 @@ import { liveSupported } from "../voice/microphone";
 import type { LiveCommand } from "../voice/speakAsWritten";
 import { useLiveVoice, type LiveReply } from "../voice/useLiveVoice";
 import "./conversation-experience.css";
+import { useConversationLayout } from "../workspaces/ConversationLayout";
+import { isReadingWidth, ReadingWidthControl, type ReadingWidth } from "./ReadingWidth";
 
 export const ROLES: { id: ThreadRole; label: string; description: string }[] = [
   { id: "study", label: "Study", description: "Explains, plans and checks in, in one conversation." },
@@ -68,6 +70,20 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   rehearsalRevision?: number;
 }) {
   const turns = useTurns(thread.id, rehearsalRevision);
+  const { focused, setFocused } = useConversationLayout();
+  const width = useStoredDraft<ReadingWidth>("conversation-width", "wide", isReadingWidth);
+  const [readingOpen, setReadingOpen] = useState(false);
+  const setWidth = (value: ReadingWidth) => {
+    const log = messages.current;
+    const anchor = log && [...log.querySelectorAll<HTMLElement>(".message")].find(item => item.getBoundingClientRect().bottom > log.getBoundingClientRect().top);
+    const offset = anchor && log ? anchor.getBoundingClientRect().top - log.getBoundingClientRect().top : 0;
+    width.setValue(value);
+    requestAnimationFrame(() => {
+      if (!log) return;
+      if (following.current) log.scrollTop = log.scrollHeight;
+      else if (anchor?.isConnected) log.scrollTop += anchor.getBoundingClientRect().top - log.getBoundingClientRect().top - offset;
+    });
+  };
   const [learningVersion, setLearningVersion] = useState(0);
   const [role, setRole] = useState<ThreadRole>(thread.role);
   const previousThreadRole = useRef(thread.role);
@@ -89,6 +105,20 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const [settingsSeen, setSettingsSeen] = useState(false);
   const following = useRef(true);
   const [atLatest, setAtLatest] = useState(true);
+  const readingAnchor = useRef<{ element: HTMLElement; offset: number } | null>(null);
+  useEffect(() => {
+    const log = messages.current;
+    if (!log || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) log.scrollTop = log.scrollHeight;
+      else {
+        const anchor = readingAnchor.current;
+        if (anchor?.element.isConnected) log.scrollTop += anchor.element.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset;
+      }
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
   const speech = useSpeechInput((text) => setDraft((previous) => (previous ? `${previous.trimEnd()} ${text}` : text)));
   const voice = useReplySpeech(active);
   const recording = useRecordedInput(!!voice.data?.settings.enabled && voice.data.server.configured && voice.data.server.reachable && !voice.data.server.fallback,
@@ -192,7 +222,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     }
   };
 
-  const busy = turns.sending || turns.running !== null || !!sendLocked;
+  const busy = turns.sending || turns.running !== null || !!sendLocked || !!turns.notice?.recovery;
   const retryPending = async () => {
     speech.cancel();
     recording.cancel(); voice.stop();
@@ -208,8 +238,14 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     } else if (storedRef.current.value.trim() === pending.text) storedRef.current.clear();
   };
 
-  return <div className="conversation">
-    <div className="conversation-bar">
+  return <div className={`conversation${focused ? " conversation-focused" : ""}`} data-width={width.value}>
+    {focused && <Button className="icon-button focus-menu-trigger" aria-label="Reading options" title="Reading options" aria-haspopup="dialog" onClick={() => setReadingOpen(true)}><Icon name="menu" /></Button>}
+    {readingOpen && focused && <Dialog title="Reading options" className="reading-options-dialog" onClose={() => setReadingOpen(false)}>
+      <ReadingWidthControl value={width.value} onChange={setWidth} />
+      {width.status === "unavailable" && <p className="muted" role="status">This width applies for now; browser storage is unavailable.</p>}
+      <Button variant="outline" onClick={() => { setReadingOpen(false); setFocused(false); }}>Exit Focus</Button>
+    </Dialog>}
+    <div className="conversation-bar" hidden={focused}>
       <div className="conversation-heading">{contextLabel && <span className="conversation-workspace">{contextLabel}</span>}<h2 className="conversation-title">{thread.title}</h2></div>
       <div className="conversation-header-controls">
       {!interview && !fixedRole && <div className="field conversation-role-select">
@@ -220,14 +256,17 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       </div>}
       {!fixedRole && thread.role !== "interviewer" && <Button aria-haspopup="dialog" onClick={() => { setSettingsSeen(true); setSettingsOpen(true); }}><Icon name="settings" size={18} /><span>Thread settings</span></Button>}
       {headerActions}
+      <ReadingWidthControl value={width.value} onChange={setWidth} />
       </div>
       <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
       {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
     </div>
 
-    {sessionTools}
-    {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
-    {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
+    <div className="conversation-session-tools" hidden={focused}>
+      {sessionTools}
+      {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
+      {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
+    </div>
     {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Thread settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
     <p className="muted thread-settings-intro">{thread.title} · Settings stay available whenever you need them.</p>
     {!closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
@@ -235,10 +274,13 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     {!closed && active && <ActiveProjectSession workspaceId={thread.workspace_id} hideWhenEmpty />}
     <EditorLink key={thread.id} kind="thread" targetId={thread.id} blocked={busy} />
     </Dialog>}
+    <div className="message-pane">
     <div ref={messages} className="messages" role="log" aria-label="Conversation" aria-live="off" onScroll={(event) => {
       const log = event.currentTarget;
       const latest = log.scrollHeight - log.scrollTop - log.clientHeight <= 64;
       following.current = latest; setAtLatest(latest);
+      const first = [...log.querySelectorAll<HTMLElement>(".message")].find(item => item.getBoundingClientRect().bottom > log.getBoundingClientRect().top);
+      readingAnchor.current = !latest && first ? { element: first, offset: first.getBoundingClientRect().top - log.getBoundingClientRect().top } : null;
     }}>
       {turns.items === null && !turns.loadError && <Loading label="Loading the conversation…" />}
       {turns.loadError && <Notice notice={{ message: turns.loadError, action: { label: "Retry", run: () => void turns.reload() } }} />}
@@ -246,12 +288,13 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
         Ask for an example, more depth, or a hint.
       </EmptyState>)}
       {turns.items?.map((item) => <Fragment key={item.key}><MessageItem item={item}
-        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} outcomesVisible={outcomesVisible} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
+        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} outcomesVisible={outcomesVisible} recoveryBlocked={busy || !!closed || !active || !!turns.notice?.recovery || !!turns.notice?.pending} onRecover={() => { claimMicrophone(); speech.cancel(); recording.cancel(); voice.stop(); void turns.recover(item.recovery); }} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
     </div>
     {!atLatest && <div className="latest-messages"><Button type="button" variant="outline" onClick={() => {
       following.current = true; setAtLatest(true);
       if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
     }}>Jump to latest</Button></div>}
+    </div>
     <p className="sr-only" aria-live="polite">{turns.announcement}</p>
 
     {(voice.error || voice.notice || liveVoice.error || liveVoice.notice) && <div className="voice-notices">
@@ -263,7 +306,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     {closed ? <div className="composer-closed"><p className="muted">{closed}</p>{turns.running && <Button variant="outline" onClick={() => void turns.stop()}>Stop reply</Button>}</div> : <div className="composer-area">
       {recording.error && <Notice notice={{ message: recording.error, action: { label: "Dismiss recording notice", run: recording.clearError } }} />}
       {speech.error && <Notice notice={{ message: speech.error, action: { label: "Dismiss dictation notice", run: speech.clearError } }} />}
-      {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
+      {turns.notice && <Notice notice={{ message: turns.notice.message, action: turns.notice.reconnect ? { label: "Reconnect", run: turns.notice.reconnect } : turns.notice.recovery ? { label: "Check reply recovery", run: () => void turns.recover() } : turns.notice.pending ? { label: "Retry unconfirmed message", run: () => void retryPending() } : undefined }}>
         {turns.notice.settingsLink && <> <Link to={turns.notice.settingsLink.to}>{turns.notice.settingsLink.label}</Link>.</>}
       </Notice>}
       {liveVoice.live ? <LivePanel live={liveVoice} interview={interview} interruptBySpeaking={voice.data?.settings.live_interrupt !== false}
@@ -281,18 +324,22 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
           {liveAvailable && <Button type="button" className="icon-button live-button" aria-label="Start live voice" title="Live voice: talk hands-free" disabled={busy || !active || turns.items === null} onClick={startLive}><Icon name="live" /></Button>}
           {turns.running
             ? <Button type="button" variant="outline" className="stop-button" onClick={() => void turns.stop()}><Icon name="stop" size={18} />Stop</Button>
-            : <Button type="submit" variant="primary" className="send-button" aria-label="Send" busy={turns.sending} disabled={!draft.trim() || tooLong || busy || turns.items === null || turns.loadError !== null}><Icon name="send" /></Button>}
+            : <Button type="submit" variant="primary" className="send-button" aria-label={turns.sending ? "Sending message" : "Send"} busy={turns.sending} busyContent="replace" disabled={!draft.trim() || tooLong || busy || turns.items === null || turns.loadError !== null}><Icon name="send" /></Button>}
         </div>
-        <p id={`message-help-${thread.id}`} className="composer-help">
-          {sendLocked ? <span role="status">{sendLocked}</span> : tooLong ? <span className="field-error">Use {MAX_MESSAGE.toLocaleString()} characters or fewer.</span>
-            : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
-        </p>
       </form>}
       {!liveVoice.live && liveDraft.value && <p className="muted" role="status">Unsent live text is kept. <Button onClick={() => {
         setDraft(previous => previous ? `${previous.trimEnd()}\n${liveDraft.value}` : liveDraft.value); liveDraft.clear();
       }}>Add live text to message draft</Button></p>}
-      <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : liveAvailable ? "Local voice · Live voice ready" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice">Voice settings</Link>
+      <div className="composer-footer">
+      {!liveVoice.live && <>
+        <p id={`message-help-${thread.id}`} className="composer-help">
+          {sendLocked ? <span role="status">{sendLocked}</span> : tooLong ? <span className="field-error">Use {MAX_MESSAGE.toLocaleString()} characters or fewer.</span>
+            : <span>Enter to send · Shift+Enter for a new line{providerMode === "demo" ? " · Demo replies" : ""}</span>}
+        </p>
+      </>}
+      <div className="conversation-voice"><span>{voice.loading ? "Checking voice…" : !voice.data?.settings.enabled ? "Read-aloud off" : liveAvailable ? "Local voice · Live voice ready" : voice.data.server.configured && voice.data.server.reachable ? "Local voice" : "Browser read-aloud"}</span><Link to="/settings#settings-voice" hidden={focused}>Voice settings</Link>
         {!voice.data && !voice.loading && <Button onClick={() => void voice.reload()}>Retry voice</Button>}
+      </div>
       </div>
       {recording.active && <p className="voice-status muted" role="status">{recording.status === "starting" ? "Opening microphone…" : recording.status === "recording" ? "Recording… Finish recording to add words to your draft." : "Transcribing… Your message will stay in the draft for review."}</p>}
       {speech.active && <p className="dictation-status" role="status">{speech.status === "starting" ? "Starting dictation…" : speech.status === "stopping" ? "Finishing dictation…" : "Listening… Speech is added to your draft. Review it before sending."}</p>}
@@ -327,7 +374,7 @@ function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
   return { byMessage, update };
 }
 
-function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, outcomesVisible }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean; outcomesVisible: boolean }) {
+function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, outcomesVisible, recoveryBlocked, onRecover }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean; outcomesVisible: boolean; recoveryBlocked: boolean; onRecover: () => void }) {
   if (item.role === "user") {
     return <article className="message message-user" aria-label="You">
       <p className="message-text">{item.text}</p>
@@ -351,6 +398,9 @@ function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, 
     {!!item.outcomes?.length && outcomesVisible && !activityVisible && <ul className="activity" aria-label="Confirmed changes">{item.outcomes.map((outcome, i) => <li key={i}>{outcome}</li>)}</ul>}
     {item.limitedBy && <p className="message-meta">Stopped early: {LIMIT_LABELS[item.limitedBy] ?? "a reply limit"}. Review this reply before asking to continue.</p>}
     {STATE_LABEL[item.state] && <p className="message-meta">{STATE_LABEL[item.state]}</p>}
+    {item.recovery && <div className="reply-recovery">
+      {item.errorCode && (item.errorCode.startsWith("budget_") || item.errorCode === "unpriced") && <Link to="/settings#settings-spending">Review spending</Link>}
+      <Button type="button" variant="outline" disabled={recoveryBlocked} onClick={onRecover}>{item.recovery.mode === "continue" ? "Continue reply" : "Retry reply"}</Button></div>}
     {item.state !== "streaming" && item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;

@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
+import "./editor-link.css";
 
 interface Pending { action: "watch" | "check" | "pause" | "resume" | "end"; requestId: string; root: string }
 const validPending = (v: unknown): v is Pending | null => v === null || !!v && typeof v === "object" && "action" in v && ["watch", "check", "pause", "resume", "end"].includes(String(v.action)) && "requestId" in v && typeof v.requestId === "string" && "root" in v && typeof v.root === "string";

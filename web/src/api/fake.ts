@@ -384,6 +384,7 @@ export class FakeServer {
       });
     }
     if ((match = m(/^\/threads\/([^/]+)\/turns$/)) && method === "POST") return this.createTurn(match[1], body);
+    if ((match = m(/^\/turns\/([^/]+)\/recover$/)) && method === "POST") return this.recoverTurn(match[1], body);
     if ((match = m(/^\/turns\/([^/]+)\/events$/))) return this.events(match[1], Number(query.get("after_seq") ?? 0));
     if ((match = m(/^\/turns\/([^/]+)\/stop$/))) {
       const turn = this.turns.get(match[1]);
@@ -770,8 +771,34 @@ export class FakeServer {
 
   private saveReply(turn: FakeTurn, type: string, payload: Record<string, unknown>) {
     const text = String(payload.text ?? "");
-    if (!payload.message_id || !text) return;
-    this.messages.push({ id: String(payload.message_id), thread_id: turn.threadId, role: "assistant", text, created_at: this.now(), turn_id: turn.id, state: type === "completed" ? "complete" : "partial", answered_as: turn.role });
+    const failed = type === "error";
+    const limited = typeof payload.limited_by === "string" ? payload.limited_by : null;
+    this.messages.push({ id: String(payload.message_id ?? this.nextId("m")), thread_id: turn.threadId, role: "assistant", text, created_at: this.now(), turn_id: turn.id, state: type === "completed" ? "complete" : "partial", answered_as: turn.role,
+      turn_state: failed ? "failed" : type === "stopped" ? "stopped" : "completed", limited_by: limited,
+      error: failed ? { code: String(payload.code ?? "provider_error"), message: String(payload.message ?? "The reply failed."), retryable: !!payload.retryable } : null,
+      recovery: failed || type === "stopped" || limited ? { turn_id: turn.id, mode: text ? "continue" : "retry" } : null,
+    });
+  }
+
+  private recoverTurn(turnId: string, body: Record<string, unknown> | null): Response {
+    const payload = { turnId, mode: body?.mode };
+    const replay = this.replay(body, payload, "turn.recover");
+    if (replay) return replay;
+    const original = this.turns.get(turnId);
+    if (!original) return error(404, "not_found", "That reply was not found.");
+    const last = [...this.turns.values()].filter(item => item.threadId === original.threadId).at(-1);
+    const reply = this.messages.find(item => item.turn_id === turnId && item.role === "assistant");
+    if (last !== original || !reply?.recovery || reply.recovery.mode !== body?.mode) return error(409, "conflict", "This reply changed; reload the conversation.");
+    const user = [...this.messages].reverse().find(item => item.thread_id === original.threadId && item.role === "user");
+    if (!user) return error(409, "conflict", "The original message is unavailable.");
+    reply.recovery = null;
+    const turn: FakeTurn = { id: this.nextId("turn"), threadId: original.threadId, role: original.role, events: [], listeners: new Set() };
+    this.turns.set(turn.id, turn);
+    const result = { turn_id: turn.id, thread_id: turn.threadId, user_message: user, state: "running" };
+    this.remember(body, payload, 201, result, "turn.recover");
+    this.emit(turn.id, "accepted");
+    if (this.options.replies === "auto") void this.autoReply(turn, user.text);
+    return json(result, 201);
   }
 
   private events(turnId: string, afterSeq: number): Response {

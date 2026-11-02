@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "../../../testing";
+import { FakeServer } from "../../../api/fake";
+import { MapPanel } from "../MapPanel";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("shows a finished map proposal after StrictMode restarts its effect", async () => {
+  const fake = new FakeServer();
+  const workspace = fake.addWorkspace("System design");
+  vi.stubGlobal("fetch", fake.fetch);
+  render(<StrictMode><MapPanel workspaceId={workspace.id} /></StrictMode>);
+  await userEvent.type(await screen.findByLabelText("What do you want to learn?"), "Learn queues");
+  await userEvent.click(screen.getByRole("button", { name: "Make the map" }));
+  expect(await screen.findByRole("heading", { name: "Proposed: Learn queues" })).toBeTruthy();
+});
 
 it("proposes a starter map, accepts it and opens Learn mode on a topic", async () => {
   const { fake } = renderApp("/learn", {}, (f) => { f.addWorkspace("System design"); });

@@ -2,21 +2,26 @@
 .reply-content > :first-child { margin-top: 0; }
 .reply-content > :last-child { margin-bottom: 0; }
 .reply-content p { margin-block: 0 var(--space-3); white-space: pre-wrap; }
-.reply-content h3, .reply-content h4, .reply-content h5, .reply-content h6 { margin: var(--space-5) 0 var(--space-2); font-weight: 500; line-height: 1.35; }
-.reply-content h3 { font-size: 22px; }
-.reply-content h4 { font-size: 19px; }
+.reply-content h3, .reply-content h4, .reply-content h5, .reply-content h6 { margin: var(--space-5) 0 var(--space-2); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.reply-content h3 { font-size: 24px; color: var(--activity-lab-ink, var(--text)); }
+.reply-content h4 { font-size: 20px; }
 .reply-content h5, .reply-content h6 { font-size: 16px; }
+/* Color follows existing Markdown structure; prose is never rewritten or classified. */
+.reply-content strong { font-weight: 650; color: var(--activity-logic-ink, var(--text)); }
+.reply-content a strong { color: inherit; }
+.reply-content h3 strong, .reply-content h4 strong, .reply-content h5 strong, .reply-content h6 strong { color: inherit; }
+.reply-content li::marker { color: var(--activity-lab-ink, var(--text)); font-weight: 600; }
 .reply-content ul, .reply-content ol { padding-left: var(--space-5); margin-block: var(--space-2) var(--space-4); }
 .reply-content li { margin-block: var(--space-1); padding-left: var(--space-1); }
 .reply-content li > p { margin-bottom: var(--space-2); }
 .reply-content li > ul, .reply-content li > ol { margin-block: var(--space-1); }
 .reply-content li > input[type="checkbox"] { margin-right: var(--space-2); accent-color: var(--focus); }
-.reply-content blockquote { margin: var(--space-4) 0; padding: var(--space-2) var(--space-4); border-left: 3px solid var(--line); color: var(--muted); }
+.reply-content blockquote { margin: var(--space-4) 0; padding: var(--space-3) var(--space-4); border-left: 1px solid var(--activity-lab-ink, var(--line)); background: var(--subtle); color: var(--text); }
 .reply-content blockquote > :last-child { margin-bottom: 0; }
 .reply-content hr { border: 0; border-top: 1px solid var(--line); margin-block: var(--space-5); }
 .reply-content a { text-underline-offset: 3px; }
 .reply-content code { font-family: var(--font-code); font-size: .88em; }
-.reply-content :not(pre) > code { padding: 2px 5px; background: var(--selected); border-radius: 4px; overflow-wrap: anywhere; }
+.reply-content :not(pre) > code { padding: 2px 5px; background: var(--subtle); color: var(--activity-project-ink, var(--text)); border-radius: 4px; overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .reply-literal { white-space: pre-wrap; }
 .reply-code { min-width: 0; margin-block: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); overflow: hidden; }
 .reply-code-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-inline: var(--space-4) var(--space-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
@@ -38,4 +43,6 @@
 }
 @media (forced-colors: active) {
   .reply-code, .reply-table { border-color: CanvasText; }
+  .reply-content h3, .reply-content strong, .reply-content li::marker, .reply-content :not(pre) > code { color: CanvasText; }
+  .reply-content blockquote { border-color: CanvasText; }
 }

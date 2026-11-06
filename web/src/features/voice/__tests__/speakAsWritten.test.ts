@@ -108,3 +108,39 @@ it("keeps unindented lazy list continuation inside an unfinished code fence sile
   expect(first.next).toBeLessThanOrEqual(start.indexOf("    ```"));
   expect(nextPiece(start, first.next, true).speech).not.toContain("secret");
 });
+
+it("can take just the first sentence and waits through common abbreviations", () => {
+  expect(nextPiece("First sentence. Second sentence. ", 0, false, true).speech).toBe("First sentence.");
+  expect(nextPiece("Dr. Smith uses 3.5 milliseconds. More", 0, false, true).speech).toBe("Dr. Smith uses 3.5 milliseconds.");
+});
+it("bounds punctuation-free prose without slicing an open code fence", () => {
+  const text = "a long phrase ".repeat(600);
+  const piece = nextPiece(text, 0, false, true);
+  expect(piece.next).toBeGreaterThan(0); expect(piece.next).toBeLessThanOrEqual(600);
+  expect(nextPiece("```\n" + text, 0, false, true).speech).toBe("");
+});
+
+it("recognizes a sentence's final punctuation without waiting for another token", () => {
+  expect(nextPiece("First sentence.", 0, false, true).speech).toBe("First sentence.");
+  expect(nextPiece("Dr.", 0, false, true).speech).toBe("");
+});
+
+it("keeps inline Markdown containers intact when selecting an early sentence", () => {
+  const text = "**First sentence. Second sentence.** More text.";
+  const first = nextPiece(text, 0, true, true);
+  expect(first.speech).toBe("First sentence.");
+  expect(nextPiece(text, first.next, true, true).speech).toBe("Second sentence. More text.");
+  expect(nextPiece("**First sentence. ", 0, false, true).speech).toBe("");
+});
+
+it.each([
+  "> **First sentence.\n> Second sentence.**",
+  "[First sentence. Second sentence.][ref]\n\n[ref]: https://example.com",
+])("does not leak nested or reference-link markup into sentence clips", text => {
+  let offset = 0; const clips: string[] = [];
+  while (offset < text.length) {
+    const piece = nextPiece(text, offset, true, true);
+    expect(piece.next).toBeGreaterThan(offset); offset = piece.next; clips.push(piece.speech);
+  }
+  expect(clips.join(" ").replace(/\s+/g, " ").trim()).toBe("First sentence. Second sentence.");
+});

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/errors";
-import { speakReply, transcribeAudio, type VoicePreferences } from "../../api/voice";
+import { cachedReplyAudio, transcribeAudio, type VoicePreferences, type VoiceStatus } from "../../api/voice";
 import { LIVE_RATE, newAudioContext, openMicrophone, unlockedAudio, type Microphone } from "./microphone";
+import { ReplyPlayer } from "./replyPlayer";
 import { Segmenter, encodeWav, looksComplete, type SegmentEvent } from "./segmenter";
-import { liveCommand, nextPiece, type LiveCommand } from "./speakAsWritten";
+import { liveCommand, type LiveCommand } from "./speakAsWritten";
 
 /**
  * Live voice mode (voice phase 2): a hands-free loop over the ordinary conversation.
@@ -25,6 +26,7 @@ export interface LiveVoiceOptions {
   /** Why the conversation can't take messages now (an interview paused or ended). */
   closed?: string;
   settings: VoicePreferences | null;
+  server?: VoiceStatus["server"];
   interview: boolean;
   /** The newest assistant reply in the conversation, as it streams. */
   latestReply: LiveReply | null;
@@ -53,14 +55,7 @@ const END_TEXT: Record<Exclude<LiveEnd, "owner" | "error" | "closed">, string> =
   unsent: "Live voice paused because that message wasn't sent. Your words are in the message box.",
 };
 
-interface Speaker {
-  controller: AbortController;
-  text: string; done: boolean; offset: number;
-  pieces: { speech: string; audio: Promise<Blob | null> }[];
-  playing: boolean;
-  /** Called once everything is spoken. */
-  finished: () => void;
-}
+interface Speaker { player: ReplyPlayer; finished: () => void }
 
 export function useLiveVoice(options: LiveVoiceOptions) {
   const [phase, setPhase] = useState<LivePhase>("off");
@@ -95,7 +90,7 @@ export function useLiveVoice(options: LiveVoiceOptions) {
 
   const silenceSpeaker = useCallback(() => {
     const owned = speaker.current; speaker.current = null;
-    if (owned) owned.controller.abort();
+    if (owned) owned.player.stop();
     audio.current?.pause();
     if (browserVoice.current || typeof window.speechSynthesis?.cancel === "function") window.speechSynthesis?.cancel?.();
   }, []);
@@ -124,88 +119,43 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     move("off");
   }, [move, silenceSpeaker]);
 
-  /** Speak markdown that may still be growing; `finished` runs once it has all been heard. */
+  /** Use the same bounded player/cache as ordinary read-aloud, retaining the unlocked element. */
   const speak = useCallback((text: string, done: boolean, finished: () => void) => {
     let owned = speaker.current;
     if (!owned) {
-      owned = { controller: new AbortController(), text, done, offset: 0, pieces: [], playing: false, finished };
-      speaker.current = owned;
-    }
-    owned.text = text; owned.done = done; owned.finished = finished;
-    const current = owned;
-    const signal = current.controller.signal;
-    const fill = () => {
-      while (current.pieces.length < 2) {
-        const piece = nextPiece(current.text, current.offset, current.done);
-        if (piece.next <= current.offset) break;
-        current.offset = piece.next;
-        if (piece.speech) current.pieces.push({ speech: piece.speech, audio: synthesize(piece.speech, signal) });
-      }
-    };
-    const pump = async () => {
-      if (current.playing) return;
-      current.playing = true;
-      try {
-        for (fill(); current.pieces.length && !signal.aborted; fill()) {
-          const piece = current.pieces.shift()!;
-          const sound = await piece.audio;
-          if (signal.aborted) return;
-          fill();
-          if (phaseRef.current === "thinking" || phaseRef.current === "listening") move("speaking");
-          lastSpoken.current = piece.speech;
-          // One piece that won't play is skipped; the rest of the reply is still spoken.
-          try { await (sound ? playBlob(sound, signal) : playBrowser(piece.speech, signal)); }
-          catch (failure) { if (!signal.aborted) setNotice(failure instanceof Error ? failure.message : "A sentence couldn't be played."); }
-        }
-      } finally { current.playing = false; }
-      if (!signal.aborted && current.done && current.offset >= current.text.length && !current.pieces.length && speaker.current === current) {
-        speaker.current = null; current.finished();
-      }
-    };
-    fill(); void pump();
-  // synthesize, playBlob and playBrowser only read refs, so they needn't be dependencies.
-  }, [move]);
-
-  async function synthesize(text: string, signal: AbortSignal): Promise<Blob | null> {
-    const settings = opts.current.settings;
-    if (browserVoice.current || !settings) return null;
-    try { return await speakReply(text, settings, signal); }
-    catch (failure) {
-      if (signal.aborted) return null;
-      if (failure instanceof ApiError && failure.details.fallback === "browser") {
-        browserVoice.current = true; setNotice("Speaking with the browser's voice: the local speech server stopped answering.");
-      } else setNotice(failure instanceof Error ? failure.message : "A sentence couldn't be spoken.");
-      return null;
-    }
-  }
-  function playBlob(sound: Blob, signal: AbortSignal) {
-    const element = audio.current ?? new Audio();
-    audio.current = element;
-    const url = URL.createObjectURL(sound);
-    return new Promise<void>((resolve, reject) => {
-      const done = () => { element.onended = null; element.onerror = null; signal.removeEventListener("abort", stop); URL.revokeObjectURL(url); };
-      const stop = () => { done(); element.pause(); resolve(); };
-      element.onended = () => { done(); resolve(); };
-      element.onerror = () => { done(); reject(new Error("A sentence couldn't be played.")); };
-      signal.addEventListener("abort", stop, { once: true });
-      element.src = url;
-      void element.play()?.catch(() => { done(); reject(new Error("The browser blocked audio. Tap End and start live voice again.")); });
-    });
-  }
-  function playBrowser(text: string, signal: AbortSignal) {
-    return new Promise<void>((resolve) => {
-      if (typeof window.speechSynthesis?.speak !== "function" || typeof window.SpeechSynthesisUtterance !== "function") { resolve(); return; }
-      const spoken = new SpeechSynthesisUtterance(text);
       const settings = opts.current.settings;
-      spoken.rate = settings?.speed ?? 1;
-      if (settings?.language) spoken.lang = settings.language === "hi" ? "hi-IN" : settings.language === "en" ? "en-IN" : settings.language;
-      const done = () => { signal.removeEventListener("abort", stop); resolve(); };
-      const stop = () => { window.speechSynthesis.cancel(); done(); };
-      spoken.onend = done; spoken.onerror = done;
-      signal.addEventListener("abort", stop, { once: true });
-      window.speechSynthesis.speak(spoken);
-    });
-  }
+      const player = new ReplyPlayer({
+        audio: audio.current ?? undefined,
+        speed: settings?.speed ?? 1,
+        language: settings?.language === "hi" ? "hi-IN" : settings?.language === "en" ? "en-IN" : settings?.language ?? navigator.language,
+        synthesize: async (speech, signal) => {
+          lastSpoken.current = speech;
+          const current = opts.current;
+          if (browserVoice.current || !current.settings) return null;
+          try {
+            return await cachedReplyAudio(speech, current.settings, current.server ?? { configured: true, reachable: true, voices: [], fallback: null }, signal);
+          } catch (failure) {
+            if (signal.aborted) throw failure;
+            if (failure instanceof ApiError && failure.details.fallback === "browser") {
+              browserVoice.current = true;
+              setNotice("Speaking with the browser's voice: the local speech server stopped answering.");
+              return null;
+            }
+            throw failure;
+          }
+        },
+        state: state => {
+          if (speaker.current?.player !== player) return;
+          if (state === null) { const finish = speaker.current.finished; speaker.current = null; finish(); }
+          else if (state === "playing") move("speaking");
+        },
+        error: failure => { if (speaker.current?.player === player) setNotice(failure instanceof Error ? failure.message : "A sentence couldn't be spoken."); },
+      });
+      owned = { player, finished }; speaker.current = owned;
+    }
+    owned.finished = finished;
+    owned.player.update(text, done);
+  }, [move]);
 
   /** Read text aloud in live mode (an interview question), then listen. */
   const say = useCallback((text: string) => {
@@ -409,10 +359,19 @@ export function useLiveVoice(options: LiveVoiceOptions) {
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   }, [end]);
+  useEffect(() => {
+    const signedOut = () => end("unavailable");
+    window.addEventListener("assistant:audio-clear", signedOut);
+    window.addEventListener("assistant:unauthenticated", signedOut);
+    return () => {
+      window.removeEventListener("assistant:audio-clear", signedOut);
+      window.removeEventListener("assistant:unauthenticated", signedOut);
+    };
+  }, [end]);
   useEffect(() => () => {
     session.current++;
     transcribing.current?.abort();
-    speaker.current?.controller.abort(); audio.current?.pause();
+    speaker.current?.player.stop(); audio.current?.pause();
     mic.current?.stop(); void context.current?.close().catch(() => undefined);
   }, []);
 

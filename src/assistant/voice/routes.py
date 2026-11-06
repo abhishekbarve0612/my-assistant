@@ -34,7 +34,7 @@ class PutVoiceSettings(BaseModel):
     enabled: bool | None = None
     voice: str | None = Field(default=None, max_length=100)
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
-    # Read each reply aloud as it completes, without pressing play.
+    # Read new replies aloud as they are written, without pressing play.
     auto_read: bool | None = None
     # An ISO 639-1 hint for speech to text ("en", "hi"); null lets the model detect it.
     language: str | None = Field(default=None, max_length=8)

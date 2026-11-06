@@ -1,50 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/errors";
-import { getVoiceStatus, speakReply, type VoiceStatus } from "../../api/voice";
-import { speechParts, speechText } from "./speechText";
+import { cachedReplyAudio, getVoiceStatus, saveVoiceSettings, type VoiceStatus } from "../../api/voice";
+import { ReplyPlayer, type ReadingPhase } from "../voice/replyPlayer";
 
-interface Playback { controller: AbortController; audio: HTMLAudioElement | null; utterance: SpeechSynthesisUtterance | null }
 const browserSupported = () => typeof window.speechSynthesis?.speak === "function" && typeof window.SpeechSynthesisUtterance === "function";
-const aborted = () => new DOMException("Reading stopped", "AbortError");
-
-function playAudio(audio: HTMLAudioElement, signal: AbortSignal, playing: () => void) {
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = () => { audio.onended = null; audio.onerror = null; signal.removeEventListener("abort", cancel); };
-    const cancel = () => { cleanup(); audio.pause(); reject(aborted()); };
-    audio.onended = () => { cleanup(); resolve(); };
-    audio.onerror = () => { cleanup(); reject(new Error("The audio could not be played. Try read-aloud again.")); };
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) { cancel(); return; }
-    void audio.play().then(() => { if (!signal.aborted) playing(); }, () => { cleanup(); reject(new Error("Your browser blocked audio. Choose Read aloud to try again.")); });
-  });
-}
-function playBrowser(utterance: SpeechSynthesisUtterance, signal: AbortSignal, playing: () => void) {
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = () => { utterance.onend = null; utterance.onerror = null; signal.removeEventListener("abort", cancel); };
-    const cancel = () => { cleanup(); reject(aborted()); };
-    utterance.onend = () => { cleanup(); resolve(); };
-    utterance.onerror = () => { cleanup(); reject(new Error("Browser read-aloud stopped. Choose Read aloud to try again.")); };
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) { cancel(); return; }
-    try { window.speechSynthesis.speak(utterance); playing(); }
-    catch { cleanup(); reject(new Error("Read-aloud is unavailable in this browser.")); }
-  });
-}
-
 export function useReplySpeech(active: boolean) {
   const [data, setData] = useState<VoiceStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [reading, setReading] = useState<{ key: string; phase: "loading" | "playing" } | null>(null);
-  const resource = useRef<Playback | null>(null);
+  const [speedPending, setSpeedPending] = useState(false);
+  const [speedUncertain, setSpeedUncertain] = useState(false);
+  const [reading, setReading] = useState<{ key: string; phase: ReadingPhase } | null>(null);
+  const resource = useRef<{ key: string; player: ReplyPlayer } | null>(null);
+  const settings = useRef(data); settings.current = data;
   const reader = useRef<AbortController | null>(null);
+  const rateWriter = useRef<AbortController | null>(null);
   const release = useCallback((update: boolean) => {
     const owned = resource.current; resource.current = null;
-    if (owned) {
-      owned.controller.abort(); owned.audio?.pause();
-      if (owned.utterance) window.speechSynthesis?.cancel();
-    }
+    owned?.player.stop();
     if (update) setReading(null);
   }, []);
   const stop = useCallback(() => release(true), [release]);
@@ -52,60 +26,73 @@ export function useReplySpeech(active: boolean) {
     reader.current?.abort();
     const controller = new AbortController(); reader.current = controller;
     setLoading(true);
-    try { const loaded = await getVoiceStatus(controller.signal); if (!controller.signal.aborted) { setData(loaded); setError(null); } }
+    try { const loaded = await getVoiceStatus(controller.signal); if (!controller.signal.aborted) { setData(loaded); setError(null); setSpeedUncertain(false); } }
     catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Couldn't check voice availability."); }
     finally { if (!controller.signal.aborted) setLoading(false); }
   }, []);
-  useEffect(() => { void load(); return () => { reader.current?.abort(); release(false); }; }, [load, release]);
-  useEffect(() => { if (!active) stop(); }, [active, stop]);
+  useEffect(() => { void load(); return () => { reader.current?.abort(); rateWriter.current?.abort(); release(false); }; }, [load, release]);
+  useEffect(() => { if (!active || data && !data.settings.enabled) stop(); }, [active, data?.settings.enabled, stop]);
   useEffect(() => {
     const visibility = () => { if (document.visibilityState === "hidden") stop(); };
     document.addEventListener("visibilitychange", visibility);
-    return () => document.removeEventListener("visibilitychange", visibility);
+    window.addEventListener("assistant:audio-clear", stop);
+    window.addEventListener("assistant:unauthenticated", stop);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("assistant:audio-clear", stop);
+      window.removeEventListener("assistant:unauthenticated", stop);
+    };
   }, [stop]);
 
-  const play = useCallback(async (key: string, markdown: string) => {
-    if (!data?.settings.enabled || !active || document.visibilityState === "hidden") return;
+  const play = useCallback((key: string, markdown: string, done = true) => {
+    const current = settings.current;
+    if (!current?.settings.enabled || !active || document.visibilityState === "hidden") return;
     stop(); setError(null); setNotice("");
-    const chunks = speechParts(speechText(markdown));
-    if (!chunks.length) { setError("There is nothing to read aloud in this reply."); return; }
-    const owned: Playback = { controller: new AbortController(), audio: null, utterance: null };
-    resource.current = owned;
-    const signal = owned.controller.signal;
-    const playing = () => { if (resource.current === owned) setReading({ key, phase: "playing" }); };
-    let browser = !data.server.configured || !data.server.reachable || data.server.fallback === "browser";
-    setReading({ key, phase: "loading" });
-    try {
-      for (const text of chunks) {
-        if (signal.aborted) return;
-        let audio: Blob | null = null;
-        if (!browser) {
-          try { audio = await speakReply(text, data.settings, signal); }
-          catch (failure) {
-            if (signal.aborted) return;
-            if (!(failure instanceof ApiError) || failure.details.fallback !== "browser") throw failure;
-            browser = true; setNotice("Using browser read-aloud because the local speech server is unavailable.");
+    let browser = !current.server.configured || !current.server.reachable || current.server.fallback === "browser";
+    const player = new ReplyPlayer({
+      speed: current.settings.speed,
+      language: current.settings.language === "hi" ? "hi-IN" : current.settings.language === "en" ? "en-IN" : current.settings.language ?? navigator.language,
+      synthesize: async (text, signal) => {
+        if (browser) return null;
+        try { return await cachedReplyAudio(text, current.settings, current.server, signal); }
+        catch (failure) {
+          if (!signal.aborted && failure instanceof ApiError && failure.details.fallback === "browser") {
+            browser = true; setNotice("Using browser read-aloud because the local speech server is unavailable."); return null;
           }
+          throw failure;
         }
-        if (signal.aborted) return;
-        if (audio) {
-          const url = URL.createObjectURL(audio);
-          try { owned.audio = new Audio(url); await playAudio(owned.audio, signal, playing); }
-          finally { owned.audio = null; URL.revokeObjectURL(url); }
-        } else {
-          if (!browserSupported()) throw new Error("Read-aloud is unavailable in this browser. Configure local speech in Voice settings.");
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.rate = data.settings.speed;
-          utterance.lang = data.settings.language === "hi" ? "hi-IN" : data.settings.language === "en" ? "en-IN" : data.settings.language ?? navigator.language;
-          owned.utterance = utterance;
-          await playBrowser(utterance, signal, playing);
-          owned.utterance = null;
-        }
+      },
+      state: phase => { if (resource.current?.player === player) setReading(phase ? { key, phase } : null); },
+      error: failure => { if (resource.current?.player === player) setError(failure instanceof Error ? failure.message : "Couldn't read this reply aloud."); },
+    });
+    resource.current = { key, player };
+    setReading({ key, phase: "loading" });
+    player.update(markdown, done);
+  }, [active, stop]);
+  const update = useCallback((key: string, text: string, done: boolean) => {
+    if (resource.current?.key === key) resource.current.player.update(text, done);
+  }, []);
+  const pause = useCallback(() => resource.current?.player.pause(), []);
+  const resume = useCallback(() => resource.current?.player.resume(), []);
+  const setSpeed = useCallback(async (speed: number) => {
+    const current = settings.current;
+    if (!current || rateWriter.current || speedUncertain || speed < .5 || speed > 2) return;
+    resource.current?.player.setSpeed(speed);
+    setSpeedPending(true);
+    const previous = current.settings.speed;
+    const controller = new AbortController(); rateWriter.current = controller;
+    setData(value => value ? { ...value, settings: { ...value.settings, speed } } : value);
+    try {
+      const saved = await saveVoiceSettings({ speed }, controller.signal);
+      if (!controller.signal.aborted) setData(value => value ? { ...value, settings: saved } : value);
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setSpeedUncertain(true);
+        setNotice("Playback speed changed for this reading, but couldn't confirm it was saved. Check Voice settings before changing it again.");
+        setData(value => value ? { ...value, settings: { ...value.settings, speed: previous } } : value);
       }
-    } catch (failure) { if (!signal.aborted && resource.current === owned) setError(failure instanceof Error ? failure.message : "Couldn't read this reply aloud."); }
-    finally { if (resource.current === owned) { resource.current = null; setReading(null); } }
-  }, [data, active, stop]);
-  return { data, loading, error, notice, reading, play, stop, reload: load, clearError: () => setError(null), browserSupported: browserSupported() };
+    } finally { if (rateWriter.current === controller) rateWriter.current = null; if (!controller.signal.aborted) setSpeedPending(false); }
+  }, [speedUncertain]);
+  return { speedPending: speedPending || speedUncertain, data, loading, error, notice, reading, play, update, stop, pause, resume, setSpeed, reload: load, clearError: () => setError(null), browserSupported: browserSupported() };
 }
-
 export type ReplySpeech = ReturnType<typeof useReplySpeech>;

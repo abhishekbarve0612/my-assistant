@@ -132,7 +132,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const server = voice.data?.server;
   const liveAvailable = !!voice.data?.settings.enabled && !!server?.configured && server.reachable && !server.fallback && liveSupported();
   const liveVoice = useLiveVoice({
-    available: liveAvailable, active, closed, settings: voice.data?.settings ?? null, interview, latestReply,
+    available: liveAvailable, active, closed, settings: voice.data?.settings ?? null, server: voice.data?.server, interview, latestReply,
     send: (text, seconds) => { following.current = true; setAtLatest(true); return turns.send(text, fixedRole ?? role, true, seconds); },
     stopReply: () => turns.stop(),
     vocabulary: live?.vocabulary,
@@ -163,14 +163,24 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   useEffect(() => { if (!active || closed || sendLocked || turns.sending || turns.running) recording.cancel(); }, [active, closed, sendLocked, turns.sending, turns.running, recording.cancel]);
   useEffect(() => { if (recording.supported) speech.cancel(); }, [recording.supported, speech.cancel]);
   const streamingReplies = useRef(new Set<string>());
+  const automaticReplies = useRef(new Set<string>());
   useEffect(() => {
     for (const item of turns.items ?? []) {
       if (item.role !== "assistant") continue;
       if (item.state === "streaming") streamingReplies.current.add(item.key);
-      else if (streamingReplies.current.delete(item.key) && item.state === "complete" && voice.data?.settings.enabled && voice.data.settings.auto_read && active && !liveVoice.live) void voice.play(item.key, item.text);
+      if (!streamingReplies.current.has(item.key)) continue;
+      if (voice.data?.settings.enabled && voice.data.settings.auto_read && active && !liveVoice.live) {
+        if (!automaticReplies.current.has(item.key)) {
+          automaticReplies.current.add(item.key);
+          voice.play(item.key, item.text, item.state !== "streaming");
+        }
+      }
+      voice.update(item.key, item.text, item.state !== "streaming");
+      if (item.state !== "streaming") streamingReplies.current.delete(item.key);
     }
-  }, [turns.items, voice.data, voice.play, active, liveVoice.live]);
-  useEffect(() => { if (turns.sending || turns.running) voice.stop(); }, [turns.sending, turns.running, voice.stop]);
+  }, [turns.items, voice.data, voice.play, voice.update, active, liveVoice.live]);
+  useEffect(() => { if (turns.sending || liveVoice.live) voice.stop(); }, [turns.sending, liveVoice.live, voice.stop]);
+  useEffect(() => { voice.stop(); streamingReplies.current.clear(); automaticReplies.current.clear(); }, [thread.id, voice.stop]);
   const tooLong = Array.from(draft).length > MAX_MESSAGE;
   const proposed = useProposedActions(thread.workspace_id, turns.items);
   const finished = turns.items?.filter((i) => i.messageId && i.role === "assistant").length ?? 0;
@@ -288,7 +298,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
         Ask for an example, more depth, or a hint.
       </EmptyState>)}
       {turns.items?.map((item) => <Fragment key={item.key}><MessageItem item={item}
-        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} outcomesVisible={outcomesVisible} recoveryBlocked={busy || !!closed || !active || !!turns.notice?.recovery || !!turns.notice?.pending} onRecover={() => { claimMicrophone(); speech.cancel(); recording.cancel(); voice.stop(); void turns.recover(item.recovery); }} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); }} />{afterMessage?.(item)}</Fragment>)}
+        actions={item.messageId ? proposed.byMessage.get(item.messageId) : undefined} onAction={proposed.update} voice={voice} activityVisible={activityVisible} outcomesVisible={outcomesVisible} recoveryBlocked={busy || !!closed || !active || !!turns.notice?.recovery || !!turns.notice?.pending} onRecover={() => { claimMicrophone(); speech.cancel(); recording.cancel(); voice.stop(); void turns.recover(item.recovery); }} onRead={() => { claimMicrophone(); speech.cancel(); recording.cancel(); liveVoice.end(); }} />{afterMessage?.(item)}</Fragment>)}
     </div>
     {!atLatest && <div className="latest-messages"><Button type="button" variant="outline" onClick={() => {
       following.current = true; setAtLatest(true);
@@ -401,7 +411,7 @@ function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, 
     {item.recovery && <div className="reply-recovery">
       {item.errorCode && (item.errorCode.startsWith("budget_") || item.errorCode === "unpriced") && <Link to="/settings#settings-spending">Review spending</Link>}
       <Button type="button" variant="outline" disabled={recoveryBlocked} onClick={onRecover}>{item.recovery.mode === "continue" ? "Continue reply" : "Retry reply"}</Button></div>}
-    {item.state !== "streaming" && item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
+    {item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;
 }
@@ -422,9 +432,16 @@ function ReplyTools({ item, voice, onRead }: { item: ChatItem; voice: ReplySpeec
     {item.cost && <span className="reply-cost"><span className="sr-only">Reply cost: </span>{turnCostLabel(item.cost)}</span>}
     <Button type="button" busy={busy} onClick={() => void copy()}>Copy reply</Button>
     {voice.data?.settings.enabled && (voice.reading?.key === item.key
-      ? <Button onClick={voice.stop}>Stop read-aloud</Button>
-      : <Button onClick={() => { onRead(); void voice.play(item.key, item.text); }}>Read aloud</Button>)}
-    {voice.reading?.key === item.key && <span className="reply-copy-status" role="status">{voice.reading.phase === "loading" ? "Preparing audio…" : "Reading aloud…"}</span>}
+      ? <>
+        <Button onClick={voice.reading.phase === "paused" ? voice.resume : voice.pause}>{voice.reading.phase === "paused" ? "Resume read-aloud" : "Pause read-aloud"}</Button>
+        <Button onClick={voice.stop}>Stop read-aloud</Button>
+        <label className="reply-speed">Speed <select aria-label="Read-aloud speed" disabled={voice.speedPending} value={voice.data.settings.speed} onChange={event => void voice.setSpeed(Number(event.target.value))}>
+          {![.5, .75, 1, 1.25, 1.5, 1.75, 2].includes(voice.data.settings.speed) && <option value={voice.data.settings.speed}>{voice.data.settings.speed}×</option>}
+          {[.5, .75, 1, 1.25, 1.5, 1.75, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+        </select></label>
+      </>
+      : <Button onClick={() => { onRead(); voice.play(item.key, item.text, item.state !== "streaming"); }}>Read aloud</Button>)}
+    {voice.reading?.key === item.key && <span className="reply-copy-status" role="status">{{ loading: "Preparing audio…", playing: "Reading aloud…", paused: "Reading paused", waiting: "Waiting for more text…" }[voice.reading.phase]}</span>}
     <span className="reply-copy-status" role="status">{status}</span>
   </div>;
 }

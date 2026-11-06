@@ -177,7 +177,10 @@ const mutation = <B extends object>(body: B, requestId = newRequestId()) => ({ .
 export const getHealth = () => request<Health>("GET", "/health");
 export const getAuthSession = () => request<AuthSession>("GET", "/auth/session");
 export const login = (passphrase: string) => request<{ ok: true }>("POST", "/auth/login", { passphrase });
-export const logout = () => request<{ ok: true }>("POST", "/auth/logout");
+export const logout = async () => {
+  try { return await request<{ ok: true }>("POST", "/auth/logout"); }
+  finally { window.dispatchEvent(new Event("assistant:audio-clear")); }
+};
 
 export const listWorkspaces = () => request<{ items: Workspace[] }>("GET", "/workspaces").then((r) => r.items);
 export const createWorkspace = (title: string, requestId?: string) =>

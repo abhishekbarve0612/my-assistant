@@ -6,7 +6,7 @@ export class FakeVoice {
   server: VoiceStatus["server"] = { configured: false, reachable: false, voices: [], fallback: "browser" };
   transcript = "An example spoken draft";
   route(method: string, path: string, body: Record<string, unknown> | null): Response | null {
-    if (method === "GET" && path === "/voice") return Response.json({ server: this.server, settings: this.settings });
+    if (method === "GET" && path === "/voice") return Response.json({ server: { ...this.server, cache_key: "fake-speech-v1" }, settings: this.settings });
     if (method === "PUT" && path === "/settings/voice") {
       this.settings = { ...this.settings, ...body } as VoicePreferences;
       return Response.json(this.settings);

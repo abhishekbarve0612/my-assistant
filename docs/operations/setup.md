@@ -334,6 +334,20 @@ Read-aloud only, with no speech-to-text: [Kokoro-FastAPI](https://github.com/rem
 (`./start-gpu_mac.sh`, also on port 8880) works the same way; set
 `ASSISTANT_TTS_MODEL=kokoro`. The phone's keyboard dictation then covers talking.
 
+**Read-aloud playback.** With automatic reading enabled, new replies start speaking at a
+complete sentence while the answer is still being written. Pause/Resume retains your place;
+Stop ends reading, and Read aloud starts again. Speed changes apply to local audio immediately
+without another synthesis request. The player prepares one clip ahead, with one synthesis
+request at a time. The first sentence still needs synthesis, so a cold local model can take
+longer to begin.
+
+Completed local audio is reused in the same tab for ten idle minutes, subject to a 50 MiB
+cache limit. Changing the text, voice or configured speech model prevents incompatible reuse.
+Refreshing the page clears the cache; signing out clears it and stops playback. Replaying
+browser speech uses the browser again, and browser speed changes apply from the next sentence.
+Browser pause/resume support depends on the device. These browser limitations do not apply to
+local audio playback.
+
 **Live voice.** With the speech server running and voice enabled, a waveform button appears
 next to the microphone in every chat: a hands-free conversation that listens, sends what you
 say when you pause, speaks the reply as it is written, and listens again. Say "stop listening"

@@ -17,6 +17,8 @@ Speech is not model work: it needs no budget and runs in demo mode too.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -182,6 +184,9 @@ class SpeechServer:
             pass
         return {
             "configured": True,
+            "cache_key": hashlib.sha256(
+                json.dumps([self.config.url, self.config.tts_model, self.config.voice]).encode()
+            ).hexdigest(),
             "reachable": reachable,
             "voices": voices,
             "fallback": None if reachable else "browser",

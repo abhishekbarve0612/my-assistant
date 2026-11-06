@@ -197,3 +197,23 @@ def test_speech_skips_mixed_list_quote_fences(fence, opener, prefix):
     )
     spoken = speakable(text)
     assert "After." in spoken and "secret" not in spoken
+
+
+@pytest.mark.asyncio
+async def test_audio_cache_identity_changes_with_synthesis_configuration():
+    first = server(lambda request: httpx2.Response(404))
+    changed = SpeechServer(
+        SpeechConfig(CONFIG.url, "different-model", CONFIG.stt_model, CONFIG.voice),
+        client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda request: httpx2.Response(404)),
+            base_url=CONFIG.url,
+        ),
+    )
+    try:
+        original = (await first.status())["cache_key"]
+        assert len(original) == 64
+        assert original == (await first.status())["cache_key"]
+        assert original != (await changed.status())["cache_key"]
+    finally:
+        await first._client.aclose()
+        await changed._client.aclose()

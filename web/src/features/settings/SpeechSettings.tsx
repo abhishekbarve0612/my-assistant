@@ -120,7 +120,7 @@ export function SpeechSettings() {
             {form.language && !["en", "hi"].includes(form.language) && <option value={form.language}>{form.language} (saved)</option>}
           </select></Field>
           <label className="speech-toggle"><input type="checkbox" checked={form.auto_read} onChange={(event) => edit({ auto_read: event.target.checked })} />Read new replies automatically</label>
-          <p className="muted">Automatic reading applies while voice features are enabled and the conversation is visible. Earlier replies are never read automatically.</p>
+          <p className="muted">New replies start speaking sentence by sentence while they are written, when voice is enabled and the conversation is visible. Earlier replies are never read automatically.</p>
           <fieldset className="speech-live" disabled={!local}>
             <legend>Live voice</legend>
             <p className="muted">{local ? "A hands-free conversation: it listens, sends what you say when you pause, and speaks the reply as it is written."

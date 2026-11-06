@@ -1,4 +1,5 @@
 import { request, UNAUTHENTICATED } from "./client";
+import { speechAudioCache } from "../features/voice/audioCache";
 import { ApiError } from "./errors";
 
 export interface VoicePreferences {
@@ -8,7 +9,7 @@ export interface VoicePreferences {
 }
 export const LIVE_DEFAULTS = { live_pause_ms: 1400, live_idle_seconds: 35, live_interview_idle_seconds: 90, live_interrupt: true, live_mode: "rich" } as const;
 const whole = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
-export interface VoiceStatus { server: { configured: boolean; reachable: boolean; voices: { id: string; label: string }[]; fallback: "browser" | null }; settings: VoicePreferences }
+export interface VoiceStatus { server: { cache_key?: string; configured: boolean; reachable: boolean; voices: { id: string; label: string }[]; fallback: "browser" | null }; settings: VoicePreferences }
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 function invalid(): never { throw new ApiError({ code: "voice_contract", message: "The voice response could not be read. Reload voice settings and try again." }); }
 function preferences(value: unknown): VoicePreferences {
@@ -30,7 +31,7 @@ export async function getVoiceStatus(signal?: AbortSignal): Promise<VoiceStatus>
     if (!voice || typeof voice.id !== "string" || !voice.id.trim() || typeof voice.label !== "string") return invalid();
     return { id: voice.id, label: voice.label };
   });
-  return { server: { configured: server.configured, reachable: server.reachable, fallback: server.fallback as "browser" | null, voices }, settings: preferences(data?.settings) };
+  return { server: { cache_key: typeof server.cache_key === "string" ? server.cache_key : undefined, configured: server.configured, reachable: server.reachable, fallback: server.fallback as "browser" | null, voices }, settings: preferences(data?.settings) };
 }
 export async function saveVoiceSettings(patch: Partial<VoicePreferences>, signal?: AbortSignal): Promise<VoicePreferences> {
   return preferences(await request<unknown>("PUT", "/settings/voice", patch, signal));
@@ -66,4 +67,12 @@ export async function transcribeAudio(audio: Blob, language: string | null, sign
   const data = record(await (await audioRequest("transcribe", form, false, signal)).json());
   if (!data || typeof data.text !== "string") return invalid();
   return data.text.trim();
+}
+
+/** Synthesize at base speed: playback rate is controlled locally, so speed changes reuse audio. */
+export function cachedReplyAudio(text: string, settings: VoicePreferences, server: VoiceStatus["server"], signal: AbortSignal): Promise<Blob> {
+  const make = (owned: AbortSignal) => speakReply(text, { ...settings, speed: 1 }, owned);
+  // Older backends cannot identify default voice/model changes safely; don't cache across calls.
+  if (!server.cache_key) return make(signal);
+  return speechAudioCache.get(JSON.stringify([server.cache_key, settings.voice, "mp3", text]), make, signal);
 }

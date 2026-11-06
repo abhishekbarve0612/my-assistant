@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp, seedThread } from "../../../testing";
+import { speechAudioCache } from "../audioCache";
 import type { FakeServer } from "../../../api/fake";
 
 // The microphone is the one part a test can't open: frames are pushed by hand instead.
@@ -28,7 +29,7 @@ let now = 0;
 let played: string[] = [];
 let holdPlayback = false;
 beforeEach(() => {
-  now = 0; played = []; holdPlayback = false; mic.onFrame = null; mic.stopped = 0; mic.refuse = false;
+  speechAudioCache.clear(); now = 0; played = []; holdPlayback = false; mic.onFrame = null; mic.stopped = 0; mic.refuse = false;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   // Audio "plays" instantly and ends on the next tick.
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
@@ -430,4 +431,14 @@ it("removes a successfully retried microphone transcript while preserving the or
   await waitFor(() => expect(screen.queryByRole("button", { name: "Retry unconfirmed message" })).toBeNull());
   expect(requests.filter(r => r.path.endsWith("/turns")).at(-1)!.body).toMatchObject({request_id:original.request_id,spoken:true});
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Unrelated ordinary text");
+});
+
+it("ends live voice before manually reading a reply", async () => {
+  const user = userEvent.setup(); open();
+  await user.click(await screen.findByRole("button", { name: "Start live voice" }));
+  await screen.findByRole("region", { name: "Live voice" });
+  const liveInput = await screen.findByRole("textbox", { name: "Spoken turn text" });
+  await user.type(liveInput, "Explain a mutex{Enter}");
+  await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Live voice" })).toBeNull());
 });

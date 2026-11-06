@@ -53,7 +53,23 @@ function CodeBlock({ token, streaming }: { token: Tokens.Code; streaming: boolea
   </div>;
 }
 
-function renderTokens(tokens: readonly Token[], streaming: boolean): ReactNode {
+/** Presentation only: recognize unambiguous technical notation without altering source text. */
+function decoratedText(text: string, label = false): ReactNode {
+  const prefix = label ? text.match(/^([^:\n]{2,55}:)(?=\s|$)/)?.[0] : undefined;
+  const rest = prefix ? text.slice(prefix.length) : text;
+  const pieces: ReactNode[] = [];
+  // Capitalized Java annotations and exception names; emails and ordinary words stay literal.
+  const pattern = /(?<![\w@])(@[A-Z][A-Za-z0-9_]*(?:\([^()\n]{0,120}\))?|[A-Z][A-Za-z0-9_]*(?:Exception|Error)\b)/g;
+  let offset = 0;
+  for (const match of rest.matchAll(pattern)) {
+    pieces.push(decodeText(rest.slice(offset, match.index)), <code key={match.index}>{decodeText(match[0])}</code>);
+    offset = match.index! + match[0].length;
+  }
+  pieces.push(decodeText(rest.slice(offset)));
+  return <>{prefix && <strong>{decodeText(prefix)}</strong>}{pieces}</>;
+}
+
+function renderTokens(tokens: readonly Token[], streaming: boolean, listItem = false): ReactNode {
   // No lexer extensions are registered: the parser emits its documented built-in tokens.
   return tokens.map((value, index) => {
     const token = value as MarkedToken;
@@ -61,8 +77,17 @@ function renderTokens(tokens: readonly Token[], streaming: boolean): ReactNode {
     switch (token.type) {
       case "space": case "def": node = null; break;
       case "heading": node = createElement(`h${Math.min(6, token.depth + 2)}`, null, renderTokens(token.tokens, streaming)); break;
-      case "paragraph": node = <p>{renderTokens(token.tokens, streaming)}</p>; break;
-      case "text": node = token.tokens ? renderTokens(token.tokens, streaming) : decodeText(token.text); break;
+      case "paragraph": {
+        const next = tokens.slice(index + 1).find(candidate => candidate.type !== "space");
+        const title = token.text.trim();
+        const section = !listItem && next?.type === "list" && title.length >= 4 && title.length <= 110
+          && !/[\n.!?;{}<>]/.test(title) && !title.startsWith("@");
+        node = section
+          ? <h3 className="reply-inferred-heading">{renderTokens(token.tokens, streaming)}</h3>
+          : <p>{renderTokens(token.tokens, streaming, listItem)}</p>;
+        break;
+      }
+      case "text": node = token.tokens ? renderTokens(token.tokens, streaming, listItem) : decoratedText(token.text, listItem && index === 0); break;
       case "escape": node = decodeText(token.text); break;
       case "strong": node = <strong>{renderTokens(token.tokens, streaming)}</strong>; break;
       case "em": node = <em>{renderTokens(token.tokens, streaming)}</em>; break;
@@ -85,7 +110,7 @@ function renderTokens(tokens: readonly Token[], streaming: boolean): ReactNode {
       case "list": {
         const items = token.items.map((item, itemIndex) => <li key={itemIndex}>
           {item.task && <input type="checkbox" checked={item.checked ?? false} disabled readOnly aria-label={item.checked ? "Checked task" : "Unchecked task"} />}
-          {renderTokens(item.tokens, streaming)}
+          {renderTokens(item.tokens, streaming, true)}
         </li>);
         node = token.ordered ? <ol start={Number(token.start) || 1}>{items}</ol> : <ul>{items}</ul>;
         break;

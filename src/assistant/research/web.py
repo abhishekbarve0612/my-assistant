@@ -19,6 +19,8 @@ nothing). Both return reference data with a note to cite the page's URL.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
@@ -143,7 +145,10 @@ class WebResearch:
 
     # The tools
 
-    async def search(self, ctx: OwnerContext, query: str, request_id: str) -> dict:
+    async def search(
+        self, ctx: OwnerContext, query: str, request_id: str,
+        *, on_dispatch: Callable[[str | None], None] | None = None,
+    ) -> dict:
         s = self.settings(ctx)
         if not s["search_ready"] or s["mode"] not in ("auto", "search"):
             raise DomainError("research_off", "Web search is not set up.")
@@ -158,7 +163,11 @@ class WebResearch:
             hold = budgets.reserve(
                 ctx, session, price, request_id=f"{name}:{request_id}", purpose=f"research:{name}"
             )
+            dispatched = False
             try:
+                if on_dispatch is not None:
+                    on_dispatch(hold.id)
+                dispatched = True
                 results = await engine.search(query)
             except DomainError as exc:
                 # The engine answered with an error or could not be reached: not charged,
@@ -167,7 +176,10 @@ class WebResearch:
                 failure = exc
                 continue
             except BaseException:
-                budgets.reconcile(ctx, hold.id, UsageOutcome(None, dispatched=True))
+                budgets.reconcile(
+                    ctx, hold.id,
+                    UsageOutcome(None if dispatched else 0, dispatched=dispatched),
+                )
                 raise
             budgets.reconcile(ctx, hold.id, UsageOutcome(price, dispatched=True))
             return {"query": query, "engine": name, "results": results, "note": CITE}

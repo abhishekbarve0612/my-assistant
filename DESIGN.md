@@ -29,6 +29,28 @@ rounded:
 
 # Assistant design context
 
+## Dedicated Notes workspace — 6 November 2026
+
+Notes is a first-class Learning destination at `/notes`, beside Library. It creates articles
+through the shared notes engine; the canonical Library reader owns saved output. The page
+uses existing theme tokens, typography, fields, buttons and native selects. A wide request
+field leads into source intake, an editorial review and generation status. The three-step
+progress indicator describes actual workflow stages. Natural page scrolling keeps longer
+clarifications usable on phones; at 640px controls stack without changing their order.
+
+Preparation offers recommended approaches and optional resource-aware questions. Generation
+replaces the review with progress and the saved-article link; returning after a failed run
+preserves answers. Drafts and sealed pending commands are workspace-scoped. Reading progress
+never dispatches work. Unknown uploads are checked through an authenticated import receipt;
+if missing after refresh, the original file is reselected and its digest verified. The
+existing assistant entry points and inert HTML reader remain shared. No new visual theme.
+
+Unconfirmed provider results have an explicit Set this request aside disclosure. Its action
+keeps the job under Earlier requests and returns to material or the saved approach, without
+implying cancellation or settled charges. Earlier status reads do not retry work. Partial
+research imports stay visible even after preparation fails or is cancelled. Authentication
+and rate-limit errors while checking a lost response preserve the original command identity.
+
 ## Approved UI/UX refinement — 28 October 2026
 
 Color follow-up: the owner preferred the fuller pale card treatments in reference candidates B and D. Activity surfaces now carry their category tint across the whole card, with a slightly deeper related shade on setup buttons and icon tiles. Category ink colors the text; hover returns the button to the lighter card shade with an underline. Shared opaque `--activity-<category>-action` tokens provide independently checked light/dark button colors. Vellum/Atelier keep ruled, square geometry while also receiving the soft fills. This is a color-only continuation on the same isolated branch.

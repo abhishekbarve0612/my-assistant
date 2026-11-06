@@ -6,6 +6,16 @@ import { renderApp } from "../../../testing";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it("opens Notes from Learning with its own creation flow", async () => {
+  const user = userEvent.setup();
+  const { fake } = renderApp("/today");
+  fake.addWorkspace("Learning");
+  await user.click(await screen.findByRole("link", { name: "Notes" }));
+  await screen.findByRole("heading", { name: "Notes", level: 1 });
+  expect(window.location.pathname).toBe("/notes");
+  expect(screen.getByLabelText("What would you like to understand?")).toBeTruthy();
+});
+
 it("moves keyboard focus to the new screen and updates the tab title", async () => {
   const user = userEvent.setup();
   renderApp("/workspaces");

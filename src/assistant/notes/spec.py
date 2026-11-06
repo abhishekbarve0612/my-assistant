@@ -1,9 +1,9 @@
 """The shape of a note made from sources, and the checks a model's answer must pass.
 
 A note is structured data, not free HTML, so the app draws it (notes/render.py) and every
-teacher's mark in it is something the app can check. Its anatomy is fixed, the same for every
-topic: a hook, a mental model, sections, then "in the interview", a quick revision, flashcards
-and a glossary.
+teacher's mark in it is something the app can check. Shared fields support a hook, a mental
+model, sections and optional learning aids. Article mode follows its editorial brief and can
+omit the hook, mental model, interview material, revision text, flashcards and glossary.
 
 A section is a list of blocks. Each block has every field (the providers' structured output
 wants them all), and its `type` says which ones mean something:
@@ -110,8 +110,8 @@ POINTS = _object(
 _OUTLINE_FIELDS = {
     "title": _text(200),
     "summary": _text(300),
-    "hook": _text(400),
-    "mental_model": _text(400),
+    "hook": _text(400, 0),
+    "mental_model": _text(400, 0),
     "minutes": {"type": "integer", "minimum": 2, "maximum": 180},
     "difficulty": {"type": "string", "enum": list(DIFFICULTY)},
     "builds_on": _list(_text(80), 6),
@@ -128,7 +128,7 @@ OUTLINE = _object(
                 }
             ),
             10,
-            2,
+            1,
         ),
         "disagreements": _list(
             _object({"point_ids": _list(_text(12), 6, 2), "note": _text(300)}), 5
@@ -138,9 +138,9 @@ OUTLINE = _object(
 SECTION = _object({"blocks": SECTION_BLOCKS})
 _FINISH_FIELDS = {
     "interview": _list(_object({"question": _text(300), "answer": _text(1_200)}), 6),
-    "thirty_seconds": _text(600),
-    "revision_points": _list(_text(300), 10, 3),
-    "flashcards": _list(_object({"front": _text(300), "back": _text(600)}), 12, 3),
+    "thirty_seconds": _text(600, 0),
+    "revision_points": _list(_text(300), 10),
+    "flashcards": _list(_object({"front": _text(300), "back": _text(600)}), 12),
     "glossary": _list(_object({"term": _text(80), "meaning": _text(300)}), 15),
 }
 FINISH = _object(_FINISH_FIELDS)
@@ -210,7 +210,10 @@ def outline_problems(data: dict, inputs: dict) -> list[str]:
     return problems
 
 
-def blocks_problems(blocks: list[dict], allowed: set[str], quotes: dict[str, str], where: str):
+def blocks_problems(
+    blocks: list[dict], allowed: set[str], quotes: dict[str, str], where: str,
+    *, require_check: bool = True,
+):
     """Citations resolve to the given points, figures are drawable, chart numbers come from
     the sources, and the teacher's marks stay sparing."""
     problems: list[str] = []
@@ -253,7 +256,7 @@ def blocks_problems(blocks: list[dict], allowed: set[str], quotes: dict[str, str
         problems.append(f"{where}at most {MAX_MARGINS} margin notes per section")
     if highlights > MAX_HIGHLIGHTS:
         problems.append(f"{where}at most {MAX_HIGHLIGHTS} highlights per section")
-    if not checks:
+    if not checks and require_check:
         problems.append(f"{where}each section ends with at least one check block")
     return problems
 
@@ -301,7 +304,10 @@ def _chart_problems(block: dict, at: str, quotes: dict[str, str]) -> list[str]:
 
 def section_problems(data: dict, inputs: dict) -> list[str]:
     allowed = set(inputs.get("point_ids", []))
-    return blocks_problems(data["blocks"], allowed, inputs.get("quotes", {}), "")
+    return blocks_problems(
+        data["blocks"], allowed, inputs.get("quotes", {}), "",
+        require_check=not inputs.get("adaptive", False),
+    )
 
 
 def compose_problems(data: dict, inputs: dict) -> list[str]:
@@ -312,7 +318,8 @@ def compose_problems(data: dict, inputs: dict) -> list[str]:
             if pid not in known:
                 problems.append(f"sections[{s}] names point {pid}, which was not given")
         problems += blocks_problems(
-            section["blocks"], known, inputs.get("quotes", {}), f"sections[{s}]."
+            section["blocks"], known, inputs.get("quotes", {}), f"sections[{s}].",
+            require_check=not inputs.get("adaptive", False),
         )
     return problems
 

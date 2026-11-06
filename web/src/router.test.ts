@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "./router";
 
 describe("route recovery", () => {
+  it("opens the dedicated notes workspace directly", () => {
+    expect(parseRoute("/notes")).toEqual({ area: "notes" });
+  });
   it("turns broken URL encoding into the missing-page view", () => {
     expect(parseRoute("/workspaces/%broken/threads/t1")).toEqual({ area: "missing" });
     expect(parseRoute("/library/notes/%E0%A4%A")).toEqual({ area: "missing" });

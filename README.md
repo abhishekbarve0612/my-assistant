@@ -34,6 +34,20 @@ adding the gateway does not change the defaults.
 
 For web development with hot reload, run `npm --prefix web run dev` (http://127.0.0.1:5173, proxied to the API).
 
+## Create an article in Notes
+
+Open **Notes** in the Learning navigation. Choose a workspace, then add pasted material,
+public URLs, supported files (including TXT/VTT/SRT transcripts), or existing sources.
+You can also describe a topic and select **Include web research**. Review the suggested
+approach, optionally answer its clarification questions, and generate a saved article.
+Finished articles open in the ordinary Library reader.
+
+Topic research uses the configured app search service (SearXNG, Tavily or Brave), reads at
+most three public pages, and respects the existing spending rules. Provider-only search
+does not supply this workflow's reusable source imports. Demo mode offers a basic outline
+and source-extracted article; a live model is needed for tailored questions and rewritten
+explanations. Unconfirmed requests and partial research imports remain recoverable.
+
 ## Check it
 
 ```sh

@@ -42,6 +42,7 @@ export type Route =
   | { area: "today" }
   | { area: "chat" }
   | { area: "learn" }
+  | { area: "notes" }
   | { area: "workspaces" }
   | { area: "workspace"; workspaceId: string; view: "conversation" | "material" | "practice" | "decisions" | "workshops"; threadId: string | null }
   | { area: "library"; noteId: string | null; folderId: string | null }
@@ -81,6 +82,7 @@ export function parseRoute(path: string): Route {
       return { area: "dsa", threadId: second === "threads" && third ? third : null };
     case "chat":
     case "learn":
+    case "notes":
     case "me":
     case "onboarding":
     case "inbox":
@@ -92,6 +94,7 @@ export function parseRoute(path: string): Route {
 }
 
 export const paths = {
+  notes: "/notes",
   projectSession: (id: string) => `/projects/sessions/${encodeURIComponent(id)}`,
   lab: (workspaceId: string, labId: string, runId?: string) => `${paths.view(workspaceId, "practice")}?${new URLSearchParams({ lab: labId, ...(runId ? { run: runId } : {}) })}`,
   chat: "/chat",

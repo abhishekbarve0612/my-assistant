@@ -57,6 +57,7 @@ from assistant.mentor import ports as mentor_ports
 from assistant.mentor import rehearsal_jobs as _rehearsal_jobs  # noqa: F401 - opt-in feedback
 from assistant.mentor.service import MentorService
 from assistant.notes import engine as _notes_engine  # noqa: F401 - the make_notes job
+from assistant.notes import workspace as _notes_workspace
 from assistant.practice import drafts as _practice_drafts  # noqa: F401 - the draft job
 from assistant.prep import service as prep
 from assistant.reminders.channels import BrowserNotificationChannel, InAppChannel
@@ -329,6 +330,7 @@ def _worker_models(ctx: WorkerContext) -> None:
     """A worker started on its own gets the same models as the app: the live note reviewer
     and the policy jobs."""
     models = wrap_models(build_models(ctx.settings, ctx.db, clock=ctx.clock), ctx.db, ctx.clock)
+    _notes_workspace.configure_worker(ctx)
     review.set_reviewer(review.PolicyReviewer(models))
     if not agent_jobs.configured():
         agent_jobs.configure(models, ctx.settings.data_dir)

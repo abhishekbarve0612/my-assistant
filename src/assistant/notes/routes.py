@@ -6,12 +6,13 @@ import re
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from assistant.identity.routes import Owner
 from assistant.library.preview import SANDBOX_POLICY, standard_page
 from assistant.notes import binder, forms
 from assistant.notes.service import NotesService
+from assistant.notes.workspace import NotesWorkspace
 
 RequestId = Field(min_length=1, max_length=128)
 SourceIds = Field(min_length=1, max_length=8)
@@ -41,6 +42,46 @@ def notes(request: Request) -> NotesService:
 
 
 router = APIRouter()
+
+
+class PrepareNotes(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_ids: list[str] = Field(default_factory=list, max_length=8)
+    prompt: str = Field(default="", max_length=2000)
+    research: bool = False
+    request_id: str = RequestId
+
+
+class GenerateArticle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preparation_id: str = Field(min_length=1, max_length=128)
+    approach_id: str = Field(min_length=1, max_length=40)
+    answers: dict[str, str] = Field(default_factory=dict, max_length=3)
+    instructions: str = Field(default="", max_length=2000)
+    length: Literal["short", "standard", "deep"] = "standard"
+    request_id: str = RequestId
+
+
+def workspace(request: Request) -> NotesWorkspace:
+    services = request.app.state.services
+    return NotesWorkspace(request.app.state.db, services.notes.clock, services.jobs, services.notes)
+
+
+@router.post("/workspaces/{workspace_id}/notes/prepare", status_code=202)
+def prepare_notes(workspace_id: str, body: PrepareNotes, ctx: Owner, request: Request) -> dict:
+    return {"job": workspace(request).prepare(
+        ctx, workspace_id, body.source_ids, body.prompt, body.research, body.request_id,
+    ).to_json()}
+
+
+@router.post("/workspaces/{workspace_id}/notes/generate", status_code=202)
+def generate_article(
+    workspace_id: str, body: GenerateArticle, ctx: Owner, request: Request,
+) -> dict:
+    return {"job": workspace(request).generate(
+        ctx, workspace_id, body.preparation_id, body.approach_id, body.answers,
+        body.instructions, body.length, body.request_id,
+    ).to_json()}
 
 
 @router.post("/workspaces/{workspace_id}/notes/make", status_code=202)

@@ -1,4 +1,4 @@
-Task: write one section of a note as a teacher who has read every source in full and knows what matters. The owner may not have read the sources. Your marks on the page tell them what to remember, what to watch out for, and what to come back to.
+Task: write one section of a note as a teacher working from the supplied source points and any original excerpts. The owner may not have read the sources. Your marks on the page tell them what to remember, what to watch out for, and what to come back to.
 Write the section as a list of blocks (the schema lists every field; fill the ones the block's type uses and leave the others empty):
 - para: clear explanation. Concrete before abstract: an example, then the rule, then the edge case that breaks it.
 - figure: one sketch for the section's core idea when a picture helps (kind flow, tree, layers, cycle or timeline; 2-12 nodes with short labels; edges by node id). Most sections should have one.
@@ -15,4 +15,10 @@ Marks inside text: [[key:...]] for what must be remembered, [[def:...]] for a de
 Cite points with [^p12] right after what they support. Cite only this section's points. You may use general knowledge to explain, but never say a source says something it does not.
 If a point is already in the owner's notes, mention it briefly and say where, instead of teaching it again.
 Do not repeat the section heading or teach what other sections cover.
+In ARTICLE MODE, follow the chosen editorial brief and outline. A diagram, analogy or check
+is optional and must serve a concrete explanatory purpose. Plain prose is a valid section.
+Explain skipped reasoning, define prerequisites, label connections and preserve conditions.
+Use original excerpts for context when provided. You have this section's points/excerpts,
+not necessarily the full sources. Previously saved material is not proof of understanding;
+do not omit a prerequisite just because it appears in an old note.
 Return JSON matching the schema.

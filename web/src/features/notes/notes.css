@@ -1,0 +1,49 @@
+.notes-page { max-width: 1040px; margin-inline: auto; }
+.notes-page-heading { display: flex; align-items: start; justify-content: space-between; gap: var(--space-4); }
+.notes-page-heading h1 { margin-bottom: var(--space-2); }
+.notes-page-heading p { color: var(--muted); max-width: 64ch; }
+.notes-workspace-picker { display: flex; gap: var(--space-5); align-items: end; padding-block: var(--space-4) var(--space-5); }
+.notes-workspace-picker .field { min-width: min(100%, 240px); margin: 0; }
+.notes-workspace-picker p { max-width: 42ch; margin-bottom: var(--space-2); }
+.notes-flow { max-width: 820px; }
+.notes-progress { display: flex; flex-wrap: wrap; column-gap: var(--space-6); row-gap: var(--space-2); padding: 0 0 var(--space-4); margin: 0 0 var(--space-5); border-bottom: 1px solid var(--line); list-style-position: inside; color: var(--muted); }
+.notes-progress [aria-current="step"] { color: var(--text); font-weight: 700; }
+.notes-request, .notes-add-material fieldset, .notes-editorial { border: 0; padding: 0; margin: 0; min-width: 0; }
+.notes-request textarea { font-size: 1.125rem; line-height: 1.6; min-height: 140px; }
+.notes-flow textarea { resize: vertical; max-height: 65vh; }
+.notes-material, .notes-review, .notes-job { margin-block: var(--space-6); }
+.notes-material h2, .notes-review h2 { margin-bottom: var(--space-2); }
+.notes-research { display: flex; align-items: start; gap: var(--space-2); min-height: 44px; padding-block: var(--space-2); }
+.notes-add-material { border-block: 1px solid var(--line); margin-block: var(--space-4); }
+.notes-add-material summary, .notes-source-report summary { min-height: 44px; padding-block: var(--space-3); cursor: pointer; font-weight: 600; }
+.notes-add-material fieldset { padding-bottom: var(--space-4); }
+.notes-url-row { display: flex; gap: var(--space-3); align-items: end; margin-top: var(--space-4); }
+.notes-url-row .field { flex: 1; min-width: 0; margin-bottom: 0; }
+.notes-source-list { padding: var(--space-3) 0 0; margin-block: var(--space-4); border: 0; min-width: 0; }
+.notes-source-list legend { font-weight: 600; }
+.notes-source-list label { display: flex; align-items: start; gap: var(--space-3); padding-block: var(--space-3); min-height: 44px; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+.notes-source-list small { display: block; margin-top: var(--space-1); }
+.notes-intake-footer { margin-top: var(--space-5); }
+.notes-intake-footer p, .notes-review p { max-width: 72ch; }
+.notes-review header h3 { font-family: var(--font-reading, Georgia, serif); font-size: 1.65rem; margin-top: var(--space-4); }
+.notes-review .display-options { display: block; padding: 0; border: 0; }
+.notes-review .display-option { margin-block: var(--space-3); }
+.notes-outline, .notes-gaps, .notes-questions, .notes-source-report { margin-block: var(--space-5); }
+.notes-outline li, .notes-gaps li { padding-block: var(--space-1); }
+.notes-questions > div { margin-block: var(--space-5); }
+.notes-answer-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.notes-answer-options [aria-pressed="true"] { background: var(--selected); border-color: var(--primary); }
+.notes-recovery { padding-block: var(--space-3); }
+.notes-job { border-top: 1px solid var(--line); padding-top: var(--space-5); }
+.notes-source-report { overflow-wrap: anywhere; }
+.notes-set-aside, .notes-earlier-requests { margin-block: var(--space-5); }
+.notes-set-aside summary, .notes-earlier-requests summary { min-height: 44px; padding-block: var(--space-3); cursor: pointer; font-weight: 600; }
+.notes-research-report { overflow-wrap: anywhere; }
+.notes-earlier-requests > ul > li { margin-block: var(--space-5); }
+@media (max-width: 640px) {
+  .notes-page-heading, .notes-workspace-picker, .notes-url-row { flex-direction: column; align-items: stretch; }
+  .notes-page-heading > a { align-self: start; }
+  .notes-progress { column-gap: var(--space-4); font-size: .875rem; }
+  .notes-workspace-picker { gap: var(--space-2); }
+  .notes-request textarea { font-size: 1rem; }
+}

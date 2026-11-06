@@ -124,6 +124,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
 const loadLearn = () => import("../learn/LearnView");
 const loadInterview = () => import("../interview/InterviewView");
 const loadLibrary = () => import("../library/LibraryView");
+const loadNotes = () => import("../notes/NotesView");
 const loadMe = () => import("../me/MeView");
 const loadChat = () => import("../me/ChatView");
 const loadDsa = () => import("../dsa/DsaView");
@@ -138,6 +139,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "workspaces": return <WorkspacesIndex data={data} />;
     case "workspace": return <WorkspaceView key={route.workspaceId} route={route} data={data} />;
     case "library": return <DeferredPanel name="library" load={loadLibrary}>{(module) => <module.LibraryView route={route} data={data} />}</DeferredPanel>;
+    case "notes": return <DeferredPanel name="notes" load={loadNotes}>{(module) => <module.NotesView data={data} />}</DeferredPanel>;
     case "me": return <DeferredPanel name="Me" load={loadMe}>{(module) => <module.MeView data={data} />}</DeferredPanel>;
     case "onboarding": return <DeferredPanel name="About me" load={loadMe}>{(module) => <module.AboutMeRoute />}</DeferredPanel>;
     case "inbox": return <InboxView onChange={onInboxChange} />;
@@ -153,6 +155,7 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
   { to: "/chat", label: "Talk", icon: "thread", area: ["chat"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/library", label: "Library", icon: "library", area: ["library"] },
+  { to: "/notes", label: "Notes", icon: "pen", area: ["notes"] },
   { to: "/learn", label: "Learning activities", icon: "learning", area: ["learn"] },
   { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
   { to: "/dsa", label: "DSA practice", icon: "algorithm", area: ["dsa"] },
@@ -164,7 +167,7 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
   const groupId = useId();
   const groups = [
     { key: "day", title: "Your day", destinations: ["/today", "/chat", "/inbox", "/me"] },
-    { key: "learning", title: "Learning", destinations: ["/library", "/learn"] },
+    { key: "learning", title: "Learning", destinations: ["/notes", "/library", "/learn"] },
     { key: "practice", title: "Practice", destinations: ["/interview", "/dsa", "/projects"] },
   ];
   const visibleWorkspaces = (workspaces ?? []).slice(0, 20);
@@ -214,5 +217,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { chat: "Talk", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

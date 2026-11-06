@@ -5,4 +5,7 @@ Task: finish a note made from sources with the parts a learner uses to remember 
 - flashcards: three to twelve cards, a precise question on the front and a short answer on the back. Test understanding, not trivia.
 - glossary: the terms a newcomer needs, each with a one-line meaning.
 Base everything on the outline and points given; stay consistent with them.
+In ARTICLE MODE, make only the learning aids useful to the requested article. Interview
+questions, revision points, flashcards and glossary can be empty arrays; the quick revision
+can be empty text. Do not add exam/interview framing unless requested or relevant.
 Return JSON matching the schema.

@@ -40,6 +40,11 @@ def list_sources(workspace_id: str, ctx: Owner, request: Request) -> dict:
     return {"items": sources(request).list_sources(ctx, workspace_id)}
 
 
+@router.get("/workspaces/{workspace_id}/sources/import-receipts/{request_id}")
+def import_receipt(workspace_id: str, request_id: str, ctx: Owner, request: Request) -> dict:
+    return {"result": sources(request).import_receipt(ctx, workspace_id, request_id)}
+
+
 @router.post("/workspaces/{workspace_id}/sources", status_code=201)
 async def add_source(
     workspace_id: str,

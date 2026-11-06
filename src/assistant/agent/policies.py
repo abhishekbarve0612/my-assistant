@@ -32,6 +32,8 @@ from assistant.mentor.rehearsal_feedback import SCHEMA as REHEARSAL_SCHEMA
 from assistant.mentor.rehearsal_feedback import problems as rehearsal_problems
 from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
 from assistant.notes.spec import problems as note_problems
+from assistant.notes.workspace_schema import BRIEF as NOTES_BRIEF
+from assistant.notes.workspace_schema import problems as notes_brief_problems
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,7 @@ SCHEMAS: dict[str, dict] = {
     "rehearsal_debrief": REHEARSAL_SCHEMA,
     # Notes made from sources (notes/spec.py): points, outline, sections, finish, or all in one.
     **NOTE_SCHEMAS,
+    "notes_brief": NOTES_BRIEF,
     "daily_proposal": _object(
         {
             "primary": _ACTION,
@@ -838,6 +841,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "notes_section": ("notes_section", "conversation", 5_000, "tutor", False),
     "notes_finish": ("notes_finish", "conversation", 2_500, "tutor", False),
     "notes_compose": ("notes_compose", "conversation", 12_000, "tutor", False),
+    "notes_brief": ("notes_brief", "light", 3_000, "tutor", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -1065,6 +1069,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             quote = squash(mark["quote"])
             if not quote or quote not in inputs["answer"]:
                 problems.append(f"marks[{i}] quote is not in the owner's answer")
+    elif name == "notes_brief":
+        problems += notes_brief_problems(data, inputs)
     elif name in NOTE_SCHEMAS:
         problems += note_problems(name, data, inputs)
     elif name in {"study_guide", "guide_section"}:

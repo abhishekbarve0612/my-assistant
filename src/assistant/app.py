@@ -287,6 +287,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         tavily=TavilySearch(tavily.get_secret_value()) if tavily else None,
     )
     # Notes for one map topic: its sources, or pages he picks, then the notes engine.
+    from assistant.notes.workspace import configure as configure_notes_workspace
+
+    configure_notes_workspace(services.research, services.web_research)
     services.topic_notes = TopicNotes(
         db, services.maps, services.notes, services.research, services.web_research
     )

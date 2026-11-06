@@ -56,6 +56,8 @@ _EXTENSIONS = {
     ".md": "markdown",
     ".markdown": "markdown",
     ".txt": "text",
+    ".vtt": "text",
+    ".srt": "text",
     ".pdf": "pdf",
     ".docx": "docx",
     ".png": "image",
@@ -189,6 +191,19 @@ def current_hash(conn: sqlite3.Connection, source_id: str) -> str | None:
 
 
 class SourceService:
+    def import_receipt(self, ctx: OwnerContext, workspace_id: str, request_id: str) -> dict | None:
+        """Confirm a committed upload without resending its bytes or fetching a URL again."""
+        with self.db.read() as conn:
+            _workspace(conn, ctx, workspace_id)
+            row = conn.execute(
+                "SELECT r.result_json FROM operation_receipts r JOIN sources s"
+                " ON s.id = json_extract(r.result_json, '$.source_id')"
+                " WHERE r.owner_id = ? AND r.request_id = ? AND r.operation = 'source.ingest'"
+                " AND s.owner_id = ? AND s.workspace_id = ? AND s.state = 'active'",
+                (ctx.owner_id, request_id, ctx.owner_id, workspace_id),
+            ).fetchone()
+        return json.loads(row["result_json"]) if row else None
+
     def __init__(
         self,
         db: Database,

@@ -194,6 +194,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     identity = IdentityService(db, clock, settings)
     if settings.is_loopback:
         identity.ensure_local_owner()
+    if settings.owner_passphrase:
+        passphrase_val = settings.owner_passphrase.get_secret_value().strip()
+        if passphrase_val and not identity.is_initialised():
+            identity.initialize(passphrase_val)
     if settings.phone_host and not identity.is_initialised():
         raise RuntimeError(
             f"Phone access through {settings.phone_host} needs an owner passphrase. "
@@ -202,7 +206,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     if not settings.is_loopback and not identity.is_initialised():
         raise RuntimeError(
             f"Binding to {settings.bind_host} needs an owner passphrase. "
-            "Run `python -m assistant init` to initialise it first."
+            "Set ASSISTANT_OWNER_PASSPHRASE or run `python -m assistant init` first."
         )
 
     blobs = BlobStore(settings.data_dir / "blobs")

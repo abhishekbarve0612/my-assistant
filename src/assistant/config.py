@@ -1,6 +1,7 @@
 """Runtime settings, read from environment variables prefixed with ASSISTANT_."""
 
 import json
+import os
 from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -32,9 +33,22 @@ class Settings(BaseSettings):
     # The owner's IANA timezone: daily plans, reminders, and daily budgets use its dates.
     timezone: str = "Asia/Kolkata"
     # V1 runs on the owner's Mac. Loopback needs no passphrase; any other address turns
-    # on passphrase login (see identity).
-    bind_host: str = "127.0.0.1"
-    port: int = Field(default=8000, ge=1, le=65535)
+    # on passphrase login (see identity). Defaults to 0.0.0.0 in cloud environments like Render.
+    bind_host: str = Field(
+        default_factory=lambda: "0.0.0.0" if os.getenv("RENDER") else "127.0.0.1",
+        validation_alias=AliasChoices("ASSISTANT_BIND_HOST", "BIND_HOST", "HOST"),
+    )
+    port: int = Field(
+        default=8000,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("ASSISTANT_PORT", "PORT"),
+    )
+    # Owner passphrase used to automatically initialise owner credentials on cloud deployments.
+    owner_passphrase: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ASSISTANT_OWNER_PASSPHRASE", "OWNER_PASSPHRASE"),
+    )
     # Host names the API answers to. Requests with another Host header are refused, and a
     # mutation's Origin must name one of these hosts.
     allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
@@ -157,13 +171,28 @@ class Settings(BaseSettings):
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
         "openrouter_api_key", "oxyy_api_key", "brave_api_key", "searxng_url", "tavily_api_key",
-        "backup_dir",
+        "backup_dir", "owner_passphrase",
         mode="before",
     )  # fmt: skip
     @classmethod
     def _blank_is_unset(cls, value):
         # .env.example lists keys as KEY= ; an empty value means "not set".
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def _parse_allowed_hosts(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return ["127.0.0.1", "localhost"]
+        if isinstance(value, str):
+            value = value.strip()
+            if value.startswith("[") and value.endswith("]"):
+                try:
+                    return json.loads(value)
+                except Exception:
+                    pass
+            return [h.strip() for h in value.split(",") if h.strip()]
+        return value
 
     @field_validator("policy_models", mode="before")
     @classmethod
@@ -201,6 +230,9 @@ class Settings(BaseSettings):
     def _phone_host_is_allowed(self) -> "Settings":
         if self.phone_host and self.phone_host not in self.allowed_hosts:
             self.allowed_hosts = [*self.allowed_hosts, self.phone_host]
+        render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+        if render_host and render_host not in self.allowed_hosts:
+            self.allowed_hosts = [*self.allowed_hosts, render_host]
         return self
 
     @property

@@ -32,6 +32,7 @@ class MutationGuard(BaseHTTPMiddleware):
             origin = request.headers.get("origin")
             if (
                 origin is not None
+                and "*" not in self.allowed_hosts
                 and (urlsplit(origin).hostname or "") not in self.allowed_hosts
                 and not _bearer_capture(request)
             ):

@@ -36,6 +36,12 @@ def test_remote_bind_without_owner_refuses_to_start(tmp_path):
         create_app(remote_settings(tmp_path))
 
 
+def test_remote_bind_auto_initialises_with_owner_passphrase(tmp_path):
+    settings = remote_settings(tmp_path, owner_passphrase="correct horse battery staple")
+    app = create_app(settings)
+    assert app.state.services.identity.is_initialised()
+
+
 def test_remote_bind_requires_login_and_logout_revokes(tmp_path, clock):
     passphrase = initialise(tmp_path, clock)
     app = create_app(remote_settings(tmp_path), clock=clock)

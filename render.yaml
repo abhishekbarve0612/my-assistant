@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: my-assistant
+    runtime: python
+    plan: free
+    buildCommand: npm --prefix web install && npm --prefix web run build && pip install -e .
+    startCommand: python -m assistant run
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ASSISTANT_BIND_HOST
+        value: 0.0.0.0
+      - key: ASSISTANT_PROVIDER_MODE
+        value: demo
+      - key: ASSISTANT_ALLOWED_HOSTS
+        value: "*"
+      - key: ASSISTANT_OWNER_PASSPHRASE
+        generateValue: true
+

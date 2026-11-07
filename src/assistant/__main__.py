@@ -29,10 +29,15 @@ from assistant.lifecycle.backup import RestoreError, create_backup, restore_back
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="assistant")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("run", help="start the API and the background worker (default)")
-    sub.add_parser("api", help="start only the API")
+    run_p = sub.add_parser("run", help="start the API and the background worker (default)")
+    run_p.add_argument("--host", default=None, help="host to bind to (e.g. 0.0.0.0)")
+    run_p.add_argument("--port", type=int, default=None, help="port to listen on")
+    api_p = sub.add_parser("api", help="start only the API")
+    api_p.add_argument("--host", default=None, help="host to bind to (e.g. 0.0.0.0)")
+    api_p.add_argument("--port", type=int, default=None, help="port to listen on")
     sub.add_parser("worker", help="start only the background worker")
-    sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
+    init_p = sub.add_parser("init", help="set the owner passphrase (needed for non-loopback binds)")
+    init_p.add_argument("--passphrase", default=None, help="owner passphrase (non-interactive)")
     sub.add_parser("backup", help="write a backup of the database and files")
     sub.add_parser("telegram-link", help="print a one-time code to link your Telegram chat")
     traces = sub.add_parser("trace-review", help="write the last chat turns to a file to read")
@@ -61,8 +66,12 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings()
     command = args.command or "run"
+    if getattr(args, "host", None):
+        settings.bind_host = args.host
+    if getattr(args, "port", None):
+        settings.port = args.port
     if command == "init":
-        init_owner(settings, parser)
+        init_owner(settings, parser, passphrase=getattr(args, "passphrase", None))
         return
     if command == "telegram-link":
         link_telegram(settings, parser)
@@ -229,10 +238,13 @@ def autostart(auto: Autostart, action: str, *, speech: bool) -> None:
         print("Removed " + ", ".join(removed) if removed else "Not installed.")
 
 
-def init_owner(settings: Settings, parser: argparse.ArgumentParser) -> None:
-    passphrase = getpass.getpass("Owner passphrase: ")
-    if getpass.getpass("Repeat passphrase: ") != passphrase:
-        parser.error("the passphrases do not match")
+def init_owner(
+    settings: Settings, parser: argparse.ArgumentParser, passphrase: str | None = None
+) -> None:
+    if not passphrase:
+        passphrase = getpass.getpass("Owner passphrase: ")
+        if getpass.getpass("Repeat passphrase: ") != passphrase:
+            parser.error("the passphrases do not match")
     # A loopback app is enough to reach the identity service; it never starts serving.
     app = create_app(settings.model_copy(update={"bind_host": "127.0.0.1"}))
     try:

@@ -84,4 +84,29 @@ origin executable tests pass. TypeScript and the production web build pass.
   editable installation's checkout; rerunning with this worktree's `PYTHONPATH=src`
   selected the intended implementation. No source changes in the original checkout.
 
-Installed-app acceptance results follow after completion.
+## Installed-app acceptance
+
+After candidate verification, quit the installed app and observed its listeners stop.
+Copied the complete signed candidate into a staging bundle, verified its signature,
+retained the old application under the release's `previous/` folder, and replaced
+`/Applications/Personal Assistant.app`. The settings file's SHA256 was identical before
+and after replacement. No application data directory or Keychain item was changed.
+
+The first updated launch waited in `SecItemCopyMatching` for macOS Keychain access.
+The owner approved the prompt; the app then started its backend on **8000** and managed
+speech on **8880**. A synthetic phrase through the installed app's actual
+`/api/v1/voice/speak` MP3 route returned **47,276 bytes**, decoded locally into **2.95
+seconds** of PCM audio. No user conversation was sent or modified by that check.
+
+Observed the affected saved conversation in the installed app: the Java sketch displays
+as an indented code block with the existing Copy code control. Reading Focus hides the
+native header/titlebar controls in windowed mode; Shift-Command-E restores both the web
+conversation controls and native header/window buttons. Full screen hides the header.
+Restored the app to full-screen Reading Focus on the repaired example. macOS's physical
+camera/menu area remains reserved; its system status indicator is outside this app's
+content. No other applications were blocked, no message was generated, and no system
+Focus/notification permissions were changed during these visual checks.
+
+CodeGraph indexing also completed after the owner's explicit approval: **1,061 files,
+17,451 nodes and 15,946 edges**. The default optimizing WebAssembly parser ran out of
+memory; indexing succeeded with V8's baseline-only WebAssembly mode.

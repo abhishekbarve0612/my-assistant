@@ -44,7 +44,7 @@ def smoke(bundle: Path, voice: bool) -> None:
     with tempfile.TemporaryDirectory(prefix="assistant-packaged-smoke-") as work:
         root = Path(work)
         environment = {
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "PATH": str(resources / "bin") + ":/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(Path.home()),
             "PYTHONHOME": str(resources / "python"),
             "PYTHONPATH": f"{app_source}:{backend_site}",
@@ -132,6 +132,7 @@ def smoke(bundle: Path, voice: bool) -> None:
                     parent.wait()
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(supervisor_pid, 15)
+        backend_environment = environment.copy()
         if voice:
             environment["PYTHONPATH"] = f"{app_source}:{resources / 'speech-site'}:{backend_site}"
             subprocess.run(
@@ -162,21 +163,106 @@ def smoke(bundle: Path, voice: bool) -> None:
                     )
                     process.stdin.close()
                     wait_ready(speech_port, "speech-instance", process, timeout=90)
-                    request = Request(
-                        f"http://127.0.0.1:{speech_port}/v1/audio/speech",
-                        data=json.dumps(
-                            {
-                                "model": "mlx-community/Kokoro-82M-bf16",
-                                "input": "The Mac application is ready.",
-                                "voice": "af_heart",
-                                "response_format": "wav",
-                            }
-                        ).encode(),
-                        headers={"Content-Type": "application/json"},
+                    payload["settings"].update(
+                        {
+                            "speech": "local",
+                            "speech_url": f"http://127.0.0.1:{speech_port}/v1",
+                        }
+                    )
+                    proxy = subprocess.Popen(
+                        [str(python), "-m", "assistant.desktop", "supervise", "backend"],
+                        env=backend_environment,
+                        cwd=root,
+                        stdin=subprocess.PIPE,
+                        stdout=log,
+                        stderr=log,
                     )
                     try:
+                        proxy.stdin.write(json.dumps(payload).encode())
+                        proxy.stdin.close()
+                        wait_ready(port, "packaged-instance", proxy)
+                        # Exercise the exact public route and MP3 default used by the UI.
+                        request = Request(
+                            f"http://127.0.0.1:{port}/api/v1/voice/speak",
+                            data=json.dumps(
+                                {
+                                    "text": "The Mac application audio is ready.",
+                                    "voice": "af_heart",
+                                    "format": "mp3",
+                                }
+                            ).encode(),
+                            headers={
+                                "Content-Type": "application/json",
+                                "X-Assistant-Request": "1",
+                            },
+                        )
                         with urlopen(request, timeout=180) as response:
-                            assert len(response.read()) > 1000
+                            assert response.headers.get_content_type() == "audio/mpeg"
+                            audio = response.read()
+                            assert len(audio) > 1000
+                        codec = resources / "bin/ffmpeg"
+                        decoded = subprocess.run(
+                            [
+                                str(codec),
+                                "-v",
+                                "error",
+                                "-i",
+                                "pipe:0",
+                                "-f",
+                                "s16le",
+                                "-ar",
+                                "16000",
+                                "-ac",
+                                "1",
+                                "pipe:1",
+                            ],
+                            input=audio,
+                            capture_output=True,
+                            check=True,
+                            env=environment,
+                        )
+                        assert len(decoded.stdout) > 1600
+                        for suffix, encoding in [
+                            ("webm", ["-c:a", "libopus", "-f", "webm"]),
+                            (
+                                "m4a",
+                                [
+                                    "-c:a",
+                                    "aac",
+                                    "-f",
+                                    "mp4",
+                                    "-movflags",
+                                    "frag_keyframe+empty_moov",
+                                ],
+                            ),
+                        ]:
+                            encoded = subprocess.run(
+                                [str(codec), "-v", "error", "-i", "pipe:0", *encoding, "pipe:1"],
+                                input=audio,
+                                capture_output=True,
+                                check=True,
+                                env=environment,
+                            )
+                            fixture = root / f"browser-recording.{suffix}"
+                            fixture.write_bytes(encoded.stdout)
+                            subprocess.run(
+                                [
+                                    str(python),
+                                    "-c",
+                                    "import sys; from mlx_audio.audio_io import read; "
+                                    "samples,rate=read(sys.argv[1]); "
+                                    "assert samples.size>0 and rate>0",
+                                    str(fixture),
+                                ],
+                                env=environment,
+                                cwd=root,
+                                check=True,
+                            )
+                        print(
+                            "Packaged UI-route MP3 synthesis/playback decoding "
+                            "and browser WebM/M4A decoding passed",
+                            flush=True,
+                        )
                     except Exception:
                         log.flush()
                         print(
@@ -184,7 +270,10 @@ def smoke(bundle: Path, voice: bool) -> None:
                             file=sys.stderr,
                         )
                         raise
-                    print("Bundled local voice server synthesized real speech", flush=True)
+                    finally:
+                        if proxy.poll() is None:
+                            proxy.terminate()
+                        proxy.wait(timeout=12)
                 finally:
                     if process.poll() is None:
                         process.terminate()

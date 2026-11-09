@@ -13,6 +13,8 @@ final class TestVault: SecretVault {
 @main struct CoreTests {
     @MainActor static func main() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let runtime = Runtime(resources: root.appendingPathComponent("Resources with spaces"), support: root)
+        precondition(runtime.environment(speech: true)["PATH"]!.hasPrefix(runtime.resources.appendingPathComponent("bin").path + ":"), "speech cannot discover bundled audio codecs")
         defer { try? FileManager.default.removeItem(at: root) }
         let vault = TestVault()
         let store = ConfigurationStore(root: root, vault: vault, secretNames: ["openai_api_key"])

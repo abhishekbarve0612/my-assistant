@@ -44,6 +44,15 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const focusTarget = route.area === "workspace" && route.view === "conversation" ? route.workspaceId : null;
   const focused = focusTarget !== null && focusWorkspace === focusTarget;
   useEffect(() => { if (focusWorkspace !== focusTarget) setFocusWorkspace(null); }, [focusTarget, focusWorkspace]);
+  useEffect(() => { reportReadingFocus(focused); }, [focused]);
+  useEffect(() => {
+    const exit = () => setFocusWorkspace(null);
+    window.addEventListener("assistant:exit-reading-focus", exit);
+    return () => {
+      window.removeEventListener("assistant:exit-reading-focus", exit);
+      reportReadingFocus(false);
+    };
+  }, []);
   useEffect(() => {
     const open = () => { setMenuOpen(false); setAppearanceOpen(true); };
     window.addEventListener(OPEN_APPEARANCE, open);
@@ -119,6 +128,12 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     </main>
     {appearanceOpen && <Dialog title="Appearance" className="appearance-dialog" onClose={closeAppearance}><AppearanceSettings embedded /></Dialog>}
   </div></ConversationLayout.Provider>;
+}
+
+/** The Mac wrapper mirrors this existing reading state; task Focus Guard is independent. */
+function reportReadingFocus(focused: boolean) {
+  const native = window as Window & { webkit?: { messageHandlers?: { readingFocus?: { postMessage: (body: { focused: boolean }) => void } } } };
+  native.webkit?.messageHandlers?.readingFocus?.postMessage({ focused });
 }
 
 const loadLearn = () => import("../learn/LearnView");

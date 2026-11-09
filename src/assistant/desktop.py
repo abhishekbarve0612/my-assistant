@@ -370,6 +370,13 @@ def short_speech_data(source: Path):
 
 
 def speech(payload: dict) -> None:
+    missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+    if missing:
+        raise DesktopError(
+            "The bundled speech runtime is missing "
+            + ", ".join(missing)
+            + ". Reinstall the complete Mac app."
+        )
     import espeakng_loader
     import uvicorn
 

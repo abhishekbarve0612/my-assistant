@@ -212,7 +212,7 @@ struct Runtime {
         let app = resources.appendingPathComponent("app/src").path
         let backend = resources.appendingPathComponent("backend-site").path
         let speechPath = resources.appendingPathComponent("speech-site").path
-        return ["HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
+        return ["HOME": home, "PATH": resources.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
                 "TMPDIR": NSTemporaryDirectory(), "PYTHONHOME": resources.appendingPathComponent("python").path,
                 "PYTHONPATH": speech ? "\(app):\(speechPath):\(backend)" : "\(app):\(backend)",
                 "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1",

@@ -13,6 +13,12 @@ from fastapi.testclient import TestClient
 from assistant import desktop
 
 
+def test_missing_codecs_are_reported_before_loading_speech_models(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(desktop.DesktopError, match="ffmpeg.*ffprobe"):
+        desktop.speech({"port": 12555, "token": "test"})
+
+
 def test_speech_dictionary_uses_a_short_private_path_and_is_cleaned_up(tmp_path):
     source = tmp_path / ("long application folder " * 6) / "espeak-ng-data"
     source.mkdir(parents=True)

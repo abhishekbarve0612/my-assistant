@@ -60,6 +60,29 @@ def python_info(python: Path) -> dict:
     return json.loads(subprocess.check_output([str(python), "-I", "-c", code], text=True))
 
 
+def bundle_codec(source: Path, license_file: Path, resources: Path, name: str = "ffmpeg") -> None:
+    """Keep codec discovery independent of Homebrew and the builder's environment."""
+    source = source.resolve(strict=True)
+    if name not in {"ffmpeg", "ffprobe"}:
+        raise ValueError("Unknown codec tool")
+    libraries = subprocess.check_output(["otool", "-L", str(source)], text=True)
+    dependencies = [line.strip().split(" (", 1)[0] for line in libraries.splitlines()[1:]]
+    external = [
+        path for path in dependencies if not path.startswith(("/usr/lib/", "/System/Library/"))
+    ]
+    if external:
+        raise ValueError("Audio codec depends on external libraries: " + ", ".join(external))
+    target = resources / "bin" / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    target.chmod(0o755)
+    licenses = resources / "licenses" / name
+    licenses.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(license_file, licenses / "LICENSE")
+    terms = subprocess.run([str(target), "-L"], capture_output=True, text=True, check=True)
+    (licenses / "FFMPEG-LICENSE.txt").write_text(terms.stdout + terms.stderr)
+
+
 def sign(bundle: Path, identity: str) -> None:
     signed = 0
     for path in bundle.rglob("*"):
@@ -100,6 +123,8 @@ def build(args) -> Path:
     binary = bundle / "Contents/MacOS/PersonalAssistant"
     binary.parent.mkdir(parents=True)
     resources.mkdir()
+    bundle_codec(args.ffmpeg_binary, args.ffmpeg_license, resources)
+    bundle_codec(args.ffprobe_binary, args.ffprobe_license, resources, name="ffprobe")
     print("Copying standalone Python and resolved application/speech dependencies…", flush=True)
     shutil.copytree(base, resources / "python", symlinks=True, ignore=ignored)
     # A clean stdlib site-packages prevents inherited source .pth files from taking effect.
@@ -112,7 +137,7 @@ def build(args) -> Path:
     if not (resources / "app/web/dist/index.html").is_file():
         raise SystemExit("Build the web client first: npm --prefix web run build")
     environment = {
-        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "PATH": f"{resources / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(Path.home()),
         "PYTHONHOME": str(resources / "python"),
         "PYTHONPATH": f"{resources / 'app/src'}:{resources / 'backend-site'}",
@@ -135,6 +160,10 @@ def build(args) -> Path:
         "accompany their separately downloaded Hugging Face repositorie"
         "s. This local build is not notarized and is not an App Store r"
         "elease.\n"
+        "FFmpeg is bundled under bin/ with its license/version information under licenses/ffmpeg/. "
+        "The standalone binary is supplied by the imageio-ffmpeg wheel on PyPI.\n"
+        "FFprobe is built from the official FFmpeg n9.0 source with static libraries; "
+        "its LGPL terms and version information are under licenses/ffprobe/.\n"
     )
     (resources / "build-info.json").write_text(
         json.dumps(
@@ -157,6 +186,7 @@ def build(args) -> Path:
                         "macos/FocusCore.swift",
                         "macos/Focus.swift",
                         "macos/App.swift",
+                        "macos/WindowChrome.swift",
                     )
                 },
                 "python": backend_info["version"],
@@ -173,8 +203,8 @@ def build(args) -> Path:
         "CFBundleDisplayName": "Personal Assistant",
         "CFBundleExecutable": "PersonalAssistant",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.1.0",
-        "CFBundleVersion": "1",
+        "CFBundleShortVersionString": "0.1.1",
+        "CFBundleVersion": "2",
         "LSMinimumSystemVersion": "26.0",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": (
@@ -235,6 +265,7 @@ def build(args) -> Path:
             str(ROOT / "macos/Core.swift"),
             str(ROOT / "macos/FocusCore.swift"),
             str(ROOT / "macos/Focus.swift"),
+            str(ROOT / "macos/WindowChrome.swift"),
             str(ROOT / "macos/App.swift"),
             "-o",
             str(binary),
@@ -263,7 +294,31 @@ def main():
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
+        "--ffmpeg-binary",
+        type=Path,
+        required=True,
+        help="Portable arm64 FFmpeg executable (system-library dependencies only)",
+    )
+    parser.add_argument(
+        "--ffmpeg-license",
+        type=Path,
+        required=True,
+        help="License accompanying the source codec distribution",
+    )
+    parser.add_argument(
         "--sign-identity", default="-", help="Default: local ad-hoc signature, not notarization"
+    )
+    parser.add_argument(
+        "--ffprobe-binary",
+        type=Path,
+        required=True,
+        help="Portable arm64 FFprobe executable (system-library dependencies only)",
+    )
+    parser.add_argument(
+        "--ffprobe-license",
+        type=Path,
+        required=True,
+        help="License accompanying the probe distribution",
     )
     build(parser.parse_args())
 

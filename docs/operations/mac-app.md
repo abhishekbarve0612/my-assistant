@@ -2,6 +2,7 @@
 
 This personal build is for Apple Silicon and macOS 26 or later. It bundles its Python,
 web client and MLX Audio dependencies; using it requires neither Terminal nor Node/uv.
+FFmpeg and FFprobe are included for speech output and browser microphone recordings.
 Local speech models download separately on first use (roughly 2 GB) and use the ordinary
 Hugging Face cache. Ollama, Tailscale, Docker search engines and third-party accounts remain
 optional external integrations.
@@ -35,6 +36,11 @@ Mac and startup. The app starts and supervises the bundled server. To use an alr
 running/custom server, turn Manage local voice off and set its address. An occupied port
 is reported; the app never kills or silently adopts another installation's server.
 Voice server ready means its API is ready; models may still be loading on first use.
+
+Conversation Reading Focus hides the native application header and titlebar. Full screen
+also hides the application header. Use **View → Exit Reading Focus** (Shift-Command-E)
+or the conversation menu to leave Reading Focus, Control-Command-F to toggle full screen,
+and Command-comma for Settings. macOS may reserve space for a physical camera notch.
 
 Closing a window keeps the app and enabled services running. **Quit Personal Assistant**
 stops its owned processes. **Start at login** is an explicit preference and may also need
@@ -76,12 +82,16 @@ Use **Open logs** or **Restart services** from the menu bar. Port conflicts leav
 other installation intact. The app verifies a per-launch instance token before opening
 its interface. Service supervisors terminate whole owned process groups after native
 app death. Configuration changes restart services explicitly; save unfinished work first.
+Logs are in `~/Library/Application Support/Personal Assistant/Logs/`: `backend.log`
+and `speech.log`. The default local speech address is `http://127.0.0.1:8880/v1`.
 
 Build from resolved, matching standalone-Python backend/speech environments:
 
 ```sh
 npm --prefix web run build
-python scripts/build_macos.py --output /path/to/new-output-directory
+python scripts/build_macos.py --output /path/to/new-output-directory \
+  --ffmpeg-binary /path/to/portable-arm64-ffmpeg --ffmpeg-license /path/to/ffmpeg-license \
+  --ffprobe-binary /path/to/portable-arm64-ffprobe --ffprobe-license /path/to/ffprobe-license
 python scripts/smoke_macos.py '/path/to/Personal Assistant.app' --voice
 python scripts/test_macos_focus.py
 ```
@@ -90,3 +100,6 @@ The builder uses an allowlist, excludes `.env`, databases, credentials and edita
 checkout paths, checks relative runtime links, signs nested native components, and emits
 an app plus ZIP. Default signing is ad-hoc for this personal local build; it is not a
 Developer ID signed/notarized public release and includes no automatic updater.
+Both codec executables must depend only on Apple system libraries; Homebrew-linked
+binaries are rejected. The voice smoke checks the same MP3 endpoint the interface uses,
+decodes its response, and checks WebM/M4A input decoding under the bundled runtime.

@@ -29,7 +29,7 @@ function ReplyLink({ token, children }: { token: Tokens.Link; children: ReactNod
   return <a href={url.href} title={title} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-function CodeBlock({ token, streaming }: { token: Tokens.Code; streaming: boolean }) {
+function CodeBlock({ token, streaming }: { token: Pick<Tokens.Code, "lang" | "text">; streaming: boolean }) {
   const language = token.lang?.trim().split(/\s+/)[0].slice(0, 40) ?? "";
   const label = language ? `${language} code` : "Code example";
   const [status, setStatus] = useState("");
@@ -51,6 +51,23 @@ function CodeBlock({ token, streaming }: { token: Tokens.Code; streaming: boolea
     <pre tabIndex={0} role="region" aria-label={label}><code>{token.text}</code></pre>
     {status && <p className="code-copy-status" role="status">{status}</p>}
   </div>;
+}
+
+/** Recover a complete annotated Java declaration mistakenly emitted as a list item.
+ * Use the item's source text: Markdown's inline tokens have already lost indentation.
+ * Annotation mentions, incomplete streaming examples and surrounding prose stay Markdown.
+ */
+function unfencedJavaSketch(item: Tokens.ListItem): Pick<Tokens.Code, "lang" | "text"> | null {
+  if (item.task) return null;
+  const text = item.text.trim();
+  const declaration = /^(?:@[A-Z][\w.]*(?:\([^\n]*\))?[ \t]*\n)+(?:(?:public|protected|private|abstract|final|static)\s+)*(?:class|interface|enum|record)\s+[A-Za-z_$][\w$]*[^\n{]*\{[ \t]*\n/;
+  if (!declaration.test(text) || !/\n\}$/.test(text)) return null;
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === "{") depth++;
+    if (text[index] === "}" && (--depth < 0 || (depth === 0 && index !== text.length - 1))) return null;
+  }
+  return depth === 0 ? { lang: "java", text } : null;
 }
 
 /** Presentation only: recognize unambiguous technical notation without altering source text. */
@@ -108,10 +125,13 @@ function renderTokens(tokens: readonly Token[], streaming: boolean, listItem = f
       }
       case "html": node = <span className="reply-literal">{token.raw}</span>; break;
       case "list": {
-        const items = token.items.map((item, itemIndex) => <li key={itemIndex}>
-          {item.task && <input type="checkbox" checked={item.checked ?? false} disabled readOnly aria-label={item.checked ? "Checked task" : "Unchecked task"} />}
-          {renderTokens(item.tokens, streaming, true)}
-        </li>);
+        const items = token.items.map((item, itemIndex) => {
+          const sketch = unfencedJavaSketch(item);
+          return <li key={itemIndex}>
+            {item.task && <input type="checkbox" checked={item.checked ?? false} disabled readOnly aria-label={item.checked ? "Checked task" : "Unchecked task"} />}
+            {sketch ? <CodeBlock token={sketch} streaming={streaming} /> : renderTokens(item.tokens, streaming, true)}
+          </li>;
+        });
         node = token.ordered ? <ol start={Number(token.start) || 1}>{items}</ol> : <ul>{items}</ul>;
         break;
       }

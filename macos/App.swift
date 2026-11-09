@@ -14,6 +14,8 @@ import Carbon
     @Published var busy = false
     @Published var selection: String? = "Mac and startup"
     @Published var loginEnabled = false
+    @Published var windowChrome = WindowChromeState()
+    @Published var chromeTopInset: CGFloat = 0
     let fields: [SettingField]
     let runtime: Runtime
     let store: ConfigurationStore
@@ -103,6 +105,12 @@ import Carbon
             edit.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
         }
         let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: ""); editItem.submenu = edit; menu.addItem(editItem)
+        let viewMenu = NSMenu(title: "View")
+        let exitReading = viewMenu.addItem(withTitle: "Exit Reading Focus", action: #selector(exitReadingFocus), keyEquivalent: "e")
+        exitReading.keyEquivalentModifierMask = [.command, .shift]; exitReading.target = self
+        let fullScreen = viewMenu.addItem(withTitle: "Toggle Full Screen", action: #selector(toggleMainFullScreen), keyEquivalent: "f")
+        fullScreen.keyEquivalentModifierMask = [.command, .control]; fullScreen.target = self
+        let viewItem = NSMenuItem(title: "View", action: nil, keyEquivalent: ""); viewItem.submenu = viewMenu; menu.addItem(viewItem)
         let windows = NSMenu(title: "Window")
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windows.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -129,14 +137,50 @@ import Carbon
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "Personal Assistant"; w.minSize = NSSize(width: 800, height: 560)
             w.isReleasedWhenClosed = false; w.delegate = self; w.center()
+            w.collectionBehavior.insert(.fullScreenPrimary)
             w.setFrameAutosaveName("AssistantMain")
             w.contentView = NSHostingView(rootView: MainView(controller: self))
             window = w
+            updateWindowChrome()
         }
         NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     @objc func openSettingsMenu() { showSettings() }
+    @objc func toggleMainFullScreen() { openAssistant(); window?.toggleFullScreen(nil) }
+    @objc func exitReadingFocus() {
+        mainBrowser?.evaluateJavaScript("window.dispatchEvent(new Event('assistant:exit-reading-focus'))", completionHandler: nil)
+        setReadingFocus(false)
+    }
+    func setReadingFocus(_ focused: Bool) {
+        guard windowChrome.readingFocus != focused else { return }
+        windowChrome.readingFocus = focused
+        updateWindowChrome()
+    }
+    private func updateWindowChrome() {
+        guard let window else { return }
+        windowChrome.apply(to: window)
+        (window.contentView as? NSHostingView<MainView>)?.safeAreaRegions = windowChrome.immersive ? [] : .all
+        chromeTopInset = windowChrome.immersive ? WindowChromeState.topObstruction(in: window) : 0
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else { return }
+        windowChrome.fullScreen = true; updateWindowChrome()
+    }
+    func windowDidEnterFullScreen(_ notification: Notification) { updateWindowChrome() }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else { return }
+        windowChrome.fullScreen = false; updateWindowChrome()
+    }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        windowChrome.fullScreen = false; updateWindowChrome()
+    }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        windowChrome.fullScreen = true; updateWindowChrome()
+    }
+    func windowDidChangeScreen(_ notification: Notification) { updateWindowChrome() }
+    func windowDidMove(_ notification: Notification) { updateWindowChrome() }
+    func windowDidResize(_ notification: Notification) { updateWindowChrome() }
     @objc func openFocus() { focus.showWindow() }
     @objc func breakFocus() { focus.takeBreak() }
     @objc func resumeFocus() { focus.resume() }
@@ -165,12 +209,18 @@ import Carbon
         if let existing = settings ? settingsBrowser : mainBrowser { return existing }
         let configuration = WKWebViewConfiguration()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
-        let delegate = BrowserDelegate(port: activePort, openSettings: settings ? nil : { [weak self] in self?.showSettings(section: "Assistant settings") }, onFailure: { [weak self] message in
+        let run = generation
+        let delegate = BrowserDelegate(port: activePort, openSettings: settings ? nil : { [weak self] in self?.showSettings(section: "Assistant settings") }, onReadingFocus: settings ? nil : { [weak self] focused in
+            guard let self, self.generation == run, self.ready else { return }
+            self.setReadingFocus(focused)
+        }, onFailure: { [weak self] message in
+            if !settings { self?.setReadingFocus(false) }
             self?.assistantStatus = "Could not open the interface: \(message)"
             self?.ready = false
         })
         if !settings {
             configuration.userContentController.add(delegate, name: "openSettings")
+            configuration.userContentController.add(delegate, name: "readingFocus")
             configuration.userContentController.addUserScript(WKUserScript(source: "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a');if(a&&new URL(a.href,location.href).origin===location.origin&&new URL(a.href,location.href).pathname==='/settings'){e.preventDefault();e.stopImmediatePropagation();window.webkit.messageHandlers.openSettings.postMessage(null);}},true);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let view = WKWebView(frame: .zero, configuration: configuration)
@@ -193,6 +243,7 @@ import Carbon
         }
     }
     func restart() async {
+        setReadingFocus(false)
         focus.backendWillChange()
         let run = UUID(); generation = run
         activeBackendToken = nil
@@ -374,15 +425,17 @@ struct MainView: View {
     @ObservedObject var controller: Controller
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
+            if controller.windowChrome.showsHeader {
+              HStack(spacing: 16) {
                 Label("Personal Assistant", systemImage: "book.closed").font(.headline)
                 Spacer()
                 Text(controller.voiceStatus).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Button("Focus…") { controller.focus.showWindow() }
                 Button("Settings…") { controller.showSettings() }
-            }.padding(.horizontal, 20).padding(.vertical, 10)
-            Divider()
-            if controller.ready { WebSurface(view: controller.browser(settings: false)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+              }.padding(.horizontal, 20).padding(.vertical, 10)
+              Divider()
+            }
+            if controller.ready { WebSurface(view: controller.browser(settings: false)).frame(maxWidth: .infinity, maxHeight: .infinity).onDisappear { controller.setReadingFocus(false) } }
             else {
                 VStack(spacing: 20) {
                     Image(systemName: "book.closed").font(.system(size: 42)).foregroundStyle(.secondary)
@@ -392,7 +445,7 @@ struct MainView: View {
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
             }
-        }
+        }.padding(.top, controller.chromeTopInset)
     }
 }
 
@@ -480,14 +533,24 @@ struct SettingsView: View {
 @MainActor final class BrowserDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     let policy: OriginPolicy
     let openSettings: (() -> Void)?
+    let onReadingFocus: ((Bool) -> Void)?
     let onFailure: (String) -> Void
-    init(port: Int, openSettings: (() -> Void)?, onFailure: @escaping (String) -> Void) { policy = OriginPolicy(port: port); self.openSettings = openSettings; self.onFailure = onFailure }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFailure(error.localizedDescription) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFailure(error.localizedDescription) }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onFailure("The window’s web process stopped. Restart services to reopen it.") }
+    init(port: Int, openSettings: (() -> Void)?, onReadingFocus: ((Bool) -> Void)?, onFailure: @escaping (String) -> Void) { policy = OriginPolicy(port: port); self.openSettings = openSettings; self.onReadingFocus = onReadingFocus; self.onFailure = onFailure }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { onReadingFocus?(false) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onReadingFocus?(false); onFailure(error.localizedDescription) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onReadingFocus?(false); onFailure(error.localizedDescription) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onReadingFocus?(false); onFailure("The window’s web process stopped. Restart services to reopen it.") }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url, policy.isLocal(url) else { return }
-        openSettings?()
+        switch message.name {
+        case "openSettings": openSettings?()
+        case "readingFocus":
+            let origin = message.frameInfo.securityOrigin
+            guard let focused = WindowChromeState.readingFocusMessage(body: message.body, mainFrame: message.frameInfo.isMainFrame,
+                url: message.frameInfo.request.url, originProtocol: origin.protocol, originHost: origin.host, originPort: origin.port, policy: policy) else { return }
+            onReadingFocus?(focused)
+        default: break
+        }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }

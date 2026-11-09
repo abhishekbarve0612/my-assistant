@@ -6,6 +6,9 @@ __pycache__/
 .env
 data/
 web/node_modules
+
+# Local desktop artifacts and native build caches
+dist/macos/
 web/dist/
 .sync/
 .codegraph/

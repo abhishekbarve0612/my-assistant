@@ -125,6 +125,13 @@ def main(argv: list[str] | None = None) -> None:
             print(f"The data it replaced was backed up to {report['previous_backup']}.")
         print("Calendar access is not part of a backup: reconnect it in settings if needed.")
         return
+    from assistant.desktop import data_lock
+
+    with data_lock(settings.data_dir):
+        serve(settings, command)
+
+
+def serve(settings: Settings, command: str) -> None:
     if command == "worker":
         run_worker(settings)
         return

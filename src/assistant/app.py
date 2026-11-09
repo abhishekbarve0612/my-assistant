@@ -206,7 +206,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     if not settings.is_loopback and not identity.is_initialised():
         raise RuntimeError(
             f"Binding to {settings.bind_host} needs an owner passphrase. "
-            "Set ASSISTANT_OWNER_PASSPHRASE or run `python -m assistant init` first."
+            "Set ASSISTANT_OWNER_PASSPHRASE or initialise with `python -m assistant init` first."
         )
 
     blobs = BlobStore(settings.data_dir / "blobs")

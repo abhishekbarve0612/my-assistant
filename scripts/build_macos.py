@@ -203,8 +203,8 @@ def build(args) -> Path:
         "CFBundleDisplayName": "Personal Assistant",
         "CFBundleExecutable": "PersonalAssistant",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.1.1",
-        "CFBundleVersion": "2",
+        "CFBundleShortVersionString": "0.1.2",
+        "CFBundleVersion": "3",
         "LSMinimumSystemVersion": "26.0",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": (

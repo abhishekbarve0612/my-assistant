@@ -6,6 +6,7 @@ import { FocusPanel } from "./FocusPanel";
 import { LearnModeBar } from "../maps/LearnModeBar";
 import { ModeBar } from "./ModeBar";
 import { StudyRules } from "./StudyRules";
+import { DrillBar } from "./DrillBar";
 import { LearningCompanionPanel } from "../learning/LearningCompanionPanel";
 import { ReplyContent } from "./ReplyContent";
 import { Link } from "../../router";
@@ -87,6 +88,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     });
   };
   const [learningVersion, setLearningVersion] = useState(0);
+  const [mode, setMode] = useState(thread.mode ?? "chat");
+  useEffect(() => { setMode(thread.mode ?? "chat"); }, [thread.id, thread.mode]);
   const [role, setRole] = useState<ThreadRole>(thread.role);
   const previousThreadRole = useRef(thread.role);
   useEffect(() => {
@@ -279,7 +282,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
 
     <div className="conversation-session-tools" hidden={focused}>
       {sessionTools}
-      {!closed && (thread.role === "study" || thread.role === "tutor") && <ModeBar thread={thread} hint={turns.suggest ?? null} onHandled={turns.clearSuggest} disabled={busy} />}
+      {!closed && (thread.role === "study" || thread.role === "tutor") && <ModeBar thread={thread} mode={mode} onMode={setMode} hint={turns.suggest ?? null} onHandled={turns.clearSuggest} disabled={busy} />}
+      {!closed && (thread.role === "study" || thread.role === "tutor") && mode === "drill" && <DrillBar threadId={thread.id} refreshKey={finished} />}
       {!closed && (thread.role === "study" || thread.role === "tutor") && <StudyRules threadId={thread.id} workspaceId={thread.workspace_id} suggested={turns.suggest?.rule ?? null} onSuggestionHandled={turns.clearSuggest} />}
       {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
       {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}

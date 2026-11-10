@@ -130,6 +130,8 @@ class ConversationService:
         # Called inside the transaction that saves a reply, with (conn, ctx, turn row,
         # message id, reply text): memory notes which remembered items the reply used.
         self.after_reply: list[ReplyHook] = []
+        # The drill (drill/service.py) answers turns in Drill mode instead of the chat model.
+        self.drill = None
         self._tasks: dict[str, asyncio.Task] = {}
         self._stops: dict[str, asyncio.Event] = {}
         self._signals: dict[str, asyncio.Event] = {}
@@ -294,6 +296,7 @@ class ConversationService:
             "learn_sessions",
             "practice_sessions",
             "communication_rehearsals",
+            "engine_runs",
         ):
             if conn.execute(
                 f"SELECT 1 FROM {table} WHERE thread_id = ?", (turn["thread_id"],)

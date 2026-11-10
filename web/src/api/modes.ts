@@ -19,3 +19,14 @@ export const resetThreadRules = (threadId: string) =>
   request<ThreadRules>("POST", `/threads/${enc(threadId)}/rules/reset`, withId({}));
 export const putWorkspaceRules = (workspaceId: string, rules: string[]) =>
   request<{ rules: StudyRule[] }>("PUT", `/workspaces/${enc(workspaceId)}/rules`, withId({ rules }));
+
+export interface DrillState {
+  id: string;
+  state: "active" | "done" | "ended";
+  subject: string;
+  position: number;
+  total: number;
+  tally: { correct: number; partly: number; wrong: number; skipped: number };
+}
+export const getDrill = (threadId: string) => request<{ drill: DrillState | null }>("GET", `/threads/${enc(threadId)}/drill`);
+export const endDrill = (threadId: string) => request<{ drill: DrillState | null }>("POST", `/threads/${enc(threadId)}/drill/end`, withId({}));

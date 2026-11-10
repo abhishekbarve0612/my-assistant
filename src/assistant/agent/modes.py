@@ -57,8 +57,15 @@ MODES: dict[str, Mode] = {
         frozenset({"material", "learning_map", "learn_step"}),
         drops=frozenset({"follow_ups", "task", "today"}),
     ),
+    "drill": Mode(
+        "drill",
+        "Drill me",
+        "Questions one at a time from your material, marked as you go.",
+        # The server runs a drill (drill/service.py); the chat model is not asked.
+        frozenset(),
+        extras=False,
+    ),
 }
-# Modes the app offers. Drill joins when its engine does.
 AVAILABLE = tuple(MODES)
 
 

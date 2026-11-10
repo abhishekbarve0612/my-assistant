@@ -48,6 +48,9 @@ from assistant.core.db import Database
 from assistant.core.migrations import migrate
 from assistant.debrief import routes as debrief_routes
 from assistant.debrief.service import Debriefs
+from assistant.drill import routes as drill_routes
+from assistant.drill.engine import Engine
+from assistant.drill.service import DrillService
 from assistant.dsa import jobs as dsa_jobs  # noqa: F401 - registers the DSA job handlers
 from assistant.dsa import routes as dsa_routes
 from assistant.dsa.leetcode import LeetCodeClient
@@ -345,6 +348,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Which remembered items each reply was shown and used (memory research R6).
     services.conversations.after_reply.append(services.conversations.context_layers.after_reply)
     services.recall = RecallService(db, clock)
+    # Drill me: the server asks, marks and moves on (drill/).
+    services.drill = DrillService(Engine(db, clock), services.retrieval, services.learning)
+    services.conversations.drill = services.drill
     services.mentor = MentorService(db, clock, services.profiles)
     services.habits = HabitService(db, clock)
     services.onboarding = Onboarding(
@@ -440,6 +446,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
 
     api.include_router(identity_routes.router)
     api.include_router(workspace_routes.router)
+    api.include_router(drill_routes.router)
     api.include_router(usage_routes.router)
     api.include_router(model_routes.router)
     api.include_router(voice_routes.router)

@@ -122,6 +122,9 @@ async def run_agent(
     if care.classify(handle.user_text()):
         await care_chat(handle)  # no tools and no study while the owner may be in crisis
         return
+    if handle.mode == "drill" and getattr(handle.service, "drill", None) is not None:
+        await handle.service.drill.run_turn(handle)  # the server asks, marks and moves on
+        return
     model = handle.model("conversation")
     note = getattr(model, "fallback_note", None)
     if note:

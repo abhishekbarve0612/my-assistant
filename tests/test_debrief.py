@@ -155,21 +155,39 @@ def test_note_marks_and_misconception_links_are_read(db, clock, owner):
 
 def test_note_evidence_has_exact_owner_scoped_destinations(db, clock, owner, other_owner):
     with db.write() as conn:
-        good, disputed = note_marks(conn, owner.owner_id, "workspace-a", at(1), [
-            ("good", "resize doubles the table", "Clear."),
-            ("mistake", "keys keep order", "No ordering guarantee."),
-        ])
-        note_marks(conn, other_owner.owner_id, "workspace-b", at(1), [
-            ("good", "another owner's quote", "Private."),
-        ])
+        good, disputed = note_marks(
+            conn,
+            owner.owner_id,
+            "workspace-a",
+            at(1),
+            [
+                ("good", "resize doubles the table", "Clear."),
+                ("mistake", "keys keep order", "No ordering guarantee."),
+            ],
+        )
+        note_marks(
+            conn,
+            other_owner.owner_id,
+            "workspace-b",
+            at(1),
+            [
+                ("good", "another owner's quote", "Private."),
+            ],
+        )
         conn.execute(
             "INSERT INTO workspaces (id, owner_id, title, created_at, personal)"
             " VALUES ('private-note-workspace', ?, 'Me', ?, 1)",
             (owner.owner_id, at(30)),
         )
-        note_marks(conn, owner.owner_id, "private-note-workspace", at(1), [
-            ("good", "personal quote", "Personal."),
-        ])
+        note_marks(
+            conn,
+            owner.owner_id,
+            "private-note-workspace",
+            at(1),
+            [
+                ("good", "personal quote", "Personal."),
+            ],
+        )
         conn.execute(
             "INSERT INTO disputes (id, owner_id, target_kind, target_id, reason, created_at)"
             " VALUES ('note-dispute', ?, 'review_mark', ?, 'wrong', ?)",
@@ -177,7 +195,8 @@ def test_note_evidence_has_exact_owner_scoped_destinations(db, clock, owner, oth
         )
         expected = conn.execute(
             "SELECT n.id, n.note_id FROM note_reviews n JOIN review_marks m"
-            " ON m.review_id = n.id WHERE m.id = ?", (good,),
+            " ON m.review_id = n.id WHERE m.id = ?",
+            (good,),
         ).fetchone()
     found = [e for e in entries(db, clock, owner) if e["source"] == "note_review"]
     assert [e["ref"]["id"] for e in found] == [good]
@@ -488,49 +507,88 @@ def test_the_checks_name_each_problem():
     assert any("always" in p for p in found)
 
 
-def test_evidence_exposes_exact_parent_sessions_without_history_search(db, clock, owner, other_owner):
+def test_evidence_exposes_exact_parent_sessions_without_history_search(
+    db, clock, owner, other_owner
+):
     with db.write() as conn:
         p = problem(conn, owner.owner_id, 485, "Max Consecutive Ones")
-        session_id = dsa_session(conn, owner.owner_id, "workspace-a", p, at(1), [flag("no_dry_run")])
-        score_id, _ = interview_score(conn, owner.owner_id, "workspace-a", at(1), "depth", 1, "my answer")
-        interview_id = conn.execute("SELECT session_id FROM interview_scores WHERE id = ?", (score_id,)).fetchone()[0]
+        session_id = dsa_session(
+            conn, owner.owner_id, "workspace-a", p, at(1), [flag("no_dry_run")]
+        )
+        score_id, _ = interview_score(
+            conn, owner.owner_id, "workspace-a", at(1), "depth", 1, "my answer"
+        )
+        interview_id = conn.execute(
+            "SELECT session_id FROM interview_scores WHERE id = ?", (score_id,)
+        ).fetchone()[0]
     found = entries(db, clock, owner)
     dsa_entry = next(e for e in found if e["ref"]["kind"] == "dsa_event")
     score_entry = next(e for e in found if e["ref"]["id"] == score_id)
     assert dsa_entry["session_id"] == session_id
     assert score_entry["session_id"] == interview_id
-    assert not any(e["ref"] in [dsa_entry["ref"], score_entry["ref"]] for e in entries(db, clock, other_owner))
+    assert not any(
+        e["ref"] in [dsa_entry["ref"], score_entry["ref"]] for e in entries(db, clock, other_owner)
+    )
 
 
-def test_exact_evidence_lookup_reads_old_records_and_preserves_owner_and_dispute_scope(db, clock, owner, other_owner):
+def test_exact_evidence_lookup_reads_old_records_and_preserves_owner_and_dispute_scope(
+    db, clock, owner, other_owner
+):
     with db.write() as conn:
-        score, _ = interview_score(conn, owner.owner_id, "workspace-a", at(121), "depth", 1, "An old answer")
+        score, _ = interview_score(
+            conn, owner.owner_id, "workspace-a", at(121), "depth", 1, "An old answer"
+        )
     debrief = service(db, clock)
     assert not any(e["ref"]["id"] == score for e in debrief.evidence(owner, 90))
     assert debrief.resolve_evidence(owner, "interview_score", score)["quote"] == "An old answer"
     with pytest.raises(DomainError, match="not available"):
         debrief.resolve_evidence(other_owner, "interview_score", score)
     with db.write() as conn:
-        conn.execute("INSERT INTO disputes (id, owner_id, target_kind, target_id, reason, created_at) VALUES ('old-score-dispute', ?, 'interview_score', ?, 'wrong', ?)", (owner.owner_id, score, at(0)))
+        conn.execute(
+            "INSERT INTO disputes (id, owner_id, target_kind, target_id, reason, created_at) VALUES ('old-score-dispute', ?, 'interview_score', ?, 'wrong', ?)",  # noqa: E501
+            (owner.owner_id, score, at(0)),
+        )
     with pytest.raises(DomainError, match="not available"):
         debrief.resolve_evidence(owner, "interview_score", score)
 
 
-def test_history_cursor_fetches_older_pages_without_shifting_on_new_records(db, clock, owner, other_owner):
+def test_history_cursor_fetches_older_pages_without_shifting_on_new_records(
+    db, clock, owner, other_owner
+):
     d = service(db, clock)
     seed = d.run_now(owner)
     with db.write() as conn:
-        original = dict(conn.execute("SELECT * FROM debriefs WHERE id = ?", (seed["id"],)).fetchone())
+        original = dict(
+            conn.execute("SELECT * FROM debriefs WHERE id = ?", (seed["id"],)).fetchone()
+        )
         for revision in range(1, 36):
-            item = {**original, "id": f"page-{revision}", "local_date": "2026-09-01", "revision": revision, "state": "ready"}
-            conn.execute(f"INSERT INTO debriefs ({', '.join(item)}) VALUES ({', '.join('?' for _ in item)})", tuple(item.values()))
+            item = {
+                **original,
+                "id": f"page-{revision}",
+                "local_date": "2026-09-01",
+                "revision": revision,
+                "state": "ready",
+            }
+            conn.execute(
+                f"INSERT INTO debriefs ({', '.join(item)}) VALUES ({', '.join('?' for _ in item)})",
+                tuple(item.values()),
+            )
     first = d.history_page(owner, 30)
     assert len(first["items"]) == 30 and first["next_before"] == "page-6"
     with db.write() as conn:
-        item = {**original, "id": "newer-page", "local_date": "2026-09-02", "revision": 1, "state": "ready"}
-        conn.execute(f"INSERT INTO debriefs ({', '.join(item)}) VALUES ({', '.join('?' for _ in item)})", tuple(item.values()))
+        item = {
+            **original,
+            "id": "newer-page",
+            "local_date": "2026-09-02",
+            "revision": 1,
+            "state": "ready",
+        }
+        conn.execute(
+            f"INSERT INTO debriefs ({', '.join(item)}) VALUES ({', '.join('?' for _ in item)})",
+            tuple(item.values()),
+        )
     second = d.history_page(owner, 30, first["next_before"])
-    assert [r["id"] for r in second["items"]] == [f"page-{n}" for n in range(5,0,-1)]
+    assert [r["id"] for r in second["items"]] == [f"page-{n}" for n in range(5, 0, -1)]
     assert second["next_before"] is None
     with pytest.raises(DomainError, match="not available"):
         d.history_page(other_owner, 30, first["next_before"])

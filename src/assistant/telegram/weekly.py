@@ -1,10 +1,10 @@
 """The Sunday summary of the week (scope review item 18), sent to the linked Telegram chat.
 
 At the weekly check-in time (reminder settings: Sunday 19:00 by default; off when the day is
-unset), this week's check-in is made (the same one Plan > Check-in shows) and sent with the week in numbers:
-practice of each kind, days with any practice, and last week's total beside it. With a live
-model it waits up to NOTE_WAIT for the check-in's note. Counts only, no model needed, so demo
-mode has it too. Personal (Me) goals are left out, as in the daily messages.
+unset), this week's check-in is made (the same one Plan > Check-in shows) and sent with the
+week in numbers: practice of each kind, days with any practice, and last week's total beside
+it. With a live model it waits up to NOTE_WAIT for the check-in's note. Counts only, no model
+needed, so demo mode has it too. Personal (Me) goals are left out, as in the daily messages.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from zoneinfo import ZoneInfo
 
 from assistant.core.clock import stamp
 from assistant.core.contracts import OwnerContext
-
 
 # (key, label, table, when column, extra condition): practice counted in a week.
 COUNTS = [

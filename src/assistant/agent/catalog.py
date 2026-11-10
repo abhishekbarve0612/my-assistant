@@ -252,6 +252,9 @@ class Catalog:
     ollama_url: str = DEFAULT_OLLAMA_URL
     probe: OllamaProbe | None = None
     oxyy_url: str = "https://api.oxyy.ai/v1"
+    ollama_num_ctx: int = 8192
+    ollama_max_ctx: int = 16384
+    ollama_keep_alive: str = "30m"
 
     def __post_init__(self) -> None:
         if self.probe is None:
@@ -275,7 +278,13 @@ class Catalog:
             "ollama": None,
         }
         return cls(
-            parse_models(settings.models), keys, settings.ollama_url, oxyy_url=settings.oxyy_url
+            parse_models(settings.models),
+            keys,
+            settings.ollama_url,
+            oxyy_url=settings.oxyy_url,
+            ollama_num_ctx=settings.ollama_num_ctx,
+            ollama_max_ctx=settings.ollama_max_ctx,
+            ollama_keep_alive=settings.ollama_keep_alive,
         )
 
     def get(self, id_: str) -> ModelEntry | None:
@@ -300,7 +309,7 @@ class Catalog:
 
     def base_url(self, entry: ModelEntry) -> str | None:
         if entry.provider == "ollama":
-            return f"{self.ollama_url.rstrip('/')}/v1"
+            return self.ollama_url.rstrip("/")
         if entry.provider == "oxyy":
             return self.oxyy_url
         return PROVIDERS[entry.provider].base_url

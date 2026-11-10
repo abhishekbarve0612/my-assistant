@@ -102,6 +102,16 @@ class Ports:
             return AnthropicModel(entry.model, api_key=key)
         if entry.provider != "ollama" and not key:
             return UnconfiguredModel(tier, self.catalog.unavailable(entry) or "")
+        if entry.provider == "ollama":
+            from assistant.agent.providers.ollama import OllamaModel
+
+            return OllamaModel(
+                entry,
+                base_url=self.catalog.base_url(entry),
+                num_ctx=self.catalog.ollama_num_ctx,
+                max_ctx=self.catalog.ollama_max_ctx,
+                keep_alive=self.catalog.ollama_keep_alive,
+            )
         from assistant.agent.providers.openai_tools import OpenAIToolsModel
 
         return OpenAIToolsModel(entry, base_url=self.catalog.base_url(entry), api_key=key)

@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     models: str | None = None
     # The local Ollama server.
     ollama_url: str = "http://127.0.0.1:11434"
+    # The context window local models get, in tokens. Ollama's own default is about 2,000,
+    # which cuts most of a prompt; the window grows in steps up to the ceiling when one
+    # request needs more. A bigger window uses more memory.
+    ollama_num_ctx: int = 8192
+    ollama_max_ctx: int = 16384
+    # How long a local model stays loaded after its last call.
+    ollama_keep_alive: str = "30m"
     # Optional Oxyy gateway; only models explicitly assigned to "oxyy" use it.
     oxyy_url: str = "https://api.oxyy.ai/v1"
     # Telegram: a bot token from @BotFather. The app then chats and sends reminders there.

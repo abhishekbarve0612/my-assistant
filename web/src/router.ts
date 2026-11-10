@@ -98,6 +98,7 @@ export const paths = {
   projectSession: (id: string) => `/projects/sessions/${encodeURIComponent(id)}`,
   lab: (workspaceId: string, labId: string, runId?: string) => `${paths.view(workspaceId, "practice")}?${new URLSearchParams({ lab: labId, ...(runId ? { run: runId } : {}) })}`,
   chat: "/chat",
+  interviewFor: (workspaceId: string) => `/interview?${new URLSearchParams({ workspace: workspaceId })}`,
   dsa: "/dsa",
   dsaThread: (threadId: string) => `/dsa/threads/${encodeURIComponent(threadId)}`,
   dsaSetup: (workspaceId: string, problemId?: string) => `/dsa?${new URLSearchParams({ workspace: workspaceId, ...(problemId ? { problem: problemId } : {}) })}`,

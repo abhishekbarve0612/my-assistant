@@ -18,13 +18,13 @@ describe("nextPiece", () => {
     expect(first.speech).toContain("Lock it.");
   });
 
-  it("holds an open code block and silently skips a closed one", () => {
+  it("holds an open code block and uses a neutral transition for a legacy closed one", () => {
     const open = "Here it is.\n```java\nlock.lock();";
     const first = nextPiece(open, 0, false);
     expect(first.speech).toBe("Here it is.");
     expect(nextPiece(open, first.next, false)).toEqual({ speech: "", next: first.next });
     const closed = open + "\n```\nThat's all.";
-    expect(nextPiece(closed, first.next, true).speech).toBe("That's all.");
+    expect(nextPiece(closed, first.next, true).speech).toBe("A code example is shown on screen.\nThat's all.");
   });
 
   it("takes everything finished so far, up to a cap", () => {
@@ -58,7 +58,7 @@ it.each(["~~~", "````"])("never advances inside %s fences across stream chunks",
   expect(first.next).toBeLessThanOrEqual(initial.indexOf(fence));
   const full = initial + `${fence}\nAfter.`;
   const rest = nextPiece(full, first.next, true);
-  expect(rest.speech).toBe("After.");
+  expect(rest.speech).toBe("A code example is shown on screen.\nAfter.");
   expect(rest.next).toBe(full.length);
 });
 
@@ -69,10 +69,10 @@ it("keeps shorter embedded fences inside a long fence silent and consumes code-o
   expect(first.speech).toBe("Before.");
   expect(nextPiece(open, first.next, false)).toEqual({ speech: "", next: first.next });
   const full = open + "````\nAfter.";
-  expect(nextPiece(full, first.next, true).speech).toBe("After.");
+  expect(nextPiece(full, first.next, true).speech).toBe("A code example is shown on screen.\nAfter.");
   const code = "~~~python\nprint('silent')\n~~~\n";
-  expect(nextPiece(code, 0, false)).toEqual({ speech: "", next: code.length });
-  expect(nextPiece("~~~python\nprint('silent')", 0, true).speech).toBe("");
+  expect(nextPiece(code, 0, false)).toEqual({ speech: "A code example is shown on screen.", next: code.length });
+  expect(nextPiece("~~~python\nprint('silent')", 0, true).speech).toBe("A code example is shown on screen.");
 });
 
 it.each(["```", "~~~", "````"].flatMap(fence => [

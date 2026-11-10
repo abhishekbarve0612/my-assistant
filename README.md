@@ -8,6 +8,10 @@ Most of it has been checked with the fake model only. Live runs with real models
 
 ## Run it
 
+For the self-contained Apple Silicon Mac build, see [Mac app setup](docs/operations/mac-app.md).
+It combines the existing interface with native Settings, menu bar services, managed local
+speech, Keychain credentials, and opt-in task-linked focus sessions.
+
 You need Python 3.12+ with [uv](https://docs.astral.sh/uv/), and Node 20.19+.
 
 ```sh

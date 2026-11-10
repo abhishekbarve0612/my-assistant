@@ -1,0 +1,11 @@
+# Code narration and inline editor — 0.1.2
+
+New responses are prompted to supply a bounded hidden JSON speech annotation immediately before each fenced code block. A shared inert parser binds the explanation to that block for read-aloud and streamed playback while keeping it hidden on screen. Legacy code receives a neutral on-screen transition. Model compliance is not guaranteed; invalid/missing explanations fall back without inventing semantics.
+
+Code boxes use highlight.js grammars rendered as inert React spans, language labels, inline temporary editing, Copy edited code, Done and Reset original. Edits are local component state, never saved or executed; narration describes the original response. Persistent reply editing was optional if quick; it requires new revision-aware persistence and was not added.
+
+Validation: 36 backend policy/agent tests passed; 54 narration/player tests passed. Final complete web run: 776 passed, one unrelated MaterialEntry focus timing failure; isolated rerun of that file passed all3 tests. TypeScript and production build pass. Changed Python lint and git diff checks pass. Independent review fixed malformed hidden-note continuation leakage, phantom code fences inside comments, and literal comments in recovered Java; no remaining blocking finding.
+
+Earlier disposable visual fixture confirmed visible syntax colors, aligned editing/caret overlay and literal HTML safety. Native bundle signed and verified (480 components). Packaged clean-environment startup, restart, parent-death cleanup, MP3 synthesis/decoding and WebM/M4A decoding passed. No paid model calls or personal chat writes were used for acceptance.
+
+Installed 0.1.2 via staged whole-bundle replacement with previous version retained and settings hash unchanged. Owner approved macOS Keychain access. Observed managed voice ready and the existing Java example with distinct annotation/keyword/type/comment colors in the installed native app; Edit opens a highlighted textarea inside the same box, Done returns to its read view. Left original code unchanged. No live LLM generation was requested; hidden explanations apply to newly generated compliant responses, not retroactively to old messages.

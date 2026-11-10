@@ -29,6 +29,18 @@ rounded:
 
 # Assistant design context
 
+## Personal Mac shell — 9 November 2026
+
+The native shell preserves the web client's themes and settings. Mac configuration uses
+standard system SwiftUI forms, explicit accessible field labels, keyboard menus and a
+single Settings sidebar. Native Focus sessions share one controller/view between Settings
+and the session window. Reminder and Guard are distinct choices; the optional floating
+material strip sits within the screen's visible area and does not claim to be a system
+Dynamic Island. It is nonactivating, includes break/emergency controls through its menu,
+and has equivalent menu bar/session-window actions. A task's reported completion and a
+timer interval remain separate states. No permission is requested on first launch;
+notifications and login startup are owner actions.
+
 ## Dedicated Notes workspace — 6 November 2026
 
 Notes is a first-class Learning destination at `/notes`, beside Library. It creates articles

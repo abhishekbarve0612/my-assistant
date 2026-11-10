@@ -1,5 +1,6 @@
 import { Lexer } from "marked";
 import { speechText } from "../conversation/speechText";
+import { LEGACY_CODE_SPEECH, parseReplyMarkdown, type CodeRange } from "../conversation/replyMarkdown";
 
 /** Longest piece sent to the speech server at once: long enough to sound natural, short
  * enough that the first words don't wait for a whole paragraph. */
@@ -16,9 +17,24 @@ const BOUNDARY = /(?<=[^\d\s])[.!?…]["'”’)]?(?:\s+|$)|\n\s*\n|\n(?=\s*(?:[
  */
 export function nextPiece(markdown: string, from: number, final: boolean, first = false): { speech: string; next: number } {
   if (from >= markdown.length) return { speech: "", next: from };
-  const inline = inlineSource(markdown, final);
+  const parsed = parseReplyMarkdown(markdown);
+  const inline = inlineSource(parsed.masked, final);
   let limit = inline.limit;
-  const fences = fenceRanges(markdown);
+  // Preserve the container-aware fence scanner, adding shared recovered-code and
+  // annotation ownership. One source range consumes one explanation exactly once.
+  const fences: CodeRange[] = fenceRanges(parsed.masked).map(fence => {
+    const code = parsed.codes.find(code => code.end > fence.start && code.start < fence.end);
+    return { ...fence, start: Math.min(fence.start, code?.start ?? fence.start), speech: code?.speech ?? LEGACY_CODE_SPEECH };
+  });
+  for (const code of parsed.codes) {
+    if (!fences.some(fence => code.end > fence.start && code.start < fence.end)) fences.push(code);
+  }
+  for (const hidden of parsed.hidden) {
+    if (fences.some(fence => hidden.start >= fence.start && hidden.start < fence.end)) continue;
+    const waitingForCode = !parsed.masked.slice(hidden.end).trim();
+    fences.push({ ...hidden, closed: hidden.closed && !waitingForCode, speech: "" });
+  }
+  fences.sort((left, right) => left.start - right.start);
   const open = fences.find(fence => !fence.closed);
   if (open && !final) limit = Math.min(limit, open.start);
   let end = -1;
@@ -60,6 +76,7 @@ export function nextPiece(markdown: string, from: number, final: boolean, first 
   for (const fence of fences) {
     if (fence.end <= from || fence.start >= end) continue;
     prose += inline.text.slice(cursor, Math.max(cursor, fence.start)) + "\n";
+    if (fence.start >= from) prose += fence.speech + "\n";
     cursor = Math.min(end, fence.end);
   }
   prose += inline.text.slice(cursor, end);

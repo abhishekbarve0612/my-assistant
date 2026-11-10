@@ -1,7 +1,8 @@
-import { Fragment, createElement, memo, useMemo, useState, type ReactNode } from "react";
-import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
+import { Fragment, createElement, memo, useMemo, type ReactNode } from "react";
+import { type MarkedToken, type Token, type Tokens } from "marked";
 import { Link, parseRoute } from "../../router";
-import { Button } from "../../ui/Button";
+import { ReplyCodeBlock as CodeBlock } from "./ReplyCodeBlock";
+import { replyTokens } from "./replyMarkdown";
 import "./reply-content.css";
 
 /** Decode Markdown entities as inert text. Markup itself never enters the app DOM. */
@@ -27,30 +28,6 @@ function ReplyLink({ token, children }: { token: Tokens.Link; children: ReactNod
     return <Link to={`${url.pathname}${url.search}${url.hash}`} title={title}>{children}</Link>;
   }
   return <a href={url.href} title={title} target="_blank" rel="noopener noreferrer">{children}</a>;
-}
-
-function CodeBlock({ token, streaming }: { token: Tokens.Code; streaming: boolean }) {
-  const language = token.lang?.trim().split(/\s+/)[0].slice(0, 40) ?? "";
-  const label = language ? `${language} code` : "Code example";
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
-  const copy = async () => {
-    setBusy(true); setStatus("");
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-      await navigator.clipboard.writeText(token.text);
-      setStatus("Code copied.");
-    } catch { setStatus("Copy is unavailable here. Select the code and copy it."); }
-    finally { setBusy(false); }
-  };
-  return <div className="reply-code">
-    <div className="reply-code-bar">
-      <span>{language || "Code"}{streaming ? " · Writing…" : ""}</span>
-      <Button type="button" aria-label={language ? `Copy ${language} code` : "Copy code"} disabled={streaming} busy={busy} onClick={() => void copy()}>Copy code</Button>
-    </div>
-    <pre tabIndex={0} role="region" aria-label={label}><code>{token.text}</code></pre>
-    {status && <p className="code-copy-status" role="status">{status}</p>}
-  </div>;
 }
 
 /** Presentation only: recognize unambiguous technical notation without altering source text. */
@@ -108,10 +85,12 @@ function renderTokens(tokens: readonly Token[], streaming: boolean, listItem = f
       }
       case "html": node = <span className="reply-literal">{token.raw}</span>; break;
       case "list": {
-        const items = token.items.map((item, itemIndex) => <li key={itemIndex}>
-          {item.task && <input type="checkbox" checked={item.checked ?? false} disabled readOnly aria-label={item.checked ? "Checked task" : "Unchecked task"} />}
-          {renderTokens(item.tokens, streaming, true)}
-        </li>);
+        const items = token.items.map((item, itemIndex) => {
+          return <li key={itemIndex}>
+            {item.task && <input type="checkbox" checked={item.checked ?? false} disabled readOnly aria-label={item.checked ? "Checked task" : "Unchecked task"} />}
+            {renderTokens(item.tokens, streaming, true)}
+          </li>;
+        });
         node = token.ordered ? <ol start={Number(token.start) || 1}>{items}</ol> : <ul>{items}</ul>;
         break;
       }
@@ -131,6 +110,6 @@ function renderTokens(tokens: readonly Token[], streaming: boolean, listItem = f
 
 /** Markdown is lexed into React elements; raw HTML and automatic remote media are never mounted. */
 export const ReplyContent = memo(function ReplyContent({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const tokens = useMemo(() => Lexer.lex(text, { gfm: true }), [text]);
+  const tokens = useMemo(() => replyTokens(text), [text]);
   return <div className="reply-content">{renderTokens(tokens, streaming)}</div>;
 });

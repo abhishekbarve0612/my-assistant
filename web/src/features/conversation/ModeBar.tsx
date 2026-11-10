@@ -10,11 +10,9 @@ let cached: StudyMode[] | null = null;
 /** What this chat is for: one chip per study mode above the message box. A hint from the
  *  last message ("teach me", "interview me") shows as a one-tap offer; nothing switches by
  *  itself. */
-export function ModeBar({ thread, hint, onHandled, disabled }: { thread: Thread; hint: ModeHint | null; onHandled: () => void; disabled?: boolean }) {
+export function ModeBar({ thread, mode, onMode, hint, onHandled, disabled }: { thread: Thread; mode: string; onMode: (mode: string) => void; hint: ModeHint | null; onHandled: () => void; disabled?: boolean }) {
   const [modes, setModes] = useState<StudyMode[]>(cached ?? []);
-  const [mode, setMode] = useState(thread.mode ?? "chat");
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setMode(thread.mode ?? "chat"); }, [thread.id, thread.mode]);
   useEffect(() => {
     if (cached) return;
     let live = true;
@@ -24,7 +22,7 @@ export function ModeBar({ thread, hint, onHandled, disabled }: { thread: Thread;
   const choose = async (name: string) => {
     if (name === mode) return;
     setError(null);
-    try { await setThreadMode(thread.id, name); setMode(name); onHandled(); }
+    try { await setThreadMode(thread.id, name); onMode(name); onHandled(); }
     catch (failure) { setError(failure instanceof ApiError ? failure.message : "Couldn't change the mode."); }
   };
   if (modes.length === 0) return null;

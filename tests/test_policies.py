@@ -72,6 +72,8 @@ REQUIRED = {
     "episode_rollup_me",
     "chunk_context",
     "section_summaries",
+    "drill_set",
+    "drill_grade",
 }
 
 

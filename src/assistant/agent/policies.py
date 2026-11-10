@@ -27,6 +27,10 @@ from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
 from assistant.continuity.memory import MEMORY_KINDS
 from assistant.core.contracts import DomainError
+from assistant.drill.checks import GRADE_SCHEMA as DRILL_GRADE_SCHEMA
+from assistant.drill.checks import SET_SCHEMA as DRILL_SET_SCHEMA
+from assistant.drill.checks import grade_problems as drill_grade_problems
+from assistant.drill.checks import set_problems as drill_set_problems
 from assistant.learning.activity_schema import ACTIVITY_SCHEMA
 from assistant.learning.activity_schema import problems as activity_problems
 from assistant.mentor.rehearsal_feedback import SCHEMA as REHEARSAL_SCHEMA
@@ -212,6 +216,9 @@ SCHEMAS: dict[str, dict] = {
         }
     ),
     "thread_summary": _object({"summary": _text(3_000)}),
+    # The drill (drill/): the question set once, then one marking per answer.
+    "drill_set": DRILL_SET_SCHEMA,
+    "drill_grade": DRILL_GRADE_SCHEMA,
     # The end-of-session memory pass (continuity/consolidation.py, memory research R2).
     "memory_pass": _MEMORY_PASS,
     "memory_pass_me": _MEMORY_PASS,
@@ -843,6 +850,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "notes_finish": ("notes_finish", "conversation", 2_500, "tutor", False),
     "notes_compose": ("notes_compose", "conversation", 12_000, "tutor", False),
     "notes_brief": ("notes_brief", "light", 3_000, "tutor", False),
+    # The drill's question set (once) and its marking of each answer (drill/service.py).
+    "drill_set": ("drill_set", "conversation", 3_000, "tutor", False),
+    "drill_grade": ("drill_grade", "grading", 700, "tutor", False),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -1011,6 +1021,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         from assistant.maps.breakdown import expand_problems
 
         problems += expand_problems(data, inputs)
+    elif name == "drill_set":
+        problems += drill_set_problems(data, inputs)
+    elif name == "drill_grade":
+        problems += drill_grade_problems(data, inputs)
     elif name == "recall":
         allowed = set(inputs["location_ids"])
         for i, item in enumerate(data["items"]):

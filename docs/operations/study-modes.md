@@ -8,6 +8,7 @@ The app, not the model, holds it. Other roles (Talk, interviews, DSA) have no mo
 | Chat (default) | Talk it through; plans and memory at hand | material, plan, write, practice |
 | Ask | Answer only the owner's doubts; no unprompted lessons, no quizzing, no "where you left off" | material |
 | Teach me | The Learn mode steps, one idea per turn | material, learning_map, learn_step |
+| Drill me | Questions one at a time from your material, marked as you go | none: the server runs it |
 
 The web and editor tools are added to any mode when the setup has them. A call to a tool
 outside the mode is refused, so a model that copies an old call cannot reach it.
@@ -45,3 +46,29 @@ Short standing instructions (at most 8, 200 characters each) on a workspace
 (`PUT /threads/{id}/rules`); `POST /threads/{id}/rules/reset` hands it back to the workspace's.
 Rules are sent with every study turn as the last block of the volatile layer, where small models
 weight them most, and are kept even for a short message.
+
+## Drill me
+
+The server holds the drill; the chat model is not asked to write its replies.
+
+1. **Start.** Say what to drill and how many questions ("Spring Core, 8 questions"; 3 to 12,
+   default 6). The app finds up to six passages in the workspace and the `drill_set` policy
+   (conversation model) writes the questions once, each with key points and a quote copied from
+   its passage. A question whose quote is not in the passage is dropped. If the material does not
+   cover the subject, it says so and writes nothing.
+2. **Each answer.** The `drill_grade` policy (the grading model, `ASSISTANT_GRADING_MODEL`)
+   marks it correct, partly or wrong against the key points. The reply is the verdict, two or
+   three sentences of feedback, the source passage quoted with its title and section, and only
+   then the next question.
+3. **Commands.** `hint` (first points to the section, the second gives the opening words, then
+   no more), `skip` (shows what a good answer covers), `I don't know` (marked wrong without a
+   model call, shows the answer), `repeat`, `end`.
+4. **Evidence.** Wrong and partly answers are kept as attempts (`rubric_reviewed`, with the
+   source location). Correct answers and skips are not.
+5. **End.** The last answer, or `end`, ends the run with counts and what to revisit.
+
+If marking fails (budget, provider), the question stays and the answer can be sent again.
+
+The tables are generic (`engine_runs`, `engine_steps`, migration 1430) and `drill/engine.py`
+holds a `Playbook` describing the kind of session: its policies, step limits, which results are
+kept as evidence and how many hints. Mock interview moves onto the same tables in a later step.

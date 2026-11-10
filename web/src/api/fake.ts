@@ -52,6 +52,7 @@ import { FakeLearningMissions } from "./fakeLearningMissions";
 import { FakePersonalCoaching } from "./fakePersonalCoaching";
 import { FakeMaps } from "./fakeMaps";
 import { FakeOwnerControls } from "./fakeOwnerControls";
+import type { DrillState } from "./modes";
 import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
 import { TERMINAL_EVENTS } from "./contracts";
 import type { CostReport } from "./costs";
@@ -106,6 +107,7 @@ export class FakeServer {
   authenticated: boolean;
   workspaces: Workspace[] = [];
   threads: Thread[] = [];
+  drills = new Map<string, DrillState>();
   workspaceRules = new Map<string, string[]>();
   threadRules = new Map<string, string[]>();
   messages: (Message & { thread_id: string })[] = [];
@@ -388,11 +390,17 @@ export class FakeServer {
       { name: "chat", label: "Chat", hint: "Talk it through." },
       { name: "ask", label: "Ask", hint: "Answer only my doubts." },
       { name: "teach", label: "Teach me", hint: "Teach a topic step by step." },
+      { name: "drill", label: "Drill me", hint: "Questions one at a time from your material." },
     ] });
+    if ((match = m(/^\/threads\/([^/]+)\/drill(\/end)?$/))) {
+      const drill = this.drills.get(match[1]);
+      if (match[2] && drill) drill.state = "ended";
+      return json({ drill: drill ? { ...drill } : null });
+    }
     if ((match = m(/^\/threads\/([^/]+)\/mode$/)) && method === "PUT") {
       const thread = this.threads.find((t) => t.id === match![1]);
       if (!thread) return error(404, "not_found", "That thread was not found.");
-      if (!["chat", "ask", "teach"].includes(String(body?.mode))) return error(422, "invalid", "Unknown mode.");
+      if (!["chat", "ask", "teach", "drill"].includes(String(body?.mode))) return error(422, "invalid", "Unknown mode.");
       thread.mode = String(body?.mode);
       return json(thread);
     }

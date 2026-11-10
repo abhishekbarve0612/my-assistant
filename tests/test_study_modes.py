@@ -117,8 +117,7 @@ def test_suggestions_hint_and_never_switch():
     assert modes.suggest("Teach me about beans")["mode"] == "teach"
     assert modes.suggest("I'll ask my doubts now")["mode"] == "ask"
     assert modes.suggest("I'll ask my doubts now", current="ask") == {}
-    # Drill has no engine yet, so it is not suggested.
-    assert modes.suggest("quiz me on beans") == {}
+    assert modes.suggest("quiz me on beans") == {"mode": "drill"}
     assert modes.suggest("don't explain up front, wait for my question")["rule"].startswith(
         "Do not explain"
     )
@@ -313,6 +312,7 @@ def test_mode_and_rule_routes(tmp_path):
             "chat",
             "ask",
             "teach",
+            "drill",
         ]
         workspace = client.post(
             "/api/v1/workspaces", json={"title": "Java", "request_id": "w1"}, headers=HEADERS

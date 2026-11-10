@@ -38,3 +38,28 @@ describe("Study modes", () => {
     expect(await screen.findByText(/this chat only/)).toBeTruthy();
   });
 });
+
+describe("Drill me", () => {
+  it("offers the drill and says what to say first", async () => {
+    const user = userEvent.setup();
+    renderApp("/", {}, (f) => seed(f).path);
+    await user.click(await screen.findByRole("button", { name: "Drill me" }));
+    expect(await screen.findByText(/Say what to drill and how many questions/)).toBeTruthy();
+  });
+
+  it("shows the drill's progress and lets him end it", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/", {}, (f) => {
+      const { thread, path } = seed(f);
+      thread.mode = "drill";
+      f.drills.set(thread.id, { id: "d1", state: "active", subject: "Spring Core", position: 2, total: 5, tally: { correct: 1, partly: 0, wrong: 0, skipped: 0 } });
+      return path;
+    });
+    const bar = await screen.findByRole("status", { name: "Drill progress" });
+    expect(bar.textContent).toContain("question 2 of 5");
+    expect(bar.textContent).toContain("1 correct");
+    await user.click(screen.getByRole("button", { name: "End drill" }));
+    await waitFor(() => expect(fake.requests("POST", "/threads/").filter((r) => r.path.includes("/drill/end")).length).toBe(1));
+    expect((await screen.findByRole("status", { name: "Drill progress" })).textContent).toContain("ended");
+  });
+});

@@ -179,6 +179,7 @@ async def run_agent(
             calls += 1
         return result
 
+    await handle.prepare()
     for round_no in range(limits.rounds):
         last_round = round_no == limits.rounds - 1 or calls_used >= limits.tool_calls
         remaining = {name: allowance[name] - used[name] for name in allowance}

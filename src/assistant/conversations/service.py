@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
-from assistant.agent import care
+from assistant.agent import care, modes
 from assistant.agent.contracts import (
     ModelMessage,
     ModelPort,
@@ -191,8 +191,8 @@ class ConversationService:
             turn_id, message_id = uuid.uuid4().hex, uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
-                " state, study_session_id, user_message_id, spoken, spoken_seconds, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)",
+                " mode, state, study_session_id, user_message_id, spoken, spoken_seconds,"
+                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)",
                 (
                     turn_id,
                     ctx.owner_id,
@@ -200,6 +200,7 @@ class ConversationService:
                     thread["workspace_id"],
                     request_id,
                     role or thread["role"],
+                    thread["mode"] if modes.applies(role or thread["role"]) else "chat",
                     session_id,
                     message_id,
                     int(spoken),
@@ -241,6 +242,11 @@ class ConversationService:
                 "SELECT state FROM turns WHERE id = ?", (result["turn_id"],)
             ).fetchone()
         result = {**result, "state": state["state"]}
+        # A hint for the app to show as a one-tap chip. Nothing switches by itself.
+        if modes.applies(role or thread["role"]):
+            hints = modes.suggest(text, thread["mode"])
+            if hints:
+                result["suggest"] = hints
         if created:
             if self.on_turn_start is not None:
                 try:
@@ -360,8 +366,8 @@ class ConversationService:
             attempt_id = uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO turns (id, owner_id, thread_id, workspace_id, request_id, role,"
-                " state, study_session_id, user_message_id, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
+                " mode, state, study_session_id, user_message_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
                 (
                     attempt_id,
                     ctx.owner_id,
@@ -369,6 +375,7 @@ class ConversationService:
                     original["workspace_id"],
                     request_id,
                     original["role"],
+                    original["mode"],
                     session_id,
                     original["user_message_id"],
                     now,
@@ -727,6 +734,7 @@ class TurnHandle:
         self.thread_id: str = turn["thread_id"]
         self.workspace_id: str = turn["workspace_id"]
         self.role: str = turn["role"]
+        self.mode: str = turn["mode"]
         self.study_session_id: str | None = turn["study_session_id"]
         self.request_id: str = turn["request_id"]
         self._stop = service._stops.get(turn_id) or asyncio.Event()
@@ -944,7 +952,7 @@ class TurnHandle:
         slow, volatile = self._layers
         rehearsals = getattr(service, "rehearsals", None)
         simulation = rehearsals.context_block(self.ctx, self.thread_id) if rehearsals else ""
-        policy = for_role(self.role, settings)
+        policy = for_role(self.role, settings, self.mode)
         if simulation:
             tools, server_tools, server_tool_uses = [], [], {}
         if max_output_tokens is None:
@@ -1191,7 +1199,7 @@ def _message(row: sqlite3.Row) -> dict:
 
 def _thread(conn: sqlite3.Connection, ctx: OwnerContext, thread_id: str) -> sqlite3.Row:
     row = conn.execute(
-        "SELECT t.id, t.workspace_id, t.role FROM threads t"
+        "SELECT t.id, t.workspace_id, t.role, t.mode FROM threads t"
         " JOIN workspaces w ON w.id = t.workspace_id"
         " WHERE t.id = ? AND t.owner_id = ? AND w.archived_at IS NULL",
         (thread_id, ctx.owner_id),

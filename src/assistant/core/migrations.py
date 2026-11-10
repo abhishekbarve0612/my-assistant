@@ -2426,6 +2426,9 @@ MIGRATIONS.extend(AUDIT_MIGRATIONS)
 from assistant.agent.trace_schema import MIGRATIONS as TRACE_MIGRATIONS  # noqa: E402
 
 MIGRATIONS.extend(TRACE_MIGRATIONS)
+from assistant.agent.modes_schema import MIGRATIONS as MODE_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(MODE_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

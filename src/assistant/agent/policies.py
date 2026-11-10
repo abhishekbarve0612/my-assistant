@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from assistant.agent import modes
 from assistant.agent.contracts import Effort, ModelMessage, ModelRequest, SystemBlock, Tier
 from assistant.agent.prompts import prompt, style
 from assistant.agent.tools import check_schema, validate
@@ -862,8 +863,9 @@ CONVERSATION_POLICIES = {
 VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
 
 
-def policy(name: str, settings: dict | None = None) -> Policy:
-    """The policy, with the owner's delivery settings in its stable layer."""
+def policy(name: str, settings: dict | None = None, mode: str | None = None) -> Policy:
+    """The policy, with the owner's delivery settings in its stable layer. A study role in a
+    mode (agent/modes.py) gets only that mode's capabilities and its mode page."""
     if name not in _SPECS:
         raise DomainError("invalid", f"Unknown policy: {name}.")
     behavior, tier, max_tokens, role, personal = _SPECS[name]
@@ -874,7 +876,8 @@ def policy(name: str, settings: dict | None = None) -> Policy:
     if conversation and name != "interviewer":
         # One assistant across roles: who it is and how it talks (agent quality review).
         parts.append(prompt("companion"))
-    text = "\n\n".join([*parts, prompt(behavior)])
+    chosen = modes.mode_of(name, mode)
+    text = "\n\n".join([*parts, modes.behavior_text(prompt(behavior), chosen)])
     if not conversation:
         text += "\n\nOnly the JSON object, no other text."
     blocks = [SystemBlock(text, "stable", cache=False)]
@@ -894,8 +897,8 @@ def policy(name: str, settings: dict | None = None) -> Policy:
     )
 
 
-def for_role(role: str, settings: dict | None = None) -> Policy:
-    return policy(role if role in CONVERSATION_POLICIES else "study", settings)
+def for_role(role: str, settings: dict | None = None, mode: str | None = None) -> Policy:
+    return policy(role if role in CONVERSATION_POLICIES else "study", settings, mode)
 
 
 # Room for a chat reply by the owner's detail setting. The prompt asks for the length the

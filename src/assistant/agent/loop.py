@@ -146,7 +146,7 @@ async def run_agent(
     hidden = frozenset() if mode == "search" else frozenset(WEB_TOOLS)
     if ide is None or not ide.linked(handle.ctx, handle.thread_id):
         hidden |= IDE_TOOLS
-    tools = registry.definitions(handle.role, hidden=hidden)
+    tools = registry.definitions(handle.role, hidden=hidden, mode=handle.mode)
     if compact:
         tools = [t for t in tools if t.name in COMPACT_TOOLS]
     offered = {t.name for t in tools}
@@ -302,6 +302,7 @@ async def run_agent(
                 thread_id=handle.thread_id,
                 message_id=handle.user_message_id,
                 role=handle.role,
+                mode=handle.mode,
             )
             handle.tool_activity(call_id, name, summary, "done" if outcome["ok"] else "failed")
             if not registry.read_only(name, arguments):

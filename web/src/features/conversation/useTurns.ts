@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createTurn, getMessages, newRequestId, recoverTurn, stopTurn } from "../../api/client";
-import type { Message, ThreadRole, ToolActivity, TurnCost, TurnEvent } from "../../api/contracts";
+import type { Message, ThreadRole, ToolActivity, TurnCreated, TurnCost, TurnEvent } from "../../api/contracts";
 import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
@@ -122,6 +122,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [suggest, setSuggest] = useState<TurnCreated["suggest"] | null>(null);
   const [notice, setNotice] = useState<TurnNotice | null>(() => uncertainRecovery.current ? recoveryNotice(uncertainRecovery.current) : uncertain.current ? pendingNotice(uncertain.current) : null);
   const [announcement, setAnnouncement] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -257,6 +258,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
       const turn = await createTurn(threadId, message, role, requestId, attemptSpoken, attemptSeconds, revision);
       clearPending();
       if (!mounted.current) return true;
+      setSuggest(turn.suggest ?? null);
       lastSeq.current = 0;
       setItems((previous) => [
         ...(previous ?? []).filter((item) => item.messageId !== turn.user_message.id && item.key !== `reply-${turn.turn_id}`),
@@ -370,5 +372,5 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
     }
   }, []);
 
-  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, clearNotice: () => setNotice(null), announcement, send, recover, stop, recordDraftRecovery };
+  return { items, loadError, reload: load, syncOrdinals, running, sending, notice, suggest, clearSuggest: () => setSuggest(null), clearNotice: () => setNotice(null), announcement, send, recover, stop, recordDraftRecovery };
 }

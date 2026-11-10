@@ -4,6 +4,8 @@ import type { Action, Health, Thread, ThreadRole, ToolActivity } from "../../api
 import { ActionCard } from "./ActionCard";
 import { FocusPanel } from "./FocusPanel";
 import { LearnModeBar } from "../maps/LearnModeBar";
+import { ModeBar } from "./ModeBar";
+import { StudyRules } from "./StudyRules";
 import { LearningCompanionPanel } from "../learning/LearningCompanionPanel";
 import { ReplyContent } from "./ReplyContent";
 import { Link } from "../../router";
@@ -277,6 +279,8 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
 
     <div className="conversation-session-tools" hidden={focused}>
       {sessionTools}
+      {!closed && (thread.role === "study" || thread.role === "tutor") && <ModeBar thread={thread} hint={turns.suggest ?? null} onHandled={turns.clearSuggest} disabled={busy} />}
+      {!closed && (thread.role === "study" || thread.role === "tutor") && <StudyRules threadId={thread.id} workspaceId={thread.workspace_id} suggested={turns.suggest?.rule ?? null} onSuggestionHandled={turns.clearSuggest} />}
       {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
       {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
     </div>

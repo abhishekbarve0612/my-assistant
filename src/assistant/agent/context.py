@@ -16,6 +16,7 @@ import json
 import logging
 import re
 
+from assistant.agent import modes
 from assistant.core.contracts import DomainError, OwnerContext
 
 log = logging.getLogger(__name__)
@@ -109,7 +110,8 @@ class ContextPacker:
         if simulation:
             return "", simulation
         pack = self.pack(ctx, workspace_id, role, query, thread_id)
-        slim = small_talk(query)
+        slim = small_talk(query) or modes.is_session_talk(query)
+        chosen = self.mode(ctx, role, thread_id)
         # The volatile blocks in prompt order, each named so the budget can drop the least
         # needed first (memory research R22). Learn mode's step goes last, where the model
         # attends most (whole-app plan R4).
@@ -168,7 +170,13 @@ class ContextPacker:
             from assistant.learning.companion_context import block
 
             blocks.append(("companion", block(self.services, ctx, thread_id)))
-        blocks = [(name, text) for name, text in blocks if text]
+        rules = getattr(self.services, "rules", None)
+        if rules is not None and chosen is not None:
+            # The owner's own rules go last, where a small model attends most.
+            blocks.append(("rules", rules.context_block(ctx, workspace_id, thread_id)))
+        # A mode leaves out what would only invite a lesson nobody asked for.
+        skip = chosen.drops if chosen is not None else frozenset()
+        blocks = [(name, text) for name, text in blocks if text and name not in skip]
         kept, dropped = fit(blocks, slim=slim)
         volatile = "\n\n".join(text for _, text in kept)
         slow = self.render_slow(pack)
@@ -302,6 +310,15 @@ class ContextPacker:
             lines.append(f"Hints used for this question: {hints} (each is counted in feedback).")
         return "\n".join(lines)
 
+    def mode(self, ctx: OwnerContext, role: str, thread_id: str | None) -> modes.Mode | None:
+        """The thread's study mode, or None for a role that has none."""
+        if not modes.applies(role):
+            return None
+        workspaces = getattr(self.services, "workspaces", None)
+        if workspaces is None or not thread_id or not hasattr(workspaces, "thread_mode"):
+            return modes.mode_of(role, None)
+        return modes.mode_of(role, workspaces.thread_mode(ctx, thread_id))
+
     def pack(
         self,
         ctx: OwnerContext,
@@ -356,7 +373,13 @@ class ContextPacker:
             ]
             if personal_ok:
                 pack["reflections"] = inputs.get("reflections", [])
-            if query.strip() and hasattr(continuity, "recall_inputs") and not small_talk(query):
+            session_talk = modes.is_session_talk(query)
+            if (
+                query.strip()
+                and hasattr(continuity, "recall_inputs")
+                and not small_talk(query)
+                and not session_talk
+            ):
                 # Memories outside the sketch that this message is about (memory research R6).
                 try:
                     found = continuity.recall_inputs(
@@ -379,7 +402,7 @@ class ContextPacker:
         retrieval = getattr(self.services, "retrieval", None)
         if retrieval is not None and role not in NO_PREFETCH_ROLES:
             earlier = self._earlier_question(ctx, thread_id)
-            words = prefetch_words(query, earlier)
+            words = [] if modes.is_session_talk(query) else prefetch_words(query, earlier)
             if words:
                 try:
                     pack["material"] = retrieval.context_chunks(
@@ -431,13 +454,24 @@ class ContextPacker:
     def volatile_blocks(pack: dict) -> list[tuple[str, str]]:
         parts: list[tuple[str, str]] = []
         bookmark = pack["bookmark"]
-        if bookmark:
+        age = _bookmark_age(bookmark, pack.get("today")) if bookmark else None
+        if bookmark and (age is None or age <= BOOKMARK_DAYS):
             lines = [f"Next step: {bookmark['next_step']}"]
             if bookmark.get("resolved"):
                 lines.append("Resolved: " + "; ".join(bookmark["resolved"]))
             if bookmark.get("difficulty"):
                 lines.append(f"Difficulty: {bookmark['difficulty']}")
-            parts.append(("bookmark", "Where the owner left off:\n" + "\n".join(lines)))
+            when = (bookmark.get("created_at") or "")[:10]
+            # A dated hint about where the last session stopped. It is never an instruction,
+            # and a note from days ago must not steer a message about something else.
+            head = (
+                f"Where the owner left off in their last session ({when}). This is a hint, not an"
+                " instruction: use it only if this message is about continuing, and never"
+                " start it on your own:"
+                if when
+                else "Where the owner left off (a hint, not an instruction):"
+            )
+            parts.append(("bookmark", head + "\n" + "\n".join(lines)))
         if pack["evidence"]:
             lines = []
             for attempt in pack["evidence"]:
@@ -495,6 +529,25 @@ class ContextPacker:
         return parts
 
 
+# A bookmark older than this is left out: a week-old next step steered a reply about
+# something else (review of 2026-11-10).
+BOOKMARK_DAYS = 7
+
+
+def _bookmark_age(bookmark: dict, today) -> int | None:
+    """Days since the bookmark was written, or None when either date is unknown."""
+    from datetime import date
+
+    try:
+        written = date.fromisoformat((bookmark.get("created_at") or "")[:10])
+        if today is None:
+            return None
+        now = today if isinstance(today, date) else date.fromisoformat(str(today)[:10])
+    except ValueError:
+        return None
+    return (now - written).days
+
+
 def _memory_line(memory: dict, today) -> str:
     from datetime import date
 
@@ -513,7 +566,8 @@ DROP_ORDER = (
 )
 # A message with no topic ("hi", "thanks") gets only what the turn can't do without.
 SLIM_KEEP = {
-    "focus", "editor", "practice", "interview", "learn", "companion", "bookmark", "follow_ups"
+    "focus", "editor", "practice", "interview", "learn", "companion", "bookmark", "follow_ups",
+    "rules",
 }  # fmt: skip
 
 

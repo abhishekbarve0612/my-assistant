@@ -11,6 +11,7 @@ import uuid
 from typing import Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from assistant.agent import modes
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
@@ -113,6 +114,7 @@ class WorkspaceService:
                 "workspace_id": workspace_id,
                 "title": title,
                 "role": role,
+                "mode": modes.DEFAULT_MODE,
                 "created_at": self.clock.now().isoformat(),
             }
             conn.execute(
@@ -170,11 +172,47 @@ class WorkspaceService:
         with self.db.read() as conn:
             self._get(conn, ctx, workspace_id)
             rows = conn.execute(
-                "SELECT id, workspace_id, title, role, created_at FROM threads"
-                " WHERE owner_id = ? AND workspace_id = ? ORDER BY created_at, id",
+                "SELECT id, workspace_id, title, role, mode, rules_override, created_at"
+                " FROM threads WHERE owner_id = ? AND workspace_id = ? ORDER BY created_at, id",
                 (ctx.owner_id, workspace_id),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def get_thread(self, ctx: OwnerContext, thread_id: str) -> dict:
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT id, workspace_id, title, role, mode, rules_override, created_at"
+                " FROM threads WHERE id = ? AND owner_id = ?",
+                (thread_id, ctx.owner_id),
+            ).fetchone()
+        if row is None:
+            raise _not_found("thread")
+        return dict(row)
+
+    def thread_mode(self, ctx: OwnerContext, thread_id: str) -> str:
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT mode FROM threads WHERE id = ? AND owner_id = ?",
+                (thread_id, ctx.owner_id),
+            ).fetchone()
+        return row["mode"] if row else modes.DEFAULT_MODE
+
+    def set_thread_mode(self, ctx: OwnerContext, thread_id: str, mode: str) -> dict:
+        """Choose what the thread is for. The next message runs in it; a reply already
+        running keeps the mode it started with."""
+        if mode not in modes.AVAILABLE:
+            raise DomainError("invalid", f"Unknown mode: {mode}.")
+        with self.db.write() as conn:
+            row = conn.execute(
+                "SELECT role FROM threads WHERE id = ? AND owner_id = ?",
+                (thread_id, ctx.owner_id),
+            ).fetchone()
+            if row is None:
+                raise _not_found("thread")
+            if not modes.applies(row["role"]):
+                raise DomainError("invalid", "Modes are for study threads.")
+            conn.execute("UPDATE threads SET mode = ? WHERE id = ?", (mode, thread_id))
+        return self.get_thread(ctx, thread_id)
 
     @staticmethod
     def _is_personal(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str) -> bool:

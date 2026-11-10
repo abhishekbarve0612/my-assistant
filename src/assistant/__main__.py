@@ -43,6 +43,14 @@ def main(argv: list[str] | None = None) -> None:
     traces = sub.add_parser("trace-review", help="write the last chat turns to a file to read")
     traces.add_argument("--last", type=int, default=20, help="how many turns (default 20)")
     traces.add_argument("--days", type=int, default=14, help="how far back (default 14 days)")
+    replay_p = sub.add_parser(
+        "replay", help="send a stored chat call again to a model of your choice (no changes)"
+    )
+    replay_p.add_argument("turn", nargs="?", help="a turn id; leave out to list recent turns")
+    replay_p.add_argument("--round", type=int, default=0, help="which call of the turn")
+    replay_p.add_argument("--model", default=None, help="a model id or provider:model")
+    replay_p.add_argument("--stable-file", type=Path, help="use this text as the stable prompt")
+    replay_p.add_argument("--allow-paid", action="store_true", help="allow a paid model")
     models_p = sub.add_parser("models", help="check the configured models")
     models_p.add_argument("action", choices=["check"])
     models_p.add_argument("--model", action="append", help="a model to check (repeatable)")
@@ -85,6 +93,30 @@ def main(argv: list[str] | None = None) -> None:
         return
     if command == "trace-review":
         print(trace_review(settings, args.last, args.days))
+        return
+    if command == "replay":
+        from assistant.agent import replay as replay_tool
+
+        db, store = replay_tool.open_traces(settings)
+        if not args.turn:
+            for row in replay_tool.recent(db):
+                print(f"{row['turn_id']}  {row['at'][:16]}  {row['models']}  {row['asked'][:60]!r}")
+            return
+        try:
+            result = asyncio.run(
+                replay_tool.replay(
+                    settings,
+                    store,
+                    args.turn,
+                    round_no=args.round,
+                    model_name=args.model,
+                    stable_file=args.stable_file,
+                    allow_paid=args.allow_paid,
+                )
+            )
+        except replay_tool.ReplayError as exc:
+            parser.error(str(exc))
+        print(replay_tool.format_result(result))
         return
     if command == "models":
         from assistant.agent import model_check

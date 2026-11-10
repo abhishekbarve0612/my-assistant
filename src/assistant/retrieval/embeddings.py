@@ -42,6 +42,8 @@ MAX_CHARS = 4_000
 MIN_SIMILARITY = 0.45
 # How long a failed call keeps the embedder quiet, so search never waits on a dead server.
 COOLDOWN_SECONDS = 60.0
+# A search query is embedded while a reply is waiting, so it is given less time than indexing.
+QUERY_TIMEOUT = 5.0
 # Reciprocal rank fusion constant (the usual 60).
 RRF_K = 60
 KINDS = ("source", "note", "message", "memory", "episode", "exchange", "piece")
@@ -78,7 +80,9 @@ class OllamaEmbedder:
             return None
         prefix = self._prefix(query)
         body = {"model": self.model, "input": [prefix + t[:MAX_CHARS] for t in texts]}
-        client = self._client or httpx2.Client(timeout=httpx2.Timeout(30.0, connect=1.0))
+        # A query is asked while someone waits for a reply: it gives up sooner than indexing.
+        timeout = QUERY_TIMEOUT if query else 30.0
+        client = self._client or httpx2.Client(timeout=httpx2.Timeout(timeout, connect=1.0))
         try:
             response = client.post(f"{self.url}/api/embed", json=body)
             response.raise_for_status()

@@ -491,3 +491,40 @@ async def test_turn_start_hook_names_the_workspace_once(db, clock, owner):
     service.start(owner, thread, "hi", "r1")  # a replay is not a new turn
     await finished(service, turn["turn_id"])
     assert seen == [("owner-a", "workspace-a")]
+
+
+async def test_streamed_text_is_stored_in_batches_but_arrives_whole_and_in_order(db, clock, owner):
+    pieces = [f"w{i} " for i in range(60)]
+    service = make_service(db, clock, GatedModel([*[text(p) for p in pieces], DONE]))
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn_id = service.start(owner, thread, "hi", "r1")["turn_id"]
+    await finished(service, turn_id)
+    events = await collect(service, owner, turn_id)
+    deltas = [e["payload"]["text"] for e in events if e["type"] == "text_delta"]
+    assert "".join(deltas) == "".join(pieces)
+    assert len(deltas) < 10  # not one write per model token
+    assert events[-1]["type"] == "completed"
+    assert service.messages(owner, thread)["items"][-1]["text"] == "".join(pieces)
+
+
+async def test_held_text_is_stored_after_a_pause_without_waiting_for_the_next_event(
+    db, clock, owner
+):
+    from assistant.conversations import events as stored
+
+    def streamed() -> str:
+        with db.read() as conn:
+            rows = stored.read_after(conn, owner.owner_id, turn_id, 0)
+        return "".join(e["payload"]["text"] for e in rows if e["type"] == "text_delta")
+
+    gate = asyncio.Event()
+    service = make_service(
+        db, clock, GatedModel([text("a"), text("b"), text("c"), gate, text("d"), DONE])
+    )
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn_id = service.start(owner, thread, "hi", "r1")["turn_id"]
+    await asyncio.sleep(0.3)  # the model is paused: a timer stores what was held back
+    assert streamed() == "abc"
+    gate.set()
+    await finished(service, turn_id)
+    assert streamed() == "abcd"

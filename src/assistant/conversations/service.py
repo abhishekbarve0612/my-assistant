@@ -19,6 +19,7 @@ import contextlib
 import json
 import logging
 import sqlite3
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ from assistant.agent.contracts import (
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.policies import for_role, reply_tokens
 from assistant.agent.prompts import prompt, spoken_text, volatile_text
+from assistant.agent.trace import TraceStore
 from assistant.conversations import events
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
@@ -133,6 +135,7 @@ class ConversationService:
         self._signals: dict[str, asyncio.Event] = {}
         # What each running turn's tools did, kept with its reply (see TurnHandle.note).
         self._notes: dict[str, list[str]] = {}
+        self.traces = TraceStore(db, clock)
 
     # Starting and stopping
 
@@ -707,6 +710,11 @@ class ConversationService:
             )
 
 
+# Streamed text is stored in batches at most this far apart, not once per model token. Each
+# store is a write transaction; a 44-turn history held 7,698 of them.
+TEXT_FLUSH_SECONDS = 0.08
+
+
 class TurnHandle:
     """What a runner uses to build requests, call models, and report progress."""
 
@@ -731,6 +739,9 @@ class TurnHandle:
                 (turn_id,),
             ).fetchone()
         self.recovery = json.loads(accepted["payload_json"]).get("recovery") if accepted else None
+        self._pending: list[str] = []
+        self._flushed = 0.0
+        self._timer: asyncio.TimerHandle | None = None
 
     # State
 
@@ -751,6 +762,12 @@ class TurnHandle:
     # Events
 
     def _emit(self, type_: str, payload: dict) -> bool:
+        # Text held back goes first, so events stay in the order they happened.
+        if type_ != "text_delta" and not self.flush():
+            return False
+        return self._store(type_, payload)
+
+    def _store(self, type_: str, payload: dict) -> bool:
         service = self.service
         with service.db.write() as conn:
             if _turn(conn, self.ctx, self.turn_id)["state"] != "running":
@@ -773,8 +790,41 @@ class TurnHandle:
         return True
 
     def text(self, delta: str) -> bool:
-        """Store a text delta. False when the turn already ended (the text is dropped)."""
-        return bool(delta) and self._emit("text_delta", {"text": delta})
+        """Store a text delta, batched: True while the turn is running as far as is known,
+        False when it already ended (the text is dropped). A delta waits at most
+        TEXT_FLUSH_SECONDS, and always goes out before any other event."""
+        if not delta:
+            return False
+        self._pending.append(delta)
+        if time.monotonic() - self._flushed >= TEXT_FLUSH_SECONDS:
+            return self.flush()
+        if self._timer is None:
+            try:
+                self._timer = asyncio.get_running_loop().call_later(
+                    TEXT_FLUSH_SECONDS, self._tick
+                )
+            except RuntimeError:  # no running loop: store at once
+                return self.flush()
+        return True
+
+    def _tick(self) -> None:
+        self._timer = None
+        try:
+            self.flush()
+        except Exception:
+            log.exception("storing streamed text failed")
+
+    def flush(self) -> bool:
+        """Store the text held back. False when the turn already ended."""
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        if not self._pending:
+            return True
+        text = "".join(self._pending)
+        self._pending.clear()
+        self._flushed = time.monotonic()
+        return self._store("text_delta", {"text": text})
 
     def note(self, text: str) -> None:
         """Keep a line about what a tool did; it is stored with the reply and sent back with
@@ -794,6 +844,7 @@ class TurnHandle:
 
     def _terminal(self, type_: str, extra: dict) -> bool:
         service = self.service
+        self.flush()
         with service.db.write() as conn:
             done = service._finish(conn, self.ctx, self.turn_id, type_, extra)
         service._notify(self.turn_id)
@@ -854,6 +905,21 @@ class TurnHandle:
         while messages and messages[0].role != "user":
             messages.pop(0)
         return messages
+
+    async def prepare(self) -> None:
+        """Pack the turn's context off the event loop. Packing reads the database and asks the
+        embedding model for the message's vector, and a slow Ollama must not hold up every
+        other request while it answers. build_request then finds the layers ready."""
+        if self._layers is None:
+            service = self.service
+            self._layers = await asyncio.to_thread(
+                service.context_layers,
+                self.ctx,
+                self.workspace_id,
+                self.thread_id,
+                self.role,
+                self.user_text(),
+            )
 
     def build_request(
         self,
@@ -941,10 +1007,15 @@ class TurnHandle:
             self.service._settle_call(self.ctx, call_id, None)
             return result
 
+        started = time.monotonic()
+        first_token: list[float] = []
+
         async def consume() -> None:
             async with contextlib.aclosing(model.stream(request)) as stream:
                 async for event in stream:
                     if event.type == "text_delta":
+                        if not first_token:
+                            first_token.append(time.monotonic() - started)
                         if self.text(event.payload.get("text", "")):
                             result.text += event.payload["text"]
                     elif event.type == "tool_call":
@@ -995,6 +1066,25 @@ class TurnHandle:
         finally:
             stopper.cancel()
             consumer.cancel()
+            self.service.traces.record(
+                owner_id=self.ctx.owner_id,
+                turn_id=self.turn_id,
+                call_id=call_id,
+                round_no=round_no,
+                model=model.model,
+                request=request,
+                reply={
+                    "text": result.text,
+                    "tool_calls": result.tool_calls,
+                    "stop_reason": result.stop_reason,
+                    "failure": result.failure,
+                    "stopped": result.stopped,
+                    "timed_out": result.timed_out,
+                    "usage": result.usage,
+                    "first_token_ms": round(first_token[0] * 1000) if first_token else None,
+                    "total_ms": round((time.monotonic() - started) * 1000),
+                },
+            )
             self.service._settle_call(self.ctx, call_id, result.failure)
         if self._stop.is_set():
             result.stopped = True
@@ -1048,6 +1138,7 @@ async def direct_chat(handle: TurnHandle) -> None:
         await care_chat(handle)
         return
     model = handle.model("conversation")
+    await handle.prepare()
     result = await handle.call(model, handle.build_request(), 0)
     if result.stopped:
         return
@@ -1076,6 +1167,7 @@ async def care_chat(handle: TurnHandle) -> None:
     result = None
     if is_live(model):
         try:
+            await handle.prepare()
             request = handle.build_request(extra_volatile=(prompt("care"),))
             result = await handle.call(model, request, 0)
         except DomainError:

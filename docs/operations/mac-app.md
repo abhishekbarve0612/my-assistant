@@ -76,6 +76,23 @@ For stronger app/website time limits, use [macOS Screen Time](https://support.ap
 The app does not alter either system configuration. The floating strip is a native app
 panel below the screen's visible top edge, not Apple's Dynamic Island.
 
+## Updating without a rebuild
+
+The app runs a copy of the code frozen inside it, so a `git pull` changes nothing until the
+whole app (about 450 MB) is rebuilt. Development mode runs the app from your checkout instead:
+
+```sh
+scripts/mac_dev_mode.sh on          # run this checkout; add a path to use another one
+npm --prefix web run build          # after web changes: the interface is served from web/dist
+scripts/mac_dev_mode.sh off         # back to the copy inside the app
+scripts/mac_dev_mode.sh status
+```
+
+Restart services from the menu bar after switching. The menu bar shows "Development mode: path"
+while it is on, and the app falls back to its own copy if the checkout moves. The Python
+packages stay the ones the app was built with, so a new dependency in `pyproject.toml` still
+needs a rebuild.
+
 ## Recovery and building
 
 Use **Open logs** or **Restart services** from the menu bar. Port conflicts leave the

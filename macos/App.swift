@@ -123,6 +123,9 @@ import Carbon
         for (title, selector) in [("Open Personal Assistant", #selector(openAssistant)), ("Settings…", #selector(openSettingsMenu)), ("Restart services", #selector(restartMenu)), ("Open logs", #selector(openLogs))] {
             let item = tray.addItem(withTitle: title, action: selector, keyEquivalent: ""); item.target = self
         }
+        if let checkout = runtime.checkout {
+            let note = tray.addItem(withTitle: "Development mode: \(checkout.path)", action: nil, keyEquivalent: ""); note.isEnabled = false
+        }
         tray.addItem(.separator())
         for (title, selector) in [("Focus session…", #selector(openFocus)), ("Take a 5-minute break", #selector(breakFocus)), ("Resume focus", #selector(resumeFocus)), ("Emergency stop focus", #selector(endFocus))] {
             let item = tray.addItem(withTitle: title, action: selector, keyEquivalent: ""); item.target = self
@@ -265,7 +268,7 @@ import Carbon
     }
 
     private func payload(_ settings: [String: JSONValue], token: String) throws -> Data {
-        try JSONEncoder().encode(JSONValue.object(["settings": .object(settings), "token": .string(token), "resources": .string(runtime.resources.appendingPathComponent("app").path)]))
+        try JSONEncoder().encode(JSONValue.object(["settings": .object(settings), "token": .string(token), "resources": .string(runtime.appRoot.path)]))
     }
     private func startBackend(run: UUID) async throws {
         guard generation == run && !quitting else { return }

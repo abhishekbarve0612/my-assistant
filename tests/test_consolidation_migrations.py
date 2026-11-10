@@ -45,6 +45,7 @@ def test_consolidated_migration_numbers_are_unique():
     assert len(versions) == len(set(versions))
 
 
+@pytest.mark.fresh_database
 @pytest.mark.parametrize("branch", ["fresh", "main", "companion", "gemini"])
 def test_upgrade_preserves_both_feature_families_and_owner_settings(tmp_path, clock, branch):
     from assistant.core.contracts import OwnerContext
@@ -75,6 +76,7 @@ def test_upgrade_preserves_both_feature_families_and_owner_settings(tmp_path, cl
         assert settings["live_mode"] == ("conversational" if branch == "gemini" else "rich")
 
 
+@pytest.mark.fresh_database
 def test_unrecognized_collision_shape_fails_without_changing_legacy_data(tmp_path, clock):
     from assistant.core.db import UnsupportedSchemaError
 

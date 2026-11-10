@@ -17,7 +17,8 @@ local Ollama models, on Ollama's own chat API), `agent/model_routes.py` (the API
 | --- | --- |
 | conversation | Your pick in the app, else `ASSISTANT_PRIMARY_MODEL`, else the first available free model. If that model can't be reached right now, `ASSISTANT_FALLBACK_MODEL` answers instead and the turn shows a note saying so. |
 | background | `ASSISTANT_BACKGROUND_MODEL`, else the primary default from `.env` |
-| light | `ASSISTANT_LIGHT_MODEL`, else the background model |
+| light | `ASSISTANT_LIGHT_MODEL`, else the background model. Background preparation: recall cards, summaries, memory. Local Ollama by default in the example `.env`. |
+| grading | `ASSISTANT_GRADING_MODEL`, else the background model. Marking an answer in a drill or mock interview, where speed and cost matter. |
 | a single policy | `ASSISTANT_POLICY_MODELS` entry for it, else its tier |
 
 Chat roles always use the conversation tier. A model is pinned for each call, so the budget
@@ -189,6 +190,7 @@ chats without tools; show that in the picker.
   "stages": {
     "background": {"id": "claude-haiku", "...": "..."},
     "light": {"id": "ollama-qwen3-8b", "...": "..."},
+    "grading": {"id": "claude-haiku", "...": "..."},
     "policies": {"recall": {"id": "ollama-qwen3-8b", "...": "..."}}
   }
 }

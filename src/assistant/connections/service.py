@@ -163,6 +163,7 @@ class Connections:
                             settings.conversation_model,
                             settings.background_model,
                             settings.light_model,
+                            settings.grading_model,
                             settings.primary_model,
                         )
                     ),

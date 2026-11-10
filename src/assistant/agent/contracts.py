@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 Layer = Literal["stable", "slow", "volatile"]
-Tier = Literal["conversation", "background", "light"]
+Tier = Literal["conversation", "background", "light", "grading"]
 Effort = Literal["low", "medium", "high"]
 EventType = Literal["text_delta", "tool_call", "usage", "completed", "failed"]
 
@@ -73,7 +73,8 @@ def model_for(models, tier: str, policy: str | None = None):
     model = models.get(f"policy:{policy}") if policy else None
     if model is None:
         model = models.get(tier)
-    if model is None and tier == "light":
+    if model is None and tier in ("light", "grading"):
+        # Both stand in for the background model when the setup names fewer tiers.
         model = models.get("background")
     pinned = getattr(model, "pinned", None)
     return pinned() if callable(pinned) else model

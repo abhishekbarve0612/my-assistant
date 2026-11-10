@@ -27,10 +27,9 @@ from datetime import datetime
 from assistant.coaching.models import ActionDraft
 from assistant.coaching.service import CoachingService
 from assistant.continuity.scope import not_found
-from assistant.core.clock import Clock
+from assistant.core.clock import Clock, stamp
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
-from assistant.core.clock import stamp
 from assistant.core.receipts import apply_once
 from assistant.interview.feedback import ANCHORS, PRACTICE_EXTRA, RUBRIC
 from assistant.interview.sessions import TITLES
@@ -126,7 +125,11 @@ class InterviewReadiness:
                 "question": r["question"] or "",
                 "your_words": r["quote"] if r["quote_from"] == "answer" else "",
                 "anchors": dict(
-                    zip(("1", "2", "3", "4"), ("missing or wrong", *ANCHORS[r["dimension"]]))
+                    zip(
+                        ("1", "2", "3", "4"),
+                        ("missing or wrong", *ANCHORS[r["dimension"]]),
+                        strict=True,
+                    )
                 ),
             }
             for r in rows

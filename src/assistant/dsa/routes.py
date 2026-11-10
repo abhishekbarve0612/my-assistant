@@ -174,7 +174,12 @@ def add_note(session_id: str, body: Note, ctx: Owner, request: Request) -> dict:
 @router.post("/dsa/sessions/{session_id}/code")
 def add_code(session_id: str, body: Code, ctx: Owner, request: Request) -> dict:
     return dsa(request).sessions.add_code(
-        ctx, session_id, code=body.code, verdict=body.verdict, failing_input=body.failing_input, request_id=body.request_id
+        ctx,
+        session_id,
+        code=body.code,
+        verdict=body.verdict,
+        failing_input=body.failing_input,
+        request_id=body.request_id,
     )
 
 
@@ -182,14 +187,21 @@ def add_code(session_id: str, body: Code, ctx: Owner, request: Request) -> dict:
 def report_case(
     session_id: str, case_id: str, body: CaseReport, ctx: Owner, request: Request
 ) -> dict:
-    return dsa(request).sessions.report_case(ctx, session_id, case_id, body.result, body.actual, request_id=body.request_id)
+    return dsa(request).sessions.report_case(
+        ctx, session_id, case_id, body.result, body.actual, request_id=body.request_id
+    )
 
 
 @router.post("/dsa/sessions/{session_id}/step")
 def move_step(session_id: str, body: Move, ctx: Owner, request: Request) -> dict:
     return dsa(request).sessions.move(
-        ctx, session_id, body.action, body.step, expected_step=body.expected_step,
-        expected_event_id=body.expected_event_id, request_id=body.request_id,
+        ctx,
+        session_id,
+        body.action,
+        body.step,
+        expected_step=body.expected_step,
+        expected_event_id=body.expected_event_id,
+        request_id=body.request_id,
     )
 
 
@@ -222,7 +234,9 @@ def revisits(ctx: Owner, request: Request, due: bool = True) -> dict:
     """Due re-solves (at most one, for Today), or with due=false every waiting one."""
     sessions = dsa(request).sessions
     with sessions.db.read() as conn:
-        zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[0]
+        zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[
+            0
+        ]
         today = sessions.clock.local_date(zone)
         if due:
             return {"items": revisits_due(conn, ctx, today)}

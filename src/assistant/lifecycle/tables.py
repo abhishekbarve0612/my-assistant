@@ -88,6 +88,7 @@ EXCLUDED = {
     "chunk_contexts": "derived context sentences; the contextualize job writes them again",
     "section_summaries": "derived summaries; the summaries job writes them again",
     "context_sizes": "per-turn context size diagnostics",
+    "turn_traces": "debug copies of whole prompts, kept 30 days; removed with their turn",
 }
 
 # Derived full-text indexes that are not exported and are rebuilt by their jobs.

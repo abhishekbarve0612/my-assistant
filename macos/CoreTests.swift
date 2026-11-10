@@ -16,6 +16,18 @@ final class TestVault: SecretVault {
         let runtime = Runtime(resources: root.appendingPathComponent("Resources with spaces"), support: root)
         precondition(runtime.environment(speech: true)["PATH"]!.hasPrefix(runtime.resources.appendingPathComponent("bin").path + ":"), "speech cannot discover bundled audio codecs")
         defer { try? FileManager.default.removeItem(at: root) }
+        precondition(runtime.checkout == nil, "no dev-source.txt means the bundled copy runs")
+        precondition(runtime.appRoot.path == runtime.resources.appendingPathComponent("app").path)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("checkout")
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("src/assistant"), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: source.appendingPathComponent("src/assistant/__init__.py").path, contents: Data())
+        try (source.path + "\n").write(to: root.appendingPathComponent("dev-source.txt"), atomically: true, encoding: .utf8)
+        precondition(runtime.checkout?.path == source.path, "dev-source.txt should select the checkout")
+        precondition(runtime.environment()["PYTHONPATH"]!.hasPrefix(source.appendingPathComponent("src").path + ":"), "the checkout's src must lead PYTHONPATH")
+        try "/nowhere/at/all".write(to: root.appendingPathComponent("dev-source.txt"), atomically: true, encoding: .utf8)
+        precondition(runtime.checkout == nil, "a checkout that is gone must fall back to the bundled copy")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("dev-source.txt"))
         let vault = TestVault()
         let store = ConfigurationStore(root: root, vault: vault, secretNames: ["openai_api_key"])
         let values: [String: JSONValue] = ["port": .number(8123), "openai_api_key": .string("private-test-key")]

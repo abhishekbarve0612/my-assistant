@@ -207,9 +207,22 @@ struct Runtime {
     let resources: URL
     let support: URL
     var python: URL { resources.appendingPathComponent("python/bin/python3") }
+    /// Development mode: a source checkout run in place of the copy inside the app. The support
+    /// folder's dev-source.txt holds its path (scripts/mac_dev_mode.sh writes it). It counts
+    /// only while it still has src/assistant, so a moved checkout falls back to the bundled copy.
+    var checkout: URL? {
+        guard let text = try? String(contentsOf: support.appendingPathComponent("dev-source.txt"), encoding: .utf8) else { return nil }
+        let path = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if path.isEmpty { return nil }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let marker = url.appendingPathComponent("src/assistant/__init__.py").path
+        return FileManager.default.fileExists(atPath: marker) ? url : nil
+    }
+    /// The folder the backend runs from: the checkout in development mode, else the bundled app copy.
+    var appRoot: URL { checkout ?? resources.appendingPathComponent("app") }
     func environment(speech: Bool = false) -> [String: String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let app = resources.appendingPathComponent("app/src").path
+        let app = appRoot.appendingPathComponent("src").path
         let backend = resources.appendingPathComponent("backend-site").path
         let speechPath = resources.appendingPathComponent("speech-site").path
         return ["HOME": home, "PATH": resources.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
@@ -226,7 +239,7 @@ struct Runtime {
                     process.executableURL = python
                     process.arguments = ["-m", "assistant.desktop", action]
                     process.environment = environment()
-                    process.currentDirectoryURL = resources.appendingPathComponent("app")
+                    process.currentDirectoryURL = appRoot
                     process.standardInput = incoming; process.standardOutput = outgoing; process.standardError = errors
                     try process.run()
                     try incoming.fileHandleForWriting.write(contentsOf: input)
@@ -259,7 +272,7 @@ final class OwnedService {
         process.executableURL = runtime.python
         process.arguments = ["-m", "assistant.desktop", "supervise", kind]
         process.environment = runtime.environment(speech: kind == "speech")
-        process.currentDirectoryURL = runtime.resources.appendingPathComponent("app")
+        process.currentDirectoryURL = runtime.appRoot
         process.standardInput = input
         process.standardOutput = log; process.standardError = log
         process.terminationHandler = { process in onExit(process.terminationStatus) }

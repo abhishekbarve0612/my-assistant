@@ -266,3 +266,19 @@ be heard (short, no lists or code, the message is a transcript); the interviewer
 version (`agent/prompts/spoken.md`, `spoken_interviewer.md`). The flag is kept on the turn
 (migration 1110, `turns.spoken`), and interview feedback is told which answers were spoken,
 so transcription slips and filler aren't scored.
+
+## Checking a model
+
+```
+python -m assistant models check                      # the models your .env uses
+python -m assistant models check --model ollama:qwen3:8b --max-context 16000
+python -m assistant models check --model gpt-5-nano --allow-paid
+```
+
+For each model it measures, instead of assuming: how much of a long prompt it still uses (a
+secret code is placed at the very start and asked for back, at 1,500, 4,000 and 8,000 tokens;
+a local model whose context window is too small fails the first size), whether it returns JSON
+that matches a schema, whether it calls a tool with valid arguments, and its time to first
+word and words per second. Results are printed and saved to `model-profiles.json` in the data
+folder. A local model takes a few minutes at the largest size. Paid models are skipped unless
+you pass `--allow-paid`, and are only tried up to 4,000 tokens, since each size is a paid call.

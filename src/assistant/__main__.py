@@ -43,6 +43,13 @@ def main(argv: list[str] | None = None) -> None:
     traces = sub.add_parser("trace-review", help="write the last chat turns to a file to read")
     traces.add_argument("--last", type=int, default=20, help="how many turns (default 20)")
     traces.add_argument("--days", type=int, default=14, help="how far back (default 14 days)")
+    models_p = sub.add_parser("models", help="check the configured models")
+    models_p.add_argument("action", choices=["check"])
+    models_p.add_argument("--model", action="append", help="a model to check (repeatable)")
+    models_p.add_argument(
+        "--max-context", type=int, default=8000, help="largest prompt to try, in tokens"
+    )
+    models_p.add_argument("--allow-paid", action="store_true", help="also check paid models")
     check = sub.add_parser("leetcode-check", help="check that LeetCode problems can be fetched")
     check.add_argument("problem", nargs="?", default="485")
     sub.add_parser("practice-check", help="check every project task still fits its code")
@@ -78,6 +85,18 @@ def main(argv: list[str] | None = None) -> None:
         return
     if command == "trace-review":
         print(trace_review(settings, args.last, args.days))
+        return
+    if command == "models":
+        from assistant.agent import model_check
+
+        asyncio.run(
+            model_check.run(
+                settings,
+                args.model,
+                allow_paid=args.allow_paid,
+                max_context=args.max_context,
+            )
+        )
         return
     if command == "notes-check":
         from assistant.notes import check as notes_check

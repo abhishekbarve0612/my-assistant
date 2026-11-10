@@ -1,4 +1,6 @@
 import os
+import shutil
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -15,6 +17,39 @@ os.environ.setdefault("ASSISTANT_EMBEDDINGS_MODEL", "off")
 # A developer's phone host, provider keys and live mode are not test configuration.
 # Explicit _env_file arguments in settings-specific tests still work.
 Settings.model_config["env_file"] = None
+
+
+@pytest.fixture(scope="session")
+def migrated_template(tmp_path_factory) -> str:
+    """The schema, built once. Building it from the 70-odd migrations took about 0.35 s, and
+    almost every test starts from a fresh database."""
+    folder = tmp_path_factory.mktemp("template")
+    built = Database(folder / "built.sqlite3")
+    migrate(built)
+    template = folder / "template.sqlite3"
+    source, target = sqlite3.connect(built.path), sqlite3.connect(template)
+    try:
+        source.backup(target)
+    finally:
+        source.close()
+        target.close()
+    return str(template)
+
+
+@pytest.fixture(autouse=True)
+def start_from_the_migrated_schema(request, monkeypatch, migrated_template):
+    """A new Database file starts as a copy of the migrated schema, so migrate() has nothing
+    left to do. Tests of the migrations themselves opt out with @pytest.mark.fresh_database."""
+    if request.node.get_closest_marker("fresh_database"):
+        return
+    original = Database.__init__
+
+    def init(self, path):
+        original(self, path)
+        if not self.path.exists():
+            shutil.copyfile(migrated_template, self.path)
+
+    monkeypatch.setattr(Database, "__init__", init)
 
 
 @pytest.fixture

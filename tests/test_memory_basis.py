@@ -280,6 +280,7 @@ def test_deleted_support_is_never_exposed_as_available(db, clock, owner, memory)
     assert ref["id"] not in str(explanation)
 
 
+@pytest.mark.fresh_database
 def test_legacy_migration_labels_without_guessing_owner_origin(tmp_path, clock, monkeypatch):
     from assistant.core import migrations
     from assistant.core.db import Database

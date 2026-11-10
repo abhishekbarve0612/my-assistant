@@ -6,7 +6,10 @@ Live mode resolves each tier through the model catalog (agent/catalog.py):
                   first available free model; ASSISTANT_FALLBACK_MODEL stands in when that
                   model can't be reached right now
     background    ASSISTANT_BACKGROUND_MODEL, else the primary default
-    light         ASSISTANT_LIGHT_MODEL, else the background model
+    light         ASSISTANT_LIGHT_MODEL, else the background model: background preparation
+                  (recall cards, summaries, memory) that runs on a local model by default
+    grading       ASSISTANT_GRADING_MODEL, else the background model: marking an answer
+                  during a drill or mock interview, where speed and cost matter
     policy:<name> ASSISTANT_POLICY_MODELS entries, for single policies
 
 Only the conversation tier changes at runtime. Everything else is read once at start.
@@ -232,6 +235,9 @@ def build_models(
         "background": background,
         "light": fixed("light", settings.light_model, "ASSISTANT_LIGHT_MODEL")
         if settings.light_model
+        else background,
+        "grading": fixed("grading", settings.grading_model, "ASSISTANT_GRADING_MODEL")
+        if settings.grading_model
         else background,
     }
     for policy_name, name in settings.policy_models.items():

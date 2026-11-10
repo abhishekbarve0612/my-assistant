@@ -64,6 +64,9 @@ def _state(ctx, request: Request) -> dict:
         "stages": {
             "background": _named(catalog, settings.background_model or default),
             "light": _named(catalog, settings.light_model or settings.background_model or default),
+            "grading": _named(
+                catalog, settings.grading_model or settings.background_model or default
+            ),
             "policies": {
                 name: _named(catalog, model) for name, model in settings.policy_models.items()
             },

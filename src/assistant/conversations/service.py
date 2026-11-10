@@ -39,6 +39,7 @@ from assistant.agent.contracts import (
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
 from assistant.agent.policies import for_role, reply_tokens
 from assistant.agent.prompts import prompt, spoken_text, volatile_text
+from assistant.agent.trace import TraceStore
 from assistant.conversations import events
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
@@ -134,6 +135,7 @@ class ConversationService:
         self._signals: dict[str, asyncio.Event] = {}
         # What each running turn's tools did, kept with its reply (see TurnHandle.note).
         self._notes: dict[str, list[str]] = {}
+        self.traces = TraceStore(db, clock)
 
     # Starting and stopping
 
@@ -1005,10 +1007,15 @@ class TurnHandle:
             self.service._settle_call(self.ctx, call_id, None)
             return result
 
+        started = time.monotonic()
+        first_token: list[float] = []
+
         async def consume() -> None:
             async with contextlib.aclosing(model.stream(request)) as stream:
                 async for event in stream:
                     if event.type == "text_delta":
+                        if not first_token:
+                            first_token.append(time.monotonic() - started)
                         if self.text(event.payload.get("text", "")):
                             result.text += event.payload["text"]
                     elif event.type == "tool_call":
@@ -1059,6 +1066,25 @@ class TurnHandle:
         finally:
             stopper.cancel()
             consumer.cancel()
+            self.service.traces.record(
+                owner_id=self.ctx.owner_id,
+                turn_id=self.turn_id,
+                call_id=call_id,
+                round_no=round_no,
+                model=model.model,
+                request=request,
+                reply={
+                    "text": result.text,
+                    "tool_calls": result.tool_calls,
+                    "stop_reason": result.stop_reason,
+                    "failure": result.failure,
+                    "stopped": result.stopped,
+                    "timed_out": result.timed_out,
+                    "usage": result.usage,
+                    "first_token_ms": round(first_token[0] * 1000) if first_token else None,
+                    "total_ms": round((time.monotonic() - started) * 1000),
+                },
+            )
             self.service._settle_call(self.ctx, call_id, result.failure)
         if self._stop.is_set():
             result.stopped = True

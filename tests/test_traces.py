@@ -1,103 +1,104 @@
-"""Per-call traces (V4 task H1): every model call is recorded once, with request sizes,
-reported tokens and timing, and summarised per role or policy."""
+"""Turn traces: every chat model call stores its exact request and reply; a stored call can be
+replayed on another model without changing anything."""
 
-import asyncio
+import pytest
 
-from fastapi.testclient import TestClient
-
-from assistant.agent.contracts import ModelEvent, ModelMessage, ModelRequest, SystemBlock
-from assistant.app import create_app
+from assistant.agent import replay as replay_tool
+from assistant.agent.contracts import (
+    ModelMessage,
+    ModelRequest,
+    SystemBlock,
+    ToolDefinition,
+)
+from assistant.agent.trace import TraceStore, request_from_json, request_to_json
 from assistant.config import Settings
-from assistant.usage.traces import Traced, Traces
-from model_fakes import DONE, PAID_MODEL, GatedModel, text
-
-HEADERS = {"X-Assistant-Request": "1"}
+from model_fakes import DONE, GatedModel, finished, make_service, make_thread, text
 
 
-def request(owner_id: str | None, **attribution) -> ModelRequest:
-    who = {"owner_id": owner_id, **attribution} if owner_id else attribution
+def sample() -> ModelRequest:
     return ModelRequest(
-        system=[SystemBlock("You are a tutor.", "stable", cache=True)],
-        messages=[ModelMessage.text("user", "What is a mutex?")],
-        max_output_tokens=200,
-        role="tutor",
-        attribution=who,
+        system=[
+            SystemBlock("Be a tutor.", "stable", cache=True),
+            SystemBlock("It is Monday.", "volatile"),
+        ],
+        messages=[
+            ModelMessage.text("user", "What is a bean?"),
+            ModelMessage(
+                "assistant", [{"type": "tool_use", "id": "c1", "name": "look", "input": {"q": 1}}]
+            ),
+        ],
+        max_output_tokens=300,
+        effort="low",
+        tools=[ToolDefinition("look", "Look.", {"type": "object"})],
+        server_tools=["web_search"],
+        server_tool_uses={"web_search": 1},
+        output_schema={"type": "object"},
+        attribution={"owner_id": "secret"},
     )
 
 
-def cached_usage(read: int, write: int, fresh: int, out: int) -> ModelEvent:
-    part = {
-        "model": PAID_MODEL,
-        "input_tokens": fresh,
-        "cache_read_tokens": read,
-        "cache_write_tokens": write,
-        "output_tokens": out,
-    }
-    return ModelEvent("usage", {"parts": [part], "web_searches": 0, "final": True})
+def test_a_request_survives_storage_unchanged_except_for_who_it_was_for():
+    data = request_to_json(sample())
+    assert "attribution" not in data
+    back = request_from_json(data)
+    assert back == ModelRequest(**{**sample().__dict__, "attribution": {}})
 
 
-async def drain(model, req) -> None:
-    async for _ in model.stream(req):
-        pass
+async def test_each_call_of_a_turn_stores_its_request_and_reply(db, clock, owner):
+    service = make_service(db, clock, GatedModel([text("A bean is "), text("an object."), DONE]))
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn_id = service.start(owner, thread, "What is a bean?", "r1")["turn_id"]
+    await finished(service, turn_id)
+    calls = TraceStore(db, clock).calls(turn_id)
+    assert [c["round"] for c in calls] == [0]
+    call = calls[0]
+    assert call["reply"]["text"] == "A bean is an object."
+    assert call["reply"]["stop_reason"] == "end_turn"
+    assert call["reply"]["first_token_ms"] is not None and call["reply"]["total_ms"] >= 0
+    assert call["request"].messages[-1].plain_text().startswith("What is a bean?")
+    assert call["request"].system_text("stable")  # the real prompt is kept
 
 
-def test_each_call_is_traced_with_its_round_tokens_and_cache_share(db, clock, owner):
-    inner = GatedModel(
-        [text("A lock."), cached_usage(0, 900, 100, 50), DONE],
-        [text("More."), cached_usage(900, 0, 120, 40), DONE],
-        paid=True,
+async def test_old_traces_are_dropped_and_the_listing_names_the_question(db, clock, owner):
+    service = make_service(db, clock, GatedModel([text("ok"), DONE], [text("again"), DONE]))
+    thread = make_thread(db, clock, owner, "workspace-a")
+    first = service.start(owner, thread, "First question", "r1")["turn_id"]
+    await finished(service, first)
+    assert [r["asked"] for r in replay_tool.recent(db)] == ["First question"]
+    clock.advance(days=31)
+    second = service.start(owner, thread, "Second question", "r2")["turn_id"]
+    await finished(service, second)
+    assert [r["turn_id"] for r in replay_tool.recent(db)] == [second]  # the old one is pruned
+
+
+async def test_replay_sends_the_stored_request_to_the_chosen_model_and_changes_nothing(
+    db, clock, owner, monkeypatch, tmp_path
+):
+    service = make_service(db, clock, GatedModel([text("stored answer"), DONE]))
+    thread = make_thread(db, clock, owner, "workspace-a")
+    turn_id = service.start(owner, thread, "What is a bean?", "r1")["turn_id"]
+    await finished(service, turn_id)
+    store = TraceStore(db, clock)
+    seen = []
+    other = GatedModel([text("a different answer"), DONE])
+    monkeypatch.setattr("assistant.agent.replay.Ports.get", lambda self, entry, tier: other)
+    monkeypatch.setattr("assistant.agent.catalog.Catalog.unavailable", lambda self, entry: None)
+    settings = Settings()
+
+    with pytest.raises(replay_tool.ReplayError, match="paid"):
+        await replay_tool.replay(settings, store, turn_id, model_name="openai:gpt-5.4-nano")
+
+    note = tmp_path / "stable.md"
+    note.write_text("A new prompt.")
+    result = await replay_tool.replay(
+        settings, store, turn_id, model_name="ollama:qwen3:8b", stable_file=note
     )
-    model = Traced(inner, db, clock)
-    asyncio.run(drain(model, request(owner.owner_id, turn_id="t1", workspace_id="workspace-a")))
-    asyncio.run(drain(model, request(owner.owner_id, turn_id="t1", workspace_id="workspace-a")))
-
-    with db.read() as conn:
-        rows = conn.execute("SELECT * FROM model_calls ORDER BY round").fetchall()
-    assert [r["round"] for r in rows] == [0, 1]
-    assert rows[1]["cache_read_tokens"] == 900 and rows[1]["outcome"] == "ok"
-    assert rows[0]["system_bytes"] == len(b"You are a tutor.")
-    assert rows[0]["charged_microusd"] is not None
-
-    report = Traces(db, clock).report(owner)
-    assert report["estimated"] is False
-    tutor = report["by_kind"][0]
-    assert tutor["name"] == "tutor" and tutor["calls"] == 2
-    # 900 of the 2,020 prompt tokens were read from the cache.
-    assert tutor["cache_read_share"] == round(900 / 2020, 3)
-    (turn,) = report["recent"]
-    assert turn["kind"] == "turn" and turn["rounds"] == 2
-    assert report["turns"]["mean_rounds"] == 2
-
-
-def test_a_call_without_an_owner_or_cut_short_is_recorded_honestly(db, clock, owner):
-    model = Traced(GatedModel([text("Hi"), DONE], [text("Part")]), db, clock)
-    asyncio.run(drain(model, request(None)))
-    asyncio.run(drain(model, request(owner.owner_id, job_id="j1", policy="bookmark")))
-
-    with db.read() as conn:
-        rows = conn.execute("SELECT * FROM model_calls").fetchall()
-    assert len(rows) == 1  # no owner, no trace
-    assert rows[0]["outcome"] == "cancelled" and rows[0]["input_tokens"] is None
-    report = Traces(db, clock).report(owner)
-    assert report["estimated"] is True
-    assert report["by_kind"][0]["name"] == "bookmark"
-    assert report["recent"][0]["kind"] == "job"
-
-
-def test_a_demo_turn_shows_up_in_the_usage_traces(tmp_path, clock):
-    app = create_app(Settings(data_dir=tmp_path, allowed_hosts=["testserver"]), clock=clock)
-    services = app.state.services
-    ctx = services.identity.local_context()
-    workspace = services.workspaces.create(ctx, "Locks", "w1")["id"]
-    thread = services.workspaces.create_thread(ctx, workspace, "Locks", "tutor", "t1")["id"]
-
-    async def turn():
-        started = services.conversations.start(ctx, thread, "What is a mutex?", "r1")
-        await services.conversations._tasks[started["turn_id"]]
-
-    asyncio.run(turn())
-    with TestClient(app) as client:
-        body = client.get("/api/v1/usage/traces", headers=HEADERS).json()
-    (unit,) = body["recent"]
-    assert unit["kind"] == "turn" and unit["role"] == "tutor" and unit["estimated"]
-    assert body["by_kind"][0]["mean_tools_bytes"] > 0
+    seen.extend(other.requests)
+    assert result["stored"]["text"] == "stored answer"
+    assert result["replayed"]["text"] == "a different answer"
+    assert seen[0].system_text("stable") == "A new prompt."
+    assert seen[0].messages[-1].plain_text().startswith("What is a bean?")
+    assert "a different answer" in replay_tool.format_result(result)
+    assert len(store.calls(turn_id)) == 1  # nothing was recorded by the replay
+    with pytest.raises(replay_tool.ReplayError, match="no stored calls"):
+        await replay_tool.replay(settings, store, "missing", model_name="ollama:qwen3:8b")

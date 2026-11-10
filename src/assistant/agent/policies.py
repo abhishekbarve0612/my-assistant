@@ -869,6 +869,8 @@ def policy(name: str, settings: dict | None = None) -> Policy:
     behavior, tier, max_tokens, role, personal = _SPECS[name]
     conversation = name in CONVERSATION_POLICIES
     parts = [prompt("base")]
+    if conversation:
+        parts.append(prompt("code_narration"))
     if conversation and name != "interviewer":
         # One assistant across roles: who it is and how it talks (agent quality review).
         parts.append(prompt("companion"))

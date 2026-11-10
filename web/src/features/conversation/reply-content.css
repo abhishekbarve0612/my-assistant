@@ -24,12 +24,26 @@
 .reply-content :not(pre) > code { padding: 2px 5px; background: var(--subtle); color: var(--activity-project-ink, var(--text)); border-radius: 4px; overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .reply-literal { white-space: pre-wrap; }
 .reply-code { min-width: 0; margin-block: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); overflow: hidden; }
-.reply-code-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-inline: var(--space-4) var(--space-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.reply-code-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding-inline: var(--space-4) var(--space-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .reply-code-bar > span { min-width: 0; overflow-wrap: anywhere; }
 .reply-code-bar .button { flex: none; font-size: 12px; }
 .reply-code pre { margin: 0; padding: var(--space-4); max-width: 100%; overflow: auto; white-space: pre; overscroll-behavior-x: contain; font-size: 14px; line-height: 1.65; }
 .reply-code pre code { font-size: inherit; }
 .reply-code pre:focus-visible { outline-offset: -3px; }
+.reply-code-actions { display: flex; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.reply-code-body { position: relative; min-width: 0; }
+.reply-code-body pre, .reply-code-body textarea { font-family: var(--font-code); font-variant-ligatures: none; tab-size: 4; letter-spacing: normal; }
+.reply-code-body.is-editing pre { min-height: 10em; pointer-events: none; }
+.reply-code-body textarea { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: var(--space-4); border: 0; border-radius: 0; resize: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--text); font-size: 14px; line-height: 1.65; white-space: pre; overflow: auto; overscroll-behavior: contain; }
+.reply-code-body textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.reply-code-body textarea::selection { background: var(--selected); }
+.reply-code .syntax-keyword { color: var(--activity-logic-ink, var(--text)); }
+.reply-code .syntax-string { color: var(--activity-conversation-ink, var(--text)); }
+.reply-code .syntax-number { color: var(--activity-project-ink, var(--text)); }
+.reply-code .syntax-type { color: var(--activity-lab-ink, var(--text)); }
+.reply-code .syntax-meta, .reply-code .syntax-attribute { color: var(--activity-workshop-ink, var(--text)); }
+.reply-code .syntax-function { color: var(--activity-project-ink, var(--text)); }
+.reply-code .syntax-comment { color: var(--muted); font-style: italic; }
 .code-copy-status { padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .reply-content .code-copy-status { margin: 0; }
 .reply-table { max-width: 100%; margin-block: var(--space-4); overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--line); border-radius: var(--radius-control); }
@@ -39,10 +53,12 @@
 .reply-table tr:last-child td { border-bottom: 0; }
 @media (width <= 480px) {
   .reply-code-bar { padding-left: var(--space-3); }
-  .reply-code pre { padding: var(--space-3); font-size: 13px; }
+  .reply-code pre, .reply-code-body textarea { padding: var(--space-3); font-size: 13px; }
 }
 @media (forced-colors: active) {
   .reply-code, .reply-table { border-color: CanvasText; }
   .reply-content h3, .reply-content strong, .reply-content li::marker, .reply-content :not(pre) > code { color: CanvasText; }
   .reply-content blockquote { border-color: CanvasText; }
+  .reply-code-body.is-editing pre { visibility: hidden; }
+  .reply-code-body textarea { color: CanvasText; -webkit-text-fill-color: CanvasText; caret-color: CanvasText; }
 }

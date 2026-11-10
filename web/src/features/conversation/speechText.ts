@@ -1,12 +1,13 @@
-import { Lexer, type MarkedToken, type Token } from "marked";
+import { type MarkedToken, type Token } from "marked";
+import { LEGACY_CODE_SPEECH, replyTokens, type ReplyCode } from "./replyMarkdown";
 
-/** Plain speech for both transports; fenced code is silently skipped. */
+/** Plain speech for both transports; code is replaced by its grounded spoken note. */
 export function speechText(markdown: string): string {
   function words(tokens: Token[]): string {
     return tokens.map((value) => {
       const token = value as MarkedToken;
       switch (token.type) {
-        case "code": return "";
+        case "code": return `\n${(token as ReplyCode).spokenSummary ?? LEGACY_CODE_SPEECH}\n`;
         case "space": case "br": case "hr": return "\n";
         case "html": case "image": case "def": return "";
         case "heading": case "paragraph": case "blockquote": return `${words(token.tokens)}\n`;
@@ -21,7 +22,7 @@ export function speechText(markdown: string): string {
       }
     }).join("");
   }
-  const text = words(Lexer.lex(markdown)).replace(/\[\^?\d+\]/g, "").replace(/https?:\/\/\S+/g, "");
+  const text = words(replyTokens(markdown)).replace(/\[\^?\d+\]/g, "").replace(/https?:\/\/\S+/g, "");
   return new DOMParser().parseFromString(text.replace(/</g, "&lt;").replace(/>/g, "&gt;"), "text/html").body.textContent?.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() ?? "";
 }
 

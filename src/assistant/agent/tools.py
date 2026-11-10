@@ -21,6 +21,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
+from assistant.agent import modes
 from assistant.agent.contracts import ToolDefinition
 from assistant.core.contracts import DomainError, OwnerContext
 
@@ -199,11 +200,16 @@ EXACT_ROLES = {"interviewer", "dsa_tutor"}
 GROUP_OF = {member: group for group, (_, members) in GROUPS.items() for member in members}
 
 
-def allowed(role: str | None, name: str) -> bool:
+def allowed(role: str | None, name: str, mode: str | None = None) -> bool:
     """Whether a call may run. A grouped tool also runs by its own name, so a call copied
-    from an older turn in the history still works."""
+    from an older turn in the history still works. A study role in a mode (agent/modes.py)
+    is offered only that mode's tools."""
     if role not in ROLE_TOOLS:
         return True
+    chosen = modes.mode_of(role, mode) if mode else None
+    if chosen is not None and not modes.offers(chosen, name, GROUP_OF.get(name)):
+        # A tool no role knows is a new or test tool: only plain chat offers those.
+        return name not in KNOWN_TOOLS and chosen.name == modes.DEFAULT_MODE
     if name in ROLE_TOOLS[role] or GROUP_OF.get(name) in ROLE_TOOLS[role]:
         return True
     return name not in KNOWN_TOOLS and role not in EXACT_ROLES
@@ -230,13 +236,16 @@ class ToolRegistry:
         return self._tools.get(name)
 
     def definitions(
-        self, role: str | None = None, hidden: frozenset[str] = frozenset()
+        self,
+        role: str | None = None,
+        hidden: frozenset[str] = frozenset(),
+        mode: str | None = None,
     ) -> list[ToolDefinition]:
         # Sorted, so the tool list (the first part of the cached prefix) never reorders.
         return [
             self._tools[name].definition
             for name in sorted(self._tools)
-            if allowed(role, name) and name not in hidden and not self._in_group(role, name)
+            if allowed(role, name, mode) and name not in hidden and not self._in_group(role, name)
         ]
 
     def _in_group(self, role: str | None, name: str) -> bool:
@@ -266,13 +275,14 @@ class ToolRegistry:
         thread_id: str | None = None,
         message_id: str | None = None,
         role: str | None = None,
+        mode: str | None = None,
     ) -> dict:
         """Run one call. Always returns a result dict: {"ok": True, "result": ...} or
         {"ok": False, "error": {code, message}}."""
         if self.simulation_check is not None and self.simulation_check(ctx, thread_id):
             return _error("simulation_only", "Real-world tools are unavailable inside a rehearsal.")
         tool = self._tools.get(name)
-        if tool is None or not allowed(role, name):
+        if tool is None or not allowed(role, name, mode):
             return _error("unknown_tool", f"There is no tool named {name}.")
         problems = validate(arguments, tool.input_schema)
         if problems:

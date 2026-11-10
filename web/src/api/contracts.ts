@@ -67,6 +67,8 @@ export interface Thread {
   workspace_id: string;
   title: string;
   role: ThreadRole;
+  /** What a study thread is for right now: "chat", "ask" or "teach". */
+  mode?: string;
   created_at: string;
 }
 
@@ -262,6 +264,8 @@ export interface TurnCreated {
   thread_id: string;
   user_message: Message;
   state: "running";
+  /** A mode or rule the message hints at, shown as a one-tap chip. Nothing switches itself. */
+  suggest?: { mode?: string; rule?: string };
 }
 
 // Turn events and their cost come from the stream reader, which workstream A owns.

@@ -17,6 +17,7 @@ from assistant.agent.catalog import Catalog
 from assistant.agent.context import ContextPacker
 from assistant.agent.loop import agent_runner
 from assistant.agent.providers import ModelChoices, build_models
+from assistant.agent.rules import StudyRules
 from assistant.agent.tools import default_registry
 from assistant.calendar import routes as calendar_routes
 from assistant.calendar.google import build_calendar
@@ -301,6 +302,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.focus = FocusService(db, clock)
     services.continuity.intentions = services.focus.session_intentions
     services.preferences = Preferences(db, clock)
+    services.rules = StudyRules(db, clock)
     services.summaries = ThreadSummaries(db, clock, services.jobs)
     services.decisions = Decisions(db, clock)
     # DSA practice: LeetCode problems opened on request, tutor and interview sessions. The

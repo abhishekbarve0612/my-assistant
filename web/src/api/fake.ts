@@ -106,6 +106,8 @@ export class FakeServer {
   authenticated: boolean;
   workspaces: Workspace[] = [];
   threads: Thread[] = [];
+  workspaceRules = new Map<string, string[]>();
+  threadRules = new Map<string, string[]>();
   messages: (Message & { thread_id: string })[] = [];
   turns = new Map<string, FakeTurn>();
   settings: DeliverySettings = { directness: "direct", initiative: "within_goals", detail: "brief", language: "english", voice: "plain", timezone: "Asia/Kolkata" };
@@ -382,6 +384,31 @@ export class FakeServer {
       return json({ day: "2026-10-22", day_limit_usd: this.budgets.day_limit_usd ?? "0", committed_usd: "0", observed_usd: "0", held_usd: "0", in_flight_usd: "0", missing_usage_count: 0, discrepancies: [], price_as_of: "2026-10-01", price_source: "https://example.test/pricing" });
     }
 
+    if (path === "/modes") return json({ default: "chat", items: [
+      { name: "chat", label: "Chat", hint: "Talk it through." },
+      { name: "ask", label: "Ask", hint: "Answer only my doubts." },
+      { name: "teach", label: "Teach me", hint: "Teach a topic step by step." },
+    ] });
+    if ((match = m(/^\/threads\/([^/]+)\/mode$/)) && method === "PUT") {
+      const thread = this.threads.find((t) => t.id === match![1]);
+      if (!thread) return error(404, "not_found", "That thread was not found.");
+      if (!["chat", "ask", "teach"].includes(String(body?.mode))) return error(422, "invalid", "Unknown mode.");
+      thread.mode = String(body?.mode);
+      return json(thread);
+    }
+    if ((match = m(/^\/workspaces\/([^/]+)\/rules$/))) {
+      if (method === "PUT") this.workspaceRules.set(match[1], (body?.rules as string[]) ?? []);
+      return json({ rules: (this.workspaceRules.get(match[1]) ?? []).map((text, i) => ({ id: `r${i}`, text })) });
+    }
+    if ((match = m(/^\/threads\/([^/]+)\/rules(\/reset)?$/))) {
+      const thread = this.threads.find((t) => t.id === match![1]);
+      if (!thread) return error(404, "not_found", "That thread was not found.");
+      if (match[2]) this.threadRules.delete(thread.id);
+      else if (method === "PUT") this.threadRules.set(thread.id, (body?.rules as string[]) ?? []);
+      const shared = (this.workspaceRules.get(thread.workspace_id) ?? []).map((text, i) => ({ id: `w${i}`, text }));
+      const own = this.threadRules.get(thread.id);
+      return json({ override: own !== undefined, rules: own ? own.map((text, i) => ({ id: `t${i}`, text })) : shared, workspace_rules: shared });
+    }
     if ((match = m(/^\/threads\/([^/]+)\/messages$/))) {
       const threadId = match[1];
       if (!this.threads.some((t) => t.id === threadId)) return error(404, "not_found", "That thread was not found.");

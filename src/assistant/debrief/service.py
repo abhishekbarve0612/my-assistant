@@ -124,20 +124,29 @@ class Debriefs:
     def history_page(self, ctx: OwnerContext, limit: int = 30, before: str | None = None) -> dict:
         size = max(1, min(limit, 100))
         items = self._history(ctx, size + 1, before)
-        return {"items": items[:size], "next_before": items[size - 1]["id"] if len(items) > size else None}
+        return {
+            "items": items[:size],
+            "next_before": items[size - 1]["id"] if len(items) > size else None,
+        }
 
     def _history(self, ctx, limit, before):
         with self.db.read() as conn:
-            clause = ""; params = [ctx.owner_id]
+            clause = ""
+            params = [ctx.owner_id]
             if before:
-                cursor = conn.execute("SELECT local_date, revision FROM debriefs WHERE owner_id = ? AND id = ? AND state IN ('ready', 'dismissed')", (ctx.owner_id, before)).fetchone()
+                cursor = conn.execute(
+                    "SELECT local_date, revision FROM debriefs WHERE owner_id = ? AND id = ? AND state IN ('ready', 'dismissed')",  # noqa: E501
+                    (ctx.owner_id, before),
+                ).fetchone()
                 if cursor is None:
                     raise DomainError("not_found", "That history position is not available.")
                 clause = " AND (local_date < ? OR (local_date = ? AND revision < ?))"
                 params += [cursor["local_date"], cursor["local_date"], cursor["revision"]]
             rows = conn.execute(
                 "SELECT * FROM debriefs WHERE owner_id = ? AND state IN ('ready', 'dismissed')"
-                + clause + " ORDER BY local_date DESC, revision DESC LIMIT ?", (*params, limit),
+                + clause
+                + " ORDER BY local_date DESC, revision DESC LIMIT ?",
+                (*params, limit),
             ).fetchall()
             return [_summary(r) for r in rows]
 
@@ -163,9 +172,9 @@ class Debriefs:
 
     def resolve_evidence(self, ctx: OwnerContext, kind: str, record_id: str) -> dict:
         queries = {
-            "interview_score": "SELECT created_at AS at FROM interview_scores WHERE owner_id = ? AND id = ?",
-            "dsa_event": "SELECT s.ended_at AS at FROM dsa_events e JOIN dsa_sessions s ON s.id = e.session_id WHERE e.owner_id = ? AND e.id = ? AND s.state = 'ended'",
-            "review_mark": "SELECT r.created_at AS at FROM review_marks m JOIN note_reviews r ON r.id = m.review_id WHERE m.owner_id = ? AND m.id = ?",
+            "interview_score": "SELECT created_at AS at FROM interview_scores WHERE owner_id = ? AND id = ?",  # noqa: E501
+            "dsa_event": "SELECT s.ended_at AS at FROM dsa_events e JOIN dsa_sessions s ON s.id = e.session_id WHERE e.owner_id = ? AND e.id = ? AND s.state = 'ended'",  # noqa: E501
+            "review_mark": "SELECT r.created_at AS at FROM review_marks m JOIN note_reviews r ON r.id = m.review_id WHERE m.owner_id = ? AND m.id = ?",  # noqa: E501
             "lab_run": "SELECT created_at AS at FROM lab_runs WHERE owner_id = ? AND id = ?",
         }
         if kind not in queries:

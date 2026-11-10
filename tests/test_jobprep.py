@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from assistant.agent import jobs as agent_jobs
 from assistant.app import create_app
 from assistant.config import Settings
-from assistant.core.clock import FrozenClock
 from assistant.core.contracts import DomainError
 from assistant.jobprep import plan, skills
 from assistant.jobs.handlers import HANDLERS

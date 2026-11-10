@@ -217,9 +217,12 @@ def test_catalog_metadata_never_computes(monkeypatch):
     for found in LABS.values():
         expected = {o.key: o for o in compute(found, {})[1].outputs}
         from dataclasses import replace
+
         metadata = replace(found, compute=forbidden).describe()["outputs"]
         assert set(found.predictable) <= set(metadata)
         for key, item in metadata.items():
             assert item["label"] == expected[key].label
             assert item["unit"] == expected[key].unit
-            assert item["type"] == ("boolean" if isinstance(expected[key].value, bool) else "number")
+            assert item["type"] == (
+                "boolean" if isinstance(expected[key].value, bool) else "number"
+            )

@@ -76,8 +76,14 @@ def later(skills: list[dict], made: list[dict]) -> list[str]:
 def _combined(skill: dict) -> dict:
     label = skill["label"]
     if skill["kind"] == "dsa":
-        return _item("dsa", "Solve 3 DSA problems, one a day", 45, skill,
-                     "DSA page: pick problems you haven't done.", "Three solved with notes")  # fmt: skip
+        return _item(
+            "dsa",
+            "Solve 3 DSA problems, one a day",
+            45,
+            skill,
+            "DSA page: pick problems you haven't done.",
+            "Three solved with notes",
+        )
     if skill["evidence"]["level"] == "none":
         return _item("learn", f"Learn {label}, then answer 2 questions on it aloud", 50, skill,
                      "A study guide in a study thread, then live voice.",

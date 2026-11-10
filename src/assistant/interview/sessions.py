@@ -166,9 +166,9 @@ class InterviewSessions:
         candidates = self.bank.approved(
             ctx, kind, topic=topic, level=level, include_pending=include_pending
         )
-        zone = conn.execute(
-            "SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)
-        ).fetchone()[0]
+        zone = conn.execute("SELECT timezone FROM owners WHERE id = ?", (ctx.owner_id,)).fetchone()[
+            0
+        ]
         chances = question_chances(conn, ctx, self.clock.local_date(zone), zone)
 
         def chance(question_id: str) -> float | None:
@@ -300,7 +300,7 @@ class InterviewSessions:
                     (row["thread_id"],),
                 ).fetchone()[0]
                 conn.execute(
-                    "INSERT INTO dsa_events (owner_id, session_id, kind, step, detail, data_json, after_ordinal, at) VALUES (?, ?, 'back', 1, 'Continued as tutoring.', ?, ?, ?)",
+                    "INSERT INTO dsa_events (owner_id, session_id, kind, step, detail, data_json, after_ordinal, at) VALUES (?, ?, 'back', 1, 'Continued as tutoring.', ?, ?, ?)",  # noqa: E501
                     (
                         ctx.owner_id,
                         dsa["id"],

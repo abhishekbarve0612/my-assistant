@@ -283,3 +283,21 @@ be heard (short, no lists or code, the message is a transcript); the interviewer
 version (`agent/prompts/spoken.md`, `spoken_interviewer.md`). The flag is kept on the turn
 (migration 1110, `turns.spoken`), and interview feedback is told which answers were spoken,
 so transcription slips and filler aren't scored.
+
+## Turn traces and replay
+
+Every model call in a chat turn stores its exact request (system blocks, messages, tools) and
+its reply, with time to first word and total time, in `turn_traces`. They are kept for 30
+days, compressed (a few KB a call), removed with the turn, and not exported.
+
+```
+python -m assistant replay                    # recent turns that have traces
+python -m assistant replay TURN_ID            # send the stored call again to the same model
+python -m assistant replay TURN_ID --model ollama:qwen3:8b --round 1
+python -m assistant replay TURN_ID --stable-file new-prompt.md
+```
+
+A replay prints the stored reply next to the new one and changes nothing in the database. A
+paid model needs `--allow-paid`, because a replay is not counted against the budget. This is
+how a turn that went wrong becomes a test, and how a model is compared on your own
+conversations.

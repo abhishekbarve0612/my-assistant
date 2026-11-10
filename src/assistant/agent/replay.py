@@ -11,6 +11,7 @@ that went wrong becomes a test, and how a model is chosen on your own conversati
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import time
 from pathlib import Path
@@ -96,7 +97,7 @@ async def replay(
         raise ReplayError(reason)
     request: ModelRequest = call["request"]
     if stable_file is not None:
-        text = stable_file.read_text(encoding="utf-8")
+        text = await asyncio.to_thread(stable_file.read_text, encoding="utf-8")
         kept = [b for b in request.system if b.layer != "stable"]
         request = dataclasses.replace(request, system=[SystemBlock(text, "stable"), *kept])
     model = Ports(catalog).get(entry, "conversation")

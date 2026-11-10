@@ -92,3 +92,15 @@ describe("Session focus", () => {
     expect(within(picker).getByRole("option", { name: "Thinking partner" })).toBeTruthy();
   });
 });
+
+it('accepts pasted workspace instructions as proposals until explicitly confirmed',async () => {
+  const user=userEvent.setup();
+  const {fake}=renderApp('/',{},f=>seed(f).path);
+  const panel=await focus();
+  await user.click(within(panel).getByText('How I explain things'));
+  await user.type(within(panel).getByLabelText('Custom explanation preference'),'Give hints first; show solutions when I ask.');
+  await user.click(within(panel).getByRole('button',{name:'Propose preference'}));
+  await waitFor(()=>expect(fake.focus.preferences[0]?.state).toBe('proposed'));
+  await user.click(within(panel).getByRole('button',{name:'Remember'}));
+  await waitFor(()=>expect(fake.focus.preferences[0].state).toBe('active'));
+});

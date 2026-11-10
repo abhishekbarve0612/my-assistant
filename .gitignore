@@ -24,3 +24,6 @@ practice/*/code/.gradle/
 # Local dependency directories may be reused through symlinks in isolated worktrees.
 .venv
 web/node_modules
+
+Personal Assistant.app
+Personal-Assistant-arm64.zip

@@ -48,6 +48,20 @@ does not supply this workflow's reusable source imports. Demo mode offers a basi
 and source-extracted article; a live model is needed for tailored questions and rewritten
 explanations. Unconfirmed requests and partial research imports remain recoverable.
 
+## Review conversation feedback
+
+Open **Settings → Conversation audit**, choose the conversations to review, and select
+**Run audit**. Use a live background model; paid runs also require an explicit audit
+allowance and the existing session/day spending limits. Later runs review new material
+from saved progress. **Recheck selected history** deliberately scans older material again.
+
+Results separate **Personal instructions** from **App improvements**, with conversation
+evidence and qualified diagnoses. Completion or partial-result summaries appear in Inbox.
+Copy a personal instruction into **Thread settings → How I explain things → Custom
+explanation preference**, then confirm **Remember**. Copying alone changes no preference.
+Unsupported destinations are labeled. App improvements can be accepted for planning,
+dismissed, or marked resolved. Neither bucket automatically changes the assistant's prompts.
+
 ## Check it
 
 ```sh

@@ -23,6 +23,7 @@ const loadConnectionsHealth = () => import("./ConnectionsHealth");
 const loadBackupSettings = () => import("./BackupSettings");
 const loadResearchSettings = () => import("./ResearchSettings");
 const loadDebriefSettings = () => import("../debrief/DebriefSettings");
+const loadAuditPanel = () => import("../audit/AuditPanel");
 
 const INITIATIVE = [
   { id: "on_request" as const, label: "Only when I ask", description: "No proposals unless you request them." },
@@ -44,7 +45,7 @@ const VOICES: { id: Voice; label: string; description: string }[] = [
 
 const SETTING_SECTIONS = [
   ["settings-reply-name", "Your name"], ["settings-models", "Models"], ["settings-voice", "Voice"], ["settings-how-the-assistant-talks-to-you", "Preferences"],
-  ["settings-editors", "Editors"], ["settings-daily-debrief", "Daily debrief"], ["settings-spending", "Spending"], ["settings-web-research", "Web research"], ["settings-source-folders", "Source folders"],
+  ["settings-editors", "Editors"], ["settings-daily-debrief", "Daily debrief"], ["settings-conversation-audit", "Conversation audit"], ["settings-spending", "Spending"], ["settings-web-research", "Web research"], ["settings-source-folders", "Source folders"],
   ["settings-connection-health", "Connection health"], ["settings-phone-setup", "Phone setup"], ["settings-phone-notifications", "Notifications"], ["settings-google-calendar", "Calendar"], ["settings-gmail", "Gmail"], ["settings-capture-from-the-browser", "Capture"], ["settings-memory-and-data", "Memory and data"], ["settings-backups", "Backups"],
 ] as const;
 
@@ -71,6 +72,7 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     <SettingsGroup title="Learning" description="Editors, reflection, spending and research">
     <Section title="Editors" intro="Manage editor access, file sharing and optional nudges."><DeferredPanel name="editor settings" load={loadEditorsSettings}>{({ EditorsSettings }) => <EditorsSettings />}</DeferredPanel></Section>
     <Section title="Daily debrief" intro="Each morning, look over yesterday's learning feedback and suggest a small focus for today."><DeferredPanel name="debrief settings" load={loadDebriefSettings}>{({ DebriefSettings }) => <DebriefSettings />}</DeferredPanel></Section>
+    <Section title="Conversation audit"><DeferredPanel name="conversation audit" load={loadAuditPanel}>{({ AuditPanel }) => <AuditPanel />}</DeferredPanel></Section>
     <Section title="Spending" intro={<>Paid model calls need both limits. The assistant reserves a cost bound before each call and stops at the first limit reached.
       {providerMode === "demo" && " It's in demo mode now, so replies are free placeholders."}</>}><DeferredPanel name="spending settings" load={loadSpendingSettings}>{({ SpendingSettings }) => <SpendingSettings />}</DeferredPanel></Section>
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><DeferredPanel name="research settings" load={loadResearchSettings}>{({ ResearchSettings }) => <ResearchSettings />}</DeferredPanel></Section>

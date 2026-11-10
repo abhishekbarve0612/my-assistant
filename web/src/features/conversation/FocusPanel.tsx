@@ -34,6 +34,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
   const [intention, setCurrent] = useState<Intention | null | undefined>(undefined);
   const [tangents, setTangents] = useState<Tangent[]>([]);
   const [preferences, setPreferences] = useState<Preference[]>([]);
+  const [customPreference, setCustomPreference] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -122,7 +123,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
         </li>)}</ul>
         <ParkForm threadId={threadId} onPark={(text, requestId) => run(() => parkTangent(threadId, text, null, requestId), "Parked.")} />
       </details>
-      <details>
+      <details id="explanation-preferences" open={window.location.hash === "#explanation-preferences" ? true : undefined}>
         <summary>How I explain things{activePrefs.length ? ` (${activePrefs.length})` : ""}</summary>
         <p className="muted">Workspace defaults · These preferences apply to every thread in this workspace.</p>
         {activePrefs.length > 0 && <ul className="plain-list">{activePrefs.map((pref) => <li key={pref.id} className="parked-item">
@@ -136,6 +137,15 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
               await decidePreference(made.id, "confirm", newRequestId());
             }, "Saved. It applies from the next reply.")}>{PRESET_LABELS[preset]}</Button>)}
         </div>
+        <form className="correct-form" noValidate onSubmit={event => {
+          event.preventDefault();
+          if (!customPreference.trim() || customPreference.length > 200 || busy) return;
+          void run(async () => { await addPreference(workspaceId, { text: customPreference.trim() }, newRequestId()); setCustomPreference(""); }, "Preference proposed. Confirm Remember to use it in this workspace.");
+        }}>
+          <label className="field"><span>Custom explanation preference</span><textarea rows={3} maxLength={200} value={customPreference} onChange={event => setCustomPreference(event.target.value)} /></label>
+          <p className="muted">Paste a suggested instruction or write your own, up to 200 characters. It waits for your confirmation.</p>
+          <Button type="submit" disabled={!customPreference.trim()} variant="outline">Propose preference</Button>
+        </form>
       </details>
     </div>
     </fieldset>

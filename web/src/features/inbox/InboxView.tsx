@@ -6,6 +6,8 @@ import { ChoiceCards, Field } from "../../ui/Form";
 import { EmptyState, Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
 import { PreparedCards } from "./PreparedCards";
+import { AuditInbox } from "../audit/AuditInbox";
+import { listAudits, unreadAuditRuns } from '../../api/audit';
 import { MemoryProposals } from "../memory/MemoryProposals";
 import { RECORDS_CHANGED, listMemoryProposals } from "../../api/memoryProposals";
 
@@ -52,8 +54,8 @@ export function useInboxCount() {
   const generation = useRef(0);
   const refresh = useCallback(() => {
     const current = ++generation.current;
-    Promise.all([loadInbox(), listMemoryProposals()]).then(([loaded, memories]) => {
-      if (current === generation.current) setCount(loaded.items.length + memories.filter((p) => !p.personal).length);
+    Promise.all([loadInbox(), listMemoryProposals(),listAudits().then(data=>unreadAuditRuns(data.items).length).catch(()=>0)]).then(([loaded, memories, audits]) => {
+      if (current === generation.current) setCount(loaded.items.length + memories.filter((p) => !p.personal).length+audits);
     }, () => {});
   }, []);
   useEffect(() => {
@@ -71,6 +73,7 @@ export function useInboxCount() {
 export function InboxView({ onChange }: { onChange: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [auditCount,setAuditCount]=useState<number|null>(null);
 
   const generation = useRef(0);
   const load = useCallback(async () => {
@@ -99,7 +102,7 @@ export function InboxView({ onChange }: { onChange: () => void }) {
     <header className="page-header"><h1>Inbox</h1><p>Things the assistant noticed or suggested. Nothing here is acted on until you accept it.</p></header>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!loaded && !error && <Loading />}
-    {!error && loaded?.items.length === 0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
+    {!error && loaded?.items.length === 0 && auditCount===0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
     {!!loaded?.items.length && <ul className="inbox-list">
       {loaded.items.map((item) => <li key={item.id}>
         {item.kind === "profile_proposal"
@@ -108,6 +111,7 @@ export function InboxView({ onChange }: { onChange: () => void }) {
       </li>)}
     </ul>}
     <PreparedCards />
+    <AuditInbox onCountChange={setAuditCount}/>
     <MemoryProposals personal={false} />
   </section>;
 }

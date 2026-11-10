@@ -276,3 +276,40 @@ Deferred sections distinguish recognized browser module/CSS-download failures fr
 ### Responsive read-aloud — 6 November 2026
 
 Automatic reading starts from the first complete sentence while a new reply is written. The existing wrapping reply toolbar stays available during streaming and shows Pause/Resume, Stop and a labeled native Speed select for the active reading. Preparing, reading, paused and waiting-for-more-text states use the existing quiet status treatment. Earlier history never starts speaking on load. Speed changes affect local playback without regenerating audio; browser speech applies rate changes to the next sentence. Completed local clips stay in tab memory for up to ten idle minutes with a 50 MiB cache bound and are cleared on logout. Replay starts at the beginning; pause preserves position. Live voice shares ordered playback and cache behavior while retaining its microphone/interrupt controls.
+
+### Conversation feedback audit — 8 November 2026
+
+Settings → Conversation audit owns manual runs, workspace scope, optional explicit paid
+allowances, saved progress, controlled resume/cancel, and scoped results. The feature reuses
+Button, Field, Notice, DeferredPanel, existing cards and canonical theme tokens; it adds no
+navigation shell. Native selects intentionally retain platform popup behavior. Audit styles
+live in `web/src/features/audit/audit.css` and introduce no palette tokens.
+
+Personal instructions and app improvements are separate labeled regions within one selected
+workspace. Evidence links lead to their source conversations. Personal instructions are
+editable up to 200 characters and copy-only; the destination is the existing Thread settings
+explanation-preference panel, extended with a free-text proposal field and explicit Remember
+confirmation. Unsupported destinations say so. App acceptance means product planning only.
+Dismissed suggestions stay hidden unless requested or distinct new evidence is labeled.
+
+Inbox shows one generic, readable summary per completed/paused/cancelled run and links to
+Settings results without displaying private excerpts. Mutation request identities survive an
+unconfirmed start/resume; Retry same request recovers the saved result. Completed-result
+refresh also refreshes evidence, and leaving the page stops polling. Source deletion clears
+derived records and subsequent reads. Desktop 1280×800 and narrow 375×812 checks used
+disposable sample data; live semantic quality remains unevaluated.
+
+### Audit recovery and Inbox consistency — 9 November 2026
+
+Audit status uses readable headings and a native, labeled reviewed-batch progress indicator.
+The form identifies the next-run model and whether it is free or paid; model setup links to
+its actual Settings destination. Existing typography, spacing and semantic tokens remain
+canonical. Free tool-free extraction failures support explicit resume without claiming paid
+billing uncertainty. Unknown paid dispatches remain blocked, including in-flight cancellation.
+
+Unread completed/partial audit summaries contribute to the shared Inbox badge. The main
+Inbox empty message waits for the audit list and stays hidden while those summaries exist.
+Mark read updates the count after server confirmation and notifies other open views. Audit
+list failures leave ordinary profile/action/memory counts usable; private excerpts still
+belong only to scoped result views. Visibility changes refresh summaries without dispatching
+model work. Desktop and narrow checks use disposable data.

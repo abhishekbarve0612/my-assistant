@@ -30,7 +30,7 @@ it("makes confirmed record deletion available from Settings and refreshes worksp
   await screen.findByText("Exports and deletion", { selector: "summary" });
   await user.click(screen.getByText("Exports and deletion", { selector: "summary" }));
   await user.selectOptions(await screen.findByLabelText("Record type"), "workspace");
-  const choice = await screen.findByRole("option", { name: "Disposable demo workspace" });
+  const choice = await within(await screen.findByLabelText("Record to delete")).findByRole("option", { name: "Disposable demo workspace" });
   await user.selectOptions(screen.getByLabelText("Record to delete"), (choice as HTMLOptionElement).value);
   await user.click(screen.getByRole("button", { name: "Review deletion" }));
   expect(fake.workspaces).toHaveLength(1);
@@ -50,6 +50,6 @@ it("lists learning workspaces with a partial-data notice when personal-space loo
   });
   await user.click(await screen.findByText("Exports and deletion", { selector: "summary" }));
   await user.selectOptions(await screen.findByLabelText("Record type"), "workspace");
-  await screen.findByRole("option", { name: "Learning is available" });
+  await within(await screen.findByLabelText("Record to delete")).findByRole("option", { name: "Learning is available" });
   await screen.findByText(/Personal records could not be listed/);
 });

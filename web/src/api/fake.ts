@@ -4,6 +4,7 @@
  * including request-ID replay, revisions, and turn events with monotonic sequences.
  */
 
+import type { AuditRun } from './audit';
 import type {
   CaptureDevice,
   ResearchSettings,
@@ -100,6 +101,7 @@ const error = (status: number, code: string, message: string, details: Record<st
   json({ code, message, retryable: false, details }, status);
 
 export class FakeServer {
+  auditRuns: AuditRun[] = [];
   readonly options: Required<FakeOptions>;
   authenticated: boolean;
   workspaces: Workspace[] = [];
@@ -270,6 +272,12 @@ export class FakeServer {
   };
 
   private route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | null): Response | Promise<Response> {
+    if (method === "GET" && path === "/audits") return json({ items: this.auditRuns, model_ready: false, paid: false, model: null, workspaces: this.workspaces });
+    if (method === 'POST' && /^\/audits\/[^/]+\/read$/.test(path)) {
+      const run=this.auditRuns.find(item=>item.id===decodeURIComponent(path.split('/')[2]));
+      if(!run)return error(404,'not_found','That audit was not found.');
+      run.read=true;return json({id:run.id});
+    }
     const board = this.teachingBoards.route(method, path, body); if (board) return board;
     const mission = this.learningMissions.route(method, path, body); if (mission) return mission;
     const personalCoach = this.personalCoaching.route(method, path, body); if (personalCoach) return personalCoach;

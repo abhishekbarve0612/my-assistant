@@ -6,6 +6,8 @@ database can be missing a lower version than its highest one: every unapplied st
 in version order.
 """
 
+import sqlite3
+
 from assistant.core.db import Database, UnsupportedSchemaError
 
 MIGRATIONS: list[tuple[int, str]] = [
@@ -2418,6 +2420,9 @@ MIGRATIONS.extend(BOARD_MIGRATIONS)
 from assistant.learning.missions.schema import MIGRATIONS as MISSION_MIGRATIONS  # noqa: E402
 
 MIGRATIONS.extend(MISSION_MIGRATIONS)
+from assistant.audit.schema import MIGRATIONS as AUDIT_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(AUDIT_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 
@@ -2467,5 +2472,15 @@ def _voice_mode_exists(conn) -> bool:
 
 
 def _statements(sql: str) -> list[str]:
-    # executescript() would commit our transaction, so split and run statements one by one.
-    return [s.strip() for s in sql.split(";") if s.strip()]
+    # executescript() commits implicitly. complete_statement also understands trigger
+    # bodies and quoted semicolons, so each statement stays in our transaction.
+    statements, pending = [], ""
+    for fragment in sql.split(";"):
+        pending += fragment + ";"
+        if sqlite3.complete_statement(pending):
+            if pending.strip().strip(";").strip():
+                statements.append(pending.strip())
+            pending = ""
+    if pending.strip().strip(";").strip():
+        statements.append(pending.rstrip(";"))
+    return statements

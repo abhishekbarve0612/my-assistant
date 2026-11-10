@@ -102,6 +102,9 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const input = useRef<HTMLTextAreaElement>(null);
   const messages = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (window.location.hash === "#explanation-preferences") { setSettingsSeen(true); setSettingsOpen(true); }
+  }, [thread.id]);
   const [settingsSeen, setSettingsSeen] = useState(false);
   const following = useRef(true);
   const [atLatest, setAtLatest] = useState(true);

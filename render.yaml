@@ -3,8 +3,8 @@ services:
     name: my-assistant
     runtime: python
     plan: free
-    buildCommand: npm --prefix web install && npm --prefix web run build && pip install -e .
-    startCommand: python -m assistant run
+    buildCommand: uv sync --frozen && uv cache prune --ci && npm --prefix web ci && npm --prefix web run build
+    startCommand: uv run python -m assistant run
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8

@@ -3,6 +3,11 @@
 V1 runs only on your Mac. The API and the background worker start together with
 `python -m assistant run`, bound to `127.0.0.1`.
 
+To use this same app from another Mac or phone, keep it on this host and open its private
+HTTPS address through Tailscale. Speech, Ollama, Docker search and source folders stay on
+the host; the other device needs only Tailscale and a browser. See
+[access from another Mac or phone](phone.md) for setup and availability requirements.
+
 ## When the Mac sleeps
 
 Nothing runs while the Mac is asleep or the app is stopped: no folder scans, no study guide or

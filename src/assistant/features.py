@@ -10,6 +10,7 @@ import logging
 
 from assistant.agent import jobs as agent_jobs
 from assistant.agent.providers import build_models
+from assistant.audit import jobs as _audit_jobs  # noqa: F401 - manual feedback audit jobs
 from assistant.calendar.google import build_calendar
 from assistant.coaching import lookback
 from assistant.coaching import service as coaching

@@ -198,7 +198,7 @@ class JobService:
             ).fetchone()
             if row is None:
                 return job  # deleted with its data while it ran; nothing left to settle
-            if row["state"] != "running" or row["lease_owner"] != worker_id:
+            if not self._holds_lease(conn, job.id, worker_id, self.clock.now()):
                 return self._load(conn, job.id)  # cancelled, or another worker owns it now
             if row["workspace_id"] is not None and not _workspace_live(
                 conn, job.owner_id, row["workspace_id"]

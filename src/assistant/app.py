@@ -201,12 +201,12 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     if settings.phone_host and not identity.is_initialised():
         raise RuntimeError(
             f"Phone access through {settings.phone_host} needs an owner passphrase. "
-            "Run `python -m assistant init` to set it first."
+            "Set ASSISTANT_OWNER_PASSPHRASE or initialise with `python -m assistant init`."
         )
     if not settings.is_loopback and not identity.is_initialised():
         raise RuntimeError(
             f"Binding to {settings.bind_host} needs an owner passphrase. "
-            "Set ASSISTANT_OWNER_PASSPHRASE or run `python -m assistant init` first."
+            "Set ASSISTANT_OWNER_PASSPHRASE or initialise with `python -m assistant init`."
         )
 
     blobs = BlobStore(settings.data_dir / "blobs")
@@ -442,6 +442,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(model_routes.router)
     api.include_router(voice_routes.router)
     api.include_router(job_routes.router)
+    from assistant.audit.routes import router as audit_router
+
+    api.include_router(audit_router)
     api.include_router(library_routes.router)
     api.include_router(coaching_routes.router)
     api.include_router(conversation_routes.router)

@@ -55,6 +55,9 @@ packages = ["src/assistant", "src/chatty"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["scripts"]
+markers = [
+    "fresh_database: starts from an empty file, not the pre-built schema (tests of the migrations)",
+]
 
 [tool.ruff]
 line-length = 100

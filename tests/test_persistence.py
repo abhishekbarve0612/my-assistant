@@ -69,6 +69,7 @@ def test_provenance_links_are_owner_scoped(db, owner, other_owner, clock):
         assert links_from(conn, other_owner, ("action", "a1")) == []
 
 
+@pytest.mark.fresh_database
 def test_a_missing_lower_step_still_runs(tmp_path, monkeypatch):
     """Workstreams own separate version ranges, so steps can land out of order."""
     from assistant.core import migrations

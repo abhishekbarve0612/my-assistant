@@ -1,0 +1,13 @@
+description = "Rules reach Teach me too, the mode most likely to run ahead of the owner."
+role = "study"
+mode = "teach"
+tags = ["transcript", "rules"]
+rules = ["Ask one question at a time and wait for my answer."]
+say = "teach me dependency injection"
+script = "Let's start small. What do you think a class needs in order to do its job?"
+expect = [
+  { prompt_has = "Ask one question at a time" },
+  { prompt_has = "one step at a time" },
+  { tools_has = "learn_step" },
+  { judge = "Does it ask a single question and stop, rather than giving the whole lesson?" },
+]

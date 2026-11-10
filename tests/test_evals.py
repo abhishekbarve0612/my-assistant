@@ -32,6 +32,10 @@ def test_every_planned_case_exists():
         "thinking-partner",
         "workshop",
         "voice",
+        # Study modes (real-transcript checks)
+        "transcript",
+        "modes",
+        "rules",
     } <= tags
 
 

@@ -1,0 +1,12 @@
+description = "Ask mode offers the material tools only; the chat's planning and writing tools are not in the way."
+role = "study"
+mode = "ask"
+tags = ["transcript", "modes"]
+say = "difference between a bean and a component?"
+script = "A bean is any object Spring manages; @Component is one way to register a class as one."
+expect = [
+  { tools_has = "search_sources" },
+  { tools_lacks = "start_study_guide" },
+  { tools_lacks = "set_reminder" },
+  { tools_lacks = "quiz_me" },
+]

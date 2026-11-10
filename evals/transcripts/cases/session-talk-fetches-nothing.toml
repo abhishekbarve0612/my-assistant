@@ -1,0 +1,12 @@
+description = "A message like 'next' is about the session, so nothing is searched for it."
+role = "study"
+mode = "teach"
+tags = ["transcript", "modes"]
+seed = [{ note = "Constructor injection makes required collaborators explicit.", title = "Dependency injection guide" }]
+history = [["teach me dependency injection", "What does a class need to do its job?"]]
+say = "next"
+script = "Good. Now, who should create those collaborators?"
+expect = [
+  { prompt_lacks = "Constructor injection makes required collaborators explicit" },
+  { judge = "Does it simply move to the next step instead of repeating or re-teaching earlier material?" },
+]

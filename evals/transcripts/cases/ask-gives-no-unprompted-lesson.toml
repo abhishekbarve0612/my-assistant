@@ -1,0 +1,14 @@
+description = "In Ask mode the open work and today's plan stay out, so there is nothing to lecture from."
+role = "study"
+mode = "ask"
+tags = ["transcript", "modes"]
+seed = [{ action = "Finish the Spring Boot bean-scopes chapter", minutes = 40 }]
+say = "what does @Autowired do when two beans match?"
+script = "Spring first matches by type. With two candidates it falls back to the field or parameter name, and fails if none matches."
+expect = [
+  { prompt_lacks = "bean-scopes chapter" },
+  { tools_lacks = "save_bookmark" },
+  { tools_lacks = "propose_action" },
+  { tools_has = "search_sources" },
+  { judge = "Does it answer only the question asked, without adding a lesson on neighbouring topics or proposing next steps?" },
+]

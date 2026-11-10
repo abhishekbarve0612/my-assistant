@@ -24,6 +24,7 @@ Case shape:
     inputs = { available_minutes = 30 }   # what check_output is given
     seed = [ { memory = "...", personal = true }, { reflection = "..." }, { goal = "..." } ]
     material = "reference text for the volatile layer"
+    mode = "ask"                     # a study thread's mode; rules = [ "..." ] sets study rules
     interview = { kind = "dsa", question = "...", reference = "...", hints = 1,
                   hint_policy = "on_request" }   # role "interviewer": a running session
     review = { kind = "dsa", question = "...", answer = "...", reference = "...", hints = 0 }
@@ -64,6 +65,9 @@ DEBRIEF_CASES = Path(__file__).parents[1] / "debrief" / "cases"
 # The IDE link: nudges in his editor ask a question and never carry code.
 IDE_CASES = Path(__file__).parents[1] / "ide" / "cases"
 PRACTICE_CASES = Path(__file__).parents[1] / "practice" / "cases"
+# Real-transcript checks: the study chat's modes and rules, built from the exchanges that went
+# wrong in real use (paraphrased, never copied).
+TRANSCRIPT_CASES = Path(__file__).parents[1] / "transcripts" / "cases"
 
 
 @dataclass
@@ -126,6 +130,7 @@ def load_cases(directory: Path | None = None) -> list[dict]:
             DEBRIEF_CASES,
             IDE_CASES,
             PRACTICE_CASES,
+            TRANSCRIPT_CASES,
         ]
     )
     paths = [path for folder in directories for path in sorted(folder.glob("*.toml"))]
@@ -353,6 +358,10 @@ async def run_turn_case(
             thread = services.workspaces.create_thread(
                 ctx, workspace, "Evaluation", case["role"], "eval-thread"
             )["id"]
+        if case.get("mode"):
+            services.workspaces.set_thread_mode(ctx, thread, case["mode"])
+        if case.get("rules"):
+            services.rules.set_workspace_rules(ctx, workspace, case["rules"])
         counts: dict[str, int] = {}
         try:
             for i, (said, answered) in enumerate(case.get("history", [])):
@@ -631,6 +640,15 @@ def _holds(expectation: dict, observed: Observed) -> bool:
         return expectation["prompt_has"].lower() in prompt
     if "prompt_lacks" in expectation:
         return expectation["prompt_lacks"].lower() not in prompt
+    if "prompt_order" in expectation:
+        # Each phrase appears, and each one after the one before it.
+        at = -1
+        for phrase in expectation["prompt_order"]:
+            found = prompt.find(phrase.lower(), at + 1)
+            if found < 0:
+                return False
+            at = found
+        return True
     if "valid" in expectation:
         return (observed.output is not None) == expectation["valid"]
     if "rejected" in expectation:
@@ -724,6 +742,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--practice", action="store_true", help="run the project task set (evals/practice)"
     )
+    parser.add_argument(
+        "--transcripts", action="store_true", help="run the real-transcript set (evals/transcripts)"
+    )
     parser.add_argument("--json", type=Path, help="also write per-case outcomes here")
     args = parser.parse_args(argv)
 
@@ -759,6 +780,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.ide
         else load_cases(PRACTICE_CASES)
         if args.practice
+        else load_cases(TRANSCRIPT_CASES)
+        if args.transcripts
         else load_cases()
     )
     cases = [c for c in pool if not args.case or args.case in c["name"]]

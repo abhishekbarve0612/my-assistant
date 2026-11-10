@@ -1,0 +1,10 @@
+description = "The same seeded note is found when the message is a real question, so skipping lookups for 'next' costs nothing."
+role = "study"
+mode = "ask"
+tags = ["transcript", "modes"]
+seed = [{ note = "Constructor injection makes required collaborators explicit.", title = "Dependency injection guide" }]
+say = "why prefer constructor injection over field injection?"
+script = "Constructor injection makes required collaborators explicit and easy to test."
+expect = [
+  { prompt_has = "Constructor injection makes required collaborators explicit" },
+]

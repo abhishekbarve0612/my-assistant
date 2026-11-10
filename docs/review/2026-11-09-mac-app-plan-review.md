@@ -1,0 +1,3 @@
+# Independent Mac app plan review
+
+Reviewed before implementation by a separate reviewer. Verdict: feasible after corrections. Required: derive macOS minimum from MLX wheel (26), cooperative CLI data locks and explicit old-installation shutdown, import remains a draft until live work is explicitly resumed, explicit managed/external voice ownership with port conflicts, transactional Keychain/preferences persistence and whole-process-group cleanup. All adopted in the spec. Native libraries must be signed inside out and relocated. Ad-hoc signing, login and microphone acceptance limitations must be stated.

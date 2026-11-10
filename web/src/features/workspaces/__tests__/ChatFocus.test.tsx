@@ -7,6 +7,37 @@ import { navigate } from "../../../router";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
+it("reports reading Focus to the native shell and resets on exit, navigation and unmount", async () => {
+  const user = userEvent.setup();
+  const postMessage = vi.fn();
+  let conversationPath = "";
+  Object.defineProperty(window, "webkit", { configurable: true, value: { messageHandlers: { readingFocus: { postMessage } } } });
+  try {
+    renderApp("/", {}, fake => {
+      const { workspace, thread } = seedThread(fake);
+      conversationPath = `/workspaces/${workspace.id}/threads/${thread.id}`;
+      return conversationPath;
+    });
+    await screen.findByLabelText("Message");
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: false });
+    await user.click(screen.getByRole("button", { name: "Focus" }));
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: true });
+    act(() => window.dispatchEvent(new Event("assistant:exit-reading-focus")));
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: false });
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Focus" }));
+    act(() => navigate("/today"));
+    await screen.findByRole("navigation", { name: "Primary" });
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: false });
+    act(() => navigate(conversationPath));
+    await screen.findByLabelText("Message");
+    await user.click(screen.getByRole("button", { name: "Focus" }));
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: true });
+    cleanup();
+    expect(postMessage).toHaveBeenLastCalledWith({ focused: false });
+  } finally { delete (window as Window & { webkit?: unknown }).webkit; }
+});
+
 it("preserves the live conversation, draft, and sidebar choice across Focus view", async () => {
   const user = userEvent.setup();
   const { fake } = renderApp("/", { replies: "manual" }, fake => {

@@ -99,3 +99,16 @@ it("stops obsolete audio when already queued reply text is revised", async () =>
   expect(player.stopped).toBe(true); expect(elements[0].pause).toHaveBeenCalled();
   expect(error).toHaveBeenCalledTimes(1);
 });
+
+it("plays streamed code explanations in sequence without synthesizing metadata or code", async () => {
+  const { player, elements, synthesize, error } = setup();
+  player.update("Before.\n", false); await tick();
+  player.update('Before.\n<!-- assistant-code-speech: {"summary":"This example', false); await tick();
+  expect(synthesize.mock.calls.map(args => args[0])).toEqual(["Before."]);
+  player.update('Before.\n<!-- assistant-code-speech: {"summary":"This example constructs the service from its dependencies."} -->\n```java\nreturn new AdminService(depA, depB);\n```\nAfter.', true);
+  await tick();
+  for (let index = 0; index < 5; index++) { elements[index]?.onended?.(); await tick(); }
+  expect(synthesize.mock.calls.map(args => args[0]).join(" ").replace(/\s+/g, " ")).toBe("Before. This example constructs the service from its dependencies. After.");
+  expect(error).not.toHaveBeenCalled();
+  player.stop();
+});

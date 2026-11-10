@@ -51,6 +51,13 @@ def main(argv: list[str] | None = None) -> None:
     replay_p.add_argument("--model", default=None, help="a model id or provider:model")
     replay_p.add_argument("--stable-file", type=Path, help="use this text as the stable prompt")
     replay_p.add_argument("--allow-paid", action="store_true", help="allow a paid model")
+    models_p = sub.add_parser("models", help="check the configured models")
+    models_p.add_argument("action", choices=["check"])
+    models_p.add_argument("--model", action="append", help="a model to check (repeatable)")
+    models_p.add_argument(
+        "--max-context", type=int, default=8000, help="largest prompt to try, in tokens"
+    )
+    models_p.add_argument("--allow-paid", action="store_true", help="also check paid models")
     check = sub.add_parser("leetcode-check", help="check that LeetCode problems can be fetched")
     check.add_argument("problem", nargs="?", default="485")
     sub.add_parser("practice-check", help="check every project task still fits its code")
@@ -110,6 +117,18 @@ def main(argv: list[str] | None = None) -> None:
         except replay_tool.ReplayError as exc:
             parser.error(str(exc))
         print(replay_tool.format_result(result))
+        return
+    if command == "models":
+        from assistant.agent import model_check
+
+        asyncio.run(
+            model_check.run(
+                settings,
+                args.model,
+                allow_paid=args.allow_paid,
+                max_context=args.max_context,
+            )
+        )
         return
     if command == "notes-check":
         from assistant.notes import check as notes_check

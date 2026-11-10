@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     # model, the light tier uses the background model.
     background_model: str | None = None
     light_model: str | None = None
+    # In-session grading (drills, mock interviews): a fast, cheap model that marks an answer
+    # against the source. Defaults to the background model.
+    grading_model: str | None = None
     # Used once, in place of the primary, when the primary can't be reached right now
     # (Ollama stopped, a model not pulled, a key missing). The reply says so.
     fallback_model: str | None = None
@@ -174,7 +177,7 @@ class Settings(BaseSettings):
     google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
 
     @field_validator(
-        "primary_model", "conversation_model", "background_model", "light_model",
+        "primary_model", "conversation_model", "background_model", "light_model", "grading_model",
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
         "openrouter_api_key", "oxyy_api_key", "brave_api_key", "searxng_url", "tavily_api_key",

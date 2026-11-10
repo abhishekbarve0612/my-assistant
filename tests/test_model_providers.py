@@ -309,6 +309,26 @@ def test_each_stage_comes_from_settings_and_a_policy_can_have_its_own_model():
     assert model_for(models, "background", "bookmark").model == "claude-sonnet-5-5"
 
 
+def test_grading_has_its_own_model_and_otherwise_uses_the_background_model():
+    cat = catalog({"anthropic": "k"}, ["qwen3:8b"])
+    without = build_models(
+        live(primary_model="claude-sonnet", background_model="claude-haiku"), catalog=cat
+    )
+    assert model_for(without, "grading").model == "claude-haiku-5-5"
+    own = build_models(
+        live(
+            primary_model="claude-sonnet",
+            background_model="claude-haiku",
+            grading_model="ollama:qwen3:8b",
+        ),
+        catalog=cat,
+    )
+    assert model_for(own, "grading").model == "ollama:qwen3:8b"
+    assert model_for(own, "light").model == "claude-haiku-5-5"  # the other tiers are unchanged
+    # A setup that names only two tiers still resolves it.
+    assert model_for({"background": object()}, "grading") is not None
+
+
 def test_with_no_primary_the_first_available_free_model_answers():
     models = build_models(live(), catalog=catalog({"anthropic": "k"}, ["qwen3:4b"]))
     assert models["conversation"].model == "ollama:qwen3:4b"

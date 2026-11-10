@@ -7,7 +7,8 @@ changes at runtime, from the app; every other stage is set in `.env`
 
 Code: `src/assistant/agent/catalog.py` (the list, availability, prices),
 `agent/providers/__init__.py` (which model serves each tier), `agent/providers/openai_tools.py`
-(the adapter for every OpenAI-compatible provider), `agent/model_routes.py` (the API),
+(the adapter for every OpenAI-compatible provider), `agent/providers/ollama.py` (the adapter for
+local Ollama models, on Ollama's own chat API), `agent/model_routes.py` (the API),
 `usage/costs.py` (the cost report).
 
 ## How a stage finds its model
@@ -21,6 +22,22 @@ Code: `src/assistant/agent/catalog.py` (the list, availability, prices),
 
 Chat roles always use the conversation tier. A model is pinned for each call, so the budget
 quote, the call and its trace all name the same model.
+
+## Local models and the context window
+
+Local models are called through Ollama's own `/api/chat`, not its OpenAI-compatible `/v1`
+endpoint. `/v1` cannot set the context size, so Ollama cut every prompt to its default window
+(about 2,000 tokens) and the rules and tools at the start of a long prompt never reached the
+model. The native adapter sets, per call:
+
+- `num_ctx`: `ASSISTANT_OLLAMA_NUM_CTX` (default 8192), grown in 1,024-token steps when a
+  request needs more, up to `ASSISTANT_OLLAMA_MAX_CTX` (default 16384). It never shrinks
+  while the app runs, because a changed window makes Ollama reload the model. A bigger window
+  uses more memory. If a request needs more than the ceiling, the log says so.
+- `keep_alive`: `ASSISTANT_OLLAMA_KEEP_ALIVE` (default `30m`), so the model stays loaded
+  between turns.
+- `think`: off for hybrid Qwen3 models unless the call asks for medium or high effort.
+- `format`: a structured call sends its JSON schema, so the output is constrained to it.
 
 ## Rules that keep costs safe
 

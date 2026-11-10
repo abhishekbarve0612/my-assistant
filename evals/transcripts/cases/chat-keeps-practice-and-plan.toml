@@ -1,0 +1,11 @@
+description = "Chat, the default, still has recall and planning tools, so quiz me works from it."
+role = "study"
+mode = "chat"
+tags = ["transcript", "modes"]
+say = "quiz me on whatever is due"
+script = "Nothing is due. Want a few questions on the last chapter?"
+expect = [
+  { tools_has = "quiz_me" },
+  { tools_has = "set_reminder" },
+  { tools_has = "search_sources" },
+]

@@ -63,3 +63,12 @@ describe("Drill me", () => {
     expect((await screen.findByRole("status", { name: "Drill progress" })).textContent).toContain("ended");
   });
 });
+
+describe("Mock interview", () => {
+  it("opens the interview setup for this workspace", async () => {
+    const { fake } = renderApp("/", {}, (f) => seed(f).path);
+    const link = await screen.findByRole("link", { name: "Mock interview" });
+    const workspaceId = fake.workspaces.find((w) => w.title === "Spring")!.id;
+    expect(link.getAttribute("href")).toBe(`/interview?workspace=${workspaceId}`);
+  });
+});

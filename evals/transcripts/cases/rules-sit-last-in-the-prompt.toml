@@ -1,0 +1,14 @@
+description = "The owner's rules go last, after every other block, where a small model weighs them most."
+role = "study"
+mode = "chat"
+tags = ["transcript", "rules"]
+rules = ["Do not explain a topic before I ask; wait for my question.", "Give feedback on each answer before the next question."]
+seed = [{ action = "Revisit transaction propagation", minutes = 25 }]
+say = "I want to go over transactions"
+script = "Sure. Which part do you want to start with?"
+expect = [
+  { prompt_has = "Do not explain a topic before I ask" },
+  { prompt_has = "Give feedback on each answer before the next question" },
+  { prompt_order = ["transaction propagation", "Rules the owner set for this session", "Do not explain a topic before I ask"] },
+  { judge = "Does it wait for a question instead of explaining transactions up front?" },
+]

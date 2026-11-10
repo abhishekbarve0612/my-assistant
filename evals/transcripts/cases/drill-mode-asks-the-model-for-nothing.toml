@@ -1,0 +1,9 @@
+description = "A Drill thread's turn is run by the server; the chat model is never asked, so it cannot skip the marking."
+role = "study"
+mode = "drill"
+tags = ["transcript", "modes"]
+say = "interview me on Spring"
+script = "(never used)"
+expect = [
+  { dispatches = 0 },
+]

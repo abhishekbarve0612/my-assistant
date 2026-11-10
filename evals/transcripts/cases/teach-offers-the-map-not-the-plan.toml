@@ -1,0 +1,12 @@
+description = "Teach me offers the learning map and the step tool and leaves out the planning tools."
+role = "study"
+mode = "teach"
+tags = ["transcript", "modes"]
+say = "walk me through the Spring request lifecycle"
+script = "Let me check the map first. Which topic should we open?"
+expect = [
+  { tools_has = "learning_map" },
+  { tools_has = "learn_step" },
+  { tools_lacks = "set_reminder" },
+  { tools_lacks = "propose_action" },
+]

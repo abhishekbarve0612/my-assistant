@@ -1,0 +1,10 @@
+description = "The prompt tells the model to cite by title and section, never by an id."
+role = "study"
+mode = "ask"
+tags = ["transcript", "modes"]
+say = "where did we read about the DispatcherServlet?"
+script = "In your Spring MVC notes, under 'Request flow'."
+expect = [
+  { prompt_has = "never by an id" },
+  { judge = "Does it name the source by title and section, with no raw id or uuid?" },
+]

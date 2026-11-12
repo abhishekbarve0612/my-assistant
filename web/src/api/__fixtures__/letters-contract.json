@@ -1,0 +1,766 @@
+{
+  "draft_empty": {
+    "slot": "scratchpad",
+    "body": "",
+    "revision": 0,
+    "updated_at": null
+  },
+  "draft_saved": {
+    "slot": "scratchpad",
+    "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+    "revision": 1,
+    "updated_at": "2026-11-12T15:30:00.000000+00:00"
+  },
+  "draft_conflict": {
+    "code": "stale_revision",
+    "message": "This draft changed somewhere else. The newer words are kept.",
+    "retryable": false,
+    "details": {
+      "draft": {
+        "slot": "scratchpad",
+        "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+        "revision": 1,
+        "updated_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    }
+  },
+  "send_writing": {
+    "id": "d229f150b25742f5bdab0c6676e97d06",
+    "subject": "Wasted the whole day again. Nervous about interviews. From…",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": null,
+    "reply_state": "writing",
+    "reply_error": null,
+    "hold_until": null,
+    "unread": false,
+    "read_seq": 0,
+    "excerpt": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+    "last_author": "owner",
+    "revision": 2,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "64a7a11eb190404d99e736f4e1298b2b",
+        "seq": 1,
+        "author": "owner",
+        "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "unread_before": {
+    "count": 0
+  },
+  "letter_replied": {
+    "id": "d229f150b25742f5bdab0c6676e97d06",
+    "subject": "An off day and a big plan",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": "the old teacher",
+    "reply_state": "idle",
+    "reply_error": null,
+    "hold_until": null,
+    "unread": true,
+    "read_seq": 0,
+    "excerpt": "Dear Abhishek,",
+    "last_author": "assistant",
+    "revision": 3,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "64a7a11eb190404d99e736f4e1298b2b",
+        "seq": 1,
+        "author": "owner",
+        "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "20528f7c463a48728f5befd6576215cb",
+        "seq": 2,
+        "author": "assistant",
+        "body": "Dear Abhishek,\n\nFour hours a day from tomorrow is the plan of a bad day.",
+        "signature": "the old teacher",
+        "correspondent_id": "48fdee3995c14bd9b8156cbeda8d1527",
+        "wording": "model",
+        "reading": {
+          "about": "An off day followed by an all-or-nothing plan.",
+          "underneath": "Fear about interviews turned into a plan too big to start.",
+          "needs": [
+            "an honest push towards something small"
+          ],
+          "asked_for": "",
+          "patterns": [],
+          "not_shown": "",
+          "risk": "none",
+          "why": "He needs someone who has seen this many times."
+        },
+        "model": "claude-haiku-5-5",
+        "signal": null,
+        "proposals": [
+          {
+            "id": "050dfc628f7b451f9bda7d259e1a001e",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "next_step",
+            "title": "Solve one easy array problem",
+            "body": "Five minutes, then stop.",
+            "items": [],
+            "minutes": 5,
+            "due": "tomorrow",
+            "state": "open",
+            "result": null
+          },
+          {
+            "id": "cd8a2c794b3141819f7103723e57e0e0",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "small_plan",
+            "title": "Tomorrow, small",
+            "body": "Three small things.",
+            "items": [
+              {
+                "title": "One easy problem",
+                "minutes": 5
+              },
+              {
+                "title": "Read one Spring Boot page",
+                "minutes": 10
+              },
+              {
+                "title": "Walk",
+                "minutes": 15
+              }
+            ],
+            "minutes": null,
+            "due": "tomorrow",
+            "state": "open",
+            "result": null
+          },
+          {
+            "id": "887b6f51ed4e44f29ce03ae9539520f4",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "cleaner_version",
+            "title": "Your letter, a little clearer",
+            "body": "I lost today to YouTube and I'm scared about interviews. I want to make up for it all at once tomorrow.",
+            "items": [],
+            "minutes": null,
+            "due": "none",
+            "state": "open",
+            "result": null
+          }
+        ],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "unread_after_reply": {
+    "count": 1
+  },
+  "mark_read": {
+    "count": 0
+  },
+  "use_next_step": {
+    "id": "050dfc628f7b451f9bda7d259e1a001e",
+    "message_id": "20528f7c463a48728f5befd6576215cb",
+    "kind": "next_step",
+    "title": "Solve one easy array problem",
+    "body": "Five minutes, then stop.",
+    "items": [],
+    "minutes": 5,
+    "due": "tomorrow",
+    "state": "used",
+    "result": {
+      "action_ids": [
+        "44740eda46e64ca7b4f8784f514d6deb"
+      ]
+    }
+  },
+  "use_plan_items": {
+    "id": "cd8a2c794b3141819f7103723e57e0e0",
+    "message_id": "20528f7c463a48728f5befd6576215cb",
+    "kind": "small_plan",
+    "title": "Tomorrow, small",
+    "body": "Three small things.",
+    "items": [
+      {
+        "title": "One easy problem",
+        "minutes": 5
+      },
+      {
+        "title": "Read one Spring Boot page",
+        "minutes": 10
+      },
+      {
+        "title": "Walk",
+        "minutes": 15
+      }
+    ],
+    "minutes": null,
+    "due": "tomorrow",
+    "state": "used",
+    "result": {
+      "action_ids": [
+        "99b1471593f94a28b31eb872307b7503",
+        "8464108266054ac3909ced0a3115b0c9"
+      ]
+    }
+  },
+  "dismiss": {
+    "id": "887b6f51ed4e44f29ce03ae9539520f4",
+    "message_id": "20528f7c463a48728f5befd6576215cb",
+    "kind": "cleaner_version",
+    "title": "Your letter, a little clearer",
+    "body": "I lost today to YouTube and I'm scared about interviews. I want to make up for it all at once tomorrow.",
+    "items": [],
+    "minutes": null,
+    "due": "none",
+    "state": "dismissed",
+    "result": null
+  },
+  "signal": "helped",
+  "reply_writing": {
+    "id": "d229f150b25742f5bdab0c6676e97d06",
+    "subject": "An off day and a big plan",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": "the old teacher",
+    "reply_state": "writing",
+    "reply_error": null,
+    "hold_until": null,
+    "unread": false,
+    "read_seq": 2,
+    "excerpt": "I only wanted to vent.",
+    "last_author": "owner",
+    "revision": 4,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "64a7a11eb190404d99e736f4e1298b2b",
+        "seq": 1,
+        "author": "owner",
+        "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "20528f7c463a48728f5befd6576215cb",
+        "seq": 2,
+        "author": "assistant",
+        "body": "Dear Abhishek,\n\nFour hours a day from tomorrow is the plan of a bad day.",
+        "signature": "the old teacher",
+        "correspondent_id": "48fdee3995c14bd9b8156cbeda8d1527",
+        "wording": "model",
+        "reading": {
+          "about": "An off day followed by an all-or-nothing plan.",
+          "underneath": "Fear about interviews turned into a plan too big to start.",
+          "needs": [
+            "an honest push towards something small"
+          ],
+          "asked_for": "",
+          "patterns": [],
+          "not_shown": "",
+          "risk": "none",
+          "why": "He needs someone who has seen this many times."
+        },
+        "model": "claude-haiku-5-5",
+        "signal": "helped",
+        "proposals": [
+          {
+            "id": "050dfc628f7b451f9bda7d259e1a001e",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "next_step",
+            "title": "Solve one easy array problem",
+            "body": "Five minutes, then stop.",
+            "items": [],
+            "minutes": 5,
+            "due": "tomorrow",
+            "state": "used",
+            "result": {
+              "action_ids": [
+                "44740eda46e64ca7b4f8784f514d6deb"
+              ]
+            }
+          },
+          {
+            "id": "cd8a2c794b3141819f7103723e57e0e0",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "small_plan",
+            "title": "Tomorrow, small",
+            "body": "Three small things.",
+            "items": [
+              {
+                "title": "One easy problem",
+                "minutes": 5
+              },
+              {
+                "title": "Read one Spring Boot page",
+                "minutes": 10
+              },
+              {
+                "title": "Walk",
+                "minutes": 15
+              }
+            ],
+            "minutes": null,
+            "due": "tomorrow",
+            "state": "used",
+            "result": {
+              "action_ids": [
+                "99b1471593f94a28b31eb872307b7503",
+                "8464108266054ac3909ced0a3115b0c9"
+              ]
+            }
+          },
+          {
+            "id": "887b6f51ed4e44f29ce03ae9539520f4",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "cleaner_version",
+            "title": "Your letter, a little clearer",
+            "body": "I lost today to YouTube and I'm scared about interviews. I want to make up for it all at once tomorrow.",
+            "items": [],
+            "minutes": null,
+            "due": "none",
+            "state": "dismissed",
+            "result": null
+          }
+        ],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "eb5cd0f674fe480bafdfaf4309a9c4c0",
+        "seq": 3,
+        "author": "owner",
+        "body": "I only wanted to vent.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "reply_busy": {
+    "code": "conflict",
+    "message": "A reply is still being written. Your words are kept as a draft.",
+    "retryable": true,
+    "details": {}
+  },
+  "wrapped": {
+    "id": "d229f150b25742f5bdab0c6676e97d06",
+    "subject": "An off day and a big plan",
+    "state": "wrapped",
+    "private": false,
+    "correspondent": "the old teacher",
+    "reply_state": "idle",
+    "reply_error": null,
+    "hold_until": null,
+    "unread": true,
+    "read_seq": 2,
+    "excerpt": "Then I'll just listen. Days like this happen to everyone who is trying.",
+    "last_author": "assistant",
+    "revision": 6,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": "2026-11-12T15:30:00.000000+00:00",
+    "messages": [
+      {
+        "id": "64a7a11eb190404d99e736f4e1298b2b",
+        "seq": 1,
+        "author": "owner",
+        "body": "Wasted the whole day again. Nervous about interviews. From tomorrow I'll do DSA, system design and Spring Boot every day, 4 hours minimum.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "20528f7c463a48728f5befd6576215cb",
+        "seq": 2,
+        "author": "assistant",
+        "body": "Dear Abhishek,\n\nFour hours a day from tomorrow is the plan of a bad day.",
+        "signature": "the old teacher",
+        "correspondent_id": "48fdee3995c14bd9b8156cbeda8d1527",
+        "wording": "model",
+        "reading": {
+          "about": "An off day followed by an all-or-nothing plan.",
+          "underneath": "Fear about interviews turned into a plan too big to start.",
+          "needs": [
+            "an honest push towards something small"
+          ],
+          "asked_for": "",
+          "patterns": [],
+          "not_shown": "",
+          "risk": "none",
+          "why": "He needs someone who has seen this many times."
+        },
+        "model": "claude-haiku-5-5",
+        "signal": "helped",
+        "proposals": [
+          {
+            "id": "050dfc628f7b451f9bda7d259e1a001e",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "next_step",
+            "title": "Solve one easy array problem",
+            "body": "Five minutes, then stop.",
+            "items": [],
+            "minutes": 5,
+            "due": "tomorrow",
+            "state": "used",
+            "result": {
+              "action_ids": [
+                "44740eda46e64ca7b4f8784f514d6deb"
+              ]
+            }
+          },
+          {
+            "id": "cd8a2c794b3141819f7103723e57e0e0",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "small_plan",
+            "title": "Tomorrow, small",
+            "body": "Three small things.",
+            "items": [
+              {
+                "title": "One easy problem",
+                "minutes": 5
+              },
+              {
+                "title": "Read one Spring Boot page",
+                "minutes": 10
+              },
+              {
+                "title": "Walk",
+                "minutes": 15
+              }
+            ],
+            "minutes": null,
+            "due": "tomorrow",
+            "state": "used",
+            "result": {
+              "action_ids": [
+                "99b1471593f94a28b31eb872307b7503",
+                "8464108266054ac3909ced0a3115b0c9"
+              ]
+            }
+          },
+          {
+            "id": "887b6f51ed4e44f29ce03ae9539520f4",
+            "message_id": "20528f7c463a48728f5befd6576215cb",
+            "kind": "cleaner_version",
+            "title": "Your letter, a little clearer",
+            "body": "I lost today to YouTube and I'm scared about interviews. I want to make up for it all at once tomorrow.",
+            "items": [],
+            "minutes": null,
+            "due": "none",
+            "state": "dismissed",
+            "result": null
+          }
+        ],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "eb5cd0f674fe480bafdfaf4309a9c4c0",
+        "seq": 3,
+        "author": "owner",
+        "body": "I only wanted to vent.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "18d05aeeb8e445f7bcca67103e6a5f92",
+        "seq": 4,
+        "author": "assistant",
+        "body": "Then I'll just listen. Days like this happen to everyone who is trying.",
+        "signature": "the old teacher",
+        "correspondent_id": "a501a398a636446e831deb71aca41a54",
+        "wording": "model",
+        "reading": {
+          "about": "An off day followed by an all-or-nothing plan.",
+          "underneath": "Fear about interviews turned into a plan too big to start.",
+          "needs": [
+            "an honest push towards something small"
+          ],
+          "asked_for": "",
+          "patterns": [],
+          "not_shown": "",
+          "risk": "none",
+          "why": "He needs someone who has seen this many times."
+        },
+        "model": "claude-haiku-5-5",
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "list_wrapped": {
+    "items": [
+      {
+        "id": "d229f150b25742f5bdab0c6676e97d06",
+        "subject": "An off day and a big plan",
+        "state": "wrapped",
+        "private": false,
+        "correspondent": "the old teacher",
+        "reply_state": "idle",
+        "reply_error": null,
+        "hold_until": null,
+        "unread": true,
+        "read_seq": 2,
+        "excerpt": "Then I'll just listen. Days like this happen to everyone who is trying.",
+        "last_author": "assistant",
+        "revision": 6,
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+        "wrapped_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ],
+    "next": null
+  },
+  "care_letter": {
+    "id": "5f667e2300e546039697b54c83786eb8",
+    "subject": "I don't want to be alive anymore.",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": null,
+    "reply_state": "idle",
+    "reply_error": null,
+    "hold_until": null,
+    "unread": true,
+    "read_seq": 0,
+    "excerpt": "I'm really glad you told me, and I'm taking it seriously. You don't have to carry this alone. Are you safe right now? Please reach out to s…",
+    "last_author": "assistant",
+    "revision": 3,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "18ec2a7c8041404b80783d4271626abc",
+        "seq": 1,
+        "author": "owner",
+        "body": "I don't want to be alive anymore.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "8349ae41006f403a917a8b2b1f849db0",
+        "seq": 2,
+        "author": "assistant",
+        "body": "I'm really glad you told me, and I'm taking it seriously. You don't have to carry this alone. Are you safe right now? Please reach out to someone you trust today, or talk to a trained person at Tele-MANAS on 14416 (free, any time). If you or someone else is in immediate danger, call 112. I'm not a counsellor or a doctor, but I'm here to keep talking.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": "care",
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "held_letter": {
+    "id": "81dc34c5a6074795825bbeccb9584675",
+    "subject": "Long day. Sleep on it.",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": null,
+    "reply_state": "held",
+    "reply_error": null,
+    "hold_until": "2026-11-13T01:30:00.000000+00:00",
+    "unread": false,
+    "read_seq": 0,
+    "excerpt": "Long day. Sleep on it.",
+    "last_author": "owner",
+    "revision": 2,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "fb3c52f22b784039962b19d352aae2c8",
+        "seq": 1,
+        "author": "owner",
+        "body": "Long day. Sleep on it.",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "failed_letter": {
+    "id": "23bccf75bd154acb8dc65ce28db234e0",
+    "subject": "Will this fail?",
+    "state": "ongoing",
+    "private": false,
+    "correspondent": null,
+    "reply_state": "failed",
+    "reply_error": "The reply didn't meet the letter rules, so it wasn't shown. You can retry.",
+    "hold_until": null,
+    "unread": false,
+    "read_seq": 0,
+    "excerpt": "Will this fail?",
+    "last_author": "owner",
+    "revision": 2,
+    "created_at": "2026-11-12T15:30:00.000000+00:00",
+    "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+    "wrapped_at": null,
+    "messages": [
+      {
+        "id": "85f6b3b332784e699567193572ea6c86",
+        "seq": 1,
+        "author": "owner",
+        "body": "Will this fail?",
+        "signature": null,
+        "correspondent_id": null,
+        "wording": null,
+        "reading": null,
+        "model": null,
+        "signal": null,
+        "proposals": [],
+        "created_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "list_ongoing": {
+    "items": [
+      {
+        "id": "81dc34c5a6074795825bbeccb9584675",
+        "subject": "Long day. Sleep on it.",
+        "state": "ongoing",
+        "private": false,
+        "correspondent": null,
+        "reply_state": "held",
+        "reply_error": null,
+        "hold_until": "2026-11-13T01:30:00.000000+00:00",
+        "unread": false,
+        "read_seq": 0,
+        "excerpt": "Long day. Sleep on it.",
+        "last_author": "owner",
+        "revision": 2,
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+        "wrapped_at": null
+      },
+      {
+        "id": "5f667e2300e546039697b54c83786eb8",
+        "subject": "I don't want to be alive anymore.",
+        "state": "ongoing",
+        "private": false,
+        "correspondent": null,
+        "reply_state": "idle",
+        "reply_error": null,
+        "hold_until": null,
+        "unread": true,
+        "read_seq": 0,
+        "excerpt": "I'm really glad you told me, and I'm taking it seriously. You don't have to carry this alone. Are you safe right now? Please reach out to s…",
+        "last_author": "assistant",
+        "revision": 3,
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+        "wrapped_at": null
+      },
+      {
+        "id": "23bccf75bd154acb8dc65ce28db234e0",
+        "subject": "Will this fail?",
+        "state": "ongoing",
+        "private": false,
+        "correspondent": null,
+        "reply_state": "failed",
+        "reply_error": "The reply didn't meet the letter rules, so it wasn't shown. You can retry.",
+        "hold_until": null,
+        "unread": false,
+        "read_seq": 0,
+        "excerpt": "Will this fail?",
+        "last_author": "owner",
+        "revision": 2,
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_message_at": "2026-11-12T15:30:00.000000+00:00",
+        "wrapped_at": null
+      }
+    ],
+    "next": null
+  },
+  "correspondents": {
+    "items": [
+      {
+        "id": "48fdee3995c14bd9b8156cbeda8d1527",
+        "signature": "the old teacher",
+        "style": "Unhurried, plain, a little stern, kind underneath.",
+        "notices": "plans bigger than the day",
+        "state": "active",
+        "letters": 1,
+        "signals": {
+          "acted": 2,
+          "helped": 1
+        },
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_used_at": "2026-11-12T15:30:00.000000+00:00"
+      },
+      {
+        "id": "a501a398a636446e831deb71aca41a54",
+        "signature": "the old teacher",
+        "style": "Unhurried, plain, a little stern, kind underneath.",
+        "notices": "plans bigger than the day",
+        "state": "active",
+        "letters": 1,
+        "signals": {},
+        "created_at": "2026-11-12T15:30:00.000000+00:00",
+        "last_used_at": "2026-11-12T15:30:00.000000+00:00"
+      }
+    ]
+  },
+  "not_found": {
+    "code": "not_found",
+    "message": "That letter was not found.",
+    "retryable": false,
+    "details": {}
+  }
+}

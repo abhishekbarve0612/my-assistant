@@ -93,6 +93,8 @@ from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
 from assistant.learning.stuck import StuckService
 from assistant.learning.workshops import Workshops
+from assistant.letters import routes as letter_routes
+from assistant.letters.service import Letters
 from assistant.library import review
 from assistant.library import routes as library_routes
 from assistant.library.blobs import BlobStore
@@ -403,6 +405,16 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.lookbacks = LookBacks(db, clock)
     # The daily debrief: yesterday's practice read across every mode, tasks into today's plan.
     services.debriefs = Debriefs(db, clock, services.jobs, services.daily_plans)
+    # Letters: write it down, send it, get a considered reply (letters design, revision 2).
+    services.letters = Letters(
+        db,
+        clock,
+        services.jobs,
+        settings=services.settings,
+        workspaces=services.workspaces,
+        coaching=services.coaching,
+        study_sessions=services.study_sessions,
+    )
     # Today's session: warm-up, one topic in Learn mode, one practice item, a closing line.
     services.daily_sessions = DailySessions(db, clock, services.maps, services.debriefs)
     services.return_brief = ReturnBrief(
@@ -487,6 +499,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(map_routes.router)
     api.include_router(dsa_routes.router)
     api.include_router(debrief_routes.router)
+    api.include_router(letter_routes.router)
     api.include_router(practice_routes.router)
     api.include_router(connection_routes.router)
     api.include_router(jobprep_routes.router)

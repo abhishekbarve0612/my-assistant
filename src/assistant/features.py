@@ -44,6 +44,7 @@ from assistant.learning import revisions as _revisions  # noqa: F401 - the rewri
 from assistant.learning import service as _learning  # noqa: F401 - registers its resolvers
 from assistant.learning import workshops as _workshops  # noqa: F401 - workshop jobs
 from assistant.learning.recall import RecallService
+from assistant.letters import jobs as _letter_jobs  # noqa: F401 - the letter reply job
 from assistant.library import review
 from assistant.library.blobs import BlobStore
 from assistant.library.service import note_ref_available

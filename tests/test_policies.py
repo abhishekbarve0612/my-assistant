@@ -74,6 +74,7 @@ REQUIRED = {
     "section_summaries",
     "drill_set",
     "drill_grade",
+    "letter",
 }
 
 
@@ -119,6 +120,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "dsa_brief",
         "dsa_recap",
         "practice_draft",
+        "letter",
     }
     assert efforts["tutor"] is None and policy("note_review").request([]).effort == "medium"
     for name in POLICY_NAMES:
@@ -163,6 +165,8 @@ def test_personal_records_reach_only_mentor_policies():
         "memory_pass_me",
         "memory_week_me",
         "episode_rollup_me",
+        # Letters read Me records (letters design, revision 2).
+        "letter",
     }
 
 

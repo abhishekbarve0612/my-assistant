@@ -1,7 +1,8 @@
 # Letters: write it down, get a considered reply
 
 Date: 12 November 2026.
-Status: proposed design, revision 2, for Abhishek's review. Nothing is approved for building.
+Status: approved 12 November 2026 ("let's build it") with the recommended D1–D6. Step 1
+backend built on branch `claude/letters`; UI handed to Codex (`docs/build/2026-11-12-codex-letters-ui.md`).
 Replaces: `2026-11-12-scratchpad-letters-design.md` (revision 1). That file stays as
 reference. Everything in it that this document doesn't change still holds, mainly the
 draft-safety and "your original words are never changed" rules.
@@ -126,9 +127,12 @@ Reading before choosing the voice keeps the substance separate from the style. O
 keeps cost down. A second "writer" call is an option only if the live check shows the
 voices come out flat.
 
-**Model.** A new `letters_model` setting, defaulting to the strongest paid model he has
-configured, never the light/local tier and never nano. Spending goes through the
-existing budget admission with a per-letter spending session. The reply shows which model
+**Model.** The `letter` policy runs on the conversation tier (his primary model) unless
+`ASSISTANT_POLICY_MODELS` names one for it, for example
+`ASSISTANT_POLICY_MODELS={"letter": "claude-opus"}`. That is the existing per-policy
+setting, used here instead of a new `letters_model` setting (as built). Pick his strongest
+paid model, never the light/local tier and never nano. Spending goes through the existing
+budget admission against the current spending session. The reply shows which model
 wrote it. Estimate: a few cents per letter, so daily letters stay around a dollar or two
 a month. The live check measures the real figure.
 
@@ -271,7 +275,7 @@ cancels its pending job and never deletes tasks he accepted.
 | # | Question | Recommendation |
 | --- | --- | --- |
 | D1 | Replace Me → Reflections with Write? | Yes. It's unused, and keeping both splits personal writing in two |
-| D2 | Which model writes letters? | Your strongest paid model, as its own `letters_model` setting |
+| D2 | Which model writes letters? | Your strongest paid model, set for the `letter` policy in `ASSISTANT_POLICY_MODELS` |
 | D3 | May the assistant write first, only about commitments you accepted, at most once a day? | Yes, in step 2, with an off switch |
 | D4 | Read aloud replies, one Kokoro voice per correspondent? | Yes, in step 3 |
 | D5 | Show "How I read your letter" under each reply? | Yes, folded. It's how you'd see and correct the reading |

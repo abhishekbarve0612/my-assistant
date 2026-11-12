@@ -33,6 +33,7 @@ from assistant.drill.checks import grade_problems as drill_grade_problems
 from assistant.drill.checks import set_problems as drill_set_problems
 from assistant.learning.activity_schema import ACTIVITY_SCHEMA
 from assistant.learning.activity_schema import problems as activity_problems
+from assistant.letters.reply import SCHEMA as LETTER_SCHEMA
 from assistant.mentor.rehearsal_feedback import SCHEMA as REHEARSAL_SCHEMA
 from assistant.mentor.rehearsal_feedback import problems as rehearsal_problems
 from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
@@ -853,6 +854,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     # The drill's question set (once) and its marking of each answer (drill/service.py).
     "drill_set": ("drill_set", "conversation", 3_000, "tutor", False),
     "drill_grade": ("drill_grade", "grading", 700, "tutor", False),
+    # A reply to one of his letters (letters/): the conversation tier unless
+    # ASSISTANT_POLICY_MODELS names a model for "letter". Personal records, never study.
+    "letter": ("letter", "conversation", 6_000, "mentor", True),
 }
 # Reviews and grading think harder; everything else, chat included, stays at low (V4 H4).
 _EFFORT: dict[str, Effort] = {
@@ -863,9 +867,11 @@ _EFFORT: dict[str, Effort] = {
     "exercise_grade": "medium",
     "dsa_brief": "medium",
     "dsa_recap": "medium",
+    "letter": "medium",
 }
 POLICY_NAMES = tuple(_SPECS)
 SCHEMAS["activity_grade"] = SCHEMAS["exercise_grade"]
+SCHEMAS["letter"] = LETTER_SCHEMA
 CONVERSATION_POLICIES = {
     "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor",
 }  # fmt: skip
@@ -979,6 +985,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         from assistant.debrief.writer import problems as debrief_problems
 
         problems += debrief_problems(data, inputs)
+    elif name == "letter":
+        from assistant.letters.reply import problems as letter_problems
+
+        problems += letter_problems(data, inputs)
     elif name in ("memory_pass", "memory_pass_me"):
         from assistant.continuity.consolidation import problems as pass_problems
 

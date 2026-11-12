@@ -18,7 +18,7 @@ class RequestOnly(BaseModel):
 
 
 class Delete(BaseModel):
-    target_kind: Literal["source", "note", "thread", "workspace", "reflection"]
+    target_kind: Literal["source", "note", "thread", "workspace", "reflection", "letter"]
     target_id: str = Field(min_length=1, max_length=128)
     request_id: str = RequestId
 

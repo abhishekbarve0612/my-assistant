@@ -36,6 +36,7 @@ TARGETS = {
     "thread": ("threads", ""),
     "workspace": ("workspaces", ""),
     "reflection": ("reflections", ""),
+    "letter": ("letters", ""),
 }
 # Kinds other records use when they link to a deleted target.
 REF_KINDS = {
@@ -44,6 +45,7 @@ REF_KINDS = {
     "thread": ("thread",),
     "workspace": ("workspace",),
     "reflection": ("reflection",),
+    "letter": ("letter",),
 }
 NOT_ERASED = [
     "Exports already written (data/exports) keep their copy until you delete those files.",

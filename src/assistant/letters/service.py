@@ -26,7 +26,7 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.jobs.service import JobService, queue_in
-from assistant.letters.reply import ALL_KINDS, STEP_ONE_KINDS
+from assistant.letters.reply import ALL_KINDS
 
 REPLY_JOB = "letters.reply"
 MAX_LETTER_CHARS = 20_000
@@ -59,6 +59,7 @@ class Letters:
         workspaces=None,
         coaching=None,
         study_sessions=None,
+        habits=None,
     ) -> None:
         self.db = db
         self.clock = clock
@@ -67,8 +68,9 @@ class Letters:
         self.workspaces = workspaces
         self.coaching = coaching
         self.study_sessions = study_sessions
+        self.habits = habits
         # Kinds of P.S. the app can act on in this release.
-        self.kinds: tuple[str, ...] = STEP_ONE_KINDS
+        self.kinds: tuple[str, ...] = ALL_KINDS
 
     # Drafts
 
@@ -366,9 +368,15 @@ class Letters:
         *,
         items: list[int] | None = None,
         title: str | None = None,
+        goal_id: str | None = None,
     ) -> dict:
-        """Act on one P.S.: a next step or chosen plan items become personal tasks; a
-        cleaner version is kept with the letter. Nothing else changes in the letter."""
+        """Act on one P.S. Nothing else changes in the letter:
+        - a next step or chosen plan items become personal tasks;
+        - a cleaner version is kept with the letter;
+        - talk it through returns the brief and the Me thread, for an unsent Talk draft;
+        - a study session returns the space, topic and mode to open (Ask or Drill);
+        - an experiment becomes a proposed habit experiment under a personal goal, which he
+          still accepts in Me."""
         with self.db.read() as conn:
             self._row(conn, ctx, letter_id)
             row = _proposal_row(conn, ctx, letter_id, proposal_id)
@@ -382,6 +390,12 @@ class Letters:
             result["action_ids"] = self._make_tasks(ctx, row, request_id, items, title)
         elif kind == "talk_it_through":
             result["brief"] = row["body"]
+            space = self.workspaces.find_personal_space(ctx) if self.workspaces else None
+            result["thread_id"] = space["thread"]["id"] if space else None
+        elif kind == "study_session":
+            result.update(self._study(ctx, row))
+        elif kind == "experiment":
+            result["experiment_id"] = self._experiment(ctx, row, request_id, goal_id)
         elif kind not in ALL_KINDS:
             raise DomainError("invalid", "This P.S. can't be used.")
         with self.db.write() as conn:
@@ -390,7 +404,7 @@ class Letters:
                 " WHERE id = ? AND state = 'open'",
                 (json.dumps(result), _now(self.clock), proposal_id),
             )
-            if kind in ("next_step", "small_plan"):
+            if kind in ("next_step", "small_plan", "study_session", "experiment"):
                 _signal(conn, ctx, letter_id, row["message_id"], "acted")
             row = _proposal_row(conn, ctx, letter_id, proposal_id)
         return _proposal(row)
@@ -457,6 +471,96 @@ class Letters:
             )
             ids.append(action["id"])
         return ids
+
+    def _study(self, ctx: OwnerContext, row: sqlite3.Row) -> dict:
+        detail = json.loads(row["detail_json"] or "{}")
+        with self.db.read() as conn:
+            space = conn.execute(
+                "SELECT id, title FROM workspaces WHERE id = ? AND owner_id = ?"
+                " AND archived_at IS NULL",
+                (detail.get("workspace_id") or "", ctx.owner_id),
+            ).fetchone()
+        if space is None:
+            raise DomainError("not_found", "That study space is gone. Pick one in Learn.")
+        return {
+            "workspace_id": space["id"],
+            "workspace_title": space["title"],
+            "topic": row["title"],
+            "mode": detail.get("mode") or "ask",
+        }
+
+    def _experiment(
+        self, ctx: OwnerContext, row: sqlite3.Row, request_id: str, goal_id: str | None
+    ) -> str:
+        if self.habits is None:
+            raise DomainError("invalid", "Habit experiments aren't available here.")
+        detail = json.loads(row["detail_json"] or "{}")
+        if goal_id is None:
+            goals = self.personal_goals(ctx)
+            if len(goals) != 1:
+                raise DomainError(
+                    "goal_required",
+                    "Choose the personal goal this experiment serves."
+                    if goals
+                    else "An experiment needs a personal goal. Add one in Me first.",
+                    details={"goals": goals},
+                )
+            goal_id = goals[0]["id"]
+        from assistant.mentor.habit_models import HabitInput
+
+        experiment = self.habits.propose(
+            ctx,
+            HabitInput(
+                goal_id=goal_id,
+                title=row["title"][:120],
+                cue=(detail.get("cue") or "")[:600] or "When I sit down to study",
+                action=(row["body"] or row["title"])[:600],
+                obstacle="",
+                smaller_action=(detail.get("smaller") or "")[:600] or "Two minutes of it",
+            ),
+            f"letter-ps:{row['id']}:habit",
+        )
+        return experiment["id"]
+
+    def personal_goals(self, ctx: OwnerContext) -> list[dict]:
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT g.id, g.title FROM goals g JOIN workspaces w ON w.id = g.workspace_id"
+                " WHERE g.owner_id = ? AND g.personal = 1 AND w.personal = 1"
+                " AND w.archived_at IS NULL AND g.state IN ('active', 'paused')"
+                " ORDER BY g.created_at",
+                (ctx.owner_id,),
+            ).fetchall()
+        return [{"id": r["id"], "title": r["title"]} for r in rows]
+
+    # Settings (follow-up letters and the Telegram ping)
+
+    def settings_of(self, ctx: OwnerContext) -> dict:
+        with self.db.read() as conn:
+            return letter_settings(conn, ctx.owner_id)
+
+    def update_settings(
+        self, ctx: OwnerContext, *, follow_ups: bool | None, telegram: bool | None
+    ) -> dict:
+        current = self.settings_of(ctx)
+        merged = {
+            "follow_ups": current["follow_ups"] if follow_ups is None else follow_ups,
+            "telegram": current["telegram"] if telegram is None else telegram,
+        }
+        with self.db.write() as conn:
+            conn.execute(
+                "INSERT INTO letter_settings (owner_id, follow_ups, telegram, updated_at)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET"
+                " follow_ups = excluded.follow_ups, telegram = excluded.telegram,"
+                " updated_at = excluded.updated_at",
+                (
+                    ctx.owner_id,
+                    int(merged["follow_ups"]),
+                    int(merged["telegram"]),
+                    _now(self.clock),
+                ),
+            )
+        return merged
 
     # Internals
 
@@ -612,12 +716,12 @@ def publish_reply(
     for position, p in enumerate(proposals or []):
         conn.execute(
             "INSERT INTO letter_proposals (id, letter_id, message_id, owner_id, position, kind,"
-            " title, body, items_json, minutes, due, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " title, body, items_json, minutes, due, detail_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 uuid.uuid4().hex, letter_id, message_id, ctx.owner_id, position, p["kind"],
                 p["title"], p["body"], json.dumps(p["items"]), p["minutes"] or None, p["due"],
-                now,
+                json.dumps(p.get("detail") or {}), now,
             ),
         )  # fmt: skip
     conn.execute(
@@ -627,6 +731,16 @@ def publish_reply(
         (now, now, correspondent_id, letter_id),
     )
     return message_id
+
+
+def letter_settings(conn: sqlite3.Connection, owner_id: str) -> dict:
+    """Follow-up letters and the Telegram ping are on unless he turned them off."""
+    row = conn.execute(
+        "SELECT follow_ups, telegram FROM letter_settings WHERE owner_id = ?", (owner_id,)
+    ).fetchone()
+    if row is None:
+        return {"follow_ups": True, "telegram": True}
+    return {"follow_ups": bool(row["follow_ups"]), "telegram": bool(row["telegram"])}
 
 
 def choose_correspondent(
@@ -817,7 +931,8 @@ def _proposal(row: sqlite3.Row) -> dict:
         "body": row["body"],
         "items": json.loads(row["items_json"]),
         "minutes": row["minutes"],
-        "due": row["due"],
+        "due": row["due"] if row["due"] in ("today", "tomorrow") else None,
+        "detail": json.loads(row["detail_json"] or "{}"),
         "state": row["state"],
         "result": json.loads(row["result_json"]) if row["result_json"] else None,
     }

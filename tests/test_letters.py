@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from assistant.agent import jobs as agent_jobs
 from assistant.app import create_app
 from assistant.config import Settings
+from assistant.letters import follow_through
 from assistant.letters.reply import problems
 from model_fakes import DONE, GatedModel, set_budget, text, usage
 from v3_support import HEADERS, run_jobs
@@ -85,6 +86,10 @@ NEXT_STEP = {
     "items": [],
     "minutes": 5,
     "due": "tomorrow",
+    "space": "",
+    "mode": "none",
+    "cue": "",
+    "smaller": "",
 }
 PLAN = {
     "kind": "small_plan",
@@ -97,6 +102,10 @@ PLAN = {
     ],
     "minutes": 0,
     "due": "tomorrow",
+    "space": "",
+    "mode": "none",
+    "cue": "",
+    "smaller": "",
 }
 
 
@@ -268,6 +277,24 @@ def test_the_checks_name_each_problem():
     assert "professional role" in joined
     concern = reply(risk="concern", proposals=[NEXT_STEP])
     assert any("concern" in p for p in problems(concern, {"refs": [], "correspondents": []}))
+    step_two = reply(
+        "Certainly! Here is my reply.",
+        correspondent={"id": "c2", "signature": "", "style": "", "notices": "", "why": "x"},
+        proposals=[
+            {**NEXT_STEP, "kind": "study_session", "space": "space:nowhere"},
+            {**NEXT_STEP, "kind": "experiment"},
+            {**NEXT_STEP, "kind": "talk_it_through", "body": "Talk"},
+        ],
+    )
+    found = " | ".join(
+        problems(
+            step_two,
+            {"refs": [], "correspondents": ["c1", "c2"], "spaces": [], "keep_correspondent": "c1"},
+        )
+    )
+    assert "space ref" in found and "mode ask or drill" in found
+    assert "a cue and smaller" in found and "the brief in body" in found
+    assert "same correspondent" in found and "stock filler" in found
 
 
 def test_a_crisis_letter_gets_the_care_reply_at_once_without_a_model(
@@ -519,3 +546,159 @@ def test_the_live_check_runs_every_sample_letter_under_its_cap(monkeypatch, tmp_
     # The crisis letter got the care reply without a call; every other letter got one.
     assert model.dispatches == len(check.LETTERS) - 1
     assert check.main(["--live"]) == 2
+
+
+# Step 2: linked chips, more kinds of P.S., follow-ups and the Telegram ping
+
+
+def _first_letter_with_a_used_step(app, client, services, clock, ctx, *more):
+    model = live(app, clock, ctx, reply(proposals=[NEXT_STEP]), *more)
+    letter = client.post("/api/v1/letters", json={"body": OFF_DAY, "request_id": "f1"}).json()
+    run_jobs(services)
+    pid = client.get(f"/api/v1/letters/{letter['id']}").json()["messages"][-1]["proposals"][0]["id"]
+    used = client.post(
+        f"/api/v1/letters/{letter['id']}/proposals/{pid}/use", json={"request_id": "f2"}
+    ).json()
+    return model, letter, used["result"]["action_ids"][0]
+
+
+def test_reading_chips_point_to_the_exact_records(app, client, services, clock, ctx):
+    model, first, action_id = _first_letter_with_a_used_step(app, client, services, clock, ctx)
+    refs = [f"action:{action_id[:8]}", f"letter:{first['id'][:8]}"]
+    model.calls.append(
+        [text(json.dumps(reply(patterns=[("Starts small, then stops", refs)]))), usage(1, 1), DONE]
+    )
+    second = client.post("/api/v1/letters", json={"body": "Again.", "request_id": "f3"}).json()
+    run_jobs(services)
+    reading = client.get(f"/api/v1/letters/{second['id']}").json()["messages"][-1]["reading"]
+    assert reading["targets"] == {
+        refs[0]: {"kind": "action", "id": action_id},
+        refs[1]: {"kind": "letter", "id": first["id"]},
+    }
+
+
+def test_study_session_experiment_and_talk_ps_do_one_thing_each(app, client, services, clock, ctx):
+    space_id = services.workspaces.create(ctx, "Java Springboot", "w1")["id"]
+    space = f"space:{space_id[:8]}"
+    study = {**NEXT_STEP, "kind": "study_session", "title": "Bean scopes", "due": "none"}
+    experiment = {
+        **NEXT_STEP,
+        "kind": "experiment",
+        "title": "Desk after dinner",
+        "body": "Open one problem and read it.",
+        "cue": "After dinner, at my desk",
+        "smaller": "Only read the problem",
+        "due": "none",
+    }
+    talk = {
+        **NEXT_STEP,
+        "kind": "talk_it_through",
+        "body": "Why big plans feel safer than small ones.",
+    }
+    model = live(
+        app,
+        clock,
+        ctx,
+        reply(proposals=[{**study, "space": space, "mode": "drill"}, experiment, talk]),
+    )
+    letter = client.post("/api/v1/letters", json={"body": OFF_DAY, "request_id": "k"}).json()
+    run_jobs(services)
+    assert f"{space} “Java Springboot”" in prompt_of(model)
+    got = client.get(f"/api/v1/letters/{letter['id']}").json()["messages"][-1]["proposals"]
+    assert got[0]["detail"] == {"space": space, "workspace_id": space_id, "mode": "drill"}
+    url = f"/api/v1/letters/{letter['id']}/proposals"
+
+    opened = client.post(f"{url}/{got[0]['id']}/use", json={"request_id": "k1"}).json()
+    assert opened["result"] == {
+        "workspace_id": space_id,
+        "workspace_title": "Java Springboot",
+        "topic": "Bean scopes",
+        "mode": "drill",
+    }
+    # An experiment needs a personal goal; with none it says so and changes nothing.
+    no_goal = client.post(f"{url}/{got[1]['id']}/use", json={"request_id": "k2"})
+    assert no_goal.status_code == 409 and no_goal.json()["code"] == "goal_required"
+    me = services.workspaces.personal_space(ctx, "me")
+    goal = services.coaching.create_goal(ctx, me["workspace_id"], "Interview ready", True, "g")
+    assert client.get("/api/v1/letters/goals").json()["items"] == [
+        {"id": goal["id"], "title": "Interview ready"}
+    ]
+    tried = client.post(f"{url}/{got[1]['id']}/use", json={"request_id": "k3"}).json()
+    habit = next(
+        h for h in services.habits.list(ctx) if h["id"] == tried["result"]["experiment_id"]
+    )
+    assert habit["cue"] == "After dinner, at my desk" and habit["state"] == "proposed"
+
+    brief = client.post(f"{url}/{got[2]['id']}/use", json={"request_id": "k4"}).json()
+    assert brief["result"]["brief"].startswith("Why big plans")
+    assert (
+        brief["result"]["thread_id"] == services.workspaces.find_personal_space(ctx)["thread"]["id"]
+    )
+    letter = client.get(f"/api/v1/letters/{letter['id']}").json()
+    assert len(letter["messages"]) == 2 and letter["state"] == "ongoing"
+
+
+def test_a_follow_up_comes_once_after_the_step_was_due_from_the_same_voice(
+    app, client, services, clock, ctx
+):
+    model, letter, action_id = _first_letter_with_a_used_step(app, client, services, clock, ctx)
+    client.post(f"/api/v1/letters/{letter['id']}/wrap", json={"request_id": "w"})
+    db = app.state.db
+    # Due tomorrow at 21:00 his time: nothing yet.
+    assert follow_through.queue_follow_ups(db, clock) == 0
+    clock.set(clock.now() + timedelta(days=2))  # 10:00 his time, the day after it was due
+    [cast] = client.get("/api/v1/letters/correspondents").json()["items"]
+    same = {"id": cast["id"], "signature": "", "style": "", "notices": "", "why": "Same voice."}
+    model.calls.append(
+        [text(json.dumps(reply("Dear Abhishek, how did the five minutes go?", correspondent=same)))]
+        + [usage(1, 1), DONE]
+    )
+    assert follow_through.queue_follow_ups(db, clock) == 1
+    assert follow_through.queue_follow_ups(db, clock) == 0  # one a day, once per step
+    run_jobs(services)
+    asked = prompt_of(model)
+    assert "you write first" in asked and f"action:{action_id[:8]}" in asked
+    got = client.get(f"/api/v1/letters/{letter['id']}").json()
+    note = got["messages"][-1]
+    assert note["wording"] == "follow_up" and note["signature"] == "the old teacher"
+    assert got["state"] == "ongoing" and got["subject"] == "An off day and a big plan"
+    assert client.get("/api/v1/letters/unread-count").json()["count"] == 1
+    clock.set(clock.now() + timedelta(days=1))
+    assert follow_through.queue_follow_ups(db, clock) == 0
+
+
+def test_follow_ups_can_be_turned_off_and_need_no_model(app, client, services, clock, ctx):
+    _, letter, _ = _first_letter_with_a_used_step(app, client, services, clock, ctx)
+    clock.set(clock.now() + timedelta(days=2))
+    off = client.patch("/api/v1/letters/settings", json={"follow_ups": False}).json()
+    assert off == {"follow_ups": False, "telegram": True}
+    assert follow_through.queue_follow_ups(app.state.db, clock) == 0
+    client.patch("/api/v1/letters/settings", json={"follow_ups": True})
+    agent_jobs.configure({})  # no model: a plain question, from the same signature
+    assert follow_through.queue_follow_ups(app.state.db, clock) == 1
+    run_jobs(services)
+    note = client.get(f"/api/v1/letters/{letter['id']}").json()["messages"][-1]
+    assert note["wording"] == "follow_up" and "How did it go?" in note["body"]
+    assert note["signature"] == "the old teacher"
+
+
+def test_the_telegram_ping_names_the_voice_never_the_words(app, client, services, clock, ctx):
+    live(app, clock, ctx, reply())
+    with app.state.db.write() as conn:
+        conn.execute(
+            "INSERT INTO telegram_links (owner_id, chat_id, linked_at) VALUES (?, 42, ?)",
+            (ctx.owner_id, clock.now().isoformat()),
+        )
+    letter = client.post("/api/v1/letters", json={"body": OFF_DAY, "request_id": "t"}).json()
+    run_jobs(services)
+    sent = []
+    send = lambda chat, words: sent.append((chat, words))  # noqa: E731
+    from assistant.telegram.service import linked_chat
+
+    assert follow_through.send_pings(app.state.db, clock, send, linked_chat) == 1
+    assert sent == [(42, "A letter from the old teacher is waiting in Inbox.")]
+    assert follow_through.send_pings(app.state.db, clock, send, linked_chat) == 0
+    # Turned off: no ping for the next reply.
+    client.patch("/api/v1/letters/settings", json={"telegram": False})
+    client.post(f"/api/v1/letters/{letter['id']}/replies", json={"body": "ok", "request_id": "t2"})
+    assert follow_through.send_pings(app.state.db, clock, send, linked_chat) == 0

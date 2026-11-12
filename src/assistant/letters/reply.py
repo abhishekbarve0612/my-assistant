@@ -6,7 +6,8 @@ A result is rejected (and the model gets one repair round, agent/structured.py) 
 - the correspondent id isn't one of the cast given, or a new one has no signature or style;
 - a proposal isn't one this release can show, or is missing what its kind needs;
 - the letter claims to be a real professional or to diagnose;
-- a "concern" reading comes with proposals.
+- a "concern" reading comes with proposals;
+- a follow-up changes correspondent, or the letter opens with stock filler.
 """
 
 from __future__ import annotations
@@ -83,6 +84,12 @@ SCHEMA = _object(
                     },
                     "minutes": {"type": "integer", "minimum": 0, "maximum": 240},
                     "due": {"type": "string", "enum": ["today", "tomorrow", "none"]},
+                    # study_session: the space ref from the pack ("space:1a2b3c4d") and mode.
+                    "space": _text(64),
+                    "mode": {"type": "string", "enum": ["ask", "drill", "none"]},
+                    # experiment: the cue (when) and the smaller version for a bad day.
+                    "cue": _text(300),
+                    "smaller": _text(300),
                 }
             ),
         },
@@ -99,6 +106,15 @@ _CLAIMS = re.compile(
     r"|(you have|you've got|you are suffering from|you suffer from) "
     r"(depression|anxiety disorder|adhd|ocd|bipolar|burnout syndrome)\b"
     r"|i diagnose)",
+    re.IGNORECASE,
+)
+
+
+# Stock openers that tell him nobody really read his letter (the writer project's rule:
+# no praise filler, no "Certainly!").
+_STOCK = re.compile(
+    r"^\W*(certainly|absolutely|of course|great question|what a (great|wonderful|lovely)"
+    r" (letter|question)|thank you for sharing|as an ai|as a language model)\b",
     re.IGNORECASE,
 )
 
@@ -131,8 +147,24 @@ def problems(data: dict, inputs: dict) -> list[str]:
             found.append(f"proposals[{i}] cleaner_version needs the rewritten text in body")
         if kind == "next_step" and proposal["due"] == "none":
             found.append(f"proposals[{i}] next_step needs due today or tomorrow")
+        if kind == "talk_it_through" and len(proposal["body"].strip()) < 20:
+            found.append(f"proposals[{i}] talk_it_through needs the brief in body")
+        if kind == "study_session":
+            if proposal["space"] not in inputs.get("spaces", []):
+                found.append(f"proposals[{i}] study_session needs a space ref from the pack")
+            if proposal["mode"] == "none":
+                found.append(f"proposals[{i}] study_session needs mode ask or drill")
+        if kind == "experiment" and not (
+            proposal["cue"].strip() and proposal["smaller"].strip() and proposal["body"].strip()
+        ):
+            found.append(f"proposals[{i}] experiment needs the action in body, a cue and smaller")
     if data["reading"]["risk"] == "concern" and data["proposals"]:
         found.append("a letter read as concern gets no proposals")
+    keep = inputs.get("keep_correspondent")
+    if keep and person["id"] != keep:
+        found.append(f"a follow-up is written by the same correspondent: use id {keep}")
+    if _STOCK.search(data["letter"]):
+        found.append("the letter opens with stock filler; open the way this voice would")
     claim = _CLAIMS.search(data["letter"].replace("’", "'"))
     if claim:
         found.append(f"the letter claims a professional role or diagnoses: “{claim.group(0)}”")

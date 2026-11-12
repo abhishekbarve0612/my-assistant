@@ -175,6 +175,7 @@ STATUS_BY_CODE = {
     "budget_not_configured": 429,
     "budget_blocked": 429,
     "session_ended": 409,
+    "goal_required": 409,
     "unpriced": 422,
     "calendar_not_configured": 422,
     "mail_not_configured": 422,
@@ -414,6 +415,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         workspaces=services.workspaces,
         coaching=services.coaching,
         study_sessions=services.study_sessions,
+        habits=services.habits,
     )
     # Today's session: warm-up, one topic in Learn mode, one practice item, a closing line.
     services.daily_sessions = DailySessions(db, clock, services.maps, services.debriefs)

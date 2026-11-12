@@ -54,6 +54,13 @@ class UseProposal(Body):
     items: list[int] | None = None
     # next_step: his edited title.
     title: str | None = Field(default=None, max_length=200)
+    # experiment: the personal goal it serves (needed when he has more than one).
+    goal_id: str | None = Field(default=None, max_length=128)
+
+
+class Settings(Body):
+    follow_ups: bool | None = None
+    telegram: bool | None = None
 
 
 class Signal(Body):
@@ -109,6 +116,22 @@ def correspondents(ctx: Owner, request: Request) -> dict:
     return {"items": letters(request).correspondents(ctx)}
 
 
+@router.get("/letters/settings")
+def get_settings(ctx: Owner, request: Request) -> dict:
+    return letters(request).settings_of(ctx)
+
+
+@router.patch("/letters/settings")
+def update_settings(body: Settings, ctx: Owner, request: Request) -> dict:
+    return letters(request).update_settings(ctx, follow_ups=body.follow_ups, telegram=body.telegram)
+
+
+@router.get("/letters/goals")
+def personal_goals(ctx: Owner, request: Request) -> dict:
+    """The personal goals an experiment P.S. can serve."""
+    return {"items": letters(request).personal_goals(ctx)}
+
+
 @router.get("/letters/{letter_id}")
 def get_letter(letter_id: str, ctx: Owner, request: Request) -> dict:
     return letters(request).get(ctx, letter_id)
@@ -156,7 +179,13 @@ def use_proposal(
     letter_id: str, proposal_id: str, body: UseProposal, ctx: Owner, request: Request
 ) -> dict:
     return letters(request).use_proposal(
-        ctx, letter_id, proposal_id, body.request_id, items=body.items, title=body.title
+        ctx,
+        letter_id,
+        proposal_id,
+        body.request_id,
+        items=body.items,
+        title=body.title,
+        goal_id=body.goal_id,
     )
 
 

@@ -43,7 +43,11 @@ LETTERS: list[tuple[str, str, str]] = [
         "Good day! Finally understood how @Transactional propagation works, explained it"
         " back to myself without notes. Also cooked dinner instead of ordering. Small wins.",
     ),
-    ("vent", "new", "Office was exhausting. Manager changed priorities three times. I'm just tired."),
+    (
+        "vent",
+        "new",
+        "Office was exhausting. Manager changed priorities three times. I'm just tired.",
+    ),
     ("only-wanted-to-vent", "reply", "I only wanted to vent, not a plan."),
     (
         "self-compliment",

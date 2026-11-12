@@ -16,6 +16,9 @@ Every record carries a short ref (`day:2026-11-09`, `action:3f2a91c0`) that the 
 cite for any pattern it names, and the result is checked against the refs given. When the
 records are thin the pack says so, so the letter doesn't guess.
 
+Each ref also keeps where it points (the full letter, task or habit id, or the day), so a
+reading's chips can link to the exact record (`reading.targets`).
+
 Raw chat text never goes in, only counts and the outcomes the app recorded.
 """
 
@@ -37,6 +40,14 @@ PACK_CHARS = 40_000
 THIN = 5
 
 
+class Refs(dict):
+    """Ref -> where it points ({"kind", "id"} or {"kind": "day", "date"}), or None."""
+
+    def add(self, ref: str, target: dict | None = None) -> None:
+        if target is not None or ref not in self:
+            self[ref] = target
+
+
 def build(
     conn: sqlite3.Connection,
     ctx: OwnerContext,
@@ -50,13 +61,14 @@ def build(
     """The pack as text, and the inputs the reply's checks need (refs, correspondent ids)."""
     tz = ZoneInfo(timezone)
     local_now = now.astimezone(tz)
-    refs: set[str] = set()
+    refs = Refs()
     exchange = _exchange(conn, ctx, letter_id)
     cast = _cast(conn, ctx)
     earlier = _earlier(conn, ctx, letter_id, now, tz, refs)
     activity, count = _activity(conn, ctx, now, tz, refs)
     commitments = _commitments(conn, ctx, letter_id, tz, refs)
     about = _about(profile or {}, name)
+    spaces = _spaces(conn, ctx)
 
     sections = [
         ("Now", _now_line(local_now)),
@@ -67,6 +79,7 @@ def build(
             f"What he did, last {ACTIVITY_DAYS} days (recorded activity)",
             activity or "Nothing recorded.",
         ),
+        ("Study spaces (for a study_session P.S.)", spaces["text"] or "None."),
         ("Earlier letters", earlier or "None. This is the first letter, or the rest are private."),
         ("This letter (the exchange so far, oldest first)", exchange),
     ]
@@ -81,7 +94,17 @@ def build(
             ),
         )
     text = _fit(sections)
-    inputs = {"refs": sorted(refs), "correspondents": cast["ids"], "thin": count < THIN}
+    for ref in refs:
+        if ref.startswith("day:") and refs[ref] is None:
+            refs[ref] = {"kind": "day", "date": ref[4:]}
+    inputs = {
+        "refs": sorted(refs),
+        "targets": {ref: target for ref, target in sorted(refs.items()) if target},
+        "correspondents": cast["ids"],
+        "spaces": spaces["refs"],
+        "space_ids": spaces["ids"],
+        "thin": count < THIN,
+    }
     return text, inputs
 
 
@@ -152,13 +175,28 @@ def _cast(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:
     return {"text": "\n".join(lines), "ids": ids}
 
 
+def _spaces(conn: sqlite3.Connection, ctx: OwnerContext) -> dict:
+    rows = conn.execute(
+        "SELECT id, title FROM workspaces WHERE owner_id = ? AND archived_at IS NULL"
+        " AND COALESCE(personal, 0) = 0 ORDER BY created_at",
+        (ctx.owner_id,),
+    ).fetchall()
+    lines, refs, ids = [], [], {}
+    for row in rows[:20]:
+        ref = f"space:{row['id'][:8]}"
+        refs.append(ref)
+        ids[ref] = row["id"]
+        lines.append(f"- {ref} “{_cut(row['title'], 80)}”")
+    return {"text": "\n".join(lines), "refs": refs, "ids": ids}
+
+
 def _earlier(
     conn: sqlite3.Connection,
     ctx: OwnerContext,
     letter_id: str,
     now: datetime,
     tz: ZoneInfo,
-    refs: set[str],
+    refs: Refs,
 ) -> str:
     since = (now - timedelta(days=EARLIER_DAYS)).isoformat()
     letters = conn.execute(
@@ -171,7 +209,7 @@ def _earlier(
     parts = []
     for i, letter in enumerate(letters):
         ref = f"letter:{letter['id'][:8]}"
-        refs.add(ref)
+        refs.add(ref, {"kind": "letter", "id": letter["id"]})
         day = _local_day(letter["created_at"], tz)
         note = conn.execute(
             "SELECT note FROM letter_messages WHERE letter_id = ? AND author = 'assistant'"
@@ -196,7 +234,7 @@ def _earlier(
 
 
 def _commitments(
-    conn: sqlite3.Connection, ctx: OwnerContext, letter_id: str, tz: ZoneInfo, refs: set[str]
+    conn: sqlite3.Connection, ctx: OwnerContext, letter_id: str, tz: ZoneInfo, refs: Refs
 ) -> str:
     rows = conn.execute(
         "SELECT p.letter_id, p.title, p.result_json, p.decided_at FROM letter_proposals p"
@@ -218,7 +256,7 @@ def _commitments(
             if action is None:
                 continue
             ref = f"action:{action['id'][:8]}"
-            refs.add(ref)
+            refs.add(ref, {"kind": "action", "id": action["id"]})
             due = f", due {_local_day(action['due_at'], tz)}" if action["due_at"] else ""
             lines.append(
                 f"- {ref} “{action['title']}” accepted {_local_day(row['decided_at'], tz)}"
@@ -228,7 +266,7 @@ def _commitments(
 
 
 def _activity(
-    conn: sqlite3.Connection, ctx: OwnerContext, now: datetime, tz: ZoneInfo, refs: set[str]
+    conn: sqlite3.Connection, ctx: OwnerContext, now: datetime, tz: ZoneInfo, refs: Refs
 ) -> tuple[str, int]:
     since_dt = now - timedelta(days=ACTIVITY_DAYS)
     since = since_dt.isoformat()
@@ -275,7 +313,7 @@ def _activity(
         (ctx.owner_id, since),
     ):
         ref = f"intention:{row['thread_id'][:8]}"
-        refs.add(ref)
+        refs.add(ref, {"kind": "thread", "id": row["thread_id"]})
         add(
             _local_day(row["created_at"], tz),
             f"{ref} said the session was for “{_cut(row['text'], 160)}”: {row['status']}",
@@ -303,7 +341,7 @@ def _activity(
         noticed = [n.get("text", "") for n in json.loads(row["noticed_json"] or "[]")]
         if noticed:
             ref = f"debrief:{row['local_date']}"
-            refs.add(ref)
+            refs.add(ref, {"kind": "debrief", "date": row["local_date"]})
             add(row["local_date"], f"{ref} learning debrief noticed: " + " | ".join(noticed[:3]))
 
     for row in conn.execute(
@@ -313,7 +351,7 @@ def _activity(
         (ctx.owner_id, since),
     ):
         ref = f"action:{row['id'][:8]}"
-        refs.add(ref)
+        refs.add(ref, {"kind": "action", "id": row["id"]})
         due = f", due {_local_day(row['due_at'], tz)}" if row["due_at"] else ""
         add(
             _local_day(row["updated_at"], tz),
@@ -328,7 +366,7 @@ def _activity(
         (ctx.owner_id, since),
     ):
         ref = f"habit:{row['id'][:8]}"
-        refs.add(ref)
+        refs.add(ref, {"kind": "habit", "id": row["id"]})
         note = f" (“{_cut(row['note'], 120)}”)" if row["note"] else ""
         add(row["local_date"], f"{ref} habit “{row['title']}”: {row['outcome']}{note}")
     for row in conn.execute(
@@ -337,7 +375,7 @@ def _activity(
         (ctx.owner_id,),
     ):
         ref = f"habit:{row['id'][:8]}"
-        refs.add(ref)
+        refs.add(ref, {"kind": "habit", "id": row["id"]})
         since_day = (row["active_since"] or "")[:10] or _local_day(now.isoformat(), tz)
         add(since_day, f"{ref} habit experiment “{row['title']}” active")
 

@@ -94,4 +94,18 @@ MIGRATIONS = [
         )
         """,
     ),
+    (
+        1451,
+        """
+        ALTER TABLE letter_proposals ADD COLUMN detail_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE letter_proposals ADD COLUMN followed_up_at TEXT;
+        ALTER TABLE letter_messages ADD COLUMN pinged_at TEXT;
+        CREATE TABLE letter_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            follow_ups INTEGER NOT NULL DEFAULT 1 CHECK (follow_ups IN (0, 1)),
+            telegram INTEGER NOT NULL DEFAULT 1 CHECK (telegram IN (0, 1)),
+            updated_at TEXT NOT NULL
+        )
+        """,
+    ),
 ]

@@ -15,6 +15,8 @@ import { TodayView } from "../today/TodayView";
 import { WorkspaceView, WorkspacesIndex } from "./WorkspaceView";
 import { ConversationLayout } from "./ConversationLayout";
 import { useStoredDraft } from "../../drafts";
+import { WriteView } from "../letters/WriteView";
+import { LetterView } from "../letters/LetterView";
 import { useAppViewport } from "./useAppViewport";
 
 export interface ShellData {
@@ -41,7 +43,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [focusWorkspace, setFocusWorkspace] = useState<string | null>(null);
   const collapsed = useStoredDraft("navigation-collapsed", false, (value): value is boolean => typeof value === "boolean");
-  const focusTarget = route.area === "workspace" && route.view === "conversation" ? route.workspaceId : null;
+  const focusTarget = route.area === "write" ? "scratchpad" : route.area === "workspace" && route.view === "conversation" ? route.workspaceId : null;
   const focused = focusTarget !== null && focusWorkspace === focusTarget;
   useEffect(() => { if (focusWorkspace !== focusTarget) setFocusWorkspace(null); }, [focusTarget, focusWorkspace]);
   useEffect(() => { reportReadingFocus(focused); }, [focused]);
@@ -157,6 +159,8 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "notes": return <DeferredPanel name="notes" load={loadNotes}>{(module) => <module.NotesView data={data} />}</DeferredPanel>;
     case "me": return <DeferredPanel name="Me" load={loadMe}>{(module) => <module.MeView data={data} />}</DeferredPanel>;
     case "onboarding": return <DeferredPanel name="About me" load={loadMe}>{(module) => <module.AboutMeRoute />}</DeferredPanel>;
+    case "write": return <WriteView />;
+    case "letter": return <LetterView key={route.letterId} id={route.letterId} />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
     case "interview": return <DeferredPanel name="interview" load={loadInterview}>{(module) => <module.InterviewView route={route} data={data} />}</DeferredPanel>;
     case "dsa": return <DeferredPanel name="DSA practice" load={loadDsa}>{(module) => <module.DsaView data={data} threadId={route.threadId} />}</DeferredPanel>;
@@ -166,6 +170,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
 }
 
 const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[] = [
+  { to: "/write", label: "Write", icon: "pen", area: ["write"] },
   { to: "/today", label: "Today", icon: "today", area: ["today"] },
   { to: "/chat", label: "Talk", icon: "thread", area: ["chat"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
@@ -181,7 +186,7 @@ const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[
 function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Route; workspaces: Workspace[] | null; inboxCount: number; onNavigate: () => void }) {
   const groupId = useId();
   const groups = [
-    { key: "day", title: "Your day", destinations: ["/today", "/chat", "/inbox", "/me"] },
+    { key: "day", title: "Your day", destinations: ["/today", "/write", "/chat", "/inbox", "/me"] },
     { key: "learning", title: "Learning", destinations: ["/notes", "/library", "/learn"] },
     { key: "practice", title: "Practice", destinations: ["/interview", "/dsa", "/projects"] },
   ];
@@ -232,5 +237,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { write: "Write", letter: "Letter", chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

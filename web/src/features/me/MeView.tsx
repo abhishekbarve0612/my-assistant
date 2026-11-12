@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ApiError, addPractice, createGoal, listGoals, listPractices, reportWellbeing, setPracticePaused, transitionGoal } from "../../api/client";
 import type { Goal, Practice, WellbeingSignal, Workspace } from "../../api/contracts";
-import { navigate } from "../../router";
+import { Link, navigate } from "../../router";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 import { AboutMe, useProfile } from "./AboutMe";
 import { Onboarding } from "./Onboarding";
-import { ReflectionView } from "./ReflectionView";
 import { ReminderSettingsSection, RoutineSettings } from "./RoutineSettings";
 import { WeeklyCheckIn } from "./WeeklyCheckIn";
 import { LookBacks } from "./LookBacks";
@@ -26,7 +25,7 @@ export function MeView({ data }: { data: ShellData }) {
     <header className="page-header"><h1>Me</h1><p>What the assistant knows about you, and the personal side of your days. It only changes when you change it or accept a proposal.</p></header>
     <nav className="section-nav" aria-label="Personal page sections">
       <a href="#about-heading">About me</a><a href="#personal-goals">Goals</a>
-      <a href="#personal-reflections">Reflections</a><a href="#personal-routine">Routine settings</a>
+      <a href="#personal-reflections">Write</a><a href="#personal-routine">Routine settings</a>
     </nav>
     <AboutMe />
     <MemoryProposals personal />
@@ -36,7 +35,7 @@ export function MeView({ data }: { data: ShellData }) {
     <Wellbeing />
     <WeeklyCheckIn onGoalsChanged={() => setGoalsVersion((v) => v + 1)} />
     <LookBacks />
-    <div id="personal-reflections" className="anchor-section" tabIndex={-1} role="group" aria-label="Reflections"><ReflectionView /></div>
+    <div id="personal-reflections" className="anchor-section" tabIndex={-1} role="group" aria-label="Reflections"><h2>Write a letter</h2><p>Whoever fits will write back.</p><Link className="button button-outline" to="/write">Open Write</Link></div>
     <div id="personal-routine" className="me-routine-group anchor-section" tabIndex={-1} role="group" aria-label="Routine settings">
     <p className="me-group-title">Routine settings</p>
     <RoutineSettings />

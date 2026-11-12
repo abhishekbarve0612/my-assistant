@@ -325,3 +325,23 @@ Mark read updates the count after server confirmation and notifies other open vi
 list failures leave ordinary profile/action/memory counts usable; private excerpts still
 belong only to scoped result views. Visibility changes refresh summaries without dispatching
 model work. Desktop and narrow checks use disposable data.
+
+## Letters UI — 12 November 2026
+
+Write is a first-class personal destination adjacent to Today. It uses the existing
+reading font and theme tokens, a date, a plain textarea and explicit Send. Enter inserts
+a newline; Command/Ctrl-Enter sends. Wispr is ordinary OS text input. Write Focus uses
+the same trusted native reading-Focus bridge as conversation Focus, without remounting
+the composer. No speech or delayed-send controls are introduced.
+
+Inbox owns a Letters band above its existing suggestions/reviews. Letter replies retain
+paragraphs on a quiet paper surface, with collapsible originals/readings and optional
+P.S. proposals. Wrap/reopen, private-letter choice, subject editing and explicit deletion
+remain separate from accepting tasks. Demo replies label their limitations. Existing
+ReflectionView logic remains tested in isolation; Me links to Write instead of exposing
+that older writing form. The prototype was approved before implementation.
+
+Implementation uses only existing tokens and controls. Real-model qualitative acceptance
+is deferred at the owner's instruction to keep checks free. Browser demo interaction and
+native-bridge component tests do not establish actual native packaged Write Focus or
+Wispr integration; those remain explicit acceptance checks.

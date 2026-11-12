@@ -47,14 +47,11 @@ describe("Me", () => {
     await waitFor(() => expect(fake.learning.practices[0].state).toBe("paused"));
   });
 
-  it("keeps a reflection and shows the care response when it is needed", async () => {
-    const user = userEvent.setup();
+  it("offers Write as the personal writing destination", async () => {
     renderApp("/", {}, seed);
-    const reflections = await screen.findByRole("region", { name: "Reflections" });
-    await user.type(within(reflections).getByLabelText("What's on your mind?"), "Everything feels hopeless lately.");
-    await user.click(within(reflections).getByRole("button", { name: "Keep this" }));
-    expect(await within(reflections).findByText(/Everything feels hopeless lately/)).toBeTruthy();
-    expect(within(reflections).getByRole("note").textContent).toMatch(/someone you trust/i);
+    const link = await screen.findByRole("link", { name: "Open Write" });
+    expect(link.getAttribute("href")).toBe("/write");
+    expect(screen.queryByLabelText("What's on your mind?")).toBeNull();
   });
 
   it("opens this week's check-in and accepts a proposed change", async () => {

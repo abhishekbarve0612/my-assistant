@@ -1,3 +1,5 @@
+import { LettersInbox } from "../letters/LettersInbox";
+import { letterUnread, LETTERS_CHANGED } from "../../api/letters";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, acceptProposal, dismissProposal, getProfile, listSuggestedActions, listWorkspaces, transitionAction } from "../../api/client";
 import type { Action, Directness, InboxItem, Language, ProfileField, ProfileProposal } from "../../api/contracts";
@@ -50,6 +52,8 @@ async function loadInbox(): Promise<Loaded> {
 
 /** The number of items waiting, for the navigation badge. */
 export function useInboxCount() {
+  const [letterCount, setLetterCount] = useState(0);
+  useEffect(() => { let active = true; const update = () => { letterUnread().then(r => { if(active) setLetterCount(r.count); }).catch(() => {}); }; update(); const timer=setInterval(update,15000); window.addEventListener(LETTERS_CHANGED,update); return()=>{active=false;clearInterval(timer);window.removeEventListener(LETTERS_CHANGED,update)}; }, []);
   const [count, setCount] = useState(0);
   const generation = useRef(0);
   const refresh = useCallback(() => {
@@ -63,7 +67,7 @@ export function useInboxCount() {
     refresh(); window.addEventListener(RECORDS_CHANGED, refresh); document.addEventListener("visibilitychange", visible);
     return () => { generation.current++; window.removeEventListener(RECORDS_CHANGED, refresh); document.removeEventListener("visibilitychange", visible); };
   }, [refresh]);
-  return { count, refresh };
+  return { count: count + letterCount, refresh };
 }
 
 /**
@@ -73,6 +77,7 @@ export function useInboxCount() {
 export function InboxView({ onChange }: { onChange: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [letterItems,setLetterItems]=useState(0);
   const [auditCount,setAuditCount]=useState<number|null>(null);
 
   const generation = useRef(0);
@@ -100,9 +105,10 @@ export function InboxView({ onChange }: { onChange: () => void }) {
 
   return <section className="page">
     <header className="page-header"><h1>Inbox</h1><p>Things the assistant noticed or suggested. Nothing here is acted on until you accept it.</p></header>
+    <LettersInbox onCountChange={setLetterItems} />
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!loaded && !error && <Loading />}
-    {!error && loaded?.items.length === 0 && auditCount===0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
+    {!error && loaded?.items.length === 0 && auditCount===0 && letterItems===0 && <EmptyState title="Nothing waiting">New suggestions from the assistant land here for you to accept, correct, or let go.</EmptyState>}
     {!!loaded?.items.length && <ul className="inbox-list">
       {loaded.items.map((item) => <li key={item.id}>
         {item.kind === "profile_proposal"

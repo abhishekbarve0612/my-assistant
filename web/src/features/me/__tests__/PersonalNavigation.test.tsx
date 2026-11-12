@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("moves keyboard focus with personal section shortcuts", async () => {
   renderApp("/me");
   const nav = await screen.findByRole("navigation", { name: "Personal page sections" });
-  for (const [label, id] of [["Goals", "personal-goals"], ["Reflections", "personal-reflections"], ["Routine settings", "personal-routine"], ["About me", "about-heading"]]) {
+  for (const [label, id] of [["Goals", "personal-goals"], ["Write", "personal-reflections"], ["Routine settings", "personal-routine"], ["About me", "about-heading"]]) {
     await userEvent.click(within(nav).getByRole("link", { name: label }));
     await waitFor(() => expect(document.activeElement?.id).toBe(id));
   }

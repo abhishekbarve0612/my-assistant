@@ -139,3 +139,8 @@ it("opens settings on demand and keeps settings drafts and the composer mounted"
   expect(screen.getByLabelText("Message")).toBe(box);
   expect((box as HTMLTextAreaElement).value).toBe("A thought in progress");
 });
+
+it('reports Write Focus to the native shell and keeps the scratchpad mounted', async()=>{
+ const postMessage=vi.fn();Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{readingFocus:{postMessage}}}});
+ try{renderApp('/write');const box=await screen.findByLabelText('Your letter');const user=userEvent.setup();await user.type(box,'Words to keep');await user.click(screen.getByRole('button',{name:'Focus'}));expect(postMessage).toHaveBeenLastCalledWith({focused:true});expect(screen.getByLabelText('Your letter')).toBe(box);expect(screen.queryByRole('navigation',{name:'Primary'})).toBeNull();await user.click(screen.getByRole('button',{name:'Exit Focus'}));expect(postMessage).toHaveBeenLastCalledWith({focused:false});expect((box as HTMLTextAreaElement).value).toBe('Words to keep');}finally{delete(window as Window&{webkit?:unknown}).webkit;}
+});

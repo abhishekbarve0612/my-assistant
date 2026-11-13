@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -160,6 +161,8 @@ from assistant.workspaces import routes as workspace_routes
 from assistant.workspaces.service import SettingsService, WorkspaceService
 
 # Status codes for DomainError codes (spec §6). Anything unlisted is a 400.
+logger = logging.getLogger(__name__)
+
 STATUS_BY_CODE = {
     "unauthenticated": 401,
     "forbidden": 403,
@@ -197,6 +200,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     db = Database(settings.data_dir / "assistant.sqlite3")
     migrate(db)
 
+    for part in settings.cloud_switched_off:
+        logger.info("cloud host: switched off %s", part)
     identity = IdentityService(db, clock, settings)
     if settings.is_loopback:
         identity.ensure_local_owner()
@@ -210,6 +215,12 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
             "Set ASSISTANT_OWNER_PASSPHRASE or initialise with `python -m assistant init`."
         )
     if not settings.is_loopback and not identity.is_initialised():
+        if settings.cloud:
+            raise RuntimeError(
+                "No owner passphrase is set. In the Render dashboard, open the service's "
+                "Environment tab and add ASSISTANT_OWNER_PASSPHRASE (12+ characters), then "
+                "redeploy. You sign in to the app with it."
+            )
         raise RuntimeError(
             f"Binding to {settings.bind_host} needs an owner passphrase. "
             "Set ASSISTANT_OWNER_PASSPHRASE or initialise with `python -m assistant init`."

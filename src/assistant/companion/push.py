@@ -298,8 +298,8 @@ def build_push(db: Database, clock: Clock, settings: Settings, sender=None) -> P
 def push_contact(settings: Settings) -> str:
     if settings.push_contact:
         return settings.push_contact
-    if settings.phone_host:
-        return f"https://{settings.phone_host}"
+    if settings.public_host:
+        return f"https://{settings.public_host}"
     return "mailto:assistant@localhost"
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, PrivateAttr, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -29,6 +29,17 @@ class Settings(BaseSettings):
         if self.companion_visual_enabled and not self.companion_learning_enabled:
             raise ValueError("Visual companion features require learning companion features.")
         return self
+
+    # Running on a cloud host (Render sets RENDER=true) rather than the owner's Mac. Parts that
+    # only exist on the Mac (Tailscale phone access, the local speech server, local search
+    # and reranker servers, Ollama embeddings, iCloud backups) are switched off there, and
+    # the public host name is used for sign-in callbacks and push.
+    cloud: bool = Field(
+        default_factory=lambda: bool(os.getenv("RENDER")),
+        validation_alias=AliasChoices("ASSISTANT_CLOUD"),
+    )
+    # Set on a cloud host: what was switched off at start, for the log.
+    _cloud_switched_off: list[str] = PrivateAttr(default_factory=list)
 
     # The owner's IANA timezone: daily plans, reminders, and daily budgets use its dates.
     timezone: str = "Asia/Kolkata"
@@ -238,6 +249,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _phone_host_is_allowed(self) -> "Settings":
+        if self.cloud:
+            self._switch_off_local_only()
         if self.phone_host and self.phone_host not in self.allowed_hosts:
             self.allowed_hosts = [*self.allowed_hosts, self.phone_host]
         render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
@@ -245,6 +258,69 @@ class Settings(BaseSettings):
             self.allowed_hosts = [*self.allowed_hosts, render_host]
         return self
 
+    def _switch_off_local_only(self) -> None:
+        """On a cloud host, drop settings that point at the owner's Mac instead of failing
+        on them later. Each one dropped is named in cloud_switched_off."""
+        off = []
+        # Render routes traffic to $PORT on a public interface; a value copied from the
+        # Mac's .env (127.0.0.1, port 8000) would leave the service unreachable.
+        if os.getenv("PORT", "").isdigit():
+            self.port = int(os.environ["PORT"])
+        if self.is_loopback:
+            self.bind_host = "0.0.0.0"
+        if self.phone_host:
+            off.append(f"phone access through {self.phone_host} (Tailscale is on the Mac)")
+            self.phone_host = None
+        if self.speech != "off" and _is_local_url(self.speech_url):
+            off.append("local speech server (read-aloud uses the browser's voice)")
+            self.speech = "off"
+        if self.embeddings_model != "off" and _is_local_url(self.ollama_url):
+            off.append("search by meaning (Ollama embeddings); keyword search stays")
+            self.embeddings_model = "off"
+        if self.searxng_url and _is_local_url(self.searxng_url):
+            off.append("SearXNG search (use Tavily or Brave keys)")
+            self.searxng_url = None
+        if self.reranker_url and _is_local_url(self.reranker_url):
+            off.append("local reranker")
+            self.reranker_url = None
+        if self.backup_dir and self.backup_dir != "off":
+            folder = self.backup_dir
+            if folder.startswith(("~", "/Users/")) or "Mobile Documents" in folder:
+                off.append(f"backups to {folder} (backups go to <data dir>/backups)")
+                self.backup_dir = None
+        host = self.public_host
+        if host:
+            for name, path in (
+                ("google_redirect_uri", "calendar"),
+                ("google_mail_redirect_uri", "mail"),
+            ):
+                if _is_local_url(getattr(self, name)):
+                    setattr(self, name, f"https://{host}/api/v1/{path}/callback")
+        self._cloud_switched_off = off
+
+    @property
+    def cloud_switched_off(self) -> list[str]:
+        return list(self._cloud_switched_off)
+
+    @property
+    def public_host(self) -> str | None:
+        """The host name the app is reached on from outside: the Tailscale name on the Mac,
+        the Render address on Render."""
+        return self.phone_host or os.getenv("RENDER_EXTERNAL_HOSTNAME") or None
+
     @property
     def is_loopback(self) -> bool:
         return self.bind_host in {"127.0.0.1", "::1", "localhost"}
+
+
+def _is_local_url(value: str | None) -> bool:
+    """An address on this machine, which on a cloud host is not the owner's Mac."""
+    if not value:
+        return False
+    from urllib.parse import urlsplit
+
+    try:
+        host = urlsplit(value).hostname or ""
+    except ValueError:
+        return False
+    return host in {"127.0.0.1", "localhost", "::1", "0.0.0.0"} or host.endswith(".ts.net")

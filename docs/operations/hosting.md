@@ -32,3 +32,8 @@ Everything the app keeps is under `ASSISTANT_DATA_DIR`: the SQLite database, sto
 (`blobs/`), exports and backups. Time Machine covers it if it is in your home folder, but a
 Time Machine copy taken while the app runs can catch the database mid-write; prefer
 `python -m assistant backup` for a copy you intend to restore.
+
+## Render
+
+The web version can also run on Render, with API models instead of local ones. See
+[Running the web version on Render](render.md).

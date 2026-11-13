@@ -1,19 +1,52 @@
+# Render Blueprint for the web version of the assistant (see docs/operations/render.md).
+# One web service runs the API, the built web app and the background worker together.
 services:
   - type: web
     name: my-assistant
     runtime: python
-    plan: free
+    plan: starter
     buildCommand: uv sync --frozen && uv cache prune --ci && npm --prefix web ci && npm --prefix web run build
-    startCommand: uv run python -m assistant run
+    startCommand: uv run --frozen python -m assistant run
+    healthCheckPath: /api/v1/health
+    # The database, stored files and backups live on this disk and survive deploys.
+    # Keep one instance: SQLite and the worker expect a single process.
+    disk:
+      name: assistant-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
+      - key: ASSISTANT_DATA_DIR
+        value: /var/data
       - key: ASSISTANT_BIND_HOST
         value: 0.0.0.0
-      - key: ASSISTANT_PROVIDER_MODE
-        value: demo
+      # The Render address (RENDER_EXTERNAL_HOSTNAME) is added automatically; list a
+      # custom domain here if you add one. Never "*": it turns off the cross-site check.
       - key: ASSISTANT_ALLOWED_HOSTS
-        value: "*"
+        value: 127.0.0.1,localhost
+      # You sign in with this. Render generates one; see it under Environment.
       - key: ASSISTANT_OWNER_PASSPHRASE
         generateValue: true
-
+      # Set these in the dashboard (Render asks for them when the Blueprint is created).
+      # "live" uses the API models below; leave unset for demo mode.
+      - key: ASSISTANT_PROVIDER_MODE
+        sync: false
+      - key: ASSISTANT_PRIMARY_MODEL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: ASSISTANT_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ASSISTANT_TIMEZONE
+        value: Asia/Kolkata

@@ -105,3 +105,11 @@ New controls remain hidden by default. The separate opt-in settings are `ASSISTA
 ## Source reuse
 
 The Chatty foundation was copied by `scripts/import-foundation.py` from an explicit allowlist. `docs/architecture/source-manifest.json` lists every copied file and its hash. Learning Assistant and Web Notes served as behavioural references. Web Notes folders are read, never written. The source applications and their personal data stay separate.
+
+## Study Notebook
+
+Learning → **Notebook** (`/notebooks`) is the typing-first study surface: rich notes,
+code, highlights, margin notes, sources and recoverable drafts. Its assistant actions
+propose changes for review. Clean/Handwritten presentation and HTML/print export preserve
+your words. Existing **Notes** still generates study articles and **Write** composes
+Letters. See [delivery evidence](docs/release/2026-11-14-study-notebook.md) for checks and limits.

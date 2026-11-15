@@ -82,7 +82,7 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
         </div>}
         <Button aria-pressed={compactReading} onClick={() => setCompactReading(value => !value)}>Compact reading</Button>
         <a className="button button-ghost" href={noteDownloadUrl(note.id, revision)} download><Icon name="download" size={18} />Download</a>
-        {note.kind === "my_note" && onEdit && isCurrent && !note.trashed && <Button type="button" variant="outline" onClick={() => onEdit(note)}><Icon name="pen" size={18} />Edit</Button>}
+        {note.kind === "my_note" && onEdit && isCurrent && !note.trashed && <Button type="button" variant="outline" onClick={() => note.representation === "notebook" ? navigate(`/notebooks/pages/${note.id}?workspace=${encodeURIComponent(note.workspace_id)}`) : onEdit(note)}><Icon name="pen" size={18} />Edit</Button>}
         {isCurrent && !note.trashed && <MakeRecall key={note.current_revision} workspaceId={note.workspace_id} kind="note" id={note.id} name={note.title} />}
         {note.kind === "study_guide" && onWriteBeside && !note.trashed && <Button type="button" variant="outline" onClick={() => onWriteBeside({ ...note, revision })}><Icon name="pen" size={18} />Write my note on this</Button>}
       </div>
@@ -91,7 +91,7 @@ export function NoteReader({ noteId, version, onEdit, onWriteBeside, compact = f
     {!note.trashed && <NoteLearningPanel key={`${note.id}:${revision}`} noteId={note.id} revisionId={revision} />}
     <StoredDocument key={`${note.id}:${revision}`} note={note} revision={revision} compactReading={compactReading} />
     {isCurrent && !note.trashed && <NoteLinksPanel noteId={note.id} workspaceId={note.workspace_id} version={version} />}
-    {note.kind === "my_note" && isCurrent && !note.trashed && <ReviewPanel key={note.id} note={note} onAccepted={() => void load()} />}
+    {note.kind === "my_note" && note.representation !== "notebook" && isCurrent && !note.trashed && <ReviewPanel key={note.id} note={note} onAccepted={() => void load()} />}
   </article>);
 }
 

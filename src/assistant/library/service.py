@@ -95,6 +95,8 @@ class _Content:
     digest: str
     size: int
     chunks: list[Chunk]
+    notebook: dict | None = None
+    notebook_digest: str | None = None
 
 
 def _search_chunks(fmt: str, data: bytes) -> list[Chunk]:
@@ -200,7 +202,17 @@ class LibraryService:
             "updated_at": node["updated_at"],
             "revisions": [dict(r) for r in revisions],
             "against": json.loads(node["against_json"]),
+            "representation": "notebook" if self._is_notebook(node["id"]) else "legacy",
         }
+
+    def _is_notebook(self, note_id: str) -> bool:
+        with self.db.read() as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM notebook_pages WHERE note_id = ?", (note_id,)
+                ).fetchone()
+                is not None
+            )
 
     def note_document(self, ctx: OwnerContext, note_id: str, revision: str) -> dict:
         """One stored revision's original text and format, for the reader and download."""
@@ -260,7 +272,32 @@ class LibraryService:
         *,
         actor: Actor = "owner",
     ) -> LibraryResult:
-        staged = self.prepare(operation)
+        raw = operation if isinstance(operation, dict) else operation.model_dump()
+        if raw.get("type") == "rename":
+            note_id = raw["node_id"]
+            with self.db.read() as conn:
+                row = conn.execute(
+                    "SELECT d.* FROM notebook_documents d JOIN library_nodes n "
+                    "ON n.current_revision_id=d.note_revision "
+                    "WHERE n.id=? AND n.owner_id=? AND n.workspace_id=?",
+                    (note_id, ctx.owner_id, workspace_id),
+                ).fetchone()
+            if row:
+                document = json.loads(self.blobs.read(row["blob_digest"]))
+                document["title"] = _clean_title(raw["title"])
+                staged = self.prepare_notebook(
+                    {
+                        "type": "edit_note",
+                        "note_id": note_id,
+                        "expected_note_revision": row["note_revision"],
+                        "title": document["title"],
+                    },
+                    document,
+                )
+            else:
+                staged = self.prepare(operation)
+        else:
+            staged = self.prepare(operation)
         with self.db.write() as conn:
             return self.apply_in(
                 conn, ctx, workspace_id, staged, request_id, expected_revision, actor=actor
@@ -284,6 +321,22 @@ class LibraryService:
             data = text.encode()
             content = _Content(fmt, self.blobs.put(data), len(data), _search_chunks(fmt, data))
         return StagedOperation(operation, content)
+
+    def prepare_notebook(self, operation: Operation | dict, document: dict) -> StagedOperation:
+        from dataclasses import replace
+
+        from assistant.notebooks.document import canonical_bytes, validate_document
+        from assistant.notebooks.render import render_document
+
+        doc = validate_document(document)
+        op = dict(operation) if isinstance(operation, dict) else operation.model_dump()
+        op.pop("markdown", None)
+        op["html"] = render_document(doc)
+        staged = self.prepare(op)
+        content = replace(
+            staged.content, notebook=doc, notebook_digest=self.blobs.put(canonical_bytes(doc))
+        )
+        return StagedOperation(staged.operation, content)
 
     def apply_in(
         self,
@@ -379,7 +432,9 @@ class _Change:
         title = _clean_title(op.title)
         parent_id = self.parent(op.parent_id)
         self.no_collision(parent_id, title)
-        node_id = uuid.uuid4().hex
+        node_id = (op.note_id if isinstance(op, CreateNote) else None) or uuid.uuid4().hex
+        if self.conn.execute("SELECT 1 FROM library_nodes WHERE id = ?", (node_id,)).fetchone():
+            raise DomainError("conflict", "That page identity is already in use.")
         # The material a note was written beside, kept at the revisions he saw then.
         against = refs.clean(op.against) if isinstance(op, CreateNote) else []
         self.conn.execute(
@@ -408,6 +463,13 @@ class _Change:
 
     def edit(self, op: EditNote, content: _Content | None) -> dict:
         node = self.node(op.note_id)
+        if (
+            content.notebook is None
+            and self.conn.execute(
+                "SELECT 1 FROM notebook_pages WHERE note_id = ?", (op.note_id,)
+            ).fetchone()
+        ):
+            raise DomainError("conflict", "Open this page in Notebook to edit it safely.")
         if node["kind"] == "folder":
             raise DomainError("invalid", "Choose a note to edit.")
         if node["kind"] == "my_note" and self.actor != "owner":
@@ -451,6 +513,22 @@ class _Change:
     def move(self, op: Move) -> dict:
         node = self.active_node(op.node_id)
         parent_id = self.parent(op.parent_id)
+        moved_roots = self.conn.execute(
+            "WITH RECURSIVE down(id) AS (SELECT id FROM library_nodes WHERE id=? "
+            "UNION ALL SELECT n.id FROM library_nodes n JOIN down ON n.parent_id=down.id) "
+            "SELECT root_id FROM notebooks WHERE root_id IN (SELECT id FROM down)",
+            (op.node_id,),
+        ).fetchall()
+        if moved_roots and parent_id:
+            ancestor_ids = {r["id"] for r in _ancestry(self.conn, parent_id)}
+            roots = {
+                r[0]
+                for r in self.conn.execute(
+                    "SELECT root_id FROM notebooks WHERE workspace_id=?", (self.workspace_id,)
+                )
+            }
+            if ancestor_ids & roots:
+                raise DomainError("conflict", "Notebook roots cannot be nested inside one another.")
         if parent_id is not None and node["id"] in {
             r["id"] for r in _ancestry(self.conn, parent_id)
         }:
@@ -622,6 +700,28 @@ class _Change:
             "UPDATE library_nodes SET current_revision_id = ?, updated_at = ? WHERE id = ?",
             (revision_id, self.now, note_id),
         )
+        if content.notebook is not None:
+            from assistant.notebooks.document import document_hash
+
+            self.conn.execute(
+                "INSERT OR IGNORE INTO notebook_pages "
+                "(note_id,owner_id,workspace_id,created_at) VALUES (?,?,?,?)",
+                (note_id, self.ctx.owner_id, self.workspace_id, self.now),
+            )
+            self.conn.execute(
+                "INSERT INTO notebook_documents (note_revision,note_id,owner_id,workspace_id,"
+                "schema_version,blob_digest,document_hash,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    revision_id,
+                    note_id,
+                    self.ctx.owner_id,
+                    self.workspace_id,
+                    1,
+                    content.notebook_digest,
+                    document_hash(content.notebook),
+                    self.now,
+                ),
+            )
         return revision_id
 
     def result(

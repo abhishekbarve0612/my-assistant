@@ -30,6 +30,7 @@ REQUIRED = {
     "bookmark",
     "study_guide",
     "note_review",
+    "notebook_assist",
     "onboarding",
     "suggestion",
     "question_extract",

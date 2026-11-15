@@ -1,0 +1,1 @@
+{"annotations":[],"content":{"content":[{"attrs":{"block_id":"00000000000000000000000000000001"},"content":[{"text":"if ready:\n    print('😀')\n","type":"text"}],"type":"codeBlock"}],"type":"doc"},"origins":[],"schema_version":1,"sources":[],"title":"Unicode"}

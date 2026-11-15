@@ -432,6 +432,7 @@ export interface NoteRevisionInfo {
 }
 
 export interface Note {
+  representation?: "notebook" | "legacy";
   /** Optional review references supplied by newer library responses. */
   against?: MaterialRef[];
   id: string;

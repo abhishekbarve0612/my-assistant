@@ -338,6 +338,12 @@ class ReviewService:
         """Queue a review of the note's current revision. Returns the job; its ID is the
         review's ID once the job succeeds."""
         note = self.library.get_note(ctx, note_id)
+        if note.get("representation") == "notebook":
+            raise DomainError(
+                "conflict",
+                "Use Notebook assistance for this page; "
+                "legacy assessment cannot edit its rich document.",
+            )
         against = refs.clean(note.get("against", []) if against is None else against)
         if note["kind"] != "my_note":
             raise DomainError("invalid", "Only your own notes get a review.")
@@ -459,7 +465,12 @@ class ReviewService:
             raise DomainError("conflict", "You already accepted this review's polished version.")
         if row["polished"] is None:
             raise DomainError("invalid", "This review has no polished version to accept.")
-        current = self.library.get_note(ctx, row["note_id"])["revision"]
+        current_note = self.library.get_note(ctx, row["note_id"])
+        if current_note.get("representation") == "notebook":
+            raise DomainError(
+                "conflict", "This polished version cannot replace a Notebook document."
+            )
+        current = current_note["revision"]
         if expected_note_revision != row["note_revision"] or current != row["note_revision"]:
             raise DomainError(
                 "stale_revision",

@@ -345,3 +345,17 @@ Implementation uses only existing tokens and controls. Real-model qualitative ac
 is deferred at the owner's instruction to keep checks free. Browser demo interaction and
 native-bridge component tests do not establish actual native packaged Write Focus or
 Wispr integration; those remain explicit acceptance checks.
+
+
+## Study Notebook — 14 November 2026
+
+Notebook extends the existing Learning navigation and theme system. A generous editable
+page, compact formatting controls and optional margin annotations support uninterrupted
+typing. It preserves Button/Dialog/Notice, native selects, existing typography and
+canonical --line/--primary/--surface tokens. Clean/Handwritten is a presentation choice
+for the same content; code remains monospace. Focus must preserve the mounted editor.
+
+Draft save states distinguish device persistence from host acknowledgement. Explicit
+assistant actions propose reviewed changes and never silently replace owner text.
+The 12ui reference-generation attempt failed at its hosted fetch; existing product
+identity and the approved specification govern the implementation.

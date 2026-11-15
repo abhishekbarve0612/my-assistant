@@ -58,6 +58,7 @@ from assistant.maps import builder as _map_builder  # noqa: F401 - the map build
 from assistant.mentor import ports as mentor_ports
 from assistant.mentor import rehearsal_jobs as _rehearsal_jobs  # noqa: F401 - opt-in feedback
 from assistant.mentor.service import MentorService
+from assistant.notebooks import jobs as _notebook_jobs  # noqa: F401
 from assistant.notes import engine as _notes_engine  # noqa: F401 - the make_notes job
 from assistant.notes import workspace as _notes_workspace
 from assistant.practice import drafts as _practice_drafts  # noqa: F401 - the draft job

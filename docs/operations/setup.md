@@ -496,3 +496,12 @@ Each flag defaults false. Visual requires learning; personal coaching can be ena
 In a study conversation, open **Practice & learning help**. Starters, saved drawing steps and fictional mission choices work without AI generation. Topic-based generation/review uses the configured worker and budgets, with self-review when no checked feedback is available. Ordinary tutor help may make an answer's independence uncertain; that is reflected conservatively in evidence.
 
 In Library, open a note version and its companion panel for exact-version marks and skim. In Me, use **Small habit experiments** or **Practice a conversation**. A habit is a proposal until accepted; reminders are an additional explicit choice. Rehearsal uses Talk's normal composer, labels the simulation, and offers immediate finish/end plus a separate optional AI-feedback request. Rehearsal dialogue does not become an ordinary personal memory or real-world commitment.
+
+### Study Notebook
+
+Notebook is available under Learning. Ordinary writing, formatting, history and HTML/
+print export need no model. Writing assistance uses the existing model settings and
+spending limits after an explicit scope/cost review. Check against source needs attached
+readable material; a bare link is a reference only. Direct PDF generation requires the
+existing local Chromium printer; otherwise open the printable page and use Print → Save
+as PDF. New notebook tables and canonical blobs participate in ordinary backups/exports.

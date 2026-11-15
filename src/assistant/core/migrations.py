@@ -2435,6 +2435,9 @@ MIGRATIONS.extend(DRILL_MIGRATIONS)
 from assistant.letters.schema import MIGRATIONS as LETTER_MIGRATIONS  # noqa: E402
 
 MIGRATIONS.extend(LETTER_MIGRATIONS)
+from assistant.notebooks.schema import MIGRATIONS as NOTEBOOK_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(NOTEBOOK_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

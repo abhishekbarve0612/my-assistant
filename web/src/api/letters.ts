@@ -1,8 +1,8 @@
 import { request } from './client';
 export interface LetterDraft {slot:string;body:string;revision:number;updated_at:string|null}
-export interface Proposal {id:string;kind:string;title:string;body:string;minutes:number|null;due:string;items:{title:string;minutes:number}[];state:string;result:{action_ids?:string[]}|null}
-export interface LetterMessage {id:string;seq:number;author:'owner'|'assistant';body:string;signature:string|null;wording:'model'|'care'|'demo'|null;model:string|null;signal:string|null;created_at:string;reading: {about:string;underneath:string;needs:string[];asked_for:string;patterns:{text?:string;refs:string[]}[];not_shown:string;why:string}|null;proposals:Proposal[]}
-export interface Letter {id:string;subject:string;state:'ongoing'|'wrapped';private:boolean;correspondent:string|null;reply_state:'idle'|'writing'|'held'|'failed';reply_error:unknown;hold_until:string|null;unread:boolean;read_seq:number;excerpt:string;last_message_at:string;messages:LetterMessage[]}
+export interface Proposal {id:string;kind:string;title:string;body:string;minutes:number|null;due:string;items:{title:string;minutes:number}[];state:string;result:{action_ids?:string[];brief?:string;workspace_id?:string;thread_id?:string;mode?:string;experiment_id?:string}|null}
+export interface LetterMessage {id:string;seq:number;author:'owner'|'assistant';body:string;signature:string|null;wording:'model'|'care'|'demo'|'follow_up'|null;model:string|null;signal:string|null;created_at:string;reading: {about:string;underneath:string;needs:string[];asked_for:string;patterns:{text?:string;refs:string[]}[];not_shown:string;why:string}|null;proposals:Proposal[]}
+export interface Letter {id:string;subject:string;state:'ongoing'|'wrapped';private:boolean;correspondent:string|null;reply_state:'idle'|'writing'|'held'|'failed';reply_error:unknown;hold_until:string|null;unread:boolean;read_seq:number;excerpt:string;last_message_at:string;messages:LetterMessage[];commitments?:Commitment[]}
 export interface LetterPage {items:Letter[];next:string|null}
 const enc=encodeURIComponent;
 export const letterWrite=<T,>(method:'POST'|'PUT'|'PATCH',path:string,body:object={})=>request<T>(method,path,body,undefined,{replay:false});
@@ -16,3 +16,9 @@ export const letterAction=<T=Letter,>(id:string,action:string,body:object={})=>l
 export const patchLetter=(id:string,body:object)=>letterWrite<Letter>('PATCH',`/letters/${enc(id)}`,body);
 export const LETTERS_CHANGED='assistant:letters-changed';
 export const lettersChanged=()=>window.dispatchEvent(new Event(LETTERS_CHANGED));
+export interface Commitment {action_id:string;letter_id:string;title:string;due_at:string|null;accepted_at:string;outcome:'done'|'partly'|'skipped'|null;words:string;checked_at:string|null;follow_up_message_id:string|null;correspondent:string|null;subject:string|null}
+export interface LetterSettings {follow_ups:boolean;telegram:boolean}
+export const listCommitments=()=>request<{items:Commitment[]}>('GET','/letters/commitments');
+export const checkInCommitment=(actionId:string,body:{outcome:'done'|'partly'|'skipped';words:string;request_id:string})=>letterWrite<Commitment>('POST',`/letters/commitments/${enc(actionId)}/check-in`,body);
+export const getLetterSettings=()=>request<LetterSettings>('GET','/letters/settings');
+export const putLetterSettings=(body:Partial<LetterSettings>)=>letterWrite<LetterSettings>('PUT','/letters/settings',body);

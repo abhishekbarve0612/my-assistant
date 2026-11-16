@@ -198,32 +198,28 @@ def _earlier(
 def _commitments(
     conn: sqlite3.Connection, ctx: OwnerContext, letter_id: str, tz: ZoneInfo, refs: set[str]
 ) -> str:
+    """Steps he accepted from letters, the task's state now, and his own check-in."""
+    from assistant.letters.follow_through import context_line
+
     rows = conn.execute(
-        "SELECT p.letter_id, p.title, p.result_json, p.decided_at FROM letter_proposals p"
-        " JOIN letters l ON l.id = p.letter_id"
-        " WHERE p.owner_id = ? AND p.state = 'used' AND p.kind IN ('next_step', 'small_plan')"
-        " AND (l.private = 0 OR l.id = ?)"
-        " ORDER BY p.decided_at DESC LIMIT 12",
+        "SELECT c.*, a.id AS aid, a.title AS action_title, a.state, a.due_at AS action_due,"
+        " a.updated_at FROM letter_commitments c"
+        " JOIN letters l ON l.id = c.letter_id"
+        " JOIN actions a ON a.id = c.action_id AND a.owner_id = c.owner_id"
+        " WHERE c.owner_id = ? AND (l.private = 0 OR l.id = ?)"
+        " ORDER BY c.accepted_at DESC LIMIT 12",
         (ctx.owner_id, letter_id),
     ).fetchall()
     lines = []
     for row in rows:
-        result = json.loads(row["result_json"] or "{}")
-        for action_id in result.get("action_ids", []):
-            action = conn.execute(
-                "SELECT id, title, state, due_at, updated_at FROM actions"
-                " WHERE id = ? AND owner_id = ?",
-                (action_id, ctx.owner_id),
-            ).fetchone()
-            if action is None:
-                continue
-            ref = f"action:{action['id'][:8]}"
-            refs.add(ref)
-            due = f", due {_local_day(action['due_at'], tz)}" if action["due_at"] else ""
-            lines.append(
-                f"- {ref} “{action['title']}” accepted {_local_day(row['decided_at'], tz)}"
-                f"{due}: now {action['state']} (as of {_local_day(action['updated_at'], tz)})."
-            )
+        ref = f"action:{row['aid'][:8]}"
+        refs.add(ref)
+        due = f", due {_local_day(row['action_due'], tz)}" if row["action_due"] else ""
+        lines.append(
+            f"- {ref} “{row['action_title']}” accepted {_local_day(row['accepted_at'], tz)}"
+            f"{due}: now {row['state']} (as of {_local_day(row['updated_at'], tz)})."
+            f"{context_line(row)}"
+        )
     return "\n".join(lines)
 
 

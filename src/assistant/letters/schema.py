@@ -94,4 +94,39 @@ MIGRATIONS = [
         )
         """,
     ),
+    (
+        1480,
+        """
+        CREATE TABLE letter_commitments (
+            action_id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            letter_id TEXT NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
+            proposal_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            due_at TEXT,
+            accepted_at TEXT NOT NULL,
+            outcome TEXT CHECK (outcome IN ('done', 'partly', 'skipped')),
+            words TEXT NOT NULL DEFAULT '',
+            checked_at TEXT,
+            follow_up_at TEXT,
+            follow_up_message_id TEXT
+        );
+        CREATE INDEX letter_commitments_owner ON letter_commitments(owner_id, outcome, due_at);
+        CREATE TABLE letter_settings (
+            owner_id TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+            follow_ups INTEGER NOT NULL DEFAULT 1,
+            telegram INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+        INSERT OR IGNORE INTO letter_commitments
+            (action_id, owner_id, letter_id, proposal_id, title, due_at, accepted_at)
+        SELECT a.id, p.owner_id, p.letter_id, p.id, a.title, a.due_at,
+               COALESCE(p.decided_at, p.created_at)
+        FROM letter_proposals p
+        JOIN json_each(json_extract(p.result_json, '$.action_ids')) j
+        JOIN actions a ON a.id = j.value AND a.owner_id = p.owner_id
+        WHERE p.state = 'used' AND p.kind IN ('next_step', 'small_plan')
+            AND p.result_json IS NOT NULL;
+        """,
+    ),
 ]

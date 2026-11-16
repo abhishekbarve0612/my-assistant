@@ -26,7 +26,8 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.core.receipts import apply_once
 from assistant.jobs.service import JobService, queue_in
-from assistant.letters.reply import ALL_KINDS, STEP_ONE_KINDS
+from assistant.letters import follow_through
+from assistant.letters.reply import ALL_KINDS
 
 REPLY_JOB = "letters.reply"
 MAX_LETTER_CHARS = 20_000
@@ -34,6 +35,7 @@ MAX_SUBJECT = 80
 MAX_ACTIVE_CORRESPONDENTS = 8
 SCRATCHPAD = "scratchpad"
 SIGNALS = ("helped", "not_that", "too_harsh", "too_soft")
+EXPERIMENTS_GOAL = "Small experiments from letters"
 # "Sleep on it": the reply is written at this local hour the next morning.
 MORNING = time(7, 0)
 
@@ -59,6 +61,7 @@ class Letters:
         workspaces=None,
         coaching=None,
         study_sessions=None,
+        habits=None,
     ) -> None:
         self.db = db
         self.clock = clock
@@ -67,8 +70,9 @@ class Letters:
         self.workspaces = workspaces
         self.coaching = coaching
         self.study_sessions = study_sessions
-        # Kinds of P.S. the app can act on in this release.
-        self.kinds: tuple[str, ...] = STEP_ONE_KINDS
+        self.habits = habits
+        # Kinds of P.S. the app can act on: step 1's, plus Talk, study session and experiment.
+        self.kinds: tuple[str, ...] = ALL_KINDS
 
     # Drafts
 
@@ -283,6 +287,10 @@ class Letters:
         for p in proposals:
             by_message.setdefault(p["message_id"], []).append(_proposal(p))
         letter["messages"] = [_message(m, by_message.get(m["id"], [])) for m in messages]
+        with self.db.read() as conn:
+            letter["commitments"] = follow_through.FollowThrough(self.db, self.clock).for_letter(
+                conn, ctx, letter_id
+            )
         return letter
 
     def mark_read(self, ctx: OwnerContext, letter_id: str, seq: int) -> dict:
@@ -366,9 +374,16 @@ class Letters:
         *,
         items: list[int] | None = None,
         title: str | None = None,
+        mode: str | None = None,
+        workspace_id: str | None = None,
+        cue: str | None = None,
+        action: str | None = None,
+        smaller: str | None = None,
     ) -> dict:
-        """Act on one P.S.: a next step or chosen plan items become personal tasks; a
-        cleaner version is kept with the letter. Nothing else changes in the letter."""
+        """Act on one P.S.: a next step or chosen plan items become personal tasks (and
+        commitments to check in on); a cleaner version is kept with the letter; Talk gets
+        the brief; a study session opens a thread in Ask, Teach me or Drill; an experiment
+        is proposed in Me for his OK. Nothing else changes in the letter."""
         with self.db.read() as conn:
             self._row(conn, ctx, letter_id)
             row = _proposal_row(conn, ctx, letter_id, proposal_id)
@@ -378,10 +393,16 @@ class Letters:
             raise DomainError("conflict", "This P.S. was set aside.")
         result: dict = {}
         kind = row["kind"]
+        actions: list[dict] = []
         if kind in ("next_step", "small_plan"):
-            result["action_ids"] = self._make_tasks(ctx, row, request_id, items, title)
+            actions = self._make_tasks(ctx, row, request_id, items, title)
+            result["action_ids"] = [a["id"] for a in actions]
         elif kind == "talk_it_through":
             result["brief"] = row["body"]
+        elif kind == "study_session":
+            result.update(self._study_session(ctx, row, request_id, mode, workspace_id))
+        elif kind == "experiment":
+            result.update(self._experiment(ctx, row, request_id, cue, action, smaller))
         elif kind not in ALL_KINDS:
             raise DomainError("invalid", "This P.S. can't be used.")
         with self.db.write() as conn:
@@ -391,6 +412,8 @@ class Letters:
                 (json.dumps(result), _now(self.clock), proposal_id),
             )
             if kind in ("next_step", "small_plan"):
+                follow_through.record(conn, ctx, letter_id, proposal_id, actions, _now(self.clock))
+            if kind in ("next_step", "small_plan", "study_session", "experiment"):
                 _signal(conn, ctx, letter_id, row["message_id"], "acted")
             row = _proposal_row(conn, ctx, letter_id, proposal_id)
         return _proposal(row)
@@ -423,7 +446,7 @@ class Letters:
         request_id: str,
         items: list[int] | None,
         title: str | None,
-    ) -> list[str]:
+    ) -> list[dict]:
         if self.coaching is None or self.workspaces is None:
             raise DomainError("invalid", "Tasks aren't available here.")
         space = self.workspaces.personal_space(ctx, f"letter-ps:{row['id']}:space")
@@ -455,8 +478,80 @@ class Letters:
                 # Keyed by the P.S., so a second tab or a retried tap makes the same task.
                 f"letter-ps:{row['id']}:{i}",
             )
-            ids.append(action["id"])
+            ids.append(action)
         return ids
+
+    def _study_session(
+        self,
+        ctx: OwnerContext,
+        row: sqlite3.Row,
+        request_id: str,
+        mode: str | None,
+        workspace_id: str | None,
+    ) -> dict:
+        """A new study thread on the P.S. topic, in the mode he picked. He writes the first
+        message himself, so nothing is spent until he does."""
+        if self.workspaces is None:
+            raise DomainError("invalid", "Study sessions aren't available here.")
+        mode = mode or "ask"
+        if mode not in ("ask", "teach", "drill"):
+            raise DomainError("invalid", "Choose Ask, Teach me or Drill.")
+        with self.db.read() as conn:
+            space = _study_space(conn, ctx, workspace_id)
+        thread = self.workspaces.create_thread(
+            ctx, space, row["title"][:120], "study", f"letter-ps:{row['id']}:thread"
+        )
+        self.workspaces.set_thread_mode(ctx, thread["id"], mode)
+        return {"workspace_id": space, "thread_id": thread["id"], "mode": mode}
+
+    def _experiment(
+        self,
+        ctx: OwnerContext,
+        row: sqlite3.Row,
+        request_id: str,
+        cue: str | None,
+        action: str | None,
+        smaller: str | None,
+    ) -> dict:
+        """Proposes a habit experiment in Me; it starts only when he accepts it there."""
+        if self.habits is None or self.coaching is None or self.workspaces is None:
+            raise DomainError("invalid", "Experiments aren't available here.")
+        cue, action, smaller = (" ".join((v or "").split()) for v in (cue, action, smaller))
+        action = action or row["title"]
+        if not cue or not smaller:
+            raise DomainError("invalid", "Say when it happens (the cue) and a smaller version.")
+        space = self.workspaces.personal_space(ctx, f"letter-ps:{row['id']}:space")
+        goal_id = self._experiments_goal(ctx, space["workspace_id"], row["id"])
+        from assistant.mentor.habit_models import HabitInput
+
+        made = self.habits.propose(
+            ctx,
+            HabitInput(
+                goal_id=goal_id,
+                title=row["title"][:120],
+                cue=cue[:600],
+                action=action[:600],
+                obstacle="",
+                smaller_action=smaller[:600],
+            ),
+            f"letter-ps:{row['id']}:experiment",
+        )
+        return {"experiment_id": made["id"]}
+
+    def _experiments_goal(self, ctx: OwnerContext, workspace_id: str, proposal_id: str) -> str:
+        """One personal goal holds experiments that came from letters."""
+        with self.db.read() as conn:
+            found = conn.execute(
+                "SELECT id FROM goals WHERE owner_id = ? AND workspace_id = ? AND personal = 1"
+                " AND title = ? AND state = 'active' ORDER BY created_at LIMIT 1",
+                (ctx.owner_id, workspace_id, EXPERIMENTS_GOAL),
+            ).fetchone()
+        if found:
+            return found["id"]
+        goal = self.coaching.create_goal(
+            ctx, workspace_id, EXPERIMENTS_GOAL, True, f"letter-ps:{proposal_id}:goal"
+        )
+        return goal["id"]
 
     # Internals
 
@@ -664,6 +759,28 @@ def choose_correspondent(
 
 
 # Helpers
+
+
+def _study_space(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str | None) -> str:
+    """The chosen learning workspace, or the one he studied in most recently."""
+    if workspace_id:
+        row = conn.execute(
+            "SELECT id FROM workspaces WHERE id = ? AND owner_id = ? AND personal = 0"
+            " AND archived_at IS NULL",
+            (workspace_id, ctx.owner_id),
+        ).fetchone()
+        if row is None:
+            raise DomainError("not_found", "That workspace was not found.")
+        return row["id"]
+    row = conn.execute(
+        "SELECT w.id FROM workspaces w WHERE w.owner_id = ? AND w.personal = 0"
+        " AND w.archived_at IS NULL ORDER BY COALESCE((SELECT MAX(t.created_at) FROM turns t"
+        " WHERE t.workspace_id = w.id), w.created_at) DESC LIMIT 1",
+        (ctx.owner_id,),
+    ).fetchone()
+    if row is None:
+        raise DomainError("not_found", "Make a learning workspace first.")
+    return row["id"]
 
 
 def _busy(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:

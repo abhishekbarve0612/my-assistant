@@ -302,9 +302,28 @@ def _debriefs(ctx: WorkerContext) -> None:
 
 
 register_periodic("debrief.tick", 10 * 60, _debriefs)
+
+
+def _letter_telegram_lines(conn, ctx, clock):
+    from assistant.letters.follow_through import telegram_lines
+
+    return telegram_lines(conn, ctx, clock)
+
+
+def _letter_follow_ups(ctx: WorkerContext) -> None:
+    """At most one short follow-up note a day, about a step he accepted from a letter."""
+    from assistant.coaching.service import CoachingService
+    from assistant.letters.follow_through import FollowThrough, tick_all
+
+    tick_all(FollowThrough(ctx.db, ctx.clock, CoachingService(ctx.db, ctx.clock)))
+
+
+register_periodic("letters.follow_ups", 10 * 60, _letter_follow_ups)
 # The morning Telegram message carries the debrief's first strength and main task.
 telegram_digests.MORNING_LINES.append(debrief.telegram_lines)
 telegram_digests.MORNING_LINES.append(followups.telegram_lines)
+# A check-in waiting from a letter: one line, never letter text.
+telegram_digests.MORNING_LINES.append(_letter_telegram_lines)
 
 
 def _sweep_orphan_blobs(ctx: WorkerContext) -> None:

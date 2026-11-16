@@ -129,6 +129,10 @@ def problems(data: dict, inputs: dict) -> list[str]:
             found.append(f"proposals[{i}] small_plan needs 1 to 4 items")
         if kind == "cleaner_version" and len(proposal["body"].strip()) < 20:
             found.append(f"proposals[{i}] cleaner_version needs the rewritten text in body")
+        if kind == "experiment" and len(proposal["body"].strip()) < 10:
+            found.append(f"proposals[{i}] experiment needs the cue and a smaller version in body")
+        if kind == "talk_it_through" and len(proposal["body"].strip()) < 10:
+            found.append(f"proposals[{i}] talk_it_through needs a short brief in body")
         if kind == "next_step" and proposal["due"] == "none":
             found.append(f"proposals[{i}] next_step needs due today or tomorrow")
     if data["reading"]["risk"] == "concern" and data["proposals"]:

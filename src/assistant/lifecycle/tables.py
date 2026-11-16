@@ -14,7 +14,7 @@ import sqlite3
 OWNER_TABLES = {
     "notebooks", "notebook_pages", "notebook_documents", "notebook_checkpoints",
     "notebook_drafts", "notebook_assistance", "notebook_assistance_events",
-    "notebook_study_guides",
+    "notebook_study_guides", "letter_commitments", "letter_settings",
     "audit_runs", "audit_sources", "audit_units", "audit_coverage", "audit_findings",
     "audit_reviews", "audit_charges",
     "teaching_boards", "teaching_board_events",

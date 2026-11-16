@@ -96,6 +96,7 @@ from assistant.learning.service import LearningService
 from assistant.learning.stuck import StuckService
 from assistant.learning.workshops import Workshops
 from assistant.letters import routes as letter_routes
+from assistant.letters.follow_through import FollowThrough
 from assistant.letters.service import Letters
 from assistant.library import review
 from assistant.library import routes as library_routes
@@ -440,7 +441,9 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         workspaces=services.workspaces,
         coaching=services.coaching,
         study_sessions=services.study_sessions,
+        habits=services.habits,
     )
+    services.letter_follow_through = FollowThrough(db, clock, services.coaching)
     # Today's session: warm-up, one topic in Learn mode, one practice item, a closing line.
     services.daily_sessions = DailySessions(db, clock, services.maps, services.debriefs)
     services.return_brief = ReturnBrief(

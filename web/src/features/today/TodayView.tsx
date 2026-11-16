@@ -16,6 +16,7 @@ import { ReadinessTodayCard } from "./ReadinessTodayCard";
 import { RecallCard } from "./RecallCard";
 import { ResumeCard } from "./ResumeCard";
 import { SessionCard } from "./SessionCard";
+import { LetterCheckInsToday } from "../letters/LetterCheckInsToday";
 import { useOwnerTime } from "./useLocalDate";
 import { ActiveProjectSession } from "../projects/ActiveProjectSession";
 import { DsaRevisit } from "../dsa/DsaRevisit";
@@ -53,6 +54,7 @@ export function TodayView({ data }: { data: ShellData }) {
     {data.workspaces?.map((workspace) => <WorkspaceDay key={`${workspace.id}:${today}`} workspace={workspace} refreshKey={`${refreshKey}:${acceptedVersion}`}
       suggestion={!suggestions.readError && !suggestions.refreshing ? suggestions.items?.find(item => item.workspace_id === workspace.id && item.state === "suggested") : undefined} />)}
     {!!data.workspaces?.length && <SuggestedSection workspaces={data.workspaces} suggestions={suggestions} />}
+    <LetterCheckInsToday key={`letters:${today}:${shown}`} />
     <PersonalSection key={`${today}:${shown}`} />
     <EveningSummaryCard key={`evening:${today}:${shown}`} />
     <DeferredPanel name="daily debrief" load={loadDebriefToday}>{({ DebriefToday }) => <DebriefToday key={`debrief:${today}:${shown}`} onPlanChanged={refresh} />}</DeferredPanel>

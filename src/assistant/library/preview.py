@@ -48,7 +48,11 @@ CLASSES = {
         "analogy", "mental-model", "bookmark",
     },
     "p": {"label", "legend", "note-meta", "hook", "summary", "thirty", "sticky-title"},
-    "span": {"label", "src-where"},
+    "span": {
+        "label", "src-where",
+        *{f"nb-color-{c}" for c in ("default","red","amber","green","blue","purple")},
+        *{f"nb-highlight-{c}" for c in ("none","yellow","green","blue","pink")},
+    },
     "header": {"note-head"},
     "footer": {"note-footer"},
     "nav": {"note-toc"},
@@ -73,6 +77,9 @@ CONTENT_POLICY = (
 SANDBOX_POLICY = CONTENT_POLICY + "; frame-ancestors 'self'; sandbox"
 
 READING_CSS = """
+.nb-color-red{color:#b13f48}.nb-color-amber{color:#936200}.nb-color-green{color:#23734c}.nb-color-blue{color:#285da1}.nb-color-purple{color:#7954a1}
+.nb-highlight-yellow{background:#fde68a;color:#202124}.nb-highlight-green{background:#cdeac9;color:#202124}.nb-highlight-blue{background:#c7e3f7;color:#202124}.nb-highlight-pink{background:#f5c9dc;color:#202124}
+
 :root { color-scheme: light dark; --ink: #1f2328; --muted: #59636e; --rule: #d1d9e0;
   --code: #f6f8fa; --paper: #ffffff; }
 @media (prefers-color-scheme: dark) { :root { --ink: #e6edf3; --muted: #9198a1;

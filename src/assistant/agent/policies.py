@@ -36,6 +36,7 @@ from assistant.learning.activity_schema import problems as activity_problems
 from assistant.letters.reply import SCHEMA as LETTER_SCHEMA
 from assistant.mentor.rehearsal_feedback import SCHEMA as REHEARSAL_SCHEMA
 from assistant.mentor.rehearsal_feedback import problems as rehearsal_problems
+from assistant.notebooks.assistance_schema import SCHEMA as NOTEBOOK_ASSIST_SCHEMA
 from assistant.notes.spec import SCHEMAS as NOTE_SCHEMAS
 from assistant.notes.spec import problems as note_problems
 from assistant.notes.workspace_schema import BRIEF as NOTES_BRIEF
@@ -869,6 +870,8 @@ _EFFORT: dict[str, Effort] = {
     "dsa_recap": "medium",
     "letter": "medium",
 }
+_SPECS["notebook_assist"] = ("notebook_assist", "conversation", 6000, "tutor", False)
+SCHEMAS["notebook_assist"] = NOTEBOOK_ASSIST_SCHEMA
 POLICY_NAMES = tuple(_SPECS)
 SCHEMAS["activity_grade"] = SCHEMAS["exercise_grade"]
 SCHEMAS["letter"] = LETTER_SCHEMA

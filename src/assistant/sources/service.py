@@ -329,6 +329,8 @@ class SourceService:
                 "UPDATE sources SET state = 'deleted', updated_at = ? WHERE id = ?",
                 (self.clock.now().isoformat(), source_id),
             )
+            from assistant.notebooks.lifecycle import invalidate_source_results_in
+            invalidate_source_results_in(conn, ctx, source_id)
             return {"ok": True}
 
         with self.db.write() as conn:

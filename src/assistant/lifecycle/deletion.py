@@ -151,6 +151,11 @@ class DeletionService:
                     )
                 )
         ids = _ids(conn, doomed)
+        from assistant.notebooks.lifecycle import erase_pages_in, invalidate_source_results_in
+
+        erase_pages_in(conn, ctx, ids)
+        for erased_id in ids | {target_id}:
+            invalidate_source_results_in(conn, ctx, erased_id)
         removed = {}
         for name, rowids in doomed.items():
             conn.execute(f"DELETE FROM {name} WHERE rowid IN ({_marks(rowids)})", list(rowids))

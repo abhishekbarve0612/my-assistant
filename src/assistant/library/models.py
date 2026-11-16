@@ -39,6 +39,7 @@ class CreateFolder(_Op):
 
 
 class CreateNote(_Content):
+    note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     type: Literal["create_note"]
     parent_id: str | None = None
     kind: NoteKind

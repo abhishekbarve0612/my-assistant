@@ -120,6 +120,9 @@ from assistant.mentor.onboarding import Onboarding
 from assistant.mentor.rehearsals import RehearsalService
 from assistant.mentor.service import MentorService
 from assistant.mentor.wording import SuggestionWording
+from assistant.notebooks import routes as notebook_routes
+from assistant.notebooks.assistance import NotebookAssistance
+from assistant.notebooks.service import NotebookService
 from assistant.notes import learning_routes as note_learning_routes
 from assistant.notes import routes as notes_routes
 from assistant.notes.overlays import OverlayService
@@ -331,6 +334,8 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         enabled=settings.leetcode == "on",
         daily_limit=settings.leetcode_daily_limit,
     )
+    services.notebooks = NotebookService(db, clock, services.library)
+    services.notebook_assistance = NotebookAssistance(db,clock,services.library,services.jobs)
     services.dsa = SimpleNamespace(
         problems=problems,
         sessions=DsaSessions(db, clock, problems, services.jobs, sources=services.sources),
@@ -493,6 +498,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(lifecycle_routes.router)
     api.include_router(retrieval_routes.router)
     api.include_router(research_routes.router)
+    api.include_router(notebook_routes.router)
     api.include_router(notes_routes.router)
     api.include_router(note_learning_routes.router)
     api.include_router(mail_routes.router)

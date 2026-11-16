@@ -38,6 +38,7 @@ export function navigate(path: string, { replace = false } = {}) {
 }
 
 export type Route =
+  | { area: "notebooks"; pageId: string | null }
   | { area: "write" }
   | { area: "letter"; letterId: string }
   | { area: "projects"; sessionId: string | null }
@@ -64,6 +65,7 @@ export function parseRoute(path: string): Route {
   catch { return { area: "missing" }; }
   const [first, second, third, fourth] = parts;
   switch (first) {
+    case "notebooks": return {area:"notebooks",pageId:second==="pages"&&third?third:null};
     case "write": return { area: "write" };
     case "letters": return second ? { area: "letter", letterId: second } : { area: "inbox" };
     case "projects": return { area: "projects", sessionId: second === "sessions" && third ? third : null };

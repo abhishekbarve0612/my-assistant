@@ -75,3 +75,37 @@ records required corrections and their verification.
   server erasure. The existing ownership/deletion rules apply to the server's records.
 - Visual samples cover the stated widths and themes; they do not certify every native
   wrapper, device, keyboard, font script or theme combination.
+
+## Follow-on, 16 November 2026: study from a page
+
+Merged `codex/study-notebook` into `main` (it merged cleanly with the Render deploy commit)
+and added the first follow-on outputs from the spec's "Later study outputs":
+
+- **Study panel** on a notebook page (toolbar → Study). Everything uses the saved revision;
+  the page itself is never changed.
+- **Recall questions**: `POST /notebooks/pages/{id}/recall-questions` reuses the existing
+  "Make recall questions" path (`learning/recall_from.py`). 3-5 questions wait on Practice
+  for the owner's OK; once per page revision. No auto-enrolment.
+- **Study guide from a page** (the notebook-to-engine adapter):
+  `POST /notebooks/pages/{id}/study-guide/estimate` snapshots the page as a source named
+  `Notebook page: <title>` (no model call; the same words reuse the same source revision)
+  and returns the notes engine's reach and cost bound. `POST .../study-guide` with the same
+  `request_id` queues `make_notes` over that snapshot plus the page's readable attached
+  sources (unavailable ones are listed and left out). The engine focus tells the model the
+  page is the owner's understanding, not an authority, and to say where page and sources
+  differ. The guide is a separate `study_guide` record; `GET .../study-guides` lists the
+  links (table `notebook_study_guides`, migration 1470).
+- **Bounded draft history**: a daily worker task (`notebooks.prune_checkpoints`) removes
+  draft checkpoints older than two days, keeping the newest 20 per page and the active
+  draft's checkpoint. Committed revisions are untouched; freed blobs go with the existing
+  orphan-blob sweep. This answers the "long sessions can grow retained history" limit.
+- **Lock file**: `web/package-lock.json` was out of sync with `package.json`
+  (`@floating-ui/dom`), so `npm ci` (used by `render.yaml`) failed. Regenerated.
+
+Model note: notebook assistance runs on the `conversation` tier, which on the Mac is the
+owner-chosen chat model. The 10 Nov review found gpt-5-nano too weak for careful edits; set
+`ASSISTANT_POLICY_MODELS` for `notebook_assist` (and the `note_points`/`notes_*` policies a guide uses) to a stronger
+model before trusting live suggestions. OCR is still not built (it needs a local OCR engine
+on the Mac; images must not be uploaded silently).
+
+Tests: `tests/test_notebook_study.py`, `web/src/features/notebooks/__tests__/NotebookStudy.test.tsx`.

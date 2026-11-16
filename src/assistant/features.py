@@ -315,6 +315,16 @@ def _sweep_orphan_blobs(ctx: WorkerContext) -> None:
 register_periodic("lifecycle.sweep_orphan_blobs", 24 * 60 * 60, _sweep_orphan_blobs)
 
 
+def _prune_notebook_checkpoints(ctx: WorkerContext) -> None:
+    """Keep notebook draft history bounded; committed revisions stay untouched."""
+    from assistant.notebooks.lifecycle import prune_checkpoints
+
+    prune_checkpoints(ctx.db, ctx.clock.now())
+
+
+register_periodic("notebooks.prune_checkpoints", 24 * 60 * 60, _prune_notebook_checkpoints)
+
+
 def _nightly_backup(ctx: WorkerContext) -> None:
     """Back up once a day at or after ASSISTANT_BACKUP_HOUR, keeping the newest few."""
     now = ctx.clock.now()

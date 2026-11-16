@@ -11,6 +11,7 @@ from assistant.notebooks.models import (
     Preview,
     RegisterNotebook,
     Restore,
+    StudyFromPage,
 )
 from assistant.notebooks.presentation import present
 from assistant.notes.forms import pdf
@@ -216,3 +217,28 @@ def raw_document(page_id: str, ctx: Owner, request: Request, revision: str | Non
 @router.post("/notebooks/pages/{page_id}/assist-estimate")
 def assist_estimate(page_id: str, body: Assist, ctx: Owner, request: Request):
     return request.app.state.services.notebook_assistance.estimate(ctx, page_id, body.model_dump())
+
+
+def study(request):
+    return request.app.state.services.notebook_study
+
+
+@router.post("/notebooks/pages/{page_id}/study-guide/estimate")
+def study_guide_estimate(page_id: str, body: StudyFromPage, ctx: Owner, request: Request):
+    """Snapshots the page as a source (no model call) and prices the guide before asking."""
+    return study(request).guide_estimate(ctx, page_id, body.model_dump())
+
+
+@router.post("/notebooks/pages/{page_id}/study-guide", status_code=202)
+def study_guide(page_id: str, body: StudyFromPage, ctx: Owner, request: Request):
+    return study(request).guide(ctx, page_id, body.model_dump())
+
+
+@router.get("/notebooks/pages/{page_id}/study-guides")
+def study_guides(page_id: str, ctx: Owner, request: Request):
+    return {"items": study(request).guides(ctx, page_id)}
+
+
+@router.post("/notebooks/pages/{page_id}/recall-questions", status_code=202)
+def recall_questions(page_id: str, body: StudyFromPage, ctx: Owner, request: Request):
+    return study(request).recall_questions(ctx, page_id, body.model_dump())

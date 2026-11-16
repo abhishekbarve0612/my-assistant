@@ -90,6 +90,7 @@ from assistant.learning.misconceptions import Misconceptions
 from assistant.learning.missions import routes as mission_routes
 from assistant.learning.missions.service import MissionService
 from assistant.learning.recall import RecallService
+from assistant.learning.recall_from import RecallFrom
 from assistant.learning.revisions import Revisions
 from assistant.learning.service import LearningService
 from assistant.learning.stuck import StuckService
@@ -123,6 +124,7 @@ from assistant.mentor.wording import SuggestionWording
 from assistant.notebooks import routes as notebook_routes
 from assistant.notebooks.assistance import NotebookAssistance
 from assistant.notebooks.service import NotebookService
+from assistant.notebooks.study import NotebookStudy
 from assistant.notes import learning_routes as note_learning_routes
 from assistant.notes import routes as notes_routes
 from assistant.notes.overlays import OverlayService
@@ -335,7 +337,15 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
         daily_limit=settings.leetcode_daily_limit,
     )
     services.notebooks = NotebookService(db, clock, services.library)
-    services.notebook_assistance = NotebookAssistance(db,clock,services.library,services.jobs)
+    services.notebook_assistance = NotebookAssistance(db, clock, services.library, services.jobs)
+    services.notebook_study = NotebookStudy(
+        db,
+        clock,
+        services.notebooks,
+        services.sources,
+        services.notes,
+        RecallFrom(db, clock, services.jobs),
+    )
     services.dsa = SimpleNamespace(
         problems=problems,
         sessions=DsaSessions(db, clock, problems, services.jobs, sources=services.sources),

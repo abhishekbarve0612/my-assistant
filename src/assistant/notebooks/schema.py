@@ -43,5 +43,16 @@ CASCADE, page_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE, a
 NULL, patch_ids_json TEXT NOT NULL, before_hash TEXT NOT NULL, after_hash TEXT NOT NULL,
 note_revision TEXT, created_at TEXT NOT NULL);
 """,
-    )
+    ),
+    (
+        1470,
+        """
+CREATE TABLE notebook_study_guides (job_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES
+owners(id) ON DELETE CASCADE, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE
+CASCADE, page_id TEXT NOT NULL REFERENCES library_nodes(id) ON DELETE CASCADE, note_revision
+TEXT NOT NULL, page_source_id TEXT NOT NULL, request_id TEXT NOT NULL, created_at TEXT NOT NULL,
+UNIQUE(owner_id, request_id));
+CREATE INDEX notebook_study_guides_page ON notebook_study_guides(owner_id, page_id);
+""",
+    ),
 ]

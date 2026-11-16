@@ -111,5 +111,6 @@ The Chatty foundation was copied by `scripts/import-foundation.py` from an expli
 Learning → **Notebook** (`/notebooks`) is the typing-first study surface: rich notes,
 code, highlights, margin notes, sources and recoverable drafts. Its assistant actions
 propose changes for review. Clean/Handwritten presentation and HTML/print export preserve
-your words. Existing **Notes** still generates study articles and **Write** composes
+your words. The **Study** panel turns a saved page into recall questions or a separate
+study guide built from the page and its attached sources. Existing **Notes** still generates study articles and **Write** composes
 Letters. See [delivery evidence](docs/release/2026-11-14-study-notebook.md) for checks and limits.

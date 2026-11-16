@@ -126,3 +126,52 @@ export const estimateNotebookAssistance = (pid: string, body: object) =>
     model: string | null;
     characters: number;
   }>("POST", `/notebooks/pages/${enc(pid)}/assist-estimate`, body);
+export interface StudyGuideEstimate {
+  characters: number;
+  calls: number;
+  shape: string;
+  upper_bound_usd: number | null;
+  live: boolean;
+  models: string[];
+  page_source: { source_id: string; revision: string; name: string };
+  attached_sources: number;
+  unavailable_sources: string[];
+}
+export interface NotebookStudyGuide {
+  job_id: string;
+  page_id: string;
+  note_revision: string;
+  state: string;
+  skipped?: string | null;
+  guide: { note_id: string; title: string } | null;
+  created_at: string;
+}
+export interface StudyFromPageBody {
+  note_revision: string;
+  request_id: string;
+  length?: "short" | "standard" | "deep";
+  focus?: string;
+}
+export const estimateNotebookStudyGuide = (pid: string, body: StudyFromPageBody) =>
+  notebookWrite<StudyGuideEstimate>(
+    "POST",
+    `/notebooks/pages/${enc(pid)}/study-guide/estimate`,
+    body,
+  );
+export const makeNotebookStudyGuide = (pid: string, body: StudyFromPageBody) =>
+  notebookWrite<NotebookStudyGuide>(
+    "POST",
+    `/notebooks/pages/${enc(pid)}/study-guide`,
+    body,
+  );
+export const listNotebookStudyGuides = (pid: string) =>
+  request<{ items: NotebookStudyGuide[] }>(
+    "GET",
+    `/notebooks/pages/${enc(pid)}/study-guides`,
+  );
+export const makeNotebookRecallQuestions = (pid: string, body: StudyFromPageBody) =>
+  notebookWrite<{ job_id: string; state: string }>(
+    "POST",
+    `/notebooks/pages/${enc(pid)}/recall-questions`,
+    body,
+  );

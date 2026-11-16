@@ -64,3 +64,11 @@ class Decide(Command):
     base_draft_revision: int
     expected_note_revision: str
     document_hash: str
+
+
+class StudyFromPage(Command):
+    """Study material from one committed page revision (a guide or recall questions)."""
+
+    note_revision: str = Field(min_length=1, max_length=128)
+    length: str = Field(default="standard", pattern="^(short|standard|deep)$")
+    focus: str = Field(default="", max_length=300)

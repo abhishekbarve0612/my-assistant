@@ -14,6 +14,7 @@ import { NotebookAnnotations } from "./NotebookAnnotations";
 import { NotebookSources } from "./NotebookSources";
 import { NotebookAssistance } from "./NotebookAssistance";
 import { NotebookPresentation } from "./NotebookPresentation";
+import { NotebookStudy } from "./NotebookStudy";
 import { getNotebookPage, restoreNotebookRevision } from "../../api/notebooks";
 import { getLibrary, applyLibraryOperation } from "../../api/client";
 import { Dialog } from "../../ui/Dialog";
@@ -44,7 +45,7 @@ export function NotebookPage({
     [formatting, setFormatting] = useState(() => window.innerWidth > 700),
     [selection, setSelection] = useState<SelectionTarget | null>(null),
     [panel, setPanel] = useState<
-      "annotations" | "sources" | "assistant" | null
+      "annotations" | "sources" | "assistant" | "study" | null
     >(null),
     [notice, setNotice] = useState<string | null>(null),
     [history, setHistory] = useState<PageState["revisions"] | null>(null),
@@ -139,6 +140,13 @@ export function NotebookPage({
             onClick={() => setPanel(panel === "assistant" ? null : "assistant")}
           >
             Assistant
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPanel(panel === "study" ? null : "study")}
+          >
+            Study
           </Button>
           <Button
             type="button"
@@ -290,6 +298,8 @@ export function NotebookPage({
                       })
                     }
                   />
+                ) : panel === "study" ? (
+                  <NotebookStudy pageId={pageId} flush={draft.flush} />
                 ) : (
                   <NotebookAssistance
                     pageId={pageId}

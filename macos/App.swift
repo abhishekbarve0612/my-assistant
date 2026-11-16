@@ -39,6 +39,8 @@ import Carbon
     private var browserDelegates: [BrowserDelegate] = []
     private var firstRun: Bool
     private var activeBackendToken: String?
+    private var pendingPath: String?
+    private var writeHotKey: EventHotKeyRef?
 
     init(resources: URL, support: URL) throws {
         runtime = Runtime(resources: resources, support: support)
@@ -62,6 +64,7 @@ import Carbon
                                 dataFolder: self.preferences.settings["data_dir"]?.text ?? "")
         }
         focus.openAssistant = { [weak self] in self?.openAssistant() }
+        registerWriteHotKey()
         focus.statusChanged = { [weak self] text in
             self?.statusItem?.length = NSStatusItem.variableLength
             self?.statusItem?.button?.title = text.isEmpty ? "" : " " + text
@@ -120,7 +123,7 @@ import Carbon
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.image = NSImage(systemSymbolName: "book.closed", accessibilityDescription: "Personal Assistant")
         let tray = NSMenu()
-        for (title, selector) in [("Open Personal Assistant", #selector(openAssistant)), ("Settings…", #selector(openSettingsMenu)), ("Restart services", #selector(restartMenu)), ("Open logs", #selector(openLogs))] {
+        for (title, selector) in [("Open Personal Assistant", #selector(openAssistant)), ("Write a letter (⌃⌥W)", #selector(openWrite)), ("Settings…", #selector(openSettingsMenu)), ("Restart services", #selector(restartMenu)), ("Open logs", #selector(openLogs))] {
             let item = tray.addItem(withTitle: title, action: selector, keyEquivalent: ""); item.target = self
         }
         if let checkout = runtime.checkout {
@@ -150,6 +153,32 @@ import Carbon
         window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     @objc func openSettingsMenu() { showSettings() }
+
+    /// Control-Option-W from anywhere on the Mac opens the Write page.
+    private func registerWriteHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, data in
+            guard let data else { return noErr }
+            let controller = Unmanaged<Controller>.fromOpaque(data).takeUnretainedValue()
+            Task { @MainActor in controller.openWrite() }
+            return noErr
+        }, 1, &spec, me, nil)
+        let id = EventHotKeyID(signature: OSType(0x4C455454), id: 1) // "LETT"
+        RegisterEventHotKey(UInt32(kVK_ANSI_W), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &writeHotKey)
+    }
+    @objc func openWrite() { openPath("/write") }
+    func openPath(_ path: String) {
+        openAssistant()
+        if let view = mainBrowser, !view.isLoading {
+            let literal = String(data: try! JSONEncoder().encode(path), encoding: .utf8)!
+            view.evaluateJavaScript("window.dispatchEvent(new CustomEvent('assistant:open-path',{detail:\(literal)}))", completionHandler: nil)
+        } else if let view = mainBrowser {
+            view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(activePort)\(path)")!))
+        } else {
+            pendingPath = path
+        }
+    }
     @objc func toggleMainFullScreen() { openAssistant(); window?.toggleFullScreen(nil) }
     @objc func exitReadingFocus() {
         mainBrowser?.evaluateJavaScript("window.dispatchEvent(new Event('assistant:exit-reading-focus'))", completionHandler: nil)
@@ -230,7 +259,9 @@ import Carbon
         view.navigationDelegate = delegate; view.uiDelegate = delegate
         view.allowsBackForwardNavigationGestures = true
         browserDelegates.append(delegate)
-        view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(activePort)/\(settings ? "settings" : "")")!))
+        let start = settings ? "/settings" : (pendingPath ?? "/")
+        if !settings { pendingPath = nil }
+        view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(activePort)\(start)")!))
         if settings { settingsBrowser = view } else { mainBrowser = view }
         return view
     }

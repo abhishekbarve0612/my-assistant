@@ -129,4 +129,18 @@ MIGRATIONS = [
             AND p.result_json IS NOT NULL;
         """,
     ),
+    (
+        1490,
+        """
+        ALTER TABLE correspondents ADD COLUMN voice TEXT;
+        UPDATE correspondents SET voice = (
+            SELECT CASE ((r.n - 1) % 5)
+                WHEN 0 THEN 'bm_george' WHEN 1 THEN 'af_heart' WHEN 2 THEN 'am_michael'
+                WHEN 3 THEN 'bf_emma' ELSE 'af_bella' END
+            FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY owner_id ORDER BY created_at, id)
+                  AS n FROM correspondents) r
+            WHERE r.id = correspondents.id
+        );
+        """,
+    ),
 ]

@@ -41,6 +41,7 @@ export type Route =
   | { area: "notebooks"; pageId: string | null }
   | { area: "write" }
   | { area: "letter"; letterId: string }
+  | { area: "correspondents"; correspondentId: string | null }
   | { area: "projects"; sessionId: string | null }
   | { area: "today" }
   | { area: "chat" }
@@ -67,7 +68,9 @@ export function parseRoute(path: string): Route {
   switch (first) {
     case "notebooks": return {area:"notebooks",pageId:second==="pages"&&third?third:null};
     case "write": return { area: "write" };
-    case "letters": return second ? { area: "letter", letterId: second } : { area: "inbox" };
+    case "letters":
+      if (second === "correspondents") return { area: "correspondents", correspondentId: third ?? null };
+      return second ? { area: "letter", letterId: second } : { area: "inbox" };
     case "projects": return { area: "projects", sessionId: second === "sessions" && third ? third : null };
     case undefined:
     case "today":

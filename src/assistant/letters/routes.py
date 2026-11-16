@@ -75,6 +75,10 @@ class LetterSettings(Body):
     telegram: bool | None = None
 
 
+class CorrespondentVoice(Body):
+    voice: str | None = Field(default=None, max_length=64)
+
+
 class Signal(Body):
     kind: Literal["helped", "not_that", "too_harsh", "too_soft"]
 
@@ -151,6 +155,18 @@ def get_settings(ctx: Owner, request: Request) -> dict:
 @router.put("/letters/settings")
 def put_settings(body: LetterSettings, ctx: Owner, request: Request) -> dict:
     return follow(request).update_settings(ctx, body.model_dump())
+
+
+@router.get("/letters/correspondents/{correspondent_id}")
+def correspondent(correspondent_id: str, ctx: Owner, request: Request) -> dict:
+    return letters(request).correspondent(ctx, correspondent_id)
+
+
+@router.patch("/letters/correspondents/{correspondent_id}")
+def set_correspondent(
+    correspondent_id: str, body: CorrespondentVoice, ctx: Owner, request: Request
+) -> dict:
+    return letters(request).set_voice(ctx, correspondent_id, body.voice)
 
 
 @router.get("/letters/{letter_id}")

@@ -17,6 +17,7 @@ import { ConversationLayout } from "./ConversationLayout";
 import { useStoredDraft } from "../../drafts";
 import { WriteView } from "../letters/WriteView";
 import { LetterView } from "../letters/LetterView";
+import { CorrespondentsView } from "../letters/CorrespondentsView";
 import { useAppViewport } from "./useAppViewport";
 
 export interface ShellData {
@@ -47,6 +48,15 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
   const focused = focusTarget !== null && focusWorkspace === focusTarget;
   useEffect(() => { if (focusWorkspace !== focusTarget) setFocusWorkspace(null); }, [focusTarget, focusWorkspace]);
   useEffect(() => { reportReadingFocus(focused); }, [focused]);
+  useEffect(() => {
+    // The Mac app's global Write shortcut (and other native entry points) open a page here.
+    const open = (event: Event) => {
+      const path = (event as CustomEvent<unknown>).detail;
+      if (typeof path === "string" && path.startsWith("/") && !path.startsWith("//")) navigate(path);
+    };
+    window.addEventListener("assistant:open-path", open);
+    return () => window.removeEventListener("assistant:open-path", open);
+  }, []);
   useEffect(() => {
     const exit = () => setFocusWorkspace(null);
     window.addEventListener("assistant:exit-reading-focus", exit);
@@ -163,6 +173,7 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
     case "onboarding": return <DeferredPanel name="About me" load={loadMe}>{(module) => <module.AboutMeRoute />}</DeferredPanel>;
     case "write": return <WriteView />;
     case "letter": return <LetterView key={route.letterId} id={route.letterId} />;
+    case "correspondents": return <CorrespondentsView key={route.correspondentId ?? "all"} id={route.correspondentId} />;
     case "inbox": return <InboxView onChange={onInboxChange} />;
     case "interview": return <DeferredPanel name="interview" load={loadInterview}>{(module) => <module.InterviewView route={route} data={data} />}</DeferredPanel>;
     case "dsa": return <DeferredPanel name="DSA practice" load={loadDsa}>{(module) => <module.DsaView data={data} threadId={route.threadId} />}</DeferredPanel>;
@@ -240,5 +251,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { write: "Write", notebooks: "Notebook", letter: "Letter", chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

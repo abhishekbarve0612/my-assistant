@@ -14,6 +14,7 @@ The rules this service keeps:
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from datetime import datetime, time, timedelta
@@ -36,6 +37,10 @@ MAX_ACTIVE_CORRESPONDENTS = 8
 SCRATCHPAD = "scratchpad"
 SIGNALS = ("helped", "not_that", "too_harsh", "too_soft")
 EXPERIMENTS_GOAL = "Small experiments from letters"
+# Read aloud (step 3): each correspondent keeps one Kokoro voice, given in turn so voices
+# differ across the cast. English voices, because replies to Hinglish stay in Latin letters.
+LETTER_VOICES = ("bm_george", "af_heart", "am_michael", "bf_emma", "af_bella")
+VOICE_ID = re.compile(r"^[a-z0-9_]{1,64}$")
 # "Sleep on it": the reply is written at this local hour the next morning.
 MORNING = time(7, 0)
 
@@ -288,6 +293,15 @@ class Letters:
             by_message.setdefault(p["message_id"], []).append(_proposal(p))
         letter["messages"] = [_message(m, by_message.get(m["id"], [])) for m in messages]
         with self.db.read() as conn:
+            voices = {
+                r["id"]: r["voice"]
+                for r in conn.execute(
+                    "SELECT id, voice FROM correspondents WHERE owner_id = ?", (ctx.owner_id,)
+                )
+            }
+        for m in letter["messages"]:
+            m["voice"] = voices.get(m["correspondent_id"]) if m["correspondent_id"] else None
+        with self.db.read() as conn:
             letter["commitments"] = follow_through.FollowThrough(self.db, self.clock).for_letter(
                 conn, ctx, letter_id
             )
@@ -310,6 +324,34 @@ class Letters:
                 (ctx.owner_id,),
             ).fetchall()
         return [_correspondent(r) for r in rows]
+
+    def correspondent(self, ctx: OwnerContext, correspondent_id: str) -> dict:
+        """One correspondent and the letters they have written in."""
+        with self.db.read() as conn:
+            row = _correspondent_row(conn, ctx, correspondent_id)
+            letters = conn.execute(
+                "SELECT l.*, c.signature AS correspondent FROM letters l"
+                " LEFT JOIN correspondents c ON c.id = l.correspondent_id"
+                " WHERE l.owner_id = ? AND EXISTS (SELECT 1 FROM letter_messages m"
+                " WHERE m.letter_id = l.id AND m.correspondent_id = ?)"
+                " ORDER BY l.last_message_at DESC LIMIT 100",
+                (ctx.owner_id, correspondent_id),
+            ).fetchall()
+            return {
+                **_correspondent(row),
+                "letters_list": [self._summary(conn, r) for r in letters],
+            }
+
+    def set_voice(self, ctx: OwnerContext, correspondent_id: str, voice: str | None) -> dict:
+        """He can give a correspondent another voice; None goes back to the default."""
+        if voice is not None and not VOICE_ID.match(voice):
+            raise DomainError("invalid", "Choose one of the voices listed.")
+        with self.db.write() as conn:
+            _correspondent_row(conn, ctx, correspondent_id)
+            conn.execute(
+                "UPDATE correspondents SET voice = ? WHERE id = ?", (voice, correspondent_id)
+            )
+            return _correspondent(_correspondent_row(conn, ctx, correspondent_id))
 
     # Changing a letter
 
@@ -745,9 +787,12 @@ def choose_correspondent(
     signature = " ".join(chosen["signature"].split())[:60] or "a friend"
     conn.execute(
         "INSERT INTO correspondents (id, owner_id, signature, style, notices, letters,"
-        " created_at, last_used_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-        (correspondent_id, ctx.owner_id, signature, chosen["style"], chosen["notices"], now, now),
-    )
+        " created_at, last_used_at, voice) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
+        (
+            correspondent_id, ctx.owner_id, signature, chosen["style"], chosen["notices"],
+            now, now, _next_voice(conn, ctx),
+        ),
+    )  # fmt: skip
     active = conn.execute(
         "SELECT id FROM correspondents WHERE owner_id = ? AND state = 'active'"
         " ORDER BY last_used_at DESC",
@@ -781,6 +826,30 @@ def _study_space(conn: sqlite3.Connection, ctx: OwnerContext, workspace_id: str 
     if row is None:
         raise DomainError("not_found", "Make a learning workspace first.")
     return row["id"]
+
+
+def _next_voice(conn: sqlite3.Connection, ctx: OwnerContext) -> str:
+    """The letter voice used least by his active correspondents (first in order on a tie)."""
+    used: dict[str, int] = dict.fromkeys(LETTER_VOICES, 0)
+    for row in conn.execute(
+        "SELECT voice FROM correspondents WHERE owner_id = ? AND state = 'active'",
+        (ctx.owner_id,),
+    ):
+        if row["voice"] in used:
+            used[row["voice"]] += 1
+    return min(LETTER_VOICES, key=lambda v: used[v])
+
+
+def _correspondent_row(
+    conn: sqlite3.Connection, ctx: OwnerContext, correspondent_id: str
+) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT * FROM correspondents WHERE id = ? AND owner_id = ?",
+        (correspondent_id, ctx.owner_id),
+    ).fetchone()
+    if row is None:
+        raise DomainError("not_found", "That correspondent was not found.")
+    return row
 
 
 def _busy(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:
@@ -948,6 +1017,7 @@ def _correspondent(row: sqlite3.Row) -> dict:
         "notices": row["notices"],
         "state": row["state"],
         "letters": row["letters"],
+        "voice": row["voice"],
         "signals": json.loads(row["signals_json"] or "{}"),
         "created_at": row["created_at"],
         "last_used_at": row["last_used_at"],

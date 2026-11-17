@@ -47,6 +47,7 @@ it("recovers unsaved spending limits with their original request identity", asyn
   await userEvent.click(screen.getByRole("button", { name: "Save limits" }));
   await screen.findByText("Limits refused.");
   const first = fake.requests("PATCH", "/budgets")[0].body?.request_id;
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   await screen.findByRole("heading", { name: "Me", level: 1 });
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
@@ -59,6 +60,7 @@ it("recovers unsaved spending limits with their original request identity", asyn
 it("does not restore an old budget draft over limits changed elsewhere", async () => {
   const { fake } = renderApp("/settings#settings-spending", {}, (f) => { f.budgets = { session_limit_usd: "0.50", day_limit_usd: "2.00" }; });
   const day = await screen.findByLabelText("Per day (USD)"); await userEvent.clear(day); await userEvent.type(day, "3.00");
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   await screen.findByRole("heading", { name: "Me", level: 1 });
   fake.budgets = { session_limit_usd: "1.00", day_limit_usd: "5.00" };

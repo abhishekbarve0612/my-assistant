@@ -56,6 +56,7 @@ it("identifies browser fallback without pretending the local speech server is re
 it("recovers unsaved voice choices after navigation without saving them", async () => {
   const user = userEvent.setup(); const server = setup();
   await user.selectOptions(await screen.findByLabelText("Speaking speed"), "1.5");
+  if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await user.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   await user.click(screen.getByRole("link", { name: "Settings" }));
@@ -67,6 +68,7 @@ it("recovers unsaved voice choices after navigation without saving them", async 
 it("does not restore a voice draft over settings changed elsewhere", async () => {
   const user = userEvent.setup(); const server = setup();
   await user.selectOptions(await screen.findByLabelText("Speaking speed"), "1.5");
+  if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await user.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   server.saved().speed = .75;

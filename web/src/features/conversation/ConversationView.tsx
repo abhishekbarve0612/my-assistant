@@ -263,7 +263,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
 
   return <div className={`conversation${focused ? " conversation-focused" : ""}`} data-width={width.value}>
     {focused && <Button className="icon-button focus-menu-trigger" aria-label="Reading options" title="Reading options" aria-haspopup="dialog" onClick={() => setReadingOpen(true)}><Icon name="menu" /></Button>}
-    {readingOpen && focused && <Dialog title="Reading options" className="reading-options-dialog" onClose={() => setReadingOpen(false)}>
+    {readingOpen && focused && <Dialog dismissOnBackdrop title="Reading options" className="reading-options-dialog" onClose={() => setReadingOpen(false)}>
       <ReadingWidthControl value={width.value} onChange={setWidth} />
       {width.status === "unavailable" && <p className="muted" role="status">This width applies for now; browser storage is unavailable.</p>}
       <Button variant="outline" onClick={() => { setReadingOpen(false); setFocused(false); }}>Exit Focus</Button>
@@ -276,7 +276,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
     </div>
 
-      {optionsOpen && active && <Dialog title="Conversation options" className="conversation-options-dialog" onClose={() => setOptionsOpen(false)}>
+      {optionsOpen && active && <Dialog dismissOnBackdrop title="Conversation options" className="conversation-options-dialog" onClose={() => setOptionsOpen(false)}>
       <div className="conversation-header-controls">
       {!interview && !fixedRole && <div className="field conversation-role-select">
         <label htmlFor={`role-select-${thread.id}`}>Reply as</label>
@@ -298,7 +298,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
       {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
     </div>
-    {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Conversation settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
+    {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog dismissOnBackdrop title="Conversation settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
     <p className="muted thread-settings-intro">{thread.title} · Settings stay available whenever you need them.</p>
     {!closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
 

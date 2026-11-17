@@ -32,6 +32,7 @@ it("retains unfinished first-run answers when skipped for now", async () => {
   renderApp("/today", { onboarded: false });
   await userEvent.type(await screen.findByLabelText("Where you usually work"), "Home office");
   await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(await screen.findByRole("link", { name: "Me" }));
   await userEvent.click(await screen.findByRole("link", { name: "Update" }));
   expect((await screen.findByLabelText("Where you usually work") as HTMLInputElement).value).toBe("Home office");

@@ -108,3 +108,9 @@ html[data-skin="desk"] .settings > .owner-settings-disclosure { border-radius: 4
 }
 .app[data-room] .main { background: linear-gradient(to bottom, var(--room-tint, transparent), transparent) top / 100% 320px no-repeat, var(--paper); }
 .subject-card-action > svg, .practice-choice > svg { transform: rotate(-90deg); }
+/* Setup is a short sequence with a separate action row, not touching form controls. */
+.activity-setup-dialog .dialog-body { display: flex; flex-direction: column; gap: 24px; }
+.activity-setup-dialog .dialog-body > p { margin: 0; line-height: 1.6; }
+.activity-setup-dialog .form-actions { margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--line); justify-content: flex-end; }
+.activity-setup-dialog .form-actions > * { min-height: 44px; white-space: normal; text-align: center; }
+@media (max-width: 540px) { .activity-setup-dialog .form-actions { display: grid; grid-template-columns: minmax(0,1fr); } }

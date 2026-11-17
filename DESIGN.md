@@ -375,3 +375,22 @@ Draft save states distinguish device persistence from host acknowledgement. Expl
 assistant actions propose reviewed changes and never silently replace owner text.
 The 12ui reference-generation attempt failed at its hosted fetch; existing product
 identity and the approved specification govern the implementation.
+
+## Usability corrections — 17 November 2026
+
+The owner's hands-on feedback governs this refinement. Notebook is a full-width
+workbench beside application navigation; the page list takes one compact column,
+and the remainder belongs to the editor/empty writing surface. Its text can keep
+a readable measure without constraining the entire workbench to a reading width.
+
+Desk's Today cards form a staggered cluster: resume on the left, Notebook above
+Practice, and Write offset alongside them. The visual play comes from placement,
+not a straight row, diagonal staircase or exaggerated rotation. Rooms' four room
+tiles share a height and its ask textarea fills the card beside the resume point.
+
+More is a closed disclosure until explicitly opened. Hidden links are removed
+from keyboard/accessibility navigation. Destination selection, outside pointer
+clicks and Escape dismiss it; Escape restores trigger focus. Appearance and
+short setup/options dialogs support backdrop dismissal without dismissing busy
+or confirmation dialogs. Practice setup separates context selection and actions
+with an explicit gap and footer; phone actions stack.

@@ -13,6 +13,7 @@ it("recovers an unsent message after visiting Library and returning", async () =
     return `/workspaces/${workspace.id}/threads/${thread.id}`;
   });
   await user.type(await screen.findByLabelText("Message"), "Keep my unfinished question");
+  if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await user.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   await user.click(screen.getByRole("link", { name: "Study" }));

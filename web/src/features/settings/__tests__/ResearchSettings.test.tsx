@@ -51,6 +51,7 @@ describe("Web research settings", () => {
   it("recovers an unsaved search price after navigation without applying it", async () => {
     const { fake } = renderApp("/settings#settings-web-research");
     await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
+    if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("link", { name: "Library" }));
     await screen.findByRole("heading", { name: "Saved reading", level: 1 });
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
@@ -76,6 +77,7 @@ describe("Web research settings", () => {
   it("rejects a recovered price draft when its saved base changed elsewhere", async () => {
     const { fake } = renderApp("/settings#settings-web-research");
     await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
+    if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("link", { name: "Library" }));
     await screen.findByRole("heading", { name: "Saved reading", level: 1 });
     fake.research.brave_price_microusd = 7000;

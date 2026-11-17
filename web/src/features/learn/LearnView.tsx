@@ -30,7 +30,7 @@ export function LearnView({ data }: { data: ShellData }) {
     <ActiveProjectSession hideWhenEmpty />
     <div className="practice-choices" aria-label="Practice activities">{ACTIVITIES.map(item => <button key={item.id} type="button" className="practice-choice" data-activity={item.id} onClick={() => setActivity(item)}><span className="practice-choice-art" aria-hidden="true"><Icon name={item.icon} size={32} /></span><span className="practice-choice-title">{item.title}</span><span className="practice-choice-description">{item.description}</span><Icon name="arrow" size={18} /></button>)}</div>
     {workspace && <details className="practice-map" open={!!linked.get('topic')}><summary>Your learning map · {workspace.title}</summary><MapPanel key={workspace.id} workspaceId={workspace.id} focusTopic={linked.get('workspace') === workspace.id ? linked.get('topic') : null} /></details>}
-    {activity && <Dialog title={activity.title} onClose={() => setActivity(null)}>
+    {activity && <Dialog dismissOnBackdrop className="activity-setup-dialog" title={activity.title} onClose={() => setActivity(null)}>
       <p>Which subject would you like to practise?</p>
       <Notice notice={data.workspacesError ? {message:data.workspacesError,action:{label:'Retry subjects',run:() => void data.reloadWorkspaces()}} : null} />
       {data.workspaces === null && !data.workspacesError && <Loading label="Opening subjects…" />}

@@ -10,6 +10,7 @@ it("opens Notes from Learning with its own creation flow", async () => {
   const user = userEvent.setup();
   const { fake } = renderApp("/today");
   fake.addWorkspace("Learning");
+  if (!screen.queryByRole("link", { name: "Notes" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await user.click(await screen.findByRole("link", { name: "Notes" }));
   await screen.findByRole("heading", { name: "Make notes from material", level: 1 });
   expect(window.location.pathname).toBe("/notes");
@@ -42,10 +43,11 @@ it("shows the five rooms first and keeps every other page under More", async () 
   }
 });
 
-it("opens More by itself on a page that lives there, and keeps Talk's current-page state", async () => {
+it("keeps More closed on a secondary page until explicitly opened", async () => {
   renderApp("/chat");
   const nav = await screen.findByRole("navigation", { name: "Primary" });
-  expect(within(nav).getByRole("button", { name: /More/ }).getAttribute("aria-expanded")).toBe("true");
+  expect(within(nav).getByRole("button", { name: /More/ }).getAttribute("aria-expanded")).toBe("false");
+  await userEvent.click(within(nav).getByRole("button", { name: "More" }));
   const talk = within(nav).getByRole("link", { name: "Talk" });
   expect(talk.getAttribute("href")).toBe("/chat");
   expect(talk.getAttribute("aria-current")).toBe("page");

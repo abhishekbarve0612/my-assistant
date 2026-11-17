@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, listWorkspaces, logout } from "../../api/client";
 import type { AuthSession, Health, Workspace } from "../../api/contracts";
 import { Link, navigate, parseRoute, useFragment, usePath, type Route } from "../../router";
@@ -138,7 +138,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     <main ref={main} id="main" className="main" tabIndex={-1}>
       <View route={route} data={data} onInboxChange={inbox.refresh} />
     </main>
-    {appearanceOpen && <Dialog title="Appearance" className="appearance-dialog" onClose={closeAppearance}><AppearanceSettings embedded /></Dialog>}
+    {appearanceOpen && <Dialog dismissOnBackdrop title="Appearance" className="appearance-dialog" onClose={closeAppearance}><AppearanceSettings embedded /></Dialog>}
   </div></ConversationLayout.Provider>;
 }
 
@@ -213,9 +213,19 @@ export function roomOf(area: Route["area"]): Room | null {
 }
 
 function PrimaryNav({ route, inboxCount, letterCount, onNavigate }: { route: Route; inboxCount: number; letterCount: number; onNavigate: () => void }) {
-  const moreActive = MORE.some(item => item.area.includes(route.area));
-  const [moreOpen, setMoreOpen] = useState(moreActive);
-  useEffect(() => { if (moreActive) setMoreOpen(true); }, [moreActive]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreId = useId();
+  const path = usePath();
+  useEffect(() => { setMoreOpen(false); }, [path]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const outside = (event: PointerEvent) => { if (event.target instanceof Node && !moreRef.current?.contains(event.target)) setMoreOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); setMoreOpen(false); moreRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); } };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [moreOpen]);
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
     <ul className="room-links">{ROOMS.map(item => <li key={item.to}>
@@ -224,14 +234,14 @@ function PrimaryNav({ route, inboxCount, letterCount, onNavigate }: { route: Rou
         <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>{item.room === "write" && letterCount > 0 && <span className="count room-letter-count" aria-hidden="true">{letterCount}</span>}
       </Link>
     </li>)}</ul>
-    <div className="nav-more" data-open={moreOpen ? "" : undefined}>
-      <Button type="button" className="rail-link nav-more-toggle" aria-label="More" aria-description={inboxCount > 0 ? `${inboxCount} waiting in Inbox` : undefined} aria-expanded={moreOpen} aria-controls="nav-more-links" onClick={() => setMoreOpen(open => !open)}>
+    <div ref={moreRef} className="nav-more" data-open={moreOpen ? "" : undefined}>
+      <Button type="button" className="rail-link nav-more-toggle" aria-label="More" aria-description={inboxCount > 0 ? `${inboxCount} waiting in Inbox` : undefined} aria-expanded={moreOpen} aria-controls={moreId} onClick={() => setMoreOpen(open => !open)}>
         <Icon name="more" /><span className="nav-label">More</span>
         {inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting in Inbox`}>{inboxCount}</span>}
       </Button>
       {/* Always in the page so links and shortcuts keep working; the style sheet folds it away until opened. */}
-      <ul className="more-links" id="nav-more-links">{MORE.map(item => <li key={item.to}>
-        <Link to={item.to} title={item.label} className="rail-link rail-link-small" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
+      <ul className="more-links" id={moreId} hidden={!moreOpen}>{MORE.map(item => <li key={item.to}>
+        <Link to={item.to} title={item.label} className="rail-link rail-link-small" aria-current={current(item.area.includes(route.area))} onClick={() => { setMoreOpen(false); onNavigate(); }}>
           <Icon name={item.icon} size={18} /><span className="nav-label">{item.label}</span>
           {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{inboxCount}</span>}
         </Link>

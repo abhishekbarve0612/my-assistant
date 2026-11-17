@@ -187,6 +187,7 @@ it("recovers an unconfirmed DSA-role message across navigation", async () => {
   await userEvent.type(screen.getByLabelText("Message"), "Keep this DSA answer.");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByRole("button", { name: "Retry unconfirmed message" });
+  if (!screen.queryByRole("link", { name: "Library" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   await userEvent.click(screen.getByRole("link", { name: "Study" }));

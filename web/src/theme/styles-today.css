@@ -80,3 +80,33 @@
 .last-session-close:hover { background: color-mix(in srgb, var(--room-study-ink) 12%, transparent); }
 [data-skin="desk"] .last-session { border-radius: 4px; font-family: var(--font-hand, inherit); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
 [data-skin="desk"] .last-session-line { font-size: 17px; }
+/* Rooms: both peers fill their row, including the writing area inside its card. */
+.hero-top .ask-box { grid-template-rows: minmax(120px, 1fr) auto; align-content: stretch; }
+.hero-top .ask-box textarea { height: 100%; min-height: 120px; box-sizing: border-box; }
+.hero-top .ask-box:has(.field-error) { grid-template-rows: minmax(120px,1fr) auto auto; }
+.room-tiles > li { display: flex; min-width: 0; }
+.room-tiles .room-tile { width: 100%; height: 100%; box-sizing: border-box; }
+/* Desk: notes pinned at different levels, with a clear gap between each object.
+   The stagger comes from placement, not exaggerated tilting or oversized notes. */
+.desk-cards { grid-template-columns: minmax(0, 1.35fr) minmax(0, .95fr) minmax(0, .9fr); grid-template-rows: auto auto; align-items: start; gap: 24px 32px; padding: 12px 8px 20px; }
+.desk-cards > .hero-continue { grid-column: 1; grid-row: 1 / 3; margin-top: 28px; transform: none; }
+.desk-sticky { grid-column: 2; grid-row: 1; margin-right: 20px; transform: none; }
+.desk-envelope { grid-column: 3; grid-row: 1 / 3; margin-top: 100px; transform: none; }
+.desk-tab { grid-column: 2; grid-row: 2; margin: 0 0 0 28px; transform: none; }
+.desk-card:hover, .hero-continue-desk:hover { transform: translateY(-2px); }
+@media (max-width: 900px) {
+ .desk-cards { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 20px; }
+ .desk-cards > .hero-continue { grid-column: 1; grid-row: 1 / 3; margin-top: 20px; }
+ .desk-sticky { grid-column: 2; grid-row: 1; margin-right: 0; }
+ .desk-envelope { grid-column: 1; grid-row: 3; margin: 0 16px 0 0; }
+ .desk-tab { grid-column: 2; grid-row: 2 / 4; margin: 10px 0 0 8px; }
+}
+@media (max-width: 540px) {
+ .desk-cards { gap: 16px; padding-inline: 0; }
+ .desk-cards > .hero-continue { grid-column: 1 / -1; grid-row: 1; margin: 0 12px 8px 0; }
+ .desk-sticky { grid-column: 1; grid-row: 2 / 4; }
+ .desk-envelope { grid-column: 2; grid-row: 2; margin: 18px 0 0; }
+ .desk-tab { grid-column: 2; grid-row: 3; margin: 0; }
+ .desk-card { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .desk-card:hover, .hero-continue-desk:hover { transform: none; } }

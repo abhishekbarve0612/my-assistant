@@ -520,3 +520,9 @@ html[data-skin="desk"] .nb-sheet { box-shadow: 0 8px 22px var(--shadow); border-
   .nb-has-page > .room-heading .room-heading-actions { width: auto; }
   .nb-has-page > .room-heading .field, .nb-has-page > .room-heading .nb-management, .nb-has-page > .room-heading .card-actions > .button:not(.nb-mobile-browse) { display: none; }
 }
+/* A workbench gets the space beside app navigation; reading measure belongs to the page text. */
+.page.nb-workspace { width: 100%; max-width: none; margin-inline: 0; padding-inline: clamp(20px, 2vw, 36px); }
+.nb-workbench { grid-template-columns: 220px minmax(0, 1fr); }
+.nb-empty { min-width: 0; padding: 32px; }
+@media (max-width: 1000px) { .nb-workbench { grid-template-columns: 180px minmax(0,1fr); } }
+@media (max-width: 700px) { .nb-workbench { grid-template-columns: minmax(0,1fr); } .nb-empty { padding: 24px 12px; } }

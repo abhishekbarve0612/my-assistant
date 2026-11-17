@@ -19,6 +19,7 @@ it("keeps the About me anchor focusable while its data is still loading", async 
   await screen.findByRole("heading", { name: "Settings", level: 1 });
   const base = fake.fetch;
   vi.stubGlobal("fetch", (path: RequestInfo | URL, init?: RequestInit) => String(path).endsWith("/profile") ? new Promise<Response>(() => {}) : base(path, init));
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   const nav = await screen.findByRole("navigation", { name: "Personal page sections" });
   await userEvent.click(within(nav).getByRole("link", { name: "About me" }));

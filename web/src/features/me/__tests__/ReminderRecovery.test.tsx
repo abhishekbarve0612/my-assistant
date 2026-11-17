@@ -25,6 +25,7 @@ it("recovers reminder choices after navigation without saving them", async () =>
   await userEvent.clear(await time()); await userEvent.type(await time(), "21:30");
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   expect((await time() as HTMLInputElement).value).toBe("21:30");
   expect(fake.learning.reminderSettings.quiet_start).toBe("22:00");
@@ -37,6 +38,7 @@ it("does not restore a reminder draft over changed server preferences", async ()
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
   fake.learning.reminderSettings.quiet_start = "23:00";
+  if (!screen.queryByRole("link", { name: "Me" })) await userEvent.click(await screen.findByRole("button", { name: "More" }));
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   expect((await time() as HTMLInputElement).value).toBe("23:00");
   expect(await screen.findByText(/Reminder settings changed elsewhere/)).toBeTruthy();

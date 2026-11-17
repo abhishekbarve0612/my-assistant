@@ -189,7 +189,8 @@ it("recovers an unconfirmed DSA-role message across navigation", async () => {
   await screen.findByRole("button", { name: "Retry unconfirmed message" });
   await userEvent.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Library", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Algorithms" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Algorithms/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Retry unconfirmed message" }));
   await waitFor(() => expect(fake.requests("POST", `/threads/${thread}/turns`)).toHaveLength(3));
   const attempts = fake.requests("POST", `/threads/${thread}/turns`);

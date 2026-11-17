@@ -12,7 +12,8 @@ function setup() { return renderApp("/", {}, (fake) => {
 async function leaveAndReturn() {
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Workshop recovery" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Workshop recovery/ }));
   await userEvent.click(await screen.findByRole("link", { name: "Workshops" }));
 }
 async function start() {

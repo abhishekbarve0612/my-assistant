@@ -20,7 +20,8 @@ it("recovers a complete decision draft after navigation without creating it", as
   await userEvent.type(screen.getByLabelText("What you expect to happen"), "Learn the basics");
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Decision recovery" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Decision recovery/ }));
   await userEvent.click(await screen.findByRole("link", { name: "Decisions" }));
   await screen.findByText("Write down a decision");
   expect((screen.getByLabelText("What are you deciding?") as HTMLInputElement).value).toBe("Which topic next?");
@@ -49,7 +50,8 @@ it("keeps the same decision request identity after an explicit retry", async () 
   const first = fake.requests("POST", "/workspaces/w1/decisions")[0].body?.request_id;
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Decision recovery" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Decision recovery/ }));
   await userEvent.click(await screen.findByRole("link", { name: "Decisions" }));
   await screen.findByText("Write down a decision");
   await userEvent.click(screen.getByRole("button", { name: "Save decision" }));
@@ -66,7 +68,8 @@ it("recovers an unfinished decision review and its assumption choices", async ()
   await userEvent.click(within(card).getByRole("checkbox", { name: "I have a week" }));
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Decision recovery" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Decision recovery/ }));
   await userEvent.click(await screen.findByRole("link", { name: "Decisions" }));
   expect((await screen.findByLabelText("What happened?") as HTMLTextAreaElement).value).toBe("I needed more time");
   expect((screen.getByRole("checkbox", { name: "I have a week" }) as HTMLInputElement).checked).toBe(false);

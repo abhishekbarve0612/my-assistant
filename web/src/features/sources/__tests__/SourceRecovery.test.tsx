@@ -23,7 +23,8 @@ it("recovers pasted material after leaving the workspace", async () => {
   await userEvent.type(screen.getByLabelText("Name"), "My working source");
   await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Material recovery" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Material recovery/ }));
   await userEvent.click(await screen.findByRole("link", { name: "Material" }));
   expect((await openPaste() as HTMLTextAreaElement).value).toBe("Keep this unfinished source.");
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("My working source");

@@ -1,0 +1,128 @@
+/* The three styles' frames. Rooms: a side rail of colored rooms. Companion: a floating dock.
+ * Desk: tabs along the top. On a phone every style shows the rooms as a bottom dock. */
+
+/* Room identity, shared by every style. */
+.room-link { --r: var(--room-today); --r-ink: var(--room-today-ink); --r-strong: var(--room-today-strong); --r-on: var(--room-today-on-strong); }
+.room-study { --r: var(--room-study); --r-ink: var(--room-study-ink); --r-strong: var(--room-study-strong); --r-on: var(--room-study-on-strong); }
+.room-write { --r: var(--room-write); --r-ink: var(--room-write-ink); --r-strong: var(--room-write-strong); --r-on: var(--room-write-on-strong); }
+.room-notes { --r: var(--room-notes); --r-ink: var(--room-notes-ink); --r-strong: var(--room-notes-strong); --r-on: var(--room-notes-on-strong); }
+.room-practice { --r: var(--room-practice); --r-ink: var(--room-practice-ink); --r-strong: var(--room-practice-strong); --r-on: var(--room-practice-on-strong); }
+
+.primary-nav .room-links { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.room-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 10px 6px 6px; border-radius: calc(var(--radius-control) + 4px); color: var(--text); text-decoration: none; font-size: 15px; font-weight: 500; transition: background-color .18s ease, transform .18s ease; }
+.room-icon { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: var(--radius-control); background: var(--r); color: var(--r-ink); transition: background-color .18s ease, color .18s ease; }
+.room-link:hover { background: var(--hover); }
+.room-link:hover .room-icon { transform: rotate(-4deg); }
+.room-link .room-icon { transition: transform .2s ease, background-color .18s ease; }
+.room-link[aria-current="page"], .room-link[data-in-room] { background: var(--r); color: var(--r-ink); }
+.room-link[aria-current="page"] .room-icon, .room-link[data-in-room] .room-icon { background: var(--r-strong); color: var(--r-on); }
+.nav-more { position: relative; display: grid; gap: 2px; }
+.nav-more-toggle { color: var(--muted); }
+.nav-more:not([data-open]) .more-links { display: none; }
+.nav-more .more-links { display: grid; gap: 2px; margin: 0; padding: 0 0 8px; list-style: none; }
+.nav-more .count { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .room-link, .room-icon, .room-link:hover .room-icon { transition: none; transform: none; } }
+
+/* Each room tints the top of its pages a little, so you always know where you are. */
+.app[data-room] .main { background: linear-gradient(var(--room-tint, transparent), var(--room-tint, transparent)) top / 100% 180px no-repeat, var(--paper); }
+.app[data-room="study"] { --room-tint: color-mix(in srgb, var(--room-study) 45%, transparent); }
+.app[data-room="write"] { --room-tint: color-mix(in srgb, var(--room-write) 45%, transparent); }
+.app[data-room="notes"] { --room-tint: color-mix(in srgb, var(--room-notes) 45%, transparent); }
+.app[data-room="practice"] { --room-tint: color-mix(in srgb, var(--room-practice) 45%, transparent); }
+
+.page-header h1 { font-size: clamp(30px, 4vw, 42px); }
+
+@media (min-width: 761px) {
+  /* Rooms: a warm side rail. */
+  html[data-skin="rooms"] .rail { background: var(--paper); border-right-color: var(--line); padding-top: 20px; }
+  html[data-skin="rooms"] .brand-name { font-family: var(--font-display); font-weight: 700; }
+
+  /* Companion: no side rail; the rooms float in a dock at the bottom. */
+  html[data-skin="companion"] .app:not(.is-chat-focused) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  html[data-skin="companion"] .rail { position: fixed; z-index: 20; left: 50%; bottom: 16px; transform: translateX(-50%); flex-direction: row; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 26px; background: var(--surface); box-shadow: 0 10px 30px var(--shadow); overflow: visible; max-width: calc(100vw - 32px); }
+  html[data-skin="companion"] .rail .brand, html[data-skin="companion"] .rail .nav-collapse, html[data-skin="companion"] .rail .mode-note, html[data-skin="companion"] .rail .rail-bottom > :not(.appearance-shortcut) { display: none; }
+  html[data-skin="companion"] .rail .primary-nav { display: flex; align-items: center; gap: 6px; }
+  html[data-skin="companion"] .rail .room-links { display: flex; gap: 4px; margin: 0; }
+  html[data-skin="companion"] .rail .room-link { padding: 6px 14px 6px 6px; border-radius: 20px; }
+  html[data-skin="companion"] .rail .nav-more-toggle, html[data-skin="companion"] .rail .nav-end .rail-link { width: auto; }
+  html[data-skin="companion"] .rail .nav-more .more-links { position: absolute; bottom: calc(100% + 14px); left: 0; min-width: 220px; padding: 8px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 30px var(--shadow); }
+  html[data-skin="companion"] .rail .nav-end { border: 0; padding: 0 !important; }
+  html[data-skin="companion"] .rail .nav-end .nav-label, html[data-skin="companion"] .rail .nav-more-toggle .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-skin="companion"] .rail .rail-bottom { margin: 0; padding: 0; display: flex; }
+  html[data-skin="companion"] .rail .rail-bottom .appearance-shortcut { width: 44px; padding: 12px; }
+  html[data-skin="companion"] .rail .rail-bottom .appearance-shortcut > :not(.appearance-swatch) { display: none; }
+  html[data-skin="companion"] .main { padding-bottom: 96px; scroll-padding-bottom: 96px; }
+  html[data-skin="companion"] .main:has(.workspace-body.view-conversation:not([hidden])) { padding-bottom: 84px; }
+
+  /* Desk: the rooms are tabs along the top of the desk. */
+  html[data-skin="desk"] .app:not(.is-chat-focused) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  html[data-skin="desk"] .rail { flex-direction: row; align-items: center; gap: 16px; padding: 10px 24px; border-right: 0; border-bottom: 1px solid var(--line); background: var(--rail-surface); overflow: visible; z-index: 20; }
+  html[data-skin="desk"] .rail .nav-collapse, html[data-skin="desk"] .rail .mode-note, html[data-skin="desk"] .rail .rail-bottom > :not(.appearance-shortcut) { display: none; }
+  html[data-skin="desk"] .rail .brand { padding: 0; }
+  html[data-skin="desk"] .rail .brand-name { font-family: var(--font-hand); font-size: 26px; font-weight: 700; }
+  html[data-skin="desk"] .rail .primary-nav { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  html[data-skin="desk"] .rail .room-links { display: flex; gap: 6px; margin: 0; }
+  html[data-skin="desk"] .rail .room-link { background: var(--surface); border-radius: 8px; padding: 6px 14px 6px 6px; box-shadow: 0 2px 0 var(--line); }
+  html[data-skin="desk"] .rail .room-link .room-icon { width: 32px; height: 32px; border-radius: 6px; }
+  html[data-skin="desk"] .rail .room-link[aria-current="page"], html[data-skin="desk"] .rail .room-link[data-in-room] { background: var(--r); transform: translateY(-2px) rotate(-1deg); }
+  html[data-skin="desk"] .rail .nav-more-toggle { width: auto; }
+  html[data-skin="desk"] .rail .nav-more .more-links { position: absolute; top: calc(100% + 10px); left: 0; min-width: 220px; padding: 8px; border-radius: 8px; background: var(--surface); box-shadow: 0 10px 24px var(--shadow); transform: rotate(.5deg); }
+  html[data-skin="desk"] .rail .nav-end { border: 0; padding: 0 !important; margin-left: auto; }
+  html[data-skin="desk"] .rail .nav-end .rail-link { width: auto; }
+  html[data-skin="desk"] .rail .rail-bottom { margin: 0; padding: 0; display: flex; }
+  html[data-skin="desk"] .rail .rail-bottom .appearance-shortcut { width: auto; display: flex; }
+  html[data-skin="desk"] .rail .rail-bottom .appearance-shortcut small { display: none; }
+  html[data-skin="desk"] .page-header h1 { font-family: var(--font-hand); }
+}
+
+/* Phone: the rooms become a dock at the bottom in every style; More stays in the menu sheet. */
+@media (max-width: 760px) {
+  .app:not(.is-chat-focused) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .app:not(.is-chat-focused) > .rail:not([hidden]) { display: flex; grid-row: 3; flex-direction: row; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); border: 0; border-top: 1px solid var(--line); background: var(--surface); overflow: visible; }
+  .app > .rail .brand, .app > .rail .nav-collapse, .app > .rail .nav-more, .app > .rail .nav-end, .app > .rail .rail-bottom { display: none; }
+  .app > .rail .primary-nav { flex: 1; }
+  .app > .rail .room-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; }
+  .app > .rail .room-link { flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 2px; font-size: 11px; justify-content: center; background: transparent; }
+  .app > .rail .room-link .room-icon { width: 40px; height: 30px; border-radius: 15px; }
+  .app > .rail .room-link[aria-current="page"], .app > .rail .room-link[data-in-room] { background: transparent; }
+  html[data-skin="desk"] .app > .rail .room-link .room-icon { border-radius: 6px; }
+}
+
+/* Study conversation: the modes as one friendly pill, replies as soft cards. */
+.mode-bar { gap: 8px; }
+html[data-skin] .mode-chips { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 4px; padding: 4px; background: var(--room-study); border-radius: 999px; }
+html[data-skin] .mode-chips > .button { border: 0; border-radius: 999px; background: transparent; color: var(--room-study-ink); min-height: 40px; padding: 6px 16px; box-shadow: none; }
+html[data-skin] .mode-chips > .button:hover { background: color-mix(in srgb, var(--room-study-strong) 14%, transparent); }
+html[data-skin] .mode-chips > .button[aria-pressed="true"] { background: var(--room-study-strong); color: var(--room-study-on-strong); font-weight: 600; }
+html[data-skin] .app .conversation .message-assistant { border-left: 0; padding: 16px 20px; background: var(--surface); border-radius: var(--radius-card); box-shadow: 0 1px 0 var(--line); }
+html[data-skin] .app .conversation .message-user .message-text { background: var(--room-study); color: var(--room-study-ink); border-radius: 20px 20px 6px 20px; }
+html[data-skin="desk"] .app .conversation .message-assistant { box-shadow: 0 6px 14px var(--shadow); }
+
+/* Appearance: a small live picture of each style, painted with that style's own colors. */
+.appearance-styles { margin-bottom: 28px; }
+.appearance-styles legend { margin-bottom: 12px; font-weight: 500; }
+.style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.style-option { position: relative; display: grid; align-content: start; min-width: 0; border: 1px solid var(--control-line); border-radius: var(--radius-card); padding: 7px 7px 14px; cursor: pointer; }
+.style-option > input { position: absolute; top: 16px; right: 16px; z-index: 1; width: 18px; height: 18px; margin: 0; accent-color: var(--focus); }
+.style-option[data-selected="true"] { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.style-option:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
+.style-preview { display: grid; gap: 8px; min-height: 150px; padding: 12px; color: var(--text); background: var(--paper); border: 1px solid var(--line); border-radius: calc(var(--radius-card) - 2px); overflow: hidden; }
+.style-preview-nav { display: flex; gap: 5px; }
+.style-preview-nav > span { width: 20px; height: 20px; border-radius: 6px; background: var(--room-study); }
+.style-preview-nav > span:nth-child(2) { background: var(--room-write); }
+.style-preview-nav > span:nth-child(3) { background: var(--room-notes); }
+.style-preview-nav > span:nth-child(4) { background: var(--room-practice); }
+.style-preview-hero { height: 52px; border-radius: 12px; background: var(--room-study-strong); }
+.style-preview-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.style-preview-tiles > span { height: 30px; border-radius: 8px; background: var(--room-study); }
+.style-preview-tiles > span:nth-child(2) { background: var(--room-write); }
+.style-preview-tiles > span:nth-child(3) { background: var(--room-notes); }
+.style-preview-tiles > span:nth-child(4) { background: var(--room-practice); }
+.style-preview[data-skin="companion"] { justify-items: center; align-content: center; }
+.style-preview[data-skin="companion"] .style-preview-hero { width: 44px; height: 44px; border-radius: 50%; background: var(--companion-face); order: -1; }
+.style-preview[data-skin="companion"] .style-preview-tiles { display: none; }
+.style-preview[data-skin="companion"] .style-preview-nav { order: 2; padding: 4px; border-radius: 10px; background: var(--surface); }
+.style-preview[data-skin="desk"] .style-preview-hero { background: var(--surface); border-top: 6px solid var(--primary); border-radius: 3px; transform: rotate(-2deg); box-shadow: 0 4px 8px var(--shadow); }
+.style-preview[data-skin="desk"] .style-preview-tiles > span { border-radius: 2px; transform: rotate(2deg); }
+.style-preview[data-skin="desk"] .style-preview-nav > span { border-radius: 3px; }
+@container (max-width: 520px) { .style-grid { grid-template-columns: minmax(0, 1fr); } }

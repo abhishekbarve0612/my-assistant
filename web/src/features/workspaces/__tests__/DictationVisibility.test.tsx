@@ -50,7 +50,7 @@ it("returns to the selected thread after a tab switch and keeps its reply connec
   expect(screen.getByRole("link", { name: "Conversation" }).getAttribute("href")).toBe(original);
   expect(turn.listeners.size).toBe(1);
   act(() => fake.emit(turn.id, "text_delta", { text: "A reply that kept going" }));
-  await user.click(screen.getByRole("link", { name: "Practice" }));
+  await user.click(screen.getAllByRole("link", { name: "Practice" }).find(link => link.getAttribute("href") !== "/learn")!);
   expect(screen.getByRole("link", { name: "Conversation" }).getAttribute("href")).toBe(original);
   await user.click(screen.getByRole("link", { name: "Conversation" }));
   expect(window.location.pathname).toBe(original);

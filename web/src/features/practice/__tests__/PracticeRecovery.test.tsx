@@ -28,8 +28,9 @@ it("recovers the practice question, answer and hint count after navigation", asy
   await userEvent.clear(screen.getByLabelText("Hints used")); await userEvent.type(screen.getByLabelText("Hints used"), "2");
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Practice recovery" }));
-  await userEvent.click(await screen.findByRole("link", { name: "Practice" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Practice recovery/ }));
+  await userEvent.click((await screen.findAllByRole("link", { name: "Practice" })).find(link => link.getAttribute("href") !== "/learn")!);
   expect((await screen.findByLabelText("Your answer") as HTMLTextAreaElement).value).toBe("A majority chooses one candidate");
   expect((screen.getByLabelText("Hints used") as HTMLInputElement).value).toBe("2");
   expect(fake.requests("POST", "/workspaces/w1/attempts")).toHaveLength(0);
@@ -58,7 +59,8 @@ it("recovers an improved answer after leaving practice", async () => {
   const field = screen.getByLabelText("Your improved answer"); await userEvent.clear(field); await userEvent.type(field, "My revised explanation in progress");
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Settings", level: 1 });
-  await userEvent.click(screen.getByRole("link", { name: "Practice recovery" }));
-  await userEvent.click(await screen.findByRole("link", { name: "Practice" }));
+  await userEvent.click(screen.getByRole("link", { name: "Study" }));
+  await userEvent.click(await screen.findByRole("link", { name: /^Practice recovery/ }));
+  await userEvent.click((await screen.findAllByRole("link", { name: "Practice" })).find(link => link.getAttribute("href") !== "/learn")!);
   expect((await screen.findByLabelText("Your improved answer") as HTMLTextAreaElement).value).toBe("My revised explanation in progress");
 });

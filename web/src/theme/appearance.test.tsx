@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppearanceSettings } from "./AppearanceSettings";
-import { appearanceStore, APPEARANCE_KEY, THEMES } from "./appearance";
+import { appearanceStore, APPEARANCE_KEY, STYLES } from "./appearance";
 
 afterEach(() => { cleanup(); localStorage.clear(); appearanceStore.reset(); vi.unstubAllGlobals(); });
 function setup(dark = false) {
@@ -14,11 +14,11 @@ function setup(dark = false) {
   vi.stubGlobal("matchMedia", () => media);
   return media;
 }
-it("restores a validated preset and applies system changes only in system mode", () => {
+it("restores a validated style and applies system changes only in system mode", () => {
   const media = setup(true);
-  localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ theme: "studio", mode: "system" }));
+  localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ style: "companion", mode: "system" }));
   const stop = appearanceStore.start();
-  expect(document.documentElement.dataset.skin).toBe("studio");
+  expect(document.documentElement.dataset.skin).toBe("companion");
   expect(document.documentElement.dataset.mode).toBe("dark");
   act(() => { Object.defineProperty(media, "matches", { value: false }); media.dispatchEvent(new Event("change")); });
   expect(document.documentElement.dataset.mode).toBe("light");
@@ -27,38 +27,37 @@ it("restores a validated preset and applies system changes only in system mode",
   expect(document.documentElement.dataset.mode).toBe("dark");
   stop();
 });
-it("keeps theme and mode in sync with another tab and safely resets invalid storage", () => {
+it("keeps style and mode in sync with another tab and safely resets invalid or old storage", () => {
   setup(); const stop = appearanceStore.start();
   const change = (newValue: string | null) => window.dispatchEvent(new StorageEvent("storage", { key: APPEARANCE_KEY, newValue }));
-  change(JSON.stringify({ theme: "grid", mode: "dark" }));
-  expect(document.documentElement.dataset.skin).toBe("grid");
+  change(JSON.stringify({ style: "desk", mode: "dark" }));
+  expect(document.documentElement.dataset.skin).toBe("desk");
   expect(document.documentElement.dataset.mode).toBe("dark");
-  change('{"theme":"untrusted", "mode":"invalid"}');
-  expect(document.documentElement.dataset.skin).toBe("desk");
+  change('{"style":"untrusted", "mode":"invalid"}');
+  expect(document.documentElement.dataset.skin).toBe("rooms");
   expect(document.documentElement.dataset.mode).toBe("light");
-  appearanceStore.setTheme("garden"); change(null);
-  expect(document.documentElement.dataset.skin).toBe("desk");
+  change(JSON.stringify({ theme: "cobalt", mode: "light" }));
+  expect(document.documentElement.dataset.skin).toBe("rooms");
   stop();
 });
-it("offers all presets with keyboard radio selection and reports device persistence", async () => {
+it("offers the three styles with keyboard radio selection and reports device persistence", async () => {
   setup(); const stop = appearanceStore.start(); render(<AppearanceSettings />);
-  expect(screen.getAllByRole("radio")).toHaveLength(THEMES.length + 3);
-  const cobalt = screen.getByRole("radio", { name: /Cobalt/ });
-  await userEvent.click(cobalt);
-  expect(document.documentElement.dataset.skin).toBe("cobalt");
+  expect(screen.getAllByRole("radio")).toHaveLength(STYLES.length + 3);
+  await userEvent.click(screen.getByRole("radio", { name: /^Companion/ }));
+  expect(document.documentElement.dataset.skin).toBe("companion");
   await userEvent.keyboard("{ArrowRight}");
-  expect((screen.getByRole("radio", { name: /Brutal/ }) as HTMLInputElement).checked).toBe(true);
-  expect(document.documentElement.dataset.skin).toBe("brutal");
-  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).theme).toBe("brutal");
+  expect((screen.getByRole("radio", { name: /^Desk/ }) as HTMLInputElement).checked).toBe(true);
+  expect(document.documentElement.dataset.skin).toBe("desk");
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).style).toBe("desk");
   expect(screen.getByRole("status").textContent).toContain("Saved on this device");
   stop();
 });
-it("still applies a theme when device storage is blocked and explains the limit", async () => {
+it("still applies a style when device storage is blocked and explains the limit", async () => {
   setup(); const stop = appearanceStore.start();
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Blocked"); });
   render(<AppearanceSettings />);
-  await userEvent.click(screen.getByRole("radio", { name: /Atelier/ }));
-  expect(document.documentElement.dataset.skin).toBe("atelier");
+  await userEvent.click(screen.getByRole("radio", { name: /^Desk/ }));
+  expect(document.documentElement.dataset.skin).toBe("desk");
   expect(screen.getByRole("status").textContent).toContain("this session");
   stop(); vi.restoreAllMocks();
 });

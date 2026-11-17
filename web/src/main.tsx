@@ -1,6 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import "@fontsource/kalam/400.css";
+import "@fontsource/kalam/700.css";
 
 async function start() {
   // Development without every backend route: `VITE_FAKE_API=1 npm run dev` serves an in-memory API.

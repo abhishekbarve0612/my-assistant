@@ -26,27 +26,35 @@ it("moves keyboard focus to the new screen and updates the tab title", async () 
   expect(document.title).toBe("Settings · Assistant");
 });
 
-it("groups the existing destinations while retaining their routes and active state", async () => {
+it("shows the five rooms first and keeps every other page under More", async () => {
+  const user = userEvent.setup();
   renderApp("/learn");
   const nav = await screen.findByRole("navigation", { name: "Primary" });
-  const daily = within(nav).getByRole("group", { name: "Your day" });
-  const learning = within(nav).getByRole("group", { name: "Learning" });
-  const practice = within(nav).getByRole("group", { name: "Practice" });
-  expect(within(daily).getByRole("link", { name: "Today" }).getAttribute("href")).toBe("/today");
-  expect(within(daily).getByRole("link", { name: "Me" }).getAttribute("href")).toBe("/me");
-  expect(within(learning).getByRole("link", { name: "Library" }).getAttribute("href")).toBe("/library");
-  expect(within(learning).getByRole("link", { name: "Learning activities" }).getAttribute("aria-current")).toBe("page");
-  for (const [name, path] of [["Interview", "/interview"], ["DSA practice", "/dsa"], ["Project practice", "/projects"]]) {
-    expect(within(practice).getByRole("link", { name }).getAttribute("href")).toBe(path);
+  const rooms = [["Today", "/today"], ["Study", "/workspaces"], ["Write", "/write"], ["Notebook", "/notebooks"], ["Practice", "/learn"]];
+  for (const [name, path] of rooms) expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(path);
+  expect(within(nav).getByRole("link", { name: "Practice" }).getAttribute("aria-current")).toBe("page");
+  const more = within(nav).getByRole("button", { name: /More/ });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  await user.click(more);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  for (const [name, path] of [["Talk", "/chat"], ["Inbox", "/inbox"], ["Library", "/library"], ["Interview", "/interview"], ["DSA practice", "/dsa"], ["Project practice", "/projects"], ["Me", "/me"]]) {
+    expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(path);
   }
 });
 
-
-it("retains Talk in Your day with its current-page state", async () => {
+it("opens More by itself on a page that lives there, and keeps Talk's current-page state", async () => {
   renderApp("/chat");
   const nav = await screen.findByRole("navigation", { name: "Primary" });
-  const group = within(nav).getByRole("group", { name: "Your day" });
-  const talk = within(group).getByRole("link", { name: "Talk" });
+  expect(within(nav).getByRole("button", { name: /More/ }).getAttribute("aria-expanded")).toBe("true");
+  const talk = within(nav).getByRole("link", { name: "Talk" });
   expect(talk.getAttribute("href")).toBe("/chat");
   expect(talk.getAttribute("aria-current")).toBe("page");
+});
+
+it("keeps a sub-page's room lit, such as Study inside a workspace", async () => {
+  const { fake } = renderApp("/today");
+  const workspace = fake.addWorkspace("Spring Boot");
+  window.history.pushState(null, "", `/workspaces/${workspace.id}`); window.dispatchEvent(new PopStateEvent("popstate"));
+  const nav = await screen.findByRole("navigation", { name: "Primary" });
+  await waitFor(() => expect(within(nav).getByRole("link", { name: "Study" }).getAttribute("aria-current")).toBe("page"));
 });

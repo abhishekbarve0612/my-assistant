@@ -73,13 +73,7 @@ html[data-skin] .learning-page .activity-card { background: var(--activity-surfa
 .studio .sources .save-status:empty { display: none; }
 
 /* Open presets retain their rules and square geometry, with the owner's fuller soft tints. */
-html[data-skin="vellum"] .activity-card, html[data-skin="atelier"] .activity-card { border-radius: 0; border-width: 0 0 1px; padding-inline: var(--space-4); }
-html[data-skin="brutal"] .learning-context, html[data-skin="brutal"] .material-welcome { border: 2px solid var(--text); }
-html[data-skin="grid"] .learning-context { border-color: var(--control-line); }
 @media (min-width: 1200px) and (min-height: 700px) {
-  html[data-skin="studio"] .rail .nav-group { display: flex; align-items: center; gap: var(--space-1); margin: 0; }
-  html[data-skin="studio"] .rail .nav-group + .nav-group { border-left: 1px solid var(--line); padding-left: var(--space-2); }
-  html[data-skin="studio"] .rail .nav-group-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 1100px) {
   .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

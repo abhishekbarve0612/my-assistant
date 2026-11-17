@@ -15,6 +15,7 @@ it("recovers an unsent message after visiting Library and returning", async () =
   await user.type(await screen.findByLabelText("Message"), "Keep my unfinished question");
   await user.click(screen.getByRole("link", { name: "Library" }));
   await screen.findByRole("heading", { name: "Library", level: 1 });
-  await user.click(screen.getByRole("link", { name: "Distributed systems" }));
+  await user.click(screen.getByRole("link", { name: "Study" }));
+  await user.click(await screen.findByRole("link", { name: /Distributed systems/ }));
   await waitFor(() => expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Keep my unfinished question"));
 });

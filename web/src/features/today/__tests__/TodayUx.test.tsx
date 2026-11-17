@@ -32,6 +32,8 @@ it("keeps other resume points available when one bookmark cannot be read", async
   renderApp("/today", {}, fake => {
     const first = fake.addWorkspace("Systems");
     const second = fake.addWorkspace("Java");
+    // Today's top card and the resume list each read the bookmark once.
+    fake.failNext(`GET /workspaces/${first.id}/bookmark`, { status: 503 });
     fake.failNext(`GET /workspaces/${first.id}/bookmark`, { status: 503 });
     fake.learning.bookmarks.set(second.id, { workspace_id: second.id, next_step: "Explain immutability", resolved: [], difficulty: "", refs: [], revision: "b1", origin: "assistant", created_at: "2026-10-27T10:00:00Z" });
   });

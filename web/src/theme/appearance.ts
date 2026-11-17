@@ -1,21 +1,17 @@
 import { useSyncExternalStore } from "react";
 
-export const THEMES = [
-  { id: "desk", name: "Desk", description: "The original ivory and sage desk.", layout: "Quiet sidebar", sample: "A little room to think" },
-  { id: "vellum", name: "Vellum", description: "Drafting paper, ink and safety orange.", layout: "Ruled notebook", sample: "Make a clear plan" },
-  { id: "cobalt", name: "Cobalt", description: "Technical type with one blue signal.", layout: "Compact workspace", sample: "Find the next step" },
-  { id: "brutal", name: "Brutal", description: "Heavy type, hard edges and red.", layout: "Bold slabs", sample: "GET INTO IT" },
-  { id: "grid", name: "Grid", description: "Precise cells and a lime highlighter.", layout: "Framed workbench", sample: "Put things in order" },
-  { id: "studio", name: "Studio", description: "Serif headlines and forest green.", layout: "Open masthead", sample: "Space for a new idea" },
-  { id: "atelier", name: "Atelier", description: "Bookish type and warm amber.", layout: "Centered reading desk", sample: "Follow a thought" },
-  { id: "garden", name: "Garden", description: "Soft serif, cream and leaf green.", layout: "Notes in the margin", sample: "Let an idea grow" },
+/** Three styles shape the whole app: navigation, Today, colors and personality. Each has a light and a dark side. */
+export const STYLES = [
+  { id: "rooms", name: "Rooms", description: "Warm colored rooms and one clear next step." },
+  { id: "companion", name: "Companion", description: "A calm friend in the middle who offers a few choices." },
+  { id: "desk", name: "Desk", description: "Your day as cards on a desk, with handwritten touches." },
 ] as const;
-export type ThemeId = typeof THEMES[number]["id"];
+export type StyleId = typeof STYLES[number]["id"];
 export type ColorMode = "light" | "dark" | "system";
-type Preferences = { theme: ThemeId; mode: ColorMode };
+type Preferences = { style: StyleId; mode: ColorMode };
 type Snapshot = Preferences & { resolved: "light" | "dark"; persistence: "unchanged" | "saved" | "session" };
 export const APPEARANCE_KEY = "assistant:appearance:v1";
-const defaults: Preferences = { theme: "desk", mode: "system" };
+const defaults: Preferences = { style: "rooms", mode: "system" };
 const listeners = new Set<() => void>();
 let snapshot: Snapshot = { ...defaults, resolved: "light", persistence: "unchanged" };
 let media: MediaQueryList | undefined;
@@ -25,7 +21,8 @@ let detach: (() => void) | undefined;
 function parse(value: string | null): Preferences {
   try {
     const parsed = JSON.parse(value ?? "null");
-    return { theme: THEMES.some((theme) => theme.id === parsed?.theme) ? parsed.theme : "desk",
+    // Saved choices from before styles existed (the old color themes) open in Rooms.
+    return { style: STYLES.some((item) => item.id === parsed?.style) ? parsed.style : "rooms",
       mode: ["light", "dark", "system"].includes(parsed?.mode) ? parsed.mode : "system" };
   } catch { return defaults; }
 }
@@ -33,7 +30,7 @@ function apply(preferences: Preferences, persistence = snapshot.persistence) {
   const resolved = preferences.mode === "system" ? (media?.matches ? "dark" : "light") : preferences.mode;
   snapshot = { ...preferences, resolved, persistence };
   const root = document.documentElement;
-  root.dataset.skin = preferences.theme;
+  root.dataset.skin = preferences.style;
   root.dataset.mode = resolved;
   root.style.colorScheme = resolved;
   // The browser toolbar follows the selected surface; imported documents keep their own styling.
@@ -49,8 +46,8 @@ function save(preferences: Preferences) {
 export const appearanceStore = {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   getSnapshot: () => snapshot,
-  setTheme: (theme: ThemeId) => save({ theme, mode: snapshot.mode }),
-  setMode: (mode: ColorMode) => save({ theme: snapshot.theme, mode }),
+  setStyle: (style: StyleId) => save({ style, mode: snapshot.mode }),
+  setMode: (mode: ColorMode) => save({ style: snapshot.style, mode }),
   start() {
     if (users++ === 0) {
       media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : undefined;

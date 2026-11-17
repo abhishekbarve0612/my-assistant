@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, listWorkspaces, logout } from "../../api/client";
 import type { AuthSession, Health, Workspace } from "../../api/contracts";
 import { Link, navigate, parseRoute, useFragment, usePath, type Route } from "../../router";
@@ -112,9 +112,9 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     try { await logout(); } finally { onSignedOut(); }
   };
 
-  const nav = <PrimaryNav route={route} workspaces={workspaces} inboxCount={inbox.count} onNavigate={() => setMenuOpen(false)} />;
+  const nav = <PrimaryNav route={route} inboxCount={inbox.count} onNavigate={() => setMenuOpen(false)} />;
 
-  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${collapsed.value ? " is-nav-collapsed" : ""}`}>
+  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${collapsed.value ? " is-nav-collapsed" : ""}`} data-room={roomOf(route.area) ?? undefined}>
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="topbar" hidden={focused}>
       <Button type="button" className="icon-button" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></Button>
@@ -182,67 +182,61 @@ function View({ route, data, onInboxChange }: { route: Route; data: ShellData; o
   }
 }
 
-const NAV: { to: string; label: string; icon: IconName; area: Route["area"][] }[] = [
-  { to: "/write", label: "Write", icon: "pen", area: ["write"] },
-  { to: "/today", label: "Today", icon: "today", area: ["today"] },
+type Room = "today" | "study" | "write" | "notes" | "practice";
+/** The rooms: the few places with a clear purpose. Every other page sits under More. */
+const ROOMS: { to: string; label: string; icon: IconName; room: Room; area: Route["area"][] }[] = [
+  { to: "/today", label: "Today", icon: "today", room: "today", area: ["today"] },
+  { to: "/workspaces", label: "Study", icon: "learning", room: "study", area: ["workspaces", "workspace"] },
+  { to: "/write", label: "Write", icon: "pen", room: "write", area: ["write", "letter", "correspondents"] },
+  { to: "/notebooks", label: "Notebook", icon: "notebook", room: "notes", area: ["notebooks"] },
+  { to: "/learn", label: "Practice", icon: "target", room: "practice", area: ["learn"] },
+];
+const MORE: { to: string; label: string; icon: IconName; area: Route["area"][] }[] = [
   { to: "/chat", label: "Talk", icon: "thread", area: ["chat"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
-  { to: "/library", label: "Library", icon: "library", area: ["library"] },
-  { to: "/notebooks", label: "Notebook", icon: "pen", area: ["notebooks"] },
   { to: "/notes", label: "Notes", icon: "pen", area: ["notes"] },
-  { to: "/learn", label: "Learning activities", icon: "learning", area: ["learn"] },
+  { to: "/library", label: "Library", icon: "library", area: ["library"] },
   { to: "/interview", label: "Interview", icon: "timer", area: ["interview"] },
   { to: "/dsa", label: "DSA practice", icon: "algorithm", area: ["dsa"] },
   { to: "/projects", label: "Project practice", icon: "project", area: ["projects"] },
   { to: "/me", label: "Me", icon: "me", area: ["me", "onboarding"] },
 ];
 
-function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Route; workspaces: Workspace[] | null; inboxCount: number; onNavigate: () => void }) {
-  const groupId = useId();
-  const groups = [
-    { key: "day", title: "Your day", destinations: ["/today", "/write", "/chat", "/inbox", "/me"] },
-    { key: "learning", title: "Learning", destinations: ["/notebooks", "/notes", "/library", "/learn"] },
-    { key: "practice", title: "Practice", destinations: ["/interview", "/dsa", "/projects"] },
-  ];
-  const visibleWorkspaces = (workspaces ?? []).slice(0, 20);
-  if (route.area === "workspace") {
-    const active = workspaces?.find((w) => w.id === route.workspaceId);
-    if (active && !visibleWorkspaces.some((w) => w.id === active.id)) visibleWorkspaces.push(active);
-  }
-  const initials = visibleWorkspaces.map(workspace => {
-    const words = workspace.title.trim().split(/\s+/u);
-    return (words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]).join("") : Array.from(words[0] ?? "").slice(0, 2).join("")).toLocaleUpperCase() || "W";
-  });
-  const usedMonograms = new Set<string>();
-  const monograms = initials.map((value, index) => {
-    let candidate = value;
-    let suffix = index + 1;
-    while (usedMonograms.has(candidate)) candidate = `${Array.from(value)[0]}${(suffix++).toString(36).toUpperCase()}`;
-    usedMonograms.add(candidate);
-    return candidate;
-  });
+/** Which room a page belongs to, so its color and the active room follow you into sub-pages. */
+export function roomOf(area: Route["area"]): Room | null {
+  const room = ROOMS.find(item => item.area.includes(area))?.room;
+  if (room) return room;
+  if (area === "notes" || area === "library") return "notes";
+  if (area === "interview" || area === "dsa" || area === "projects") return "practice";
+  if (area === "chat") return "today";
+  return null;
+}
+
+function PrimaryNav({ route, inboxCount, onNavigate }: { route: Route; inboxCount: number; onNavigate: () => void }) {
+  const moreActive = MORE.some(item => item.area.includes(route.area));
+  const [moreOpen, setMoreOpen] = useState(moreActive);
+  useEffect(() => { if (moreActive) setMoreOpen(true); }, [moreActive]);
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
-    {groups.map(group => <div className={`nav-group nav-group-${group.key}`} role="group" aria-labelledby={`${groupId}-${group.key}`} key={group.key}>
-      <h2 className="nav-group-title" id={`${groupId}-${group.key}`}>{group.title}</h2>
-      <ul>{group.destinations.map(destination => NAV.find(item => item.to === destination)!).map((item) => <li key={item.to}>
-        <Link to={item.to} title={item.label} className="rail-link" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
-          <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
+    <ul className="room-links">{ROOMS.map(item => <li key={item.to}>
+      <Link to={item.to} title={item.label} className={`room-link room-${item.room}`} data-room={item.room}
+        aria-current={current(item.area.includes(route.area))} data-in-room={roomOf(route.area) === item.room ? "" : undefined} onClick={onNavigate}>
+        <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>
+      </Link>
+    </li>)}</ul>
+    <div className="nav-more" data-open={moreOpen ? "" : undefined}>
+      <Button type="button" className="rail-link nav-more-toggle" aria-expanded={moreOpen} aria-controls="nav-more-links" onClick={() => setMoreOpen(open => !open)}>
+        <Icon name="more" /><span className="nav-label">More</span>
+        {inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting in Inbox`}>{inboxCount}</span>}
+      </Button>
+      {/* Always in the page so links and shortcuts keep working; the style sheet folds it away until opened. */}
+      <ul className="more-links" id="nav-more-links">{MORE.map(item => <li key={item.to}>
+        <Link to={item.to} title={item.label} className="rail-link rail-link-small" aria-current={current(item.area.includes(route.area))} onClick={onNavigate}>
+          <Icon name={item.icon} size={18} /><span className="nav-label">{item.label}</span>
           {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{inboxCount}</span>}
         </Link>
       </li>)}</ul>
-    </div>)}
-    <h2 className="rail-section-label"><Link to="/workspaces" aria-current={current(route.area === "workspaces")} onClick={onNavigate}>Workspaces</Link></h2>
-    <ul className="workspace-links">
-      {visibleWorkspaces.map((workspace, index) => <li key={workspace.id}>
-        <Link to={`/workspaces/${encodeURIComponent(workspace.id)}`} title={workspace.title} className="rail-link rail-link-small"
-          aria-current={current(route.area === "workspace" && route.workspaceId === workspace.id)} onClick={onNavigate}>
-          <span className="workspace-folder" aria-hidden="true"><Icon name="workspace" size={18} /></span><span className="workspace-monogram" aria-hidden="true">{monograms[index]}</span><span className="nav-label">{workspace.title}</span>
-        </Link>
-      </li>)}
-      {(workspaces?.length ?? 0) > 20 && <li><Link to="/workspaces" title="All workspaces" className="rail-link rail-link-small" onClick={onNavigate}><Icon name="workspace" size={18} /><span className="nav-label">Find in all {workspaces?.length} loaded workspaces</span></Link></li>}
-      <li><Link to="/workspaces" title="New workspace" className="rail-link rail-link-small rail-link-add" onClick={onNavigate}><Icon name="plus" size={18} /><span className="nav-label">New workspace</span></Link></li>
-    </ul>
+    </div>
     <ul className="nav-end">
       <li><Link to="/settings" title="Settings" className="rail-link" aria-current={current(route.area === "settings")} onClick={onNavigate}><Icon name="settings" /><span className="nav-label">Settings</span></Link></li>
     </ul>
@@ -251,5 +245,5 @@ function PrimaryNav({ route, workspaces, inboxCount, onNavigate }: { route: Rout
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
-  return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Learning activities", projects: "Project practice", today: "Today", workspaces: "Workspaces", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Practice", projects: "Project practice", today: "Today", workspaces: "Study", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

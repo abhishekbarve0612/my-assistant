@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
-import { AskBox } from "./AskBox";
+import { TodayHero } from "./TodayHero";
 import { CatchUpCard } from "./CatchUpCard";
 import { EveningSummaryCard } from "./EveningSummaryCard";
 import { CommissionCard } from "./CommissionCard";
@@ -44,9 +44,10 @@ export function TodayView({ data }: { data: ShellData }) {
   const date = clock.timezone ? new Intl.DateTimeFormat(undefined, { timeZone: clock.timezone, weekday: "long", day: "numeric", month: "long" }).format(clock.now) : "Checking your date…";
 
   return <section className="page today">
-    <header className="page-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
+    <header className="page-header today-header"><p className="eyebrow">{date}</p><h1>Today</h1></header>
     <Notice notice={clock.error ? { message: clock.error, action: { label: "Retry timezone", run: clock.reload } } : null} />
-    <AskBox workspaces={data.workspaces} />
+    <TodayHero workspaces={data.workspaces} now={clock.now} timezone={clock.timezone} refreshKey={shown} />
+    <h2 className="today-more-heading">The rest of your day</h2>
     <SessionCard key={`session:${today}:${shown}`} />
     <ActiveProjectSession hideWhenEmpty />
     <ResumeSection workspaces={data.workspaces} refreshKey={shown} />

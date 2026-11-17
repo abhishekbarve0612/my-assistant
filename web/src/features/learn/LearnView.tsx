@@ -22,7 +22,7 @@ export function LearnView({ data }: { data: ShellData }) {
     { category: "workshop", icon: "library", title: "Follow a workshop", description: "Follow guided steps and review your submitted work within a workspace.", action: "Open workshops", href: workspace ? paths.view(workspace.id, "workshops") : null },
   ];
   return <section className="page learning-page" aria-labelledby="learn-title">
-    <header className="page-header"><h1 id="learn-title">Learning activities</h1><p>Choose a workspace, then a way to practise. Opening an activity takes you to setup.</p></header>
+    <header className="page-header"><h1 id="learn-title">Practice</h1><p>Pick a subject, then a way to practise.</p></header>
     <section className="learning-context" aria-label="Choose learning context">
       <div className="learning-context-heading"><Icon name="workspace" /><div><h2>Your learning workspace</h2><p>Keep conversations, material and practice together around one subject.</p></div></div>
       <Notice notice={data.workspacesError ? { message: data.workspacesError, action: { label: "Retry workspaces", run: () => void data.reloadWorkspaces() } } : null} />

@@ -13,6 +13,7 @@ import { DIRECTNESS, LANGUAGES } from "../me/Onboarding";
 import { ModelSettings } from "./ModelSettings";
 import { OwnerSettings } from "./OwnerSettings";
 import { ReplyNameSettings } from "./ReplyNameSettings";
+import { AppearanceLink } from "../../theme/AppearanceSettings";
 import { PhoneSetup } from "./PhoneSetup";
 const loadEditorsSettings = () => import("./EditorsSettings");
 const loadSpendingSettings = () => import("./SpendingSettings");
@@ -55,7 +56,7 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     page.current?.querySelectorAll<HTMLDetailsElement>("details[data-settings-group]").forEach(group => { group.open = open; });
   };
   return <section ref={page} className="page settings">
-    <header className="page-header"><h1>Settings</h1><p>Manage model choices, reply preferences, and spending.</p><a className="button button-outline" href="#settings-editors">Pair an editor</a></header>
+    <header className="page-header"><h1>Settings</h1><p>Make yourself at home.</p></header>
     <div className="settings-jump"><Field label="Jump to a setting"><select value="" onChange={event => {
       const id = event.target.value; const target = document.getElementById(id);
       if (!target || !page.current?.contains(target)) return;
@@ -64,21 +65,23 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     }}><option value="">Choose a section</option>{SETTING_SECTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field></div>
     <nav className="settings-nav" aria-label="Settings sections">{SETTING_SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav>
     <div className="card-actions" aria-label="Settings group controls"><Button onClick={() => setGroupsOpen(false)}>Collapse all settings groups</Button><Button onClick={() => setGroupsOpen(true)}>Expand all settings groups</Button></div>
-    <SettingsGroup title="Assistant" description="Models, voice and reply preferences"><ReplyNameSettings />
-    <ModelSettings providerMode={providerMode} />
+    <Section title="Look & feel" intro="Three ways to feel at home. Switch styles whenever you like."><AppearanceLink /></Section>
+    <SettingsGroup title="Replies & voice" description="Your name, how replies sound and how much detail you like"><ReplyNameSettings />
     <Section title="Voice" intro="Speak a draft or listen to a reply. Spoken voice is separate from the assistant’s reply tone."><DeferredPanel name="voice settings" load={loadSpeechSettings}>{({ SpeechSettings }) => <SpeechSettings />}</DeferredPanel></Section>
     <DeliverySection />
     </SettingsGroup>
-    <SettingsGroup title="Learning" description="Editors, reflection, spending and research">
-    <Section title="Editors" intro="Manage editor access, file sharing and optional nudges."><DeferredPanel name="editor settings" load={loadEditorsSettings}>{({ EditorsSettings }) => <EditorsSettings />}</DeferredPanel></Section>
+    <SettingsGroup title="Daily help" description="Reflection and learning feedback">
     <Section title="Daily debrief" intro="Each morning, look over yesterday's learning feedback and suggest a small focus for today."><DeferredPanel name="debrief settings" load={loadDebriefSettings}>{({ DebriefSettings }) => <DebriefSettings />}</DeferredPanel></Section>
     <Section title="Conversation audit"><DeferredPanel name="conversation audit" load={loadAuditPanel}>{({ AuditPanel }) => <AuditPanel />}</DeferredPanel></Section>
+    </SettingsGroup>
+    <SettingsGroup title="Advanced" description="Models, spending, research, editors and connections" initiallyOpen={false}>
+    <ModelSettings providerMode={providerMode} />
+    <Section title="Editors" intro="Manage editor access, file sharing and optional nudges."><DeferredPanel name="editor settings" load={loadEditorsSettings}>{({ EditorsSettings }) => <EditorsSettings />}</DeferredPanel></Section>
     <Section title="Spending" intro={<>Paid model calls need both limits. The assistant reserves a cost bound before each call and stops at the first limit reached.
       {providerMode === "demo" && " It's in demo mode now, so replies are free placeholders."}</>}><DeferredPanel name="spending settings" load={loadSpendingSettings}>{({ SpendingSettings }) => <SpendingSettings />}</DeferredPanel></Section>
     <Section title="Web research" intro="Tutor and coach replies may look things up on the web, at most two searches and three pages a reply."><DeferredPanel name="research settings" load={loadResearchSettings}>{({ ResearchSettings }) => <ResearchSettings />}</DeferredPanel></Section>
     <SourceFoldersSection />
-    </SettingsGroup>
-    <SettingsGroup title="Connections" description="Health of every connection, phone setup, reminders, mail and browser capture">
+
     <Section title="Connection health" intro="Each outside service the assistant uses: whether it works, when it last did, and how to fix it."><DeferredPanel name="connection health" load={loadConnectionsHealth}>{({ ConnectionsHealth }) => <ConnectionsHealth />}</DeferredPanel></Section>
     <PhoneSetup />
     <PhoneNotificationsSection />
@@ -86,12 +89,12 @@ export function SettingsView({ providerMode, onDataChanged }: { providerMode: He
     <Section title="Gmail" intro="Bills, renewals, interviews and deadlines from one Gmail label become suggested to-dos. Only what was found is kept (with the line it came from), never the email itself."><DeferredPanel name="Gmail settings" load={loadMailSettings}>{({ MailSettings }) => <MailSettings />}</DeferredPanel></Section>
     <Section title="Capture from the browser" intro="A bookmarklet saves the page you're reading, or the text you selected, into a workspace as a source. Each browser gets its own capture key, which you can revoke here."><DeferredPanel name="capture settings" load={loadCaptureSettings}>{({ CaptureSettings }) => <CaptureSettings />}</DeferredPanel></Section>
     </SettingsGroup>
-    <SettingsGroup title="Data" description="Remembered facts, exports, deletion and nightly backups"><OwnerSettings onDataChanged={onDataChanged} />
+    <SettingsGroup title="Your data" description="Remembered facts, exports, deletion and nightly backups"><OwnerSettings onDataChanged={onDataChanged} />
       <Section title="Backups" intro="A full copy of the database and files, made every night."><DeferredPanel name="backup settings" load={loadBackupSettings}>{({ BackupSettings }) => <BackupSettings />}</DeferredPanel></Section></SettingsGroup>
   </section>;
 }
 
-function SettingsGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function SettingsGroup({ title, description, children, initiallyOpen = false }: { title: string; description: string; children: ReactNode; initiallyOpen?: boolean }) {
   const group = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const reveal = () => {
@@ -102,7 +105,7 @@ function SettingsGroup({ title, description, children }: { title: string; descri
     reveal(); window.addEventListener('hashchange', reveal); window.addEventListener('popstate', reveal); document.addEventListener('click', click, true);
     return () => { window.removeEventListener('hashchange', reveal); window.removeEventListener('popstate', reveal); document.removeEventListener('click', click, true); };
   }, []);
-  return <details ref={group} data-settings-group className="owner-settings-disclosure" open><summary>{title}</summary><p className="section-intro">{description}</p>{children}</details>;
+  return <details ref={group} data-settings-group className="owner-settings-disclosure" open={initiallyOpen}><summary>{title}</summary><p className="section-intro">{description}</p>{children}</details>;
 }
 
 function Section({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {

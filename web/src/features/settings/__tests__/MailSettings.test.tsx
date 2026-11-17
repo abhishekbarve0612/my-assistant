@@ -18,7 +18,7 @@ describe("Gmail settings", () => {
     const user = userEvent.setup();
     const open = vi.fn();
     vi.stubGlobal("open", open);
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-gmail");
     const input = await screen.findByLabelText("Gmail label to read");
     await user.clear(input);
     await user.type(input, "Bills");
@@ -29,7 +29,7 @@ describe("Gmail settings", () => {
 
   it("shows each suggestion with its quoted line, and adds or dismisses it", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings", {}, (f) => {
+    const { fake } = renderApp("/settings#settings-gmail", {}, (f) => {
       f.addWorkspace("Life");
       f.mail.state = "connected";
       f.mailItems = [{ ...bill }, { ...bill, id: "mi2", kind: "renewal", title: "Gym renewal", quote: "Your membership renews on 1 December 2026." }];
@@ -46,14 +46,14 @@ describe("Gmail settings", () => {
 
   it("asks for a reconnect when the weekly sign-in has expired, and can disconnect", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings", {}, (f) => { f.mail.state = "needs_reconnect"; });
+    const { fake } = renderApp("/settings#settings-gmail", {}, (f) => { f.mail.state = "needs_reconnect"; });
     expect(await screen.findByText(/sign-in has expired/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Disconnect Gmail" }));
     await waitFor(() => expect(fake.mail.state).toBe("disconnected"));
   });
 
   it("says why mail checks paused when Google refuses for a reason the owner must fix", async () => {
-    renderApp("/settings", {}, (f) => {
+    renderApp("/settings#settings-gmail", {}, (f) => {
       f.mail.state = "connected";
       f.mail.problem = "Google says the Gmail API is turned off in your Google Cloud project.";
     });
@@ -61,13 +61,13 @@ describe("Gmail settings", () => {
   });
 
   it("explains the setup when no OAuth client is configured", async () => {
-    renderApp("/settings", {}, (f) => { f.mail.configured = false; });
+    renderApp("/settings#settings-gmail", {}, (f) => { f.mail.configured = false; });
     expect(await screen.findByText(/Gmail isn't set up/)).toBeTruthy();
   });
 
   it("rechecks after sign-in and preserves an unsaved label while refreshing suggestions", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-gmail");
     const input = await screen.findByLabelText("Gmail label to read");
     await user.clear(input); await user.type(input, "My pending label");
     fake.mail.state = "connected";
@@ -80,7 +80,7 @@ describe("Gmail settings", () => {
 
   it("confirms disconnecting when the owner also requests dropping imported open to-dos", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings", {}, (f) => { f.mail.state = "connected"; });
+    const { fake } = renderApp("/settings#settings-gmail", {}, (f) => { f.mail.state = "connected"; });
     await user.click(await screen.findByRole("checkbox", { name: "Keep to-dos I added from mail" }));
     await user.click(screen.getByRole("button", { name: "Disconnect Gmail" }));
     const dialog = screen.getByRole("dialog", { name: "Disconnect Gmail and drop open to-dos?" });

@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("Voice", () => {
   it("picks an optional voice on top of directness", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-voice");
     const socratic = await screen.findByRole("radio", { name: /Socratic/ });
     await user.click(socratic);
     await waitFor(() => expect(fake.settings.voice).toBe("socratic"));

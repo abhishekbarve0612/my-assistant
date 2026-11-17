@@ -6,10 +6,10 @@ import { renderApp } from '../../../testing';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('filters and reveals only already loaded workspaces', async () => {
  const { fake } = renderApp('/workspaces', {}, server => { for (let i = 0; i < 25; i++) server.addWorkspace(`Subject ${i}`); return '/workspaces'; });
- const input = await screen.findByLabelText('Find loaded workspaces'); const main = within(screen.getByRole('main'));
+ const input = await screen.findByLabelText('Find a subject'); const main = within(screen.getByRole('main'));
  expect(main.getAllByRole('link', { name: /^Subject/ })).toHaveLength(20);
  const reads = fake.log.filter(l => l.path === '/workspaces' && l.method === 'GET').length;
- await userEvent.setup().click(main.getByRole('button', { name: 'Show more loaded workspaces' }));
+ await userEvent.setup().click(main.getByRole('button', { name: 'Show more subjects' }));
  expect(main.getAllByRole('link', { name: /^Subject/ })).toHaveLength(25);
  await userEvent.setup().type(input, 'Subject 24'); expect(main.getAllByRole('link', { name: /^Subject/ })).toHaveLength(1);
  expect(fake.log.filter(l => l.path === '/workspaces' && l.method === 'GET')).toHaveLength(reads);
@@ -17,7 +17,7 @@ it('filters and reveals only already loaded workspaces', async () => {
 it('retains selected thread and unsent message while filtering a bounded loaded list', async () => {
  let selected = '';
  const { fake } = renderApp('/', {}, server => { const w = server.addWorkspace('Threads'); const first = server.addThread(w.id, 'Old selected thread'); selected = first.id; for (let i = 0; i < 25; i++) server.addThread(w.id, `Recent ${i}`); return `/workspaces/${w.id}/threads/${selected}`; });
- const filter = await screen.findByLabelText('Find loaded threads'); const aside = within(screen.getByRole('complementary', { name: 'Threads' }));
+ const filter = await screen.findByLabelText('Find conversations'); const aside = within(screen.getByRole('complementary', { name: 'Conversations' }));
  expect(aside.getByRole('link', { name: /Old selected thread/ }).getAttribute('aria-current')).toBe('page');
  expect(aside.getAllByRole('link')).toHaveLength(21);
  const composer = await screen.findByRole('textbox', { name: /message/i }); await userEvent.setup().type(composer, 'Keep this writing');

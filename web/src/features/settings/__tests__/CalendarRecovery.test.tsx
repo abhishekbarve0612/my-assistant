@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("lets the owner check the connection after completing calendar setup in another tab", async () => {
   const user = userEvent.setup();
   vi.spyOn(window, "open").mockReturnValue(null);
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-google-calendar");
   await user.click(await screen.findByRole("button", { name: "Connect Google Calendar" }));
   const check = await screen.findByRole("button", { name: "Check connection" });
   fake.calendar = { connected: true, calendar_name: "Assistant" };

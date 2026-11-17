@@ -9,7 +9,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("masks the extension key until it is deliberately revealed", async () => {
-  renderApp("/settings");
+  renderApp("/settings#settings-capture-from-the-browser");
   await userEvent.click(await screen.findByRole("button", { name: "Set up the Chrome extension" }));
   const key = await screen.findByLabelText("Extension capture key");
   expect((key as HTMLInputElement).type).toBe("password");
@@ -20,7 +20,7 @@ it("masks the extension key until it is deliberately revealed", async () => {
 });
 
 it("forgets this browser's key after revocation and offers setup again", async () => {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-capture-from-the-browser");
   await userEvent.click(await screen.findByRole("button", { name: "Set up this device" }));
   await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBe(fake.captureDevices[0].token));
   await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -29,7 +29,7 @@ it("forgets this browser's key after revocation and offers setup again", async (
 });
 
 it("clears a failed device read after a successful retry", async () => {
-  const { fake } = renderApp("/settings", {}, (f) => f.failNext("GET /capture/devices", { message: "Capture list unavailable." }));
+  const { fake } = renderApp("/settings#settings-capture-from-the-browser", {}, (f) => f.failNext("GET /capture/devices", { message: "Capture list unavailable." }));
   expect(await screen.findByText("Capture list unavailable.")).toBeTruthy();
   const section = screen.getByRole("heading", { name: "Capture from the browser" }).closest("section")!;
   const retry = Array.from(section.querySelectorAll("button")).find((button) => button.textContent === "Retry")!;

@@ -3,6 +3,10 @@ import type { ShellData } from "../workspaces/WorkspaceShell";
 import { Link, navigate, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { CompanionFace } from "../../ui/CompanionFace";
+import { useAppearance } from "../../theme/appearance";
+import { RoomHeading } from "../../ui/RoomHeading";
+import { Field } from "../../ui/Form";
 import { Notice } from "../../ui/Notice";
 import {
   listNotebooks,
@@ -26,6 +30,7 @@ export function NotebookView({
   pageId: string | null;
 }) {
   const layout = useConversationLayout();
+  const { style } = useAppearance();
   const search = useSearch(),
     params = new URLSearchParams(search);
   const wid =
@@ -129,11 +134,7 @@ export function NotebookView({
     <section
       className={`page nb-workspace${(layout.focused ? " nb-focused" : "") + (browse ? " nb-nav-open" : "") + (pageId ? " nb-has-page" : "")}`}
     >
-      <header className="nb-heading">
-        <div>
-          <p className="nb-eyebrow">Learning / Notebook</p>
-          <h1>Study notebook</h1>
-        </div>
+      <RoomHeading room="notes" title="Notebook" description="A place to make sense of what you learn.">
         <div className="card-actions">
           <Button
             type="button"
@@ -144,8 +145,7 @@ export function NotebookView({
           >
             Browse pages
           </Button>
-          <label>
-            Workspace
+          <Field label="Subject">
             <select
               value={wid ?? ""}
               onChange={(e) =>
@@ -160,23 +160,26 @@ export function NotebookView({
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
+          <details className="nb-management"><summary>Notebook options</summary>
           <Button
             type="button"
             variant="outline"
             onClick={() => setCreating(true)}
           >
             New notebook
-          </Button>
+          </Button></details>
           <Button
             type="button"
             disabled={!wid}
+            variant="primary"
             onClick={() => open(blockId(), chosenParent)}
           >
             New page
           </Button>
         </div>
-      </header>
+      </RoomHeading>
+      <nav className="room-entry-links" aria-label="Notebook tools"><Link to={`/notes${wid ? `?workspace=${encodeURIComponent(wid)}` : ""}`}>Make notes from material</Link><Link to={`/library${wid ? `?workspace=${encodeURIComponent(wid)}` : ""}`}>Saved reading</Link></nav>
       {error && (
         <Notice
           notice={{
@@ -186,19 +189,18 @@ export function NotebookView({
         />
       )}
       {!wid ? (
-        <p>Create a workspace to start keeping study notes.</p>
+        <p>Create a subject to start keeping study notes.</p>
       ) : (
         <div className="nb-workbench">
           <nav className="nb-navigation" aria-label="Notebook pages">
-            <label>
-              Find a page
+            <Field label="Find a page">
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search titles"
               />
-            </label>
+            </Field>
             {query && (
               <Button
                 type="button"
@@ -216,14 +218,14 @@ export function NotebookView({
             {index?.drafts.length ? (
               <details>
                 <summary>Recoverable drafts</summary>
-                {index.drafts.map((d) => (
+                {index.drafts.map((d, i) => (
                   <button
                     type="button"
                     className="nb-page-link"
                     key={d.page_id}
                     onClick={() => open(d.page_id)}
                   >
-                    Draft · {d.page_id.slice(0, 6)}
+                    Recovered draft {i + 1}
                   </button>
                 ))}
               </details>
@@ -232,7 +234,7 @@ export function NotebookView({
               <summary>Search note contents</summary>
               {wid && <MaterialSearch workspaceId={wid} />}
             </details>
-            <Link to="/library">Open Library</Link>
+            <Link to="/library">Saved reading</Link>
             {chosenParent && (
               <form
                 noValidate
@@ -280,7 +282,7 @@ export function NotebookView({
           ) : (
             <div className="nb-empty">
               <span className="nb-paper-icon" aria-hidden="true">
-                Aa
+                {style === "companion" ? <CompanionFace size={64} /> : "Aa"}
               </span>
               <h2>A place to make sense of what you learn.</h2>
               <p>

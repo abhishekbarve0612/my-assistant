@@ -1,14 +1,14 @@
 ---
-version: v2
+version: v3
 name: Assistant
-description: A personal study desk with DIY Projects theme presets and light, dark, or system appearance.
+description: Three selectable styles, Rooms, Companion and Desk, with light, dark or system appearance.
 colors:
-  background: "#f7f7f0"
-  surface: "#fffefa"
-  text: "#273126"
-  muted: "#5c6650"
-  line: "#dfe4d6"
-  primary: "#687d3d"
+  background: "#f7f3ec"
+  surface: "#fffdf9"
+  text: "#23211e"
+  muted: "#5e574d"
+  line: "#e6ded1"
+  primary: "#2f5d3a"
   on-primary: "#ffffff"
   selected: "#e7eddc"
   danger: "#9f4138"
@@ -75,44 +75,60 @@ Learning activities leads with an explicitly selected workspace, one prerequisit
 
 Material promotes Add material, revealing the existing source form without submission, and retains one New note action. Confirmed empty source/note collections get contextual guidance. Global Library stays note-centered and links to workspace Material. Editors, readers, source drafts and sandboxed HTML retain their existing owners. Chat keeps a separate title row and wrapping control groups, with the existing composer and session-tools boundaries.
 
-## Direction
+## Current direction — 17 November 2026
 
-The client is adapted from Chatty's approved ivory-and-sage notebook (Chatty `DESIGN.md`, 2026-10-16) and keeps its palette, type, Button/Icon/Dialog primitives, focus ring, and honest spending labels. Chatty's character portraits, fictional asides, stickers, and fading-transcript framing are dropped: this is a private working tool, so it reads as a quiet study desk rather than a scrapbook. No raster paper textures. Desk retains flat ivory surfaces and hairline sage rules; the owner may choose another preset or dark mode.
+Rooms, Companion and Desk are three independent, selectable styles of the entire app.
+All three ship; they are not alternatives awaiting a winner. The owner's supplied
+Today screenshots are the visual reference. Keep one shared set of behaviors and
+saved data, with each style changing presentation without remounting work.
 
-Two sides share one memory: **Learning** (Workspaces, Library, Practice) and **Me** (About me, routine, reflections). Today shows both together. Personal items never appear inside a workspace's learning views.
+| Style | Character | Navigation | Feature-page treatment |
+| --- | --- | --- | --- |
+| Rooms | Colored rooms, clear icons, generous rounded cards | Side rail; phone dock | Room-colored subject/activity cards and quiet working surfaces |
+| Companion | Deep green or cream, golden face, friendly choices | Floating dock; phone dock | Existing decorative face, rounded surfaces, spacious introductions |
+| Desk | Paper, envelopes, tabs, restrained handwritten accents | Top tabs; phone dock | Paper subject cards, handwritten headings, soft shadows |
 
-## Appearance presets — 24 October 2026
+Room identity uses `--room-{today,study,write,notes,practice}` and its `-ink`,
+`-strong`, `-on-strong` variants in every style/mode. Active content stays upright;
+handwriting and larger illustration moments belong to entrances, not long text
+or editors. The Companion face is decorative, using real streaming/drill state
+for optional thinking/happy expressions. Reduced-motion removes its animation.
 
-The owner requested the different themes from **DIY Projects**, correcting an earlier reference to Notes. The local reference is `diy-projects/guide/src/styles/skins/` and its Hallmark system. Appearance is independent of backend model/reply preferences and is saved on the current device under `assistant:appearance:v1`.
+Appearance uses `assistant:appearance:v1` with `{style, mode}`. Rooms + System is
+the default; old theme choices migrate to Rooms. Light/Dark/System, boot-script
+parity, cross-tab synchronization and session-only fallback remain intact. Style
+changes never dispatch work or alter the owner's writing. Old eight-preset
+structure was intentionally removed; earlier dated notes below are historical
+where they describe those themes or the former navigation.
 
-| Preset | Typography | Structure |
-| --- | --- | --- |
-| Desk | Roboto / Georgia reading | Original quiet sidebar and cards |
-| Vellum | Georgia display / Roboto | Ruled notebook, unboxed sections, orange signal |
-| Cobalt | Space Grotesk / Roboto | Compact navigation, wider workspace, split page introductions |
-| Brutal | Archivo | Slab headings, square controls, heavy rules, red |
-| Grid | IBM Plex Sans | Inset, bordered workbench and separate cells, lime fill |
-| Studio | Instrument Serif / Roboto | Masthead navigation at ≥1200px wide and ≥700px tall; open centered headings |
-| Atelier | Cormorant Garamond / EB Garamond | Narrow centered pages, horizontal thread index, book-like reading |
-| Garden | Fraunces / Literata | Rounded writing surfaces and generous margins, leaf green |
+## Current feature hierarchy
 
-Every preset supports Light, Dark and System. System follows device changes while the app is open. The initial default is Desk + System. A small same-origin boot script restores validated choices before the application CSS paints. React uses the same preference key and allowlist, with parity tests. Cross-tab changes synchronize; blocked storage still applies the choice for this session and says so.
+Study uses subject cards and an optional saved next step. Conversation modes stay
+visible; role, settings, creation, Focus and width live under Conversation options.
+The message log/composer remain mounted. Drill progress reports question position,
+not learning mastery, and End drill stays available.
 
-Eight font faces are self-hosted Latin subsets with their SIL licenses in `web/public/fonts`; no Google request is made by the running application. Other scripts use the font stack’s system fallback. The original Roboto remains bundled. Preview swatches are actual scoped theme tokens, not screenshots or invented browser chrome.
+Notebook is the entrance to editable pages, Make notes from material and Saved
+reading. Their existing routes and representations remain distinct. New page is
+the primary action; notebook administration is secondary. Write retains its letter
+composer and Focus and provides Read letters; its navigation badge counts letters
+only, while Inbox retains the combined count.
 
-Appearance is the first Settings section, with keyboard-native radio groups and desktop/phone navigation shortcuts. Changes apply without a reload, component remount, model API write or dispatch of an unfinished message. Structural selectors are rooted on `html`, so preview cards never restructure the surrounding app. Mobile uses the existing menu and content order. Imported HTML stays in its sandboxed document with its own styling.
-
-Text/links/statuses meet 4.5:1 and focus rings 3:1 in token contrast checks across all sixteen theme/mode combinations. Garden’s light primary fill is slightly darker than the guide’s to meet small-button text contrast. Browser screenshots and the 320/375/414/768px visual pass remain outstanding because the browser runtime is unavailable; static rules and component tests do not replace that check.
+Practice offers an activity before asking for a subject. Existing subject/topic
+links and maps still work. Choosing a card starts no model or session work.
+Settings starts with Look & feel and folded Replies & voice, Daily help, Advanced,
+and Your data groups. Existing section links reveal the target group; model,
+spending and connection fixes remain directly addressable.
 
 ## Information architecture
 
-Primary areas include **Today**, **Inbox**, **Library**, **Interview**, **Me**, **Workspaces**, and **Settings**. A workspace has five subviews: **Conversation**, **Material**, **Practice**, **Workshops**, and **Decisions**. On wide screens Material can sit beside Conversation. Workspace tabs wrap at narrow widths. URLs are stable paths (`/workspaces/{id}/threads/{thread}`, `/library/notes/{id}`), so refresh and back/forward restore the view.
+Primary rooms are **Today**, **Study**, **Write**, **Notebook**, and **Practice**. Other destinations remain under More; Settings stays directly available. A workspace has five subviews: **Conversation**, **Material**, **Practice**, **Workshops**, and **Decisions**. On wide screens Material can sit beside Conversation. Workspace tabs wrap at narrow widths. URLs are stable paths (`/workspaces/{id}/threads/{thread}`, `/library/notes/{id}`), so refresh and back/forward restore the view.
 
 First run (About me `onboarded_at` is null) opens onboarding before anything else; it can be skipped and resumed from Me. Off loopback, an unauthenticated session shows only the login page.
 
 ## Token ownership
 
-`web/src/theme/tokens.css` owns theme palette, typography, radii and semantic state tokens. `web/src/styles.css` owns the shared spacing and layout scale; `web/src/theme/themes.css` owns preset structure. The frontmatter records the original Desk preset in light mode. `--paper`, `--surface`, `--text`, `--muted`, `--line`, `--primary`, `--primary-hover`, `--selected`, `--danger`. Muted text is darkened from Chatty's `#626c56` to `#5c6650` so 12px captions keep 4.5:1 on ivory. Review-mark colours (Task 19) always pair with an icon and a text label.
+`web/src/theme/tokens.css` owns palettes, typography, radii, semantic state and room tokens. `web/src/styles.css` owns shared layout/spacing; `styles-shell.css` owns the three navigation frames; `styles-today.css` owns Today; `styles-pages.css` owns shared room entrances and card treatments. Feature styles own editor/reader geometry. The frontmatter describes Rooms light, not a second runtime palette. Semantic review colors remain paired with text/icon labels.
 
 ## Layout and widths
 

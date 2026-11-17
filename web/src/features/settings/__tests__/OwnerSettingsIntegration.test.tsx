@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("loads owner controls only on demand and keeps Cancel from saving a memory", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings", {}, (fake) => {
+  const { fake } = renderApp("/settings#settings-memory-and-data", {}, (fake) => {
     fake.ownerControls.records = [{ id: "memory-1", text: "An example memory", revision: "1", kind: "fact", personal: false, workspace_id: null }];
   });
   await screen.findByRole("heading", { name: "Memory and data" });
@@ -26,7 +26,7 @@ it("loads owner controls only on demand and keeps Cancel from saving a memory", 
 
 it("makes confirmed record deletion available from Settings and refreshes workspace navigation", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings", {}, (fake) => { fake.addWorkspace("Disposable demo workspace"); });
+  const { fake } = renderApp("/settings#settings-memory-and-data", {}, (fake) => { fake.addWorkspace("Disposable demo workspace"); });
   await screen.findByText("Exports and deletion", { selector: "summary" });
   await user.click(screen.getByText("Exports and deletion", { selector: "summary" }));
   await user.selectOptions(await screen.findByLabelText("Record type"), "workspace");
@@ -44,7 +44,7 @@ it("makes confirmed record deletion available from Settings and refreshes worksp
 
 it("lists learning workspaces with a partial-data notice when personal-space lookup fails", async () => {
   const user = userEvent.setup();
-  renderApp("/settings", {}, (fake) => {
+  renderApp("/settings#settings-memory-and-data", {}, (fake) => {
     fake.addWorkspace("Learning is available");
     fake.failNext("GET /me/space", { status: 500 });
   });

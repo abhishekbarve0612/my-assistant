@@ -112,7 +112,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
     try { await logout(); } finally { onSignedOut(); }
   };
 
-  const nav = <PrimaryNav route={route} inboxCount={inbox.count} onNavigate={() => setMenuOpen(false)} />;
+  const nav = <PrimaryNav route={route} inboxCount={inbox.count} letterCount={inbox.letterCount} onNavigate={() => setMenuOpen(false)} />;
 
   return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${collapsed.value ? " is-nav-collapsed" : ""}`} data-room={roomOf(route.area) ?? undefined}>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -212,20 +212,20 @@ export function roomOf(area: Route["area"]): Room | null {
   return null;
 }
 
-function PrimaryNav({ route, inboxCount, onNavigate }: { route: Route; inboxCount: number; onNavigate: () => void }) {
+function PrimaryNav({ route, inboxCount, letterCount, onNavigate }: { route: Route; inboxCount: number; letterCount: number; onNavigate: () => void }) {
   const moreActive = MORE.some(item => item.area.includes(route.area));
   const [moreOpen, setMoreOpen] = useState(moreActive);
   useEffect(() => { if (moreActive) setMoreOpen(true); }, [moreActive]);
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
     <ul className="room-links">{ROOMS.map(item => <li key={item.to}>
-      <Link to={item.to} title={item.label} className={`room-link room-${item.room}`} data-room={item.room}
+      <Link to={item.to} aria-label={item.label} aria-description={item.room === "write" && letterCount ? `${letterCount} new ${letterCount === 1 ? "letter" : "letters"}` : undefined} title={item.room === "write" && letterCount ? `Write · ${letterCount} new letters` : item.label} className={`room-link room-${item.room}`} data-room={item.room}
         aria-current={current(item.area.includes(route.area))} data-in-room={roomOf(route.area) === item.room ? "" : undefined} onClick={onNavigate}>
-        <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>
+        <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>{item.room === "write" && letterCount > 0 && <span className="count room-letter-count" aria-hidden="true">{letterCount}</span>}
       </Link>
     </li>)}</ul>
     <div className="nav-more" data-open={moreOpen ? "" : undefined}>
-      <Button type="button" className="rail-link nav-more-toggle" aria-expanded={moreOpen} aria-controls="nav-more-links" onClick={() => setMoreOpen(open => !open)}>
+      <Button type="button" className="rail-link nav-more-toggle" aria-label="More" aria-description={inboxCount > 0 ? `${inboxCount} waiting in Inbox` : undefined} aria-expanded={moreOpen} aria-controls="nav-more-links" onClick={() => setMoreOpen(open => !open)}>
         <Icon name="more" /><span className="nav-label">More</span>
         {inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting in Inbox`}>{inboxCount}</span>}
       </Button>
@@ -238,12 +238,12 @@ function PrimaryNav({ route, inboxCount, onNavigate }: { route: Route; inboxCoun
       </li>)}</ul>
     </div>
     <ul className="nav-end">
-      <li><Link to="/settings" title="Settings" className="rail-link" aria-current={current(route.area === "settings")} onClick={onNavigate}><Icon name="settings" /><span className="nav-label">Settings</span></Link></li>
+      <li><Link to="/settings" title="Settings" aria-label="Settings" className="rail-link" aria-current={current(route.area === "settings")} onClick={onNavigate}><Icon name="settings" /><span className="nav-label">Settings</span></Link></li>
     </ul>
   </nav>;
 }
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
-  if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Workspace";
+  if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Subject";
   return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Practice", projects: "Project practice", today: "Today", workspaces: "Study", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

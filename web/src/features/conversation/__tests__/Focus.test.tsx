@@ -14,7 +14,8 @@ function seed(fake: FakeServer) {
 }
 
 const focus = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "Thread settings" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Conversation options" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Conversation settings" }));
   return screen.findByRole("region", { name: "Session focus" });
 };
 
@@ -59,7 +60,7 @@ describe("Session focus", () => {
     await user.click(within(panel).getByText("Parked"));
     await user.type(within(panel).getByLabelText("Park a side question"), "Outbox pattern");
     await user.click(within(panel).getByRole("button", { name: "Park" }));
-    await user.click(await within(panel).findByRole("button", { name: "New thread" }));
+    await user.click(await within(panel).findByRole("button", { name: "New conversation" }));
     expect(await screen.findByRole("link", { name: /Outbox pattern/ })).toBeTruthy();
     expect(fake.threads.map((t) => t.title)).toContain("Outbox pattern");
   });
@@ -87,7 +88,8 @@ describe("Session focus", () => {
 
   it("offers a thinking partner for a new thread", async () => {
     renderApp("/", {}, (f) => seed(f).path);
-    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Conversation options" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New conversation" }));
     const picker = await screen.findByLabelText("Start as");
     expect(within(picker).getByRole("option", { name: "Thinking partner" })).toBeTruthy();
   });

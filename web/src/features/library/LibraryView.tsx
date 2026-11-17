@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { ApiError, getNote } from "../../api/client";
-import { Link, navigate, paths, type Route } from "../../router";
+import { Link, navigate, paths, type Route, useSearch } from "../../router";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
 import type { ShellData } from "../workspaces/WorkspaceShell";
 import { LibraryStudio } from "./LibraryStudio";
 
 /** The Library area: one workspace's library at a time, addressed by stable note links. */
 export function LibraryView({ route, data }: { route: Extract<Route, { area: "library" }>; data: ShellData }) {
-  const [chosen, setChosen] = useState<string | null>(null);
+  const requested = new URLSearchParams(useSearch()).get("workspace");
+  const [chosen, setChosen] = useState<string | null>(requested);
   const [noteWorkspace, setNoteWorkspace] = useState<{ noteId: string; workspaceId: string | null } | null>(null);
   const [noteError, setNoteError] = useState<{ noteId: string; message: string } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -27,28 +28,29 @@ export function LibraryView({ route, data }: { route: Extract<Route, { area: "li
     return () => { live = false; };
   }, [route.noteId, retry]);
 
-  if (data.workspaces === null) return <section className="page"><h1>Library</h1>{data.workspacesError
+  if (data.workspaces === null) return <section className="page"><h1>Saved reading</h1>{data.workspacesError
     ? <Notice notice={{ message: data.workspacesError, action: { label: "Retry workspaces", run: () => void data.reloadWorkspaces() } }} />
-    : <Loading label="Loading library workspaces…" />}</section>;
-  if (route.noteId && noteError?.noteId === route.noteId) return <section className="page"><h1>Library</h1>
+    : <Loading label="Loading subjects…" />}</section>;
+  if (route.noteId && noteError?.noteId === route.noteId) return <section className="page"><h1>Saved reading</h1>
     <Notice notice={{ message: noteError.message, action: { label: "Retry note", run: () => setRetry((value) => value + 1) } }} />
-    <Link className="button button-outline" to="/library">Browse library</Link>
+    <Link className="button button-outline" to="/library">Browse saved reading</Link>
   </section>;
-  if (route.noteId && noteWorkspace?.noteId !== route.noteId) return <section className="page"><h1>Library</h1><Loading label="Opening the note…" /></section>;
-  if (route.noteId && !data.workspaces.some((workspace) => workspace.id === noteWorkspace?.workspaceId)) return <section className="page"><h1>Library</h1>
-    <EmptyState title="This note's workspace isn't available" action={<Link className="button button-outline" to="/library">Browse library</Link>}>Choose an available workspace to continue.</EmptyState>
+  if (route.noteId && noteWorkspace?.noteId !== route.noteId) return <section className="page"><h1>Saved reading</h1><Loading label="Opening the note…" /></section>;
+  if (route.noteId && !data.workspaces.some((workspace) => workspace.id === noteWorkspace?.workspaceId)) return <section className="page"><h1>Saved reading</h1>
+    <EmptyState title="This note's subject isn't available" action={<Link className="button button-outline" to="/library">Browse saved reading</Link>}>Choose an available subject to continue.</EmptyState>
   </section>;
   if (data.workspaces.length === 0) {
-    return <section className="page"><h1>Library</h1><EmptyState title="No library yet">Each workspace has its own library. Create a workspace first.</EmptyState></section>;
+    return <section className="page"><h1>Saved reading</h1><EmptyState title="No library yet">Each subject has its own saved reading. Create a subject first.</EmptyState></section>;
   }
   const workspaceId = route.noteId && noteWorkspace?.workspaceId ? noteWorkspace.workspaceId
+    : requested && data.workspaces.some(w => w.id === requested) ? requested
     : chosen && data.workspaces.some((w) => w.id === chosen) ? chosen : data.workspaces[0].id;
 
   return <section className="library-page">
     <header className="workspace-header">
-      <h1>Library</h1>
+      <h1>Saved reading</h1>
       {data.workspaces.length > 1 && <div className="field inline">
-        <label htmlFor="library-workspace">Workspace</label>
+        <label htmlFor="library-workspace">Subject</label>
         <select id="library-workspace" value={workspaceId} onChange={(e) => { setChosen(e.target.value); navigate("/library"); }}>
           {data.workspaces.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}
         </select>

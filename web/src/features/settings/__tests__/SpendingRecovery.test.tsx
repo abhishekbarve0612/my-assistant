@@ -7,7 +7,7 @@ import { renderApp } from "../../../testing";
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 it("keeps limit controls available when the usage report is offline", async () => {
-  renderApp("/settings", {}, (fake) => {
+  renderApp("/settings#settings-spending", {}, (fake) => {
     fake.budgets = { session_limit_usd: "0.50", day_limit_usd: "2.00" };
     fake.failNext("GET /usage", { network: true });
   });
@@ -18,7 +18,7 @@ it("keeps limit controls available when the usage report is offline", async () =
 
 it("does not describe saved limits as failed when only the usage refresh fails", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-spending");
   await user.type(await screen.findByLabelText("Per study session (USD)"), "0.50");
   await user.type(screen.getByLabelText("Per day (USD)"), "2.00");
   fake.failNext("GET /usage", { network: true });
@@ -31,7 +31,7 @@ it("does not describe saved limits as failed when only the usage refresh fails",
 
 it("focuses the first invalid spending field", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-spending");
   const session = await screen.findByLabelText("Per study session (USD)");
   await user.click(screen.getByRole("button", { name: "Save limits" }));
   await waitFor(() => expect(document.activeElement).toBe(session));
@@ -40,7 +40,7 @@ it("focuses the first invalid spending field", async () => {
 });
 
 it("recovers unsaved spending limits with their original request identity", async () => {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-spending");
   await userEvent.type(await screen.findByLabelText("Per study session (USD)"), "0.50");
   await userEvent.type(screen.getByLabelText("Per day (USD)"), "2.00");
   fake.failNext("PATCH /budgets", { message: "Limits refused.", status: 422 });
@@ -57,7 +57,7 @@ it("recovers unsaved spending limits with their original request identity", asyn
 });
 
 it("does not restore an old budget draft over limits changed elsewhere", async () => {
-  const { fake } = renderApp("/settings", {}, (f) => { f.budgets = { session_limit_usd: "0.50", day_limit_usd: "2.00" }; });
+  const { fake } = renderApp("/settings#settings-spending", {}, (f) => { f.budgets = { session_limit_usd: "0.50", day_limit_usd: "2.00" }; });
   const day = await screen.findByLabelText("Per day (USD)"); await userEvent.clear(day); await userEvent.type(day, "3.00");
   await userEvent.click(screen.getByRole("link", { name: "Me" }));
   await screen.findByRole("heading", { name: "Me", level: 1 });
@@ -68,7 +68,7 @@ it("does not restore an old budget draft over limits changed elsewhere", async (
 });
 
 it("requires a saved-state reload after an unconfirmed budget write", async () => {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-spending");
   await userEvent.type(await screen.findByLabelText("Per study session (USD)"), "0.50");
   const day = screen.getByLabelText("Per day (USD)"); await userEvent.type(day, "2.00");
   fake.failNext("PATCH /budgets", { network: true }); fake.failNext("PATCH /budgets", { network: true });
@@ -81,7 +81,7 @@ it("requires a saved-state reload after an unconfirmed budget write", async () =
 });
 
 it("does not claim a limit save when the read-back differs", async () => {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-spending");
   await userEvent.type(await screen.findByLabelText("Per study session (USD)"), "0.50");
   await userEvent.type(screen.getByLabelText("Per day (USD)"), "2.00");
   const base = fake.fetch;

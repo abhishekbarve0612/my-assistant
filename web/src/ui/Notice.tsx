@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { CompanionFace } from "./CompanionFace";
+import { useAppearance } from "../theme/appearance";
+import { Icon } from "./Icon";
 import { Button } from "./Button";
 
 export interface NoticeState { message: string; action?: { label: string; run: () => void } }
@@ -14,7 +17,9 @@ export function Notice({ notice, tone = "error", children }: { notice: NoticeSta
 
 /** A centred placeholder for loading, empty, and unavailable views. */
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  const { style } = useAppearance();
   return <div className="empty-state">
+    <span className="empty-state-visual" aria-hidden="true">{style === "companion" ? <CompanionFace size={64} /> : <Icon name={style === "desk" ? "pen" : "learning"} size={30} />}</span>
     <h2>{title}</h2>
     {children && <p>{children}</p>}
     {action}

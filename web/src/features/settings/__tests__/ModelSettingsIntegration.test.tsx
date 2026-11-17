@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("connects Settings to the documented model endpoints with server-confirmed saves", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-models");
   await user.selectOptions(await screen.findByRole("combobox", { name: "Primary chat model" }), "demo-deep");
   await user.click(screen.getByRole("button", { name: "Save model" }));
   await screen.findByText("Model saved: Deep work (example).");
@@ -22,7 +22,7 @@ it("connects Settings to the documented model endpoints with server-confirmed sa
 });
 
 it("keeps delivery preferences usable when model routes are missing", async () => {
-  renderApp("/settings", {}, (fake) => { fake.failNext("GET /models", { missing: true }); });
+  renderApp("/settings#settings-models", {}, (fake) => { fake.failNext("GET /models", { missing: true }); });
   await screen.findByText(/Model selection is not available on this server/);
   expect(await screen.findByRole("radio", { name: /Socratic/ })).toBeTruthy();
 });

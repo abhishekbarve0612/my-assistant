@@ -1,3 +1,4 @@
+import { RoomHeading } from "../../ui/RoomHeading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, newRequestId } from "../../api/client";
 import { listPracticeProjects, listProjectSessions, listProjectTasks, startProjectTask, type PracticeProject, type ProjectSession, type ProjectStart, type ProjectTask } from "../../api/projectPractice";
@@ -61,7 +62,7 @@ function ProjectCatalogue({ data }: { data: ShellData }) {
   const startTask = (task: ProjectTask) => { if (!workspace || !data.workspaces?.some((w) => w.id === workspace) || pending.value || busy) return; void start({ workspace_id: workspace, task_id: task.id, request_id: newRequestId() }); };
   const locked = busy || !!pending.value || !workspace || !data.workspaces?.some((w) => w.id === workspace) || sessions === null || !!sessionError || !!sessions.active;
   return <section className="page projects">
-    <header className="page-header"><h1>Project practice</h1><p>The assistant can offer a task when it fits your learning, or write a new one for you. You can also choose one here. Each task prepares a separate practice folder; the original codebase stays unchanged.</p></header>
+    <RoomHeading room="practice" title="Project practice" description="Put an idea to work. Each task has its own practice folder." />
     {sessions?.active && <ActiveSession session={sessions.active} />}
     <Notice notice={sessionError ? { message: sessionError, action: { label: "Check active project tasks", run: () => void refreshSessions() } } : null} />
     <Notice notice={error ? { message: error, action: pending.value ? undefined : { label: "Retry project tasks", run: () => setVersion((n) => n + 1) } } : null} />

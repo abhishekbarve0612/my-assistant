@@ -10,6 +10,7 @@ import { Button } from "./ui/Button";
 import { Loading } from "./ui/Notice";
 import "./styles.css";
 import "./theme/themes.css";
+import "./theme/styles-pages.css";
 import "./learning-experience.css";
 import "./features/conversation/chat-layout.css";
 import { appearanceStore } from "./theme/appearance";

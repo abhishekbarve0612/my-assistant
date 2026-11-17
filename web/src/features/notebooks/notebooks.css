@@ -469,38 +469,6 @@
   }
 }
 
-.nb-ink-red {
-  color: #a33a2f;
-}
-.nb-ink-amber {
-  color: #846000;
-}
-.nb-ink-green {
-  color: #3f7a3a;
-}
-.nb-ink-blue {
-  color: #2f5f99;
-}
-.nb-ink-purple {
-  color: #7954a1;
-}
-@media (prefers-color-scheme: dark) {
-  .nb-ink-red {
-    color: #f3a8a0;
-  }
-  .nb-ink-amber {
-    color: #e8c56d;
-  }
-  .nb-ink-green {
-    color: #add49e;
-  }
-  .nb-ink-blue {
-    color: #a9c6ff;
-  }
-  .nb-ink-purple {
-    color: #d3b6ef;
-  }
-}
 .nb-study h2 {
   margin: 0;
   font-size: 1.05rem;
@@ -521,4 +489,34 @@
 .nb-study-guides {
   margin: 0;
   padding-left: 18px;
+}
+/* The selected style follows the owner into the notebook, without decorating the editor. */
+.nb-workspace > .room-heading .card-actions { align-items: end; }
+.nb-workspace > .room-heading .field { min-width: 160px; }
+.nb-navigation .field { gap: 8px; }
+.nb-navigation .field input { min-height: 44px; }
+.nb-management { position: relative; }
+.nb-management > summary { min-height: 44px; display: flex; align-items: center; padding: 10px 12px; cursor: pointer; border: 1px solid var(--control-line); border-radius: var(--radius-control); }
+.nb-management[open] > .button { position: absolute; top: 100%; right: 0; z-index: 3; white-space: nowrap; background: var(--surface); box-shadow: 0 5px 15px var(--shadow); }
+.nb-page-link:hover, .nb-page-link.active { background: var(--room-notes); color: var(--room-notes-ink); }
+.nb-paper-icon { background: var(--room-notes); color: var(--room-notes-ink); border-color: var(--room-notes); border-radius: var(--radius-card); }
+html[data-skin="companion"] .nb-empty { border-radius: 32px; background: var(--surface); }
+html[data-skin="desk"] .nb-paper-icon { font-family: var(--font-hand); border-radius: 4px; box-shadow: 0 6px 12px var(--shadow); transform: rotate(-4deg); }
+html[data-skin="desk"] .nb-empty h2 { font-family: var(--font-hand); font-size: 32px; }
+html[data-skin="desk"] .nb-sheet { box-shadow: 0 8px 22px var(--shadow); border-radius: 4px; }
+@media (max-width: 700px) { .nb-workspace > .room-heading .card-actions { display: flex; flex-wrap: wrap; width: 100%; } .nb-workspace > .room-heading .field { flex: 1; } .nb-has-page > .room-entry-links { display: none; } }
+@media (prefers-reduced-motion: reduce) { .nb-paper-icon { transform: none !important; } }
+
+.nb-ink-red, .nb-writing [style*="color: red"] { color: var(--danger) !important; }
+.nb-ink-amber, .nb-writing [style*="color: amber"] { color: var(--warning) !important; }
+.nb-ink-green, .nb-writing [style*="color: green"] { color: var(--success) !important; }
+.nb-ink-blue, .nb-writing [style*="color: blue"] { color: var(--info) !important; }
+.nb-ink-purple, .nb-writing [style*="color: purple"] { color: var(--room-practice-ink) !important; }
+.nb-has-page > .room-heading { min-height: 44px; margin-bottom: 12px; }
+.nb-has-page > .room-heading .room-heading-visual, .nb-has-page > .room-heading .room-heading-copy p { display: none; }
+.nb-has-page > .room-heading .room-heading-copy h1 { font-size: 24px; margin: 0; }
+@media (max-width: 700px) {
+  .nb-has-page > .room-heading { flex-wrap: nowrap; }
+  .nb-has-page > .room-heading .room-heading-actions { width: auto; }
+  .nb-has-page > .room-heading .field, .nb-has-page > .room-heading .nb-management, .nb-has-page > .room-heading .card-actions > .button:not(.nb-mobile-browse) { display: none; }
 }

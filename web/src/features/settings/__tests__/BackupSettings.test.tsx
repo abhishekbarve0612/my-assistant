@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("shows where nightly backups go, makes one now, and reports a failure", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-backups");
   const section = await screen.findByRole("region", { name: "Backups" });
   expect(await within(section).findByText("No backup yet.")).toBeTruthy();
   expect(within(section).getByText("/Users/you/assistant-data/backups")).toBeTruthy();
@@ -23,6 +23,6 @@ it("shows where nightly backups go, makes one now, and reports a failure", async
 });
 
 it("says when backups are turned off", async () => {
-  renderApp("/settings", {}, (fake) => { fake.connections.backups = { ...fake.connections.backups, enabled: false, folder: null }; });
+  renderApp("/settings#settings-backups", {}, (fake) => { fake.connections.backups = { ...fake.connections.backups, enabled: false, folder: null }; });
   expect(await screen.findByText(/Nightly backups are off/)).toBeTruthy();
 });

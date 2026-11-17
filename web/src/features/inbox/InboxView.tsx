@@ -1,3 +1,4 @@
+import { RoomHeading } from "../../ui/RoomHeading";
 import { LettersInbox } from "../letters/LettersInbox";
 import { letterUnread, LETTERS_CHANGED } from "../../api/letters";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -67,7 +68,7 @@ export function useInboxCount() {
     refresh(); window.addEventListener(RECORDS_CHANGED, refresh); document.addEventListener("visibilitychange", visible);
     return () => { generation.current++; window.removeEventListener(RECORDS_CHANGED, refresh); document.removeEventListener("visibilitychange", visible); };
   }, [refresh]);
-  return { count: count + letterCount, refresh };
+  return { count: count + letterCount, letterCount, refresh };
 }
 
 /**
@@ -104,7 +105,7 @@ export function InboxView({ onChange }: { onChange: () => void }) {
   };
 
   return <section className="page">
-    <header className="page-header"><h1>Inbox</h1><p>Things the assistant noticed or suggested. Nothing here is acted on until you accept it.</p></header>
+    <RoomHeading room="today" title="Inbox" description="A few things to look over. You decide what happens next." />
     <LettersInbox onCountChange={setLetterItems} />
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!loaded && !error && <Loading />}

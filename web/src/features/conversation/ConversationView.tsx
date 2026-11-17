@@ -11,6 +11,8 @@ import { LearningCompanionPanel } from "../learning/LearningCompanionPanel";
 import { ReplyContent } from "./ReplyContent";
 import { Link } from "../../router";
 import { Button } from "../../ui/Button";
+import { CompanionFace } from "../../ui/CompanionFace";
+import { useAppearance } from "../../theme/appearance";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { EmptyState, Loading, Notice } from "../../ui/Notice";
@@ -73,9 +75,12 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   rehearsalRevision?: number;
 }) {
   const turns = useTurns(thread.id, rehearsalRevision);
+  const { style } = useAppearance();
   const { focused, setFocused } = useConversationLayout();
   const width = useStoredDraft<ReadingWidth>("conversation-width", "wide", isReadingWidth);
   const [readingOpen, setReadingOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  useEffect(() => { if (focused || !active) setOptionsOpen(false); }, [focused, active]);
   const setWidth = (value: ReadingWidth) => {
     const log = messages.current;
     const anchor = log && [...log.querySelectorAll<HTMLElement>(".message")].find(item => item.getBoundingClientRect().bottom > log.getBoundingClientRect().top);
@@ -108,7 +113,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   const messages = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
-    if (window.location.hash === "#explanation-preferences") { setSettingsSeen(true); setSettingsOpen(true); }
+    if (window.location.hash === "#explanation-preferences") { setOptionsOpen(false); setSettingsSeen(true); setSettingsOpen(true); }
   }, [thread.id]);
   const [settingsSeen, setSettingsSeen] = useState(false);
   const following = useRef(true);
@@ -264,21 +269,26 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       <Button variant="outline" onClick={() => { setReadingOpen(false); setFocused(false); }}>Exit Focus</Button>
     </Dialog>}
     <div className="conversation-bar" hidden={focused}>
-      <div className="conversation-heading">{contextLabel && <span className="conversation-workspace">{contextLabel}</span>}<h2 className="conversation-title">{thread.title}</h2></div>
+      <div className="conversation-heading">{style === "companion" && <CompanionFace size={32} mood={busy ? "thinking" : "calm"} />}{contextLabel && <span className="conversation-workspace">{contextLabel}</span>}<h2 className="conversation-title">{thread.title}</h2></div>
+      <Button className="icon-button conversation-options-trigger" aria-label="Conversation options" title="Conversation options" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}><Icon name="more" /></Button>
+
+      <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
+      {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
+    </div>
+
+      {optionsOpen && active && <Dialog title="Conversation options" className="conversation-options-dialog" onClose={() => setOptionsOpen(false)}>
       <div className="conversation-header-controls">
       {!interview && !fixedRole && <div className="field conversation-role-select">
-        <label className="sr-only" htmlFor={`role-select-${thread.id}`}>Reply as</label>
+        <label htmlFor={`role-select-${thread.id}`}>Reply as</label>
         <select id={`role-select-${thread.id}`} value={role} onChange={event => setRole(event.target.value as ThreadRole)} aria-describedby={`role-help-${thread.id}`}>
           {ROLES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </div>}
-      {!fixedRole && thread.role !== "interviewer" && <Button aria-haspopup="dialog" onClick={() => { setSettingsSeen(true); setSettingsOpen(true); }}><Icon name="settings" size={18} /><span>Thread settings</span></Button>}
-      {headerActions}
+      {!fixedRole && thread.role !== "interviewer" && <Button aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setSettingsSeen(true); setSettingsOpen(true); }}><Icon name="settings" size={18} /><span>Conversation settings</span></Button>}
+      <div onClick={event => { if ((event.target as HTMLElement).closest("button")) setOptionsOpen(false); }}>{headerActions}</div>
       <ReadingWidthControl value={width.value} onChange={setWidth} />
       </div>
-      <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
-      {!interview && role === "thinking_partner" && <p className="role-description">Think through options and trade-offs. The choice stays yours.</p>}
-    </div>
+      </Dialog>}
 
     <div className="conversation-session-tools" hidden={focused}>
       {sessionTools}
@@ -288,7 +298,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {!closed && (thread.role === "study" || thread.role === "tutor") && <LearnModeBar threadId={thread.id} refreshKey={`${finished}:${learningVersion}`} />}
       {!closed && ["study", "tutor", "coach"].includes(thread.role) && <LearningCompanionPanel key={thread.id} threadId={thread.id} workspaceId={thread.workspace_id} refreshKey={finished} onLearnChange={() => setLearningVersion(v => v + 1)} />}
     </div>
-    {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Thread settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
+    {!fixedRole && thread.role !== "interviewer" && settingsSeen && <Dialog title="Conversation settings" open={settingsOpen && active} onClose={() => setSettingsOpen(false)} className="thread-settings-dialog">
     <p className="muted thread-settings-intro">{thread.title} · Settings stay available whenever you need them.</p>
     {!closed && <FocusPanel workspaceId={thread.workspace_id} threadId={thread.id} refreshKey={finished} onThreadsChanged={onThreadsChanged} />}
 

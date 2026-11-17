@@ -1,3 +1,4 @@
+import { RoomHeading } from "../../ui/RoomHeading";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, listInterviews, listQuestions, newRequestId, startInterview } from "../../api/client";
 import type { InterviewKind, InterviewLevel, InterviewQuestion, InterviewSession } from "../../api/contracts";
@@ -24,13 +25,11 @@ export function InterviewView({ route, data }: { route: InterviewRoute; data: Sh
     { id: "jobs", label: "Job prep", to: paths.jobPreps },
   ];
   return <section className="page interview">
-    <header className="page-header">
-      <h1>Interview</h1>
-      <p>Timed practice interviews from your own question bank, with feedback that quotes your answers.</p>
+    <RoomHeading room="practice" title="Interview" description="A little rehearsal before the real conversation.">
       <nav aria-label="Interview views" className="tabs">
         {tabs.map((tab) => <Link key={tab.id} to={tab.to} className="tab" aria-current={route.view === tab.id ? "page" : undefined}>{tab.label}</Link>)}
       </nav>
-    </header>
+    </RoomHeading>
     {route.view === "questions" ? <QuestionBank data={data} />
       : route.view === "jobs" ? <JobPrepView prepId={route.prepId} data={data} />
       : <InterviewHome data={data} />}

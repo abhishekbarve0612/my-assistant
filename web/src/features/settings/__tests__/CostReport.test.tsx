@@ -16,7 +16,7 @@ const report = {
 };
 
 function setup(reply: (url: URL) => Response | Promise<Response> = () => Response.json(report)) {
-  const app = renderApp("/settings");
+  const app = renderApp("/settings#settings-spending");
   const base = app.fake.fetch;
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://fake.local");

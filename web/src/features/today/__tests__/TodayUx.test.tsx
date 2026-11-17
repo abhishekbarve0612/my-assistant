@@ -41,7 +41,7 @@ it("keeps other resume points available when one bookmark cannot be read", async
   expect(await screen.findByRole("link", { name: "Continue in Java" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Retry resume for Systems" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Retry resume for Systems" })).toBeNull());
-  expect(screen.getByRole("region", { name: "Your workspaces" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Your subjects" })).toBeTruthy();
 });
 
 it("focuses the matching suggestion and preserves an unrelated minutes edit after acceptance", async () => {
@@ -71,6 +71,6 @@ it("focuses the matching suggestion and preserves an unrelated minutes edit afte
 
 it("does not promise a saved resume point when only workspace shortcuts exist", async () => {
   renderApp("/today", {}, fake => { fake.addWorkspace("Systems"); });
-  await screen.findByRole("region", { name: "Your workspaces" });
+  await screen.findByRole("region", { name: "Your subjects" });
   expect(screen.queryByRole("heading", { name: "Pick up where you left off" })).toBeNull();
 });

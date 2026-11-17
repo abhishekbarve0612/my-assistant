@@ -116,7 +116,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
           <span>{item.text}</span>
           <span className="card-actions">
             <Button type="button" onClick={() => void run(() => convertTangent(item.id, "todo", newRequestId()), "Added to your to-dos.")}>Make a to-do</Button>
-            <Button type="button" onClick={() => void run(async () => { await convertTangent(item.id, "thread", newRequestId()); onThreadsChanged?.(); }, "Started a new thread for it.")}>New thread</Button>
+            <Button type="button" onClick={() => void run(async () => { await convertTangent(item.id, "thread", newRequestId()); onThreadsChanged?.(); }, "Started a new conversation for it.")}>New conversation</Button>
             <Button type="button" onClick={() => void run(() => decideTangent(item.id, "done", newRequestId()))}>Done</Button>
             <Button type="button" onClick={() => void run(() => decideTangent(item.id, "dismiss", newRequestId()))}>Drop</Button>
           </span>
@@ -125,7 +125,7 @@ export function FocusPanel({ workspaceId, threadId, refreshKey, onThreadsChanged
       </details>
       <details id="explanation-preferences" open={window.location.hash === "#explanation-preferences" ? true : undefined}>
         <summary>How I explain things{activePrefs.length ? ` (${activePrefs.length})` : ""}</summary>
-        <p className="muted">Workspace defaults · These preferences apply to every thread in this workspace.</p>
+        <p className="muted">Subject defaults · These preferences apply to every conversation in this subject.</p>
         {activePrefs.length > 0 && <ul className="plain-list">{activePrefs.map((pref) => <li key={pref.id} className="parked-item">
           <span>{pref.text}</span>
           <Button type="button" onClick={() => void run(() => decidePreference(pref.id, "remove", newRequestId()), "Removed. The next reply won't use it.")}>Remove</Button>

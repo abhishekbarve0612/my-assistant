@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe("Web research settings", () => {
   it("says each engine needs its setting in .env when there is none", async () => {
-    renderApp("/settings");
+    renderApp("/settings#settings-web-research");
     expect(await screen.findByText(/SearXNG isn't set up: add ASSISTANT_SEARXNG_URL/)).toBeTruthy();
     expect(screen.getByText(/Brave isn't set up/)).toBeTruthy();
     expect(screen.getByText(/The app's search is off until one engine below is ready/)).toBeTruthy();
@@ -16,7 +16,7 @@ describe("Web research settings", () => {
 
   it("asks for a price before Brave is used, and saves the choice and the price", async () => {
     const user = userEvent.setup();
-    const { fake } = renderApp("/settings", {}, (f) => { f.research.brave_configured = true; });
+    const { fake } = renderApp("/settings#settings-web-research", {}, (f) => { f.research.brave_configured = true; });
     expect(await screen.findByText(/Brave is skipped until you enter its price/)).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: /^App's search/ }));
     await waitFor(() => expect(fake.research.mode).toBe("search"));
@@ -28,13 +28,13 @@ describe("Web research settings", () => {
   });
 
   it("shows a set-up SearXNG as ready and free, with no price to enter", async () => {
-    renderApp("/settings", {}, (f) => { f.research.engines[0].configured = true; });
+    renderApp("/settings#settings-web-research", {}, (f) => { f.research.engines[0].configured = true; });
     expect(await screen.findByText("Ready, free")).toBeTruthy();
     expect(screen.queryByLabelText(/SearXNG price/)).toBeNull();
   });
 
   it("locks price input during a save and preserves it after refusal", async () => {
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-web-research");
     const input = await screen.findByLabelText(/Brave price per 1,000 searches/);
     await userEvent.type(input, "5.00");
     let finish: ((response: Response) => void) | undefined;
@@ -49,18 +49,19 @@ describe("Web research settings", () => {
   });
 
   it("recovers an unsaved search price after navigation without applying it", async () => {
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-web-research");
     await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
     await userEvent.click(screen.getByRole("link", { name: "Library" }));
-    await screen.findByRole("heading", { name: "Library", level: 1 });
+    await screen.findByRole("heading", { name: "Saved reading", level: 1 });
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("link", { name: "Web research" }));
     expect((await screen.findByLabelText(/Brave price per 1,000 searches/) as HTMLInputElement).value).toBe("5.00");
     expect(fake.research.brave_price_microusd).toBeNull();
     expect(fake.requests("PATCH", "/research/settings")).toHaveLength(0);
   });
 
   it("requires a reload after an unconfirmed search price write", async () => {
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-web-research");
     const input = await screen.findByLabelText(/Brave price per 1,000 searches/);
     await userEvent.type(input, "5.00");
     fake.failNext("PATCH /research/settings", { network: true });
@@ -73,12 +74,13 @@ describe("Web research settings", () => {
   });
 
   it("rejects a recovered price draft when its saved base changed elsewhere", async () => {
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-web-research");
     await userEvent.type(await screen.findByLabelText(/Brave price per 1,000 searches/), "5.00");
     await userEvent.click(screen.getByRole("link", { name: "Library" }));
-    await screen.findByRole("heading", { name: "Library", level: 1 });
+    await screen.findByRole("heading", { name: "Saved reading", level: 1 });
     fake.research.brave_price_microusd = 7000;
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("link", { name: "Web research" }));
     expect((await screen.findByLabelText(/Brave price per 1,000 searches/) as HTMLInputElement).value).toBe("7.00");
     expect(await screen.findByText(/Brave price changed elsewhere/)).toBeTruthy();
     expect(fake.requests("PATCH", "/research/settings")).toHaveLength(0);

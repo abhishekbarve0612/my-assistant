@@ -43,7 +43,7 @@ export function DecisionsView({ workspaceId }: { workspaceId: string }) {
   return <section className="page decisions" aria-labelledby={headingId}>
     <header className="page-header">
       <h2 id={headingId}>Decision journal</h2>
-      <p className="muted">Write down a choice with what you're assuming, then look back on a date you pick. A Thinking partner thread can help you think it through first.</p>
+      <p className="muted">Write down a choice with what you're assuming, then look back on a date you pick. A Thinking partner conversation can help you think it through first.</p>
     </header>
     {error && <Notice notice={{ message: error, action: { label: "Retry", run: () => void load() } }} />}
     {!items && !error && <Loading />}

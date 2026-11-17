@@ -1,3 +1,4 @@
+import { RoomHeading } from "../../ui/RoomHeading";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ApiError, addPractice, createGoal, listGoals, listPractices, reportWellbeing, setPracticePaused, transitionGoal } from "../../api/client";
 import type { Goal, Practice, WellbeingSignal, Workspace } from "../../api/contracts";
@@ -22,7 +23,7 @@ import { RehearsalLauncher } from "./CommunicationRehearsal";
 export function MeView({ data }: { data: ShellData }) {
   const [goalsVersion, setGoalsVersion] = useState(0);
   return <section className="page me">
-    <header className="page-header"><h1>Me</h1><p>What the assistant knows about you, and the personal side of your days. It only changes when you change it or accept a proposal.</p></header>
+    <RoomHeading room="today" title="Me" description="Your goals, your routines, and what you choose to remember." />
     <nav className="section-nav" aria-label="Personal page sections">
       <a href="#about-heading">About me</a><a href="#personal-goals">Goals</a>
       <a href="#personal-reflections">Write</a><a href="#personal-routine">Routine settings</a>

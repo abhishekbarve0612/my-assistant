@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("lists each connection with how to fix it, and runs a free test", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-connection-health");
   const section = await screen.findByRole("region", { name: "Connection health" });
   expect(await within(section).findByText("Nothing needs attention.")).toBeTruthy();
   expect(within(section).getByText("Demo mode: replies are placeholders.")).toBeTruthy();

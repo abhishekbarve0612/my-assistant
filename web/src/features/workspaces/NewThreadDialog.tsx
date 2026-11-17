@@ -42,15 +42,15 @@ export function NewThreadDialog({ workspaceId, open, onClose, onCreated }: {
       finish(thread);
     } catch (failure) {
       const message = failure instanceof ApiError ? failure.message : "Couldn't confirm the save. Try again.";
-      setError(thread ? `Your thread is ready, but we couldn't confirm its aim. ${message}` : message);
+      setError(thread ? `Your conversation is ready, but we couldn't confirm its aim. ${message}` : message);
     } finally { submitting.current = false; setBusy(false); }
   };
 
   if (!open) return null;
-  return <Dialog title="New thread" busy={busy} onClose={onClose} className="thread-creation-dialog">
+  return <Dialog title="New conversation" busy={busy} onClose={onClose} className="thread-creation-dialog">
     <form className="new-thread-form" onSubmit={submit}>
-      <p className="muted">A fresh conversation in this workspace. You can change its settings any time.</p>
-      <Field label="Thread name"><input placeholder="What's it about?" maxLength={200} value={title} disabled={busy || !!created}
+      <p className="muted">A fresh conversation in this subject. You can change its settings any time.</p>
+      <Field label="Conversation name"><input placeholder="What's it about?" maxLength={200} value={title} disabled={busy || !!created}
         onChange={event => { setTitle(event.target.value); setRequestId(newRequestId()); }} /></Field>
       <Field label="Start as" hint={ROLES.find(option => option.id === role)?.description}><select value={role} disabled={busy || !!created}
         onChange={event => { setRole(event.target.value as ThreadRole); setRequestId(newRequestId()); }}>
@@ -60,11 +60,11 @@ export function NewThreadDialog({ workspaceId, open, onClose, onCreated }: {
         <summary>Set up this session</summary>
         <Field label="Session aim (optional)" hint="Give this conversation a direction. You can add or change it later."><input maxLength={300} value={aim} disabled={busy}
           placeholder="What would you like to work towards?" onChange={event => { setAim(event.target.value); setAimRequestId(newRequestId()); }} /></Field>
-        <p className="muted">Your workspace explanation preferences carry over. Editor tools are available in Thread settings.</p>
+        <p className="muted">Your subject explanation preferences carry over. Editor tools are available in Conversation settings.</p>
       </details>
       <Notice notice={error ? { message: error } : null} />
       <div className="form-actions">
-        {created && <Button disabled={busy} onClick={() => finish(created)}>Open thread</Button>}
+        {created && <Button disabled={busy} onClick={() => finish(created)}>Open conversation</Button>}
         <Button type="submit" variant="primary" busy={busy} disabled={!title.trim()}>{created ? "Save aim and open chat" : "Start chat"}</Button>
       </div>
     </form>

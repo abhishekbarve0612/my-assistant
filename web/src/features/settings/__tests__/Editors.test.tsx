@@ -33,7 +33,7 @@ function setup(loseSave = false) {
 it("creates a one-time editor code only after an explicit action", async () => {
   const { writes } = setup(); const user = userEvent.setup();
   await screen.findByRole("button", { name: "Generate pairing code" });
-  expect(screen.getByRole("link", { name: "Pair an editor" }).getAttribute("href")).toBe("#settings-editors");
+  expect(screen.getByRole("link", { name: "Editors" }).getAttribute("href")).toBe("#settings-editors");
   expect(writes).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Generate pairing code" }));
   await screen.findByText("K7Q2-M9XP");
@@ -81,5 +81,5 @@ it("keeps pairing discoverable when the running backend has no editor routes", a
  renderApp("/settings#settings-editors", {}, fake => { fake.failNext("GET /ide/devices", {missing:true}); });
  await screen.findByText(/running assistant does not provide editor pairing yet/);
  expect(screen.getByRole("button",{name:"Generate pairing code"}).hasAttribute("disabled")).toBe(true);
- expect(screen.getByRole("link",{name:"Pair an editor"})).toBeTruthy();
+ expect(screen.getByRole("link",{name:"Editors"})).toBeTruthy();
 });

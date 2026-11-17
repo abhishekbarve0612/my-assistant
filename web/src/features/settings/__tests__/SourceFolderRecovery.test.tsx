@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("clears a failed folder load after a successful retry", async () => {
   const user = userEvent.setup();
-  renderApp("/settings", {}, (fake) => {
+  renderApp("/settings#settings-source-folders", {}, (fake) => {
     fake.failNext("GET /source-folders", { status: 503, message: "Folder list unavailable." });
   });
   const section = await screen.findByRole("region", { name: "Source folders" });
@@ -19,7 +19,7 @@ it("clears a failed folder load after a successful retry", async () => {
 
 it("locks the folder fields during an add and confirms completion", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-source-folders");
   const section = await screen.findByRole("region", { name: "Source folders" });
   const path = await within(section).findByLabelText("Folder path") as HTMLInputElement;
   const kind = within(section).getByLabelText("Kind") as HTMLSelectElement;
@@ -46,7 +46,7 @@ it("locks the folder fields during an add and confirms completion", async () => 
 
 it("keeps the entered folder and kind when adding fails", async () => {
   const user = userEvent.setup();
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-source-folders");
   const section = await screen.findByRole("region", { name: "Source folders" });
   const path = await within(section).findByLabelText("Folder path") as HTMLInputElement;
   const kind = within(section).getByLabelText("Kind") as HTMLSelectElement;

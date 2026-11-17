@@ -60,5 +60,6 @@ it("moves between section links on the same Settings page and follows back navig
 it("ignores malformed section fragments while keeping Settings usable", async () => {
   renderApp("/settings#%E0%A4%A");
   await screen.findByRole("heading", { name: "Settings", level: 1 });
+  await userEvent.click(screen.getByRole("link", { name: "Models" }));
   expect(await screen.findByRole("combobox", { name: "Primary chat model" })).toBeTruthy();
 });

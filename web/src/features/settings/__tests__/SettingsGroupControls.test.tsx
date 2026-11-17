@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "../../../testing";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("collapses settings in one action without losing unfinished input, and opens a linked group", async () => {
-  const { fake } = renderApp("/settings"); const user = userEvent.setup();
+  const { fake } = renderApp("/settings#settings-reply-name"); const user = userEvent.setup();
   const input = await screen.findByRole("textbox", { name: "Name used in replies" });
   await user.type(input, "Unfinished name");
   await user.click(screen.getByRole("button", { name: "Collapse all settings groups" }));

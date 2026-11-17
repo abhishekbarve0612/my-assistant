@@ -103,10 +103,12 @@ describe("conversation", () => {
       fake.addMessage(thread.id, "assistant", "Earlier answer", "tutor");
     });
     expect(await within(await log()).findByText("Earlier answer")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Conversation options" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Reply as" }), "coach");
     expect(within(await log()).getByText("Earlier question")).toBeTruthy();
     expect(within(await log()).getByText("Earlier answer")).toBeTruthy();
 
+    await user.click(screen.getByRole("button", { name: "Close Conversation options" }));
     await user.type(screen.getByLabelText("Message"), "Plan my week");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(fake.requests("POST", "/threads/")).toHaveLength(1));
@@ -120,6 +122,7 @@ describe("conversation", () => {
       fake.addMessage(thread.id, "assistant", "Three blocks of study.", "coach");
     });
     await within(await log()).findByText("Three blocks of study.");
+    await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Reply as" }) as HTMLSelectElement).value).toBe("coach"));
   });
 

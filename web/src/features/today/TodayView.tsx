@@ -94,7 +94,7 @@ function ResumeSection({ workspaces, refreshKey }: { workspaces: Workspace[] | n
   }, [workspaces, refreshKey, retry]);
 
   return <section className="today-section" aria-labelledby="resume-heading">
-    <h2 id="resume-heading">{bookmarks?.size === 0 && failures.length === 0 && !!workspaces?.length ? "Your workspaces" : "Pick up where you left off"}</h2>
+    <h2 id="resume-heading">{bookmarks?.size === 0 && failures.length === 0 && !!workspaces?.length ? "Your subjects" : "Pick up where you left off"}</h2>
     {(workspaces === null || (workspaces.length > 0 && bookmarks === null)) && <Loading />}
     {workspaces?.length === 0 && <EmptyState title="Nothing to resume yet"
       action={<Link className="button button-primary" to="/workspaces">Start a workspace</Link>}>
@@ -109,8 +109,8 @@ function ResumeSection({ workspaces, refreshKey }: { workspaces: Workspace[] | n
         <ResumeCard workspace={workspace} bookmark={bookmarks.get(workspace.id)!} />
       </li>)}
       </ul>}
-      {workspaces.some(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)) && <section className="workspace-shortcuts" aria-label={bookmarks.size > 0 || failures.length > 0 ? "Your workspaces" : undefined}>
-        {(bookmarks.size > 0 || failures.length > 0) && <h3>Your workspaces</h3>}<ul>{workspaces.filter(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)).map(workspace => <li key={workspace.id}>
+      {workspaces.some(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)) && <section className="workspace-shortcuts" aria-label={bookmarks.size > 0 || failures.length > 0 ? "Your subjects" : undefined}>
+        {(bookmarks.size > 0 || failures.length > 0) && <h3>Your subjects</h3>}<ul>{workspaces.filter(workspace => !bookmarks.has(workspace.id) && !failures.includes(workspace.id)).map(workspace => <li key={workspace.id}>
           <Link to={paths.workspace(workspace.id)}><Icon name="workspace" size={18} /><span>{workspace.title}</span></Link>
         </li>)}</ul>
       </section>}

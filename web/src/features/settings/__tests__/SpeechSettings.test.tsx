@@ -7,7 +7,7 @@ import { LIVE_DEFAULTS } from "../../../api/voice";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 function setup(local = true) {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-voice");
   let saved = { enabled: false, voice: null as string | null, speed: 1, auto_read: false, language: null as string | null, ...LIVE_DEFAULTS };
   let fail = false;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -57,8 +57,9 @@ it("recovers unsaved voice choices after navigation without saving them", async 
   const user = userEvent.setup(); const server = setup();
   await user.selectOptions(await screen.findByLabelText("Speaking speed"), "1.5");
   await user.click(screen.getByRole("link", { name: "Library" }));
-  await screen.findByRole("heading", { name: "Library", level: 1 });
+  await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   await user.click(screen.getByRole("link", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("link", { name: "Voice" }));
   expect((await screen.findByLabelText("Speaking speed") as HTMLSelectElement).value).toBe("1.5");
   expect(server.saved().speed).toBe(1);
 });
@@ -67,9 +68,10 @@ it("does not restore a voice draft over settings changed elsewhere", async () =>
   const user = userEvent.setup(); const server = setup();
   await user.selectOptions(await screen.findByLabelText("Speaking speed"), "1.5");
   await user.click(screen.getByRole("link", { name: "Library" }));
-  await screen.findByRole("heading", { name: "Library", level: 1 });
+  await screen.findByRole("heading", { name: "Saved reading", level: 1 });
   server.saved().speed = .75;
   await user.click(screen.getByRole("link", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("link", { name: "Voice" }));
   expect((await screen.findByLabelText("Speaking speed") as HTMLSelectElement).value).toBe("0.75");
   await screen.findByText(/Saved voice settings changed elsewhere/);
 });

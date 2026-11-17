@@ -6,6 +6,8 @@ import { useAppearance } from "../../theme/appearance";
 import { Icon, type IconName } from "../../ui/Icon";
 import { AskBox } from "./AskBox";
 
+import { CompanionFace } from "../../ui/CompanionFace";
+
 type Resume = { workspace: Workspace; bookmark: Bookmark | null };
 
 /** The newest resume point across workspaces, or the most recent workspace when none has one yet. */
@@ -105,15 +107,4 @@ function StartCard({ variant }: { variant: string }) {
   </article>;
 }
 
-/** A small friendly face for the Companion style; decorative only. */
-export function CompanionFace({ size = 112 }: { size?: number }) {
-  return <svg className="companion-face" width={size} height={size} viewBox="0 0 132 132" aria-hidden="true">
-    <circle cx="66" cy="72" r="52" fill="var(--companion-face, #f2b544)" />
-    <path d="M66 20c6-14 22-18 30-14-2 12-14 20-30 14z" fill="var(--companion-leaf, #4f9e63)" />
-    <circle className="companion-eye" cx="48" cy="70" r="6" fill="#16241d" />
-    <circle className="companion-eye" cx="84" cy="70" r="6" fill="#16241d" />
-    <path d="M50 92c8 8 24 8 32 0" fill="none" stroke="#16241d" strokeWidth="5" strokeLinecap="round" />
-    <circle cx="38" cy="86" r="7" fill="var(--companion-cheek, #f07a5a)" opacity="0.55" />
-    <circle cx="94" cy="86" r="7" fill="var(--companion-cheek, #f07a5a)" opacity="0.55" />
-  </svg>;
-}
+export { CompanionFace } from "../../ui/CompanionFace";

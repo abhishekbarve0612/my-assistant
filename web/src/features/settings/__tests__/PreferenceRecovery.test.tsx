@@ -6,7 +6,7 @@ import { renderApp } from "../../../testing";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 it("reloads saved delivery preferences before another change after an unconfirmed write", async () => {
-  const { fake } = renderApp("/settings");
+  const { fake } = renderApp("/settings#settings-how-the-assistant-talks-to-you");
   const deep = await screen.findByRole("radio", { name: /^Deep/ });
   fake.failNext("PATCH /settings", { network: true }); fake.failNext("PATCH /settings", { network: true });
   await userEvent.click(deep);

@@ -103,3 +103,7 @@
   --room-notes: #22324a; --room-notes-ink: #b4cff0; --room-notes-strong: #b4cff0; --room-notes-on-strong: #0f2036;
   --room-practice: #352a48; --room-practice-ink: #d3c0f2; --room-practice-strong: #d3c0f2; --room-practice-on-strong: #221536;
 }
+
+/* Illustration ink stays dark on the existing golden face in either mode. */
+:root { --companion-ink: var(--room-today-ink); }
+html[data-skin="companion"] { --companion-ink: var(--room-today-on-strong); }

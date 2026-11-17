@@ -13,7 +13,7 @@ const tutor: TraceKind = {
 
 describe("Usage traces", () => {
   it("shows cost per turn and a row per role", async () => {
-    const { fake } = renderApp("/settings");
+    const { fake } = renderApp("/settings#settings-spending");
     fake.traces = {
       days: 7, models: { conversation: "m-big", background: "m-mid", light: "m-small" }, estimated: false, overall: tutor, by_kind: [tutor], recent: [],
       turns: { count: 2, mean_rounds: 2, mean_prompt_tokens: 4000, median_ms: 5000, mean_charged_microusd: 6000 },
@@ -28,12 +28,12 @@ describe("Usage traces", () => {
   });
 
   it("says when nothing has been called yet", async () => {
-    renderApp("/settings");
+    renderApp("/settings#settings-spending");
     expect(await screen.findByText("No model calls in the last 7 days.")).toBeTruthy();
   });
 
   it("keeps microdollar charges visible in token statistics", async () => {
-    renderApp("/settings", {}, (fake) => {
+    renderApp("/settings#settings-spending", {}, (fake) => {
       fake.traces = { days: 7, models: {}, estimated: false, overall: { ...tutor, charged_microusd: 3 }, by_kind: [{ ...tutor, charged_microusd: 3 }], recent: [], turns: null };
     });
     const table = await screen.findByRole("table", { name: "By role or background job" });

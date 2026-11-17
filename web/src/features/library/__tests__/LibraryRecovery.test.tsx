@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "../../../testing";
@@ -34,5 +34,17 @@ it("does not open a different workspace when a direct note link fails to resolve
   expect(fake.requests("GET", "/workspaces/").filter((entry) => entry.path.endsWith("/library"))).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Retry note" }));
   await screen.findByRole("heading", { name: "My linked note", level: 2 });
-  expect((screen.getByLabelText("Workspace") as HTMLSelectElement).value).toBe(correctWorkspace);
+  expect((screen.getByLabelText("Subject") as HTMLSelectElement).value).toBe(correctWorkspace);
+});
+
+it('follows the subject query again when browser Back restores a saved-reading link', async () => {
+  const user = userEvent.setup();
+  let first = '', second = '';
+  renderApp('/', {}, fake => { first = fake.addWorkspace('First subject').id; second = fake.addWorkspace('Second subject').id; return `/library?workspace=${first}`; });
+  const picker = await screen.findByLabelText('Subject');
+  expect((picker as HTMLSelectElement).value).toBe(first);
+  await user.selectOptions(picker, second);
+  expect((picker as HTMLSelectElement).value).toBe(second);
+  window.history.back();
+  await waitFor(() => expect((screen.getByLabelText('Subject') as HTMLSelectElement).value).toBe(first));
 });

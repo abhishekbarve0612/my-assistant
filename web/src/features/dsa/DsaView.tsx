@@ -1,3 +1,4 @@
+import { RoomHeading } from "../../ui/RoomHeading";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, newRequestId } from "../../api/client";
 import { getDsaProblem, getDsaThreadSession, listDsaProblems, memoryDsaProblem, openDsaProblem, pasteDsaProblem, startDsaSession, type DsaFailure, type DsaLanguage, type DsaMode, type DsaProblem, type DsaProblemSummary, type DsaStart } from "../../api/dsa";
@@ -103,7 +104,7 @@ function DsaHome({ data }: { data: ShellData }) {
   };
   const frozen = busy !== null || setup.pending !== null;
   return <section className="page dsa-home">
-    <header className="page-header"><p className="eyebrow">Learning</p><h1>DSA practice</h1><p>A companion while you solve. Open a problem, think it through, and keep a record of your reasoning.</p></header>
+    <RoomHeading room="practice" title="DSA practice" description="Untangle a problem. Keep a record of your reasoning." />
     <form noValidate className="dsa-open" onSubmit={(e) => { e.preventDefault(); if (setup.ref.trim() && length(setup.ref) <= 300) void open(); }}>
       <Field label="Problem number, name or link" error={length(setup.ref) > 300 ? "Use 300 characters or fewer." : undefined}><input value={setup.ref} disabled={frozen} placeholder="485, Max Consecutive Ones, or a LeetCode link" onChange={(e) => change({ ref: e.target.value })} /></Field>
       <Button type="submit" variant="primary" busy={busy === "open"} disabled={frozen || !setup.ref.trim() || length(setup.ref) > 300}>Open problem</Button>

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { listActions } from "../../api/client";
 import type { Action, Health, Thread, ThreadRole, ToolActivity } from "../../api/contracts";
+import { MaterialRefLink } from "../sources/MaterialRefLink";
 import { ActionCard } from "./ActionCard";
 import { FocusPanel } from "./FocusPanel";
 import { LearnModeBar } from "../maps/LearnModeBar";
@@ -432,6 +433,10 @@ function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, 
     {item.recovery && <div className="reply-recovery">
       {item.errorCode && (item.errorCode.startsWith("budget_") || item.errorCode === "unpriced") && <Link to="/settings#settings-spending">Review spending</Link>}
       <Button type="button" variant="outline" disabled={recoveryBlocked} onClick={onRecover}>{item.recovery.mode === "continue" ? "Continue reply" : "Retry reply"}</Button></div>}
+    {!!item.sources?.length && item.state !== "streaming" && <div className="reply-sources" aria-label="Sources">
+      <span className="reply-sources-label">From</span>
+      <ul>{item.sources.map((source) => <li key={source.n}><span className="reply-source-n" aria-hidden="true">{source.n}</span><MaterialRefLink value={source} /></li>)}</ul>
+    </div>}
     {item.text && <ReplyTools item={item} voice={voice} onRead={onRead} />}
     {!!actions?.length && <div className="action-cards">{actions.map((action) => <ActionCard key={action.id} action={action} onChange={onAction} />)}</div>}
   </article>;

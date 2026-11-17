@@ -403,6 +403,50 @@ def insert_proposals(
     return ids
 
 
+def queue_missed(
+    conn: sqlite3.Connection,
+    ctx: OwnerContext,
+    clock: Clock,
+    workspace_id: str,
+    question: str,
+    answer_hint: str,
+    origin: dict,
+    result: str,
+) -> str | None:
+    """A question he just missed in a drill comes back in tomorrow's warm-up.
+
+    He asked to be drilled and got this one wrong or partly right, so it is scheduled at once
+    (no proposal to accept), with today's miss as its first review: the memory model then
+    counts it weak and the warm-up puts it near the front. Asking the same question again
+    in the same subject adds nothing new. Returns the new item's id, or None.
+    """
+    question = question.strip()[:1000]
+    if not question or conn.execute(
+        "SELECT 1 FROM recall_items WHERE owner_id = ? AND workspace_id = ? AND question = ?"
+        " AND state != 'dismissed'",
+        (ctx.owner_id, workspace_id, question),
+    ).fetchone():
+        return None
+    today = owner_today(conn, ctx, clock)
+    now = stamp(clock.now())
+    item_id = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO recall_items (id, owner_id, workspace_id, question, answer_hint,"
+        " origin_json, interval_days, due_on, state, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'active', ?, ?)",
+        (item_id, ctx.owner_id, workspace_id, question, answer_hint.strip()[:2000] or "-",
+         json.dumps(origin), (today + timedelta(days=1)).isoformat(), now, now),
+    )  # fmt: skip
+    conn.execute(
+        "INSERT INTO recall_reviews (owner_id, item_id, passed, interval_before,"
+        " interval_after, reviewed_on, created_at, result, hints, confidence)"
+        " VALUES (?, ?, 0, 1, 1, ?, ?, ?, 0, 'ok')",
+        (ctx.owner_id, item_id, today.isoformat(), now,
+         "partly" if result == "partly" else "wrong"),
+    )  # fmt: skip
+    return item_id
+
+
 def _resolve(conn: sqlite3.Connection, ctx: OwnerContext, ref: dict) -> bool:
     return (
         conn.execute(

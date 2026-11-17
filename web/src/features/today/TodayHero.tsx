@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { getBookmark } from "../../api/client";
-import type { Bookmark, Workspace } from "../../api/contracts";
+import { dismissRecap, getBookmark, getLatestRecap } from "../../api/client";
+import type { Bookmark, SessionRecap, Workspace } from "../../api/contracts";
 import { Link, paths } from "../../router";
 import { useAppearance } from "../../theme/appearance";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -58,6 +58,7 @@ export function TodayHero({ workspaces, now, timezone, refreshKey }: { workspace
       <Link className="hero-choice" to="/write">Write it down</Link>
     </div>
     {resume?.bookmark && <p className="hero-hint">Next: {resume.bookmark.next_step}</p>}
+    <LastSession refreshKey={refreshKey} />
     <AskBox workspaces={workspaces} placeholder="Or say anything…" />
   </section>;
 
@@ -69,6 +70,7 @@ export function TodayHero({ workspaces, now, timezone, refreshKey }: { workspace
       <Link className="desk-card desk-envelope" to="/write"><Icon name="inbox" size={28} /><span className="desk-card-title">Write</span><span>Get it off your mind. A letter comes back.</span></Link>
       <Link className="desk-card desk-tab" to="/learn"><span className="desk-card-title">Practice</span><span>Interviews, DSA, projects</span></Link>
     </div>
+    <LastSession refreshKey={refreshKey} />
     <AskBox workspaces={workspaces} placeholder="Scribble a question, a thought, a link…" />
   </section>;
 
@@ -78,6 +80,7 @@ export function TodayHero({ workspaces, now, timezone, refreshKey }: { workspace
       {next}
       <AskBox workspaces={workspaces} placeholder="Ask anything, or just think out loud…" />
     </div>
+    <LastSession refreshKey={refreshKey} />
     <ul className="room-tiles">{TILES.map((tile) => <li key={tile.to}>
       <Link className={`room-tile room-link room-${tile.room}`} to={tile.to}>
         <span className="room-icon"><Icon name={tile.icon} /></span>
@@ -96,6 +99,24 @@ function ContinueCard({ resume, variant }: { resume: Resume; variant: string }) 
     <p className="hero-body">{bookmark?.difficulty ? `Last time, the hard part was ${bookmark.difficulty.charAt(0).toLowerCase()}${bookmark.difficulty.slice(1)}.` : "Open it and ask your next question. I'll keep track from there."}</p>
     <Link className="hero-go" to={paths.workspace(workspace.id)}>Continue</Link>
   </article>;
+}
+
+/** The newest session recap, until it is put away. Says nothing when there isn't one. */
+function LastSession({ refreshKey }: { refreshKey: number }) {
+  const [recap, setRecap] = useState<SessionRecap | null>(null);
+  useEffect(() => {
+    let live = true;
+    getLatestRecap().then((found) => { if (live) setRecap(found); }, () => undefined);
+    return () => { live = false; };
+  }, [refreshKey]);
+  if (!recap) return null;
+  const putAway = () => { setRecap(null); void dismissRecap(recap.id).catch(() => undefined); };
+  return <aside className="last-session" aria-label="Last session">
+    <p className="last-session-kicker">Last session · {recap.subject}</p>
+    <p className="last-session-line">{recap.headline}</p>
+    {recap.next_step && <p className="last-session-next">Next time: {recap.next_step}</p>}
+    <button type="button" className="last-session-close" onClick={putAway} aria-label="Put the recap away"><Icon name="close" size={16} /></button>
+  </aside>;
 }
 
 function StartCard({ variant }: { variant: string }) {

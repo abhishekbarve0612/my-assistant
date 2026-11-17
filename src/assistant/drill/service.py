@@ -18,6 +18,7 @@ from assistant.agent.structured import run_policy
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.drill.engine import DRILL, Engine, Playbook
 from assistant.learning.models import AttemptInput
+from assistant.learning.recall import queue_missed
 
 log = logging.getLogger(__name__)
 
@@ -333,6 +334,8 @@ class DrillService:
             missed=graded["missed"],
             attempt_id=attempt_id,
         )
+        if graded["result"] in self.playbook.record:
+            self._queue_warm_up(handle, run, step, graded["result"])
         parts = [f"**{LABELS[graded['result']]}.** {graded['feedback']}"]
         if graded["result"] != "correct" and not known:
             parts.append(self._reveal(step))
@@ -341,6 +344,21 @@ class DrillService:
             if block:
                 parts.append(block)
         return "\n\n".join(parts) + "\n\n" + self._next(ctx, run, total)
+
+    def _queue_warm_up(self, handle, run: dict, step: dict, result: str) -> None:
+        """A missed question comes back in the next session's warm-up (recall, due tomorrow)."""
+        expected = step["expected"]
+        hint = "; ".join(expected.get("key_points") or [])
+        origin = {"kind": "drill", "run_id": run["id"], "step_id": step["id"],
+                  "subject": run.get("subject")}  # fmt: skip
+        if expected.get("source_id"):
+            origin["source_id"] = expected["source_id"]
+        try:
+            with self.engine.db.write() as conn:
+                queue_missed(conn, handle.ctx, self.engine.clock, handle.workspace_id,
+                             step["prompt"], hint, origin, result)  # fmt: skip
+        except Exception:  # the warm-up is a convenience; the drill goes on regardless
+            log.warning("missed drill question not queued for step %s", step["id"], exc_info=True)
 
     def _record(self, handle, step: dict, answer: str, graded: dict) -> str | None:
         expected = step["expected"]
@@ -413,5 +431,5 @@ class DrillService:
                 f"- {step['prompt']} ({'; '.join(step['missed'][:2]) or 'review the passage'})"
                 for step in shaky[:4]
             )
-            line += "\n\nWorth another look (saved as practice evidence):\n" + worth
+            line += "\n\nWorth another look (these come back in your next warm-up):\n" + worth
         return line + "\n\nSay a new topic to drill again."

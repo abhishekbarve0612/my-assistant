@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createTurn, getMessages, newRequestId, recoverTurn, stopTurn } from "../../api/client";
-import type { Message, ThreadRole, ToolActivity, TurnCreated, TurnCost, TurnEvent } from "../../api/contracts";
+import type { CitedSource, Message, ThreadRole, ToolActivity, TurnCreated, TurnCost, TurnEvent } from "../../api/contracts";
 import { streamTurnEvents } from "../../api/stream";
 import { readDraft, removeDraft, writeDraft } from "../../drafts";
 import { recordsChanged } from "../../api/memoryProposals";
@@ -40,6 +40,7 @@ export interface ChatItem {
   answeredAs: ThreadRole | null;
   activities: ToolActivity[];
   outcomes?: string[];
+  sources?: CitedSource[];
   limitedBy?: string | null;
   error: string | null;
   cost: TurnCost | null;
@@ -76,6 +77,7 @@ export const fromMessage = (message: Message): ChatItem => ({
   answeredAs: message.answered_as ?? null,
   activities: [],
   outcomes: message.actions ?? [],
+  sources: message.sources ?? [],
   limitedBy: message.limited_by ?? null,
   error: message.error?.message ?? null,
   cost: null,
@@ -169,7 +171,7 @@ export function useTurns(threadId: string, rehearsalRevision?: number) {
               const saved = new Map(page.items.map((m) => [m.id, m]));
               setItems((previous) => previous?.map((item) => {
                 const message = (item.messageId ? saved.get(item.messageId) : undefined) ?? page.items.find(message => message.turn_id === item.turnId && message.role === item.role);
-                return message ? { ...item, messageId: message.id, recovery: message.recovery, errorCode: message.error?.code, error: message.error?.message ?? item.error, outcomes: message.actions ?? item.outcomes, ordinal: message.ordinal ?? item.ordinal } : item;
+                return message ? { ...item, messageId: message.id, recovery: message.recovery, errorCode: message.error?.code, error: message.error?.message ?? item.error, outcomes: message.actions ?? item.outcomes, sources: message.sources ?? item.sources, ordinal: message.ordinal ?? item.ordinal } : item;
               }) ?? null);
             }).catch(() => { /* Saved summaries remain available on explicit history reload. */ });
             return;

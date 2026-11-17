@@ -69,3 +69,14 @@
   .room-tile .room-icon { margin-bottom: 2px; }
   .hero-continue { padding: 22px; min-height: 0; }
 }
+
+/* Last session: a quiet recap under the main card, tinted by the Study room. */
+.last-session { position: relative; display: grid; gap: 4px; padding: 14px 48px 14px 18px; border-radius: 18px; background: var(--room-study); color: var(--room-study-ink); max-width: 720px; }
+.last-session p { margin: 0; }
+.last-session-kicker { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+.last-session-line { font-size: 15px; line-height: 1.5; }
+.last-session-next { font-size: 14px; opacity: .9; }
+.last-session-close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.last-session-close:hover { background: color-mix(in srgb, var(--room-study-ink) 12%, transparent); }
+[data-skin="desk"] .last-session { border-radius: 4px; font-family: var(--font-hand, inherit); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+[data-skin="desk"] .last-session-line { font-size: 17px; }

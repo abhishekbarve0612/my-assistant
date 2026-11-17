@@ -7,6 +7,7 @@
  */
 
 import type {
+  SessionRecap,
   Action,
   Attempt,
   AttemptResult,
@@ -353,6 +354,9 @@ export const markExercise = (id: string, result: ExerciseResult, requestId?: str
   request<Exercise>("POST", `/exercises/${enc(id)}/self-grade`, mutation({ result }, requestId));
 export const retryExercise = (id: string, requestId?: string) =>
   request<Exercise>("POST", `/exercises/${enc(id)}/retry`, mutation({}, requestId));
+export const getLatestRecap = () =>
+  request<{ recap: SessionRecap | null }>("GET", "/session-recaps/latest").then((r) => r.recap);
+export const dismissRecap = (id: string) => request<{ dismissed: boolean }>("POST", `/session-recaps/${enc(id)}/dismiss`, {});
 export const getBookmark = (workspaceId: string) =>
   request<{ bookmark: Bookmark | null }>("GET", `/workspaces/${enc(workspaceId)}/bookmark`).then((r) => r.bookmark);
 

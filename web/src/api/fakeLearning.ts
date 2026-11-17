@@ -9,6 +9,7 @@ import type {
   Action,
   Attempt,
   Bookmark,
+  SessionRecap,
   CatchUpCard,
   CheckIn,
   DailyPlan,
@@ -45,6 +46,7 @@ export class FakeLearning {
   recall: RecallItem[] = [];
   attempts: Attempt[] = [];
   bookmarks = new Map<string, Bookmark>();
+  recap: SessionRecap | null = null;
   catchUp: CatchUpCard | null = null;
   reminders: Reminder[] = [];
   reminderSettings: ReminderSettings = {
@@ -246,6 +248,11 @@ export class FakeLearning {
 
     // Continuity.
     if ((match = m(/^\/workspaces\/([^/]+)\/bookmark$/)) && method === "GET") return json({ bookmark: this.bookmarks.get(match[1]) ?? null });
+    if (path === "/session-recaps/latest" && method === "GET") return json({ recap: this.recap });
+    if ((match = m(/^\/session-recaps\/([^/]+)\/dismiss$/)) && method === "POST") {
+      if (this.recap?.id === match[1]) this.recap = null;
+      return json({ dismissed: true });
+    }
 
     // Me.
     if (path === "/routine-items" && method === "GET") return json({ items: this.routine });

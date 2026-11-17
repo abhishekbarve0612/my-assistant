@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 
-from assistant.continuity import followups, recall, refs
+from assistant.continuity import followups, recall, recaps, refs
 from assistant.continuity.memory import read_settings
 from assistant.continuity.profile import ProfileService, profile_json
 from assistant.continuity.scope import (
@@ -310,6 +310,8 @@ class ContinuityService:
                     raise
                 job_id = None  # the workspace was archived meanwhile
             with self.db.write() as conn:
+                if job_id is not None:
+                    recaps.build(conn, ctx, self.clock, session_id, workspace_id)
                 conn.execute(
                     "UPDATE study_session_workspaces SET bookmark_job_id = ?, swept_at = ?"
                     " WHERE study_session_id = ? AND workspace_id = ? AND owner_id = ?",

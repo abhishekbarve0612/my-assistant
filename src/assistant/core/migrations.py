@@ -2438,6 +2438,15 @@ MIGRATIONS.extend(LETTER_MIGRATIONS)
 from assistant.notebooks.schema import MIGRATIONS as NOTEBOOK_MIGRATIONS  # noqa: E402
 
 MIGRATIONS.extend(NOTEBOOK_MIGRATIONS)
+from assistant.conversations.sources_schema import MIGRATIONS as SOURCE_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(SOURCE_MIGRATIONS)
+from assistant.jobs.tidy_schema import MIGRATIONS as TIDY_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(TIDY_MIGRATIONS)
+from assistant.continuity.recaps import MIGRATIONS as RECAP_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(RECAP_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

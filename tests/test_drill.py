@@ -180,6 +180,39 @@ async def test_the_last_answer_ends_the_drill_with_what_to_revisit(db, clock, ow
     assert d.engine.active(d.owner, d.thread, "drill") is None
 
 
+async def test_a_missed_question_comes_back_in_the_next_warm_up(db, clock, owner):
+    from datetime import date, timedelta
+
+    from assistant.coaching.session import warm_up
+
+    d = Drill(
+        db,
+        clock,
+        owner,
+        reply_json(question_set(3)),
+        marked("correct"),
+        marked("wrong", "Prototype is not shared.", ["a new instance each request"]),
+        marked("partly", "Half of it.", ["the container"]),
+    )
+    await d.say("drill me on beans, 3 questions")
+    await d.say("one")
+    await d.say("two")
+    await d.say("three")
+    await d.say("drill me on beans, 3 questions")  # the same questions again add nothing
+    with db.read() as conn:
+        items = conn.execute(
+            "SELECT question, state, due_on FROM recall_items WHERE owner_id = ?",
+            (owner.owner_id,),
+        ).fetchall()
+        assert len(items) == 2 and {i["state"] for i in items} == {"active"}
+        tomorrow = date.fromisoformat(items[0]["due_on"])
+        workspace = conn.execute(
+            "SELECT workspace_id FROM recall_items LIMIT 1"
+        ).fetchone()[0]
+        assert warm_up(conn, owner, workspace, tomorrow, 30)
+        assert not warm_up(conn, owner, workspace, tomorrow - timedelta(days=1), 30)
+
+
 async def test_hint_skip_and_dont_know_need_no_grader(db, clock, owner):
     d = Drill(db, clock, owner, reply_json(question_set()))
     await d.say("drill me on beans, 3 questions")

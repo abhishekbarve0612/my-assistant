@@ -6,6 +6,7 @@
 
 import type { AuditRun } from './audit';
 import type {
+  CitedSource,
   CaptureDevice,
   ResearchSettings,
   MailItem,
@@ -820,6 +821,7 @@ export class FakeServer {
       turn_state: failed ? "failed" : type === "stopped" ? "stopped" : "completed", limited_by: limited,
       error: failed ? { code: String(payload.code ?? "provider_error"), message: String(payload.message ?? "The reply failed."), retryable: !!payload.retryable } : null,
       recovery: failed || type === "stopped" || limited ? { turn_id: turn.id, mode: text ? "continue" : "retry" } : null,
+      ...(Array.isArray(payload.sources) ? { sources: payload.sources as CitedSource[] } : {}),
     });
   }
 

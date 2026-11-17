@@ -37,6 +37,12 @@
 .composer .icon-button.is-recording { color: var(--primary-hover); background: var(--selected); box-shadow: inset 0 0 0 1px var(--primary); }
 .reply-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-top: var(--space-2); color: var(--muted); }
 .reply-tools .button { padding-inline: var(--space-2); color: var(--muted); font-size: 13px; }
+.reply-sources { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.reply-sources-label { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.reply-sources ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reply-sources li { display: inline-flex; align-items: center; gap: 2px; min-width: 0; padding: 2px 4px 2px 2px; border-radius: 999px; background: var(--room-study, var(--surface)); color: var(--room-study-ink, var(--ink)); }
+.reply-sources .ref, .reply-sources .ref-button { color: inherit; border: 0; background: transparent; border-radius: 999px; min-height: 32px; overflow-wrap: anywhere; }
+.reply-source-n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--room-study-strong, var(--primary)); color: var(--room-study-on-strong, #fff); }
 .reply-cost, .reply-copy-status { font-size: 12px; line-height: 1.6; }
 .reply-copy-status:empty { display: none; }
 .reply-copy-status { overflow-wrap: anywhere; }

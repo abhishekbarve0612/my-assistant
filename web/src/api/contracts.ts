@@ -251,7 +251,11 @@ export interface Message {
   turn_state?: "running" | "completed" | "failed" | "stopped";
   error?: { code: string; message: string; retryable: boolean } | null;
   recovery?: { turn_id: string; mode: "retry" | "continue" } | null;
+  /** The material a reply cited by number ([1], [2]...), in first-use order. */
+  sources?: CitedSource[];
 }
+
+export type CitedSource = MaterialRef & { n: number };
 
 export interface ThreadMessages {
   items: Message[];
@@ -763,6 +767,23 @@ export interface Exercise {
   marks: ExerciseMark[];
   created_at: string;
   updated_at: string;
+}
+
+/** A short account of a finished study session in one subject (continuity/recaps.py). */
+export interface SessionRecap {
+  id: string;
+  workspace_id: string;
+  subject: string;
+  started_at: string;
+  ended_at: string;
+  minutes: number;
+  asked: number;
+  topics: string[];
+  drill: { correct: number; partly: number; wrong: number } | null;
+  reviewed: number;
+  warm_up_added: number;
+  headline: string;
+  next_step: string | null;
 }
 
 export interface Bookmark {

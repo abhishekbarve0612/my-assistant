@@ -29,6 +29,13 @@ HEARTBEAT_SECONDS = 15
 RUNTIME_LIMIT_SECONDS = 180
 MAX_ATTEMPTS = 2
 TERMINAL = {"succeeded", "failed", "cancelled", "needs_reconciliation"}
+# Small background jobs nobody waits on: a bookmark, the week's word, link enrichment, the
+# memory pass, recall proposals. Each costs a fraction of a cent and the next sweep or tick
+# does the work again, so a lost one is simply failed, not held for reconciliation forever.
+# Their budget reservation is still left as it was.
+BACKGROUND_KINDS = frozenset(
+    {"write_bookmark", "word_week", "retrieval.enrich", "memory.pass", "recall_proposals"}
+)
 
 Publish = Callable[[sqlite3.Connection], None]
 RevisionOf = Callable[[sqlite3.Connection], str | None]
@@ -237,7 +244,8 @@ class JobService:
             if row["state"] != "running" or row["lease_owner"] != worker_id:
                 return self._load(conn, job.id)
             if row["dispatched_at"] is not None:
-                self._settle(conn, job.id, "needs_reconciliation", now, error=error)
+                state = "failed" if job.kind in BACKGROUND_KINDS else "needs_reconciliation"
+                self._settle(conn, job.id, state, now, error=error)
             elif retryable and row["attempts"] < row["max_attempts"]:
                 self._settle(conn, job.id, "queued", now, error=error)
             else:
@@ -273,14 +281,15 @@ class JobService:
 
     def _recover_expired(self, conn: sqlite3.Connection, now: datetime) -> None:
         expired = conn.execute(
-            "SELECT id, attempts, max_attempts, dispatched_at FROM jobs"
+            "SELECT id, kind, attempts, max_attempts, dispatched_at FROM jobs"
             " WHERE state = 'running' AND lease_expires_at < ?",
             (stamp(now),),
         ).fetchall()
         for row in expired:
             error = {"code": "lease_expired", "message": "The worker stopped responding."}
             if row["dispatched_at"] is not None:
-                state = "needs_reconciliation"
+                background = row["kind"] in BACKGROUND_KINDS
+                state = "failed" if background else "needs_reconciliation"
             elif row["attempts"] < row["max_attempts"]:
                 state = "queued"
             else:

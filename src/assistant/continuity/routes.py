@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from assistant.continuity.followups import FollowUpService
 from assistant.continuity.memory import MemoryService
 from assistant.continuity.profile import ProfileService
+from assistant.continuity.recaps import Recaps
 from assistant.continuity.service import Bookmark, ContinuityService
 from assistant.identity.routes import Owner
 
@@ -127,6 +128,19 @@ def put_bookmark(workspace_id: str, body: PutBookmark, ctx: Owner, request: Requ
         ctx, workspace_id, draft, body.expected_revision, body.request_id
     )
     return {"bookmark": saved.to_json()}
+
+
+@router.get("/session-recaps/latest")
+def latest_recap(ctx: Owner, request: Request) -> dict:
+    services = request.app.state.services
+    return {"recap": Recaps(services.memory.db, services.memory.clock).latest(ctx)}
+
+
+@router.post("/session-recaps/{recap_id}/dismiss")
+def dismiss_recap(recap_id: str, ctx: Owner, request: Request) -> dict:
+    services = request.app.state.services
+    Recaps(services.memory.db, services.memory.clock).dismiss(ctx, recap_id)
+    return {"dismissed": True}
 
 
 @router.post("/study-sessions/current/close")

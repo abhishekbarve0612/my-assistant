@@ -97,7 +97,8 @@ CAPABILITIES: dict[str, str] = {
     "material": (
         "Their material: search_sources and read_source for their sources and library,"
         " list_library and read_library_page, search_conversations for earlier threads."
-        " Cite a point by the source's title and section, never by an id."
+        " Cite material shown as a numbered reference by its number, like [1]; cite what a"
+        " tool returned by the source's title and section, never by an id."
     ),
     "write": (
         "Writing for them to keep: start_study_guide when they ask for a guide (written in the"

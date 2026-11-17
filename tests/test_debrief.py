@@ -312,7 +312,18 @@ def test_a_day_without_practice_gets_nothing(db, clock, owner, minutes):
     drain(db, clock)
     assert debriefs.today(owner) is None
     with db.read() as conn:
-        assert conn.execute("SELECT state FROM debriefs").fetchone()["state"] == "skipped"
+        assert conn.execute("SELECT COUNT(*) FROM debriefs").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
+
+
+def test_an_empty_yesterday_gets_nothing_even_with_older_practice(db, clock, owner, minutes):
+    with db.write() as conn:
+        p = problem(conn, owner.owner_id, 485, "Max Consecutive Ones")
+        dsa_session(conn, owner.owner_id, "workspace-a", p, at(3), [flag("unjustified_claim")])
+    debriefs = service(db, clock)
+    assert debriefs.tick(owner) is None
+    with db.read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM debriefs").fetchone()[0] == 0
 
 
 def test_a_hard_day_is_said_plainly_and_gets_one_task(db, clock, owner, minutes):

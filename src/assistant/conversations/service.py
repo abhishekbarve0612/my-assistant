@@ -478,7 +478,8 @@ class ConversationService:
             _thread(conn, ctx, thread_id)
             rows = conn.execute(
                 "SELECT m.id, m.ordinal, m.role, m.text, m.created_at, m.turn_id, m.state,"
-                " m.answered_as, m.actions_json, t.state AS turn_state, t.error_json,"
+                " m.answered_as, m.actions_json, m.sources_json, t.state AS turn_state,"
+                " t.error_json,"
                 " CASE WHEN m.role = 'assistant' THEN"
                 " json_extract(e.payload_json, '$.limited_by') END AS limited_by"
                 " FROM messages m LEFT JOIN turns t ON t.id = m.turn_id AND t.owner_id = m.owner_id"
@@ -1192,11 +1193,15 @@ async def care_chat(handle: TurnHandle) -> None:
 
 
 def _message(row: sqlite3.Row) -> dict:
-    item = {key: row[key] for key in row.keys() if key != "actions_json" and key != "error_json"}
+    hidden = {"actions_json", "error_json", "sources_json"}
+    item = {key: row[key] for key in row.keys() if key not in hidden}
     if "error_json" in row.keys() and row["error_json"] and row["role"] == "assistant":
         item["error"] = json.loads(row["error_json"])
     # What the reply's tools changed (set a reminder, proposed a memory), one line each.
     item["actions"] = json.loads(row["actions_json"]) if row["actions_json"] else []
+    # The places of their material the reply cited, numbered as in its text.
+    if "sources_json" in row.keys() and row["sources_json"]:
+        item["sources"] = json.loads(row["sources_json"])
     return item
 
 

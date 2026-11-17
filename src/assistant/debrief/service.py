@@ -210,7 +210,12 @@ class Debriefs:
                 (ctx.owner_id, day),
             ).fetchone():
                 return None
-        covers = (local.date() - timedelta(days=1)).isoformat()
+            # A day with no practice gets no debrief at all: no record, no job, nothing to
+            # dismiss. The session recap covers the days he did study.
+            yesterday = local.date() - timedelta(days=1)
+            if not evidence.collect(conn, ctx, self.clock, yesterday, yesterday, zone):
+                return None
+        covers = yesterday.isoformat()
         return self._start(ctx, day, covers, "schedule", config["tone"])
 
     def run_now(self, ctx: OwnerContext) -> dict:

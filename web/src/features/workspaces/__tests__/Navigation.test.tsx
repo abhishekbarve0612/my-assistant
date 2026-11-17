@@ -43,11 +43,10 @@ it("shows the five rooms first and keeps every other page under More", async () 
   }
 });
 
-it("keeps More closed on a secondary page until explicitly opened", async () => {
+it("keeps the active secondary destination visible in the Rooms sidebar", async () => {
   renderApp("/chat");
   const nav = await screen.findByRole("navigation", { name: "Primary" });
-  expect(within(nav).getByRole("button", { name: /More/ }).getAttribute("aria-expanded")).toBe("false");
-  await userEvent.click(within(nav).getByRole("button", { name: "More" }));
+  expect(within(nav).getByRole("button", { name: /More/ }).getAttribute("aria-expanded")).toBe("true");
   const talk = within(nav).getByRole("link", { name: "Talk" });
   expect(talk.getAttribute("href")).toBe("/chat");
   expect(talk.getAttribute("aria-current")).toBe("page");

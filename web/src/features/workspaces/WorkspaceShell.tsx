@@ -7,6 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { BrandMark, Icon, type IconName } from "../../ui/Icon";
 import { EmptyState } from "../../ui/Notice";
 import { DeferredPanel } from "../../ui/DeferredPanel";
+import { useAppearance } from "../../theme/appearance";
 import { AppearanceLink, AppearanceSettings, OPEN_APPEARANCE } from "../../theme/AppearanceSettings";
 import { InboxView, useInboxCount } from "../inbox/InboxView";
 import { useReminderNotifications } from "../today/useReminderNotifications";
@@ -31,6 +32,7 @@ export interface ShellData {
 /** The app frame: primary navigation (rail, or a menu sheet on narrow screens) and the routed view. */
 export function WorkspaceShell({ session, health, onSignedOut }: { session: AuthSession; health: Health; onSignedOut: () => void }) {
   useAppViewport();
+  const { style } = useAppearance();
   const path = usePath();
   const fragment = useFragment();
   const route = parseRoute(path);
@@ -114,7 +116,7 @@ export function WorkspaceShell({ session, health, onSignedOut }: { session: Auth
 
   const nav = <PrimaryNav route={route} inboxCount={inbox.count} letterCount={inbox.letterCount} onNavigate={() => setMenuOpen(false)} />;
 
-  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${collapsed.value ? " is-nav-collapsed" : ""}`} data-room={roomOf(route.area) ?? undefined}>
+  return <ConversationLayout.Provider value={{ focused, setFocused: value => setFocusWorkspace(value ? focusTarget : null) }}><div className={`app${focused ? " is-chat-focused" : ""}${style === "rooms" && collapsed.value ? " is-nav-collapsed" : ""}`} data-room={roomOf(route.area) ?? undefined}>
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="topbar" hidden={focused}>
       <Button type="button" className="icon-button" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></Button>
@@ -213,37 +215,56 @@ export function roomOf(area: Route["area"]): Room | null {
 }
 
 function PrimaryNav({ route, inboxCount, letterCount, onNavigate }: { route: Route; inboxCount: number; letterCount: number; onNavigate: () => void }) {
-  const [moreOpen, setMoreOpen] = useState(false);
+  const { style } = useAppearance();
+  const [phone, setPhone] = useState(() => window.matchMedia?.("(max-width: 760px)").matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 760px)");
+    if (!media) return;
+    const changed = () => setPhone(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, []);
+  // Rooms is an inline navigation section. Desk, Companion and phone sheets use transient choices.
+  const inline = style === "rooms" && !phone;
+  const activeSecondary = MORE.some(item => item.area.includes(route.area));
+  const [sidebarOpen, setSidebarOpen] = useState(activeSecondary);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const moreOpen = inline ? sidebarOpen : popupOpen;
+  const setMoreOpen = inline ? setSidebarOpen : setPopupOpen;
   const moreRef = useRef<HTMLDivElement>(null);
   const moreId = useId();
   const path = usePath();
-  useEffect(() => { setMoreOpen(false); }, [path]);
   useEffect(() => {
-    if (!moreOpen) return;
-    const outside = (event: PointerEvent) => { if (event.target instanceof Node && !moreRef.current?.contains(event.target)) setMoreOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); setMoreOpen(false); moreRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); } };
+    setPopupOpen(false);
+    if (inline && activeSecondary) setSidebarOpen(true);
+  }, [path, inline, activeSecondary]);
+  useEffect(() => {
+    if (inline || !popupOpen) return;
+    const outside = (event: PointerEvent) => { if (event.target instanceof Node && !moreRef.current?.contains(event.target)) setPopupOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); setPopupOpen(false); moreRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); } };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
-  }, [moreOpen]);
+  }, [inline, popupOpen]);
+  const badge = (count: number) => count > 99 ? "99+" : String(count);
   const current = (active: boolean) => active ? "page" as const : undefined;
   return <nav aria-label="Primary" className="primary-nav">
     <ul className="room-links">{ROOMS.map(item => <li key={item.to}>
       <Link to={item.to} aria-label={item.label} aria-description={item.room === "write" && letterCount ? `${letterCount} new ${letterCount === 1 ? "letter" : "letters"}` : undefined} title={item.room === "write" && letterCount ? `Write · ${letterCount} new letters` : item.label} className={`room-link room-${item.room}`} data-room={item.room}
         aria-current={current(item.area.includes(route.area))} data-in-room={roomOf(route.area) === item.room ? "" : undefined} onClick={onNavigate}>
-        <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>{item.room === "write" && letterCount > 0 && <span className="count room-letter-count" aria-hidden="true">{letterCount}</span>}
+        <span className="room-icon"><Icon name={item.icon} /></span><span className="nav-label">{item.label}</span>{item.room === "write" && letterCount > 0 && <span className="count room-letter-count" aria-hidden="true">{badge(letterCount)}</span>}
       </Link>
     </li>)}</ul>
     <div ref={moreRef} className="nav-more" data-open={moreOpen ? "" : undefined}>
       <Button type="button" className="rail-link nav-more-toggle" aria-label="More" aria-description={inboxCount > 0 ? `${inboxCount} waiting in Inbox` : undefined} aria-expanded={moreOpen} aria-controls={moreId} onClick={() => setMoreOpen(open => !open)}>
         <Icon name="more" /><span className="nav-label">More</span>
-        {inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting in Inbox`}>{inboxCount}</span>}
+        {inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting in Inbox`}>{badge(inboxCount)}</span>}
       </Button>
       {/* Always in the page so links and shortcuts keep working; the style sheet folds it away until opened. */}
       <ul className="more-links" id={moreId} hidden={!moreOpen}>{MORE.map(item => <li key={item.to}>
-        <Link to={item.to} title={item.label} className="rail-link rail-link-small" aria-current={current(item.area.includes(route.area))} onClick={() => { setMoreOpen(false); onNavigate(); }}>
+        <Link to={item.to} title={item.label} className="rail-link rail-link-small" aria-current={current(item.area.includes(route.area))} onClick={() => { if (!inline) setPopupOpen(false); onNavigate(); }}>
           <Icon name={item.icon} size={18} /><span className="nav-label">{item.label}</span>
-          {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{inboxCount}</span>}
+          {item.to === "/inbox" && inboxCount > 0 && <span className="count" aria-label={`${inboxCount} waiting`}>{badge(inboxCount)}</span>}
         </Link>
       </li>)}</ul>
     </div>

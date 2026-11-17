@@ -388,9 +388,7 @@ Practice, and Write offset alongside them. The visual play comes from placement,
 not a straight row, diagonal staircase or exaggerated rotation. Rooms' four room
 tiles share a height and its ask textarea fills the card beside the resume point.
 
-More is a closed disclosure until explicitly opened. Hidden links are removed
-from keyboard/accessibility navigation. Destination selection, outside pointer
-clicks and Escape dismiss it; Escape restores trigger focus. Appearance and
+More follows its layout: desktop Rooms is an inline sidebar section, retains expansion during navigation and outside interaction, and reveals the active secondary destination on direct entry. Desk, Companion and phone navigation use transient disclosures; destination selection, outside clicks and Escape dismiss them, with Escape restoring focus. Hidden popup links are removed from keyboard/accessibility navigation. Counts remain indivisible, nonshrinking labels; values above 99 display 99+ while accessible descriptions retain the full count. The collapsed-sidebar preference applies only to Rooms. Appearance and
 short setup/options dialogs support backdrop dismissal without dismissing busy
 or confirmation dialogs. Practice setup separates context selection and actions
 with an explicit gap and footer; phone actions stack.

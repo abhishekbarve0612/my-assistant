@@ -63,7 +63,7 @@ export interface ConversationLive {
  * One thread's conversation. The role can change at any time; it applies from the next message
  * and never clears the history. With `closed`, the history is read-only and that text says why.
  */
-export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel, live, rehearsalRevision }: {
+export function ConversationView({ thread, providerMode, closed, sendLocked, active = true, onThreadsChanged, fixedRole, sessionTools, emptyState, afterMessage, onTurnState, activityVisible, onMessageOrdinals, outcomesVisible = thread.role !== "interviewer", headerActions, contextLabel, live, rehearsalRevision, primaryAction, composerAccessory, externalMessagesVersion }: {
   thread: Thread; providerMode: Health["provider_mode"]; closed?: string; sendLocked?: string; active?: boolean; onThreadsChanged?: () => void;
   fixedRole?: ThreadRole; afterMessage?: (item: ChatItem) => ReactNode; onTurnState?: (running: boolean) => void;
   sessionTools?: ReactNode;
@@ -74,8 +74,17 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
   headerActions?: ReactNode; contextLabel?: string;
   live?: ConversationLive;
   rehearsalRevision?: number;
+  primaryAction?: ReactNode;
+  composerAccessory?: ReactNode;
+  externalMessagesVersion?: number;
 }) {
   const turns = useTurns(thread.id, rehearsalRevision);
+  const seenExternalVersion = useRef(externalMessagesVersion);
+  useEffect(() => {
+    if (seenExternalVersion.current === externalMessagesVersion) return;
+    seenExternalVersion.current = externalMessagesVersion;
+    void turns.reload();
+  }, [externalMessagesVersion, turns.reload]);
   const { style } = useAppearance();
   const { focused, setFocused } = useConversationLayout();
   const width = useStoredDraft<ReadingWidth>("conversation-width", "wide", isReadingWidth);
@@ -271,6 +280,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
     </Dialog>}
     <div className="conversation-bar" hidden={focused}>
       <div className="conversation-heading">{style === "companion" && <CompanionFace size={32} mood={busy ? "thinking" : "calm"} />}{contextLabel && <span className="conversation-workspace">{contextLabel}</span>}<h2 className="conversation-title">{thread.title}</h2></div>
+      {primaryAction}
       <Button className="icon-button conversation-options-trigger" aria-label="Conversation options" title="Conversation options" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}><Icon name="more" /></Button>
 
       <p id={`role-help-${thread.id}`} className="sr-only">Changes who answers your next message. Earlier messages stay.</p>
@@ -335,6 +345,7 @@ export function ConversationView({ thread, providerMode, closed, sendLocked, act
       {voice.notice && <p className="voice-status muted" role="status">{voice.notice}</p>}
       {liveVoice.notice && <p className="voice-status muted" role="status">{liveVoice.notice}</p>}
     </div>}
+    {composerAccessory}
     {closed ? <div className="composer-closed"><p className="muted">{closed}</p>{turns.running && <Button variant="outline" onClick={() => void turns.stop()}>Stop reply</Button>}</div> : <div className="composer-area">
       {recording.error && <Notice notice={{ message: recording.error, action: { label: "Dismiss recording notice", run: recording.clearError } }} />}
       {speech.error && <Notice notice={{ message: speech.error, action: { label: "Dismiss dictation notice", run: speech.clearError } }} />}
@@ -408,8 +419,9 @@ function useProposedActions(workspaceId: string, items: ChatItem[] | null) {
 
 function MessageItem({ item, actions, onAction, voice, onRead, activityVisible, outcomesVisible, recoveryBlocked, onRecover }: { item: ChatItem; actions?: Action[]; onAction: (action: Action) => void; voice: ReplySpeech; onRead: () => void; activityVisible?: (activity: ToolActivity) => boolean; outcomesVisible: boolean; recoveryBlocked: boolean; onRecover: () => void }) {
   if (item.role === "user") {
+    const code = item.text.match(/^Submitted code\n\n(`{3,})\w+\n([\s\S]*)\n\1$/);
     return <article className="message message-user" aria-label="You">
-      <p className="message-text">{item.text}</p>
+      {code ? <details><summary>Submitted code</summary><pre className="dsa-submission-code"><code>{code[2]}</code></pre></details> : <p className="message-text">{item.text}</p>}
     </article>;
   }
   const label = item.answeredAs ? ROLE_LABELS[item.answeredAs] : "Assistant";

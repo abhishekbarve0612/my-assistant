@@ -38,6 +38,21 @@ adding the gateway does not change the defaults.
 
 For web development with hot reload, run `npm --prefix web run dev` (http://127.0.0.1:5173, proxied to the API).
 
+## Write and review a DSA solution
+
+Select **Practice a problem** in chat or open **Practice → DSA practice**. Enter a
+LeetCode link or paste a statement and start a **Tutor** session. **Open code editor**
+puts the editor beside the chat. Java and TypeScript suggestions and imported starter
+code are available in the editor. For a custom statement, **Generate starter code**
+asks the model for a method signature and fills in an empty wrapper.
+
+**Submit code** records the exact draft in chat and asks the grading model to review it
+within the existing spending limits. If a case likely fails, try your own input or reveal
+a clue, the input, and the trace in stages. These results are predictions by inspection.
+Full reviews cover the imported examples and up to three additional edge cases.
+Use `ASSISTANT_GRADING_MODEL` to set the grading model or an
+`ASSISTANT_POLICY_MODELS` entry for `dsa_code_review`, `dsa_code_guess`, or `dsa_starter`.
+
 ## Create an article in Notes
 
 Open **Notes** in the Learning navigation. Choose a workspace, then add pasted material,

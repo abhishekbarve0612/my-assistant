@@ -26,10 +26,12 @@ from dotenv import dotenv_values
 from pydantic import SecretStr, ValidationError
 
 from assistant.config import Settings
+from assistant.core.db import UnsupportedSchemaError
 
 OWNED = {"bind_host", "web_dist"}
 ROOT = Path.home() / "Library/Application Support/Personal Assistant"
 PATH_FIELDS = {"data_dir", "practice_dir", "practice_catalog", "google_client_secrets_file"}
+INCOMPATIBLE_SCHEMA_EXIT_STATUS = 78
 
 
 class DesktopError(ValueError):
@@ -49,7 +51,7 @@ def _default_settings() -> DesktopSettings:
 def _group(name: str) -> str:
     if any(part in name for part in ("speech", "tts_", "stt_")):
         return "Local voice"
-    if any(part in name for part in ("model", "api_key", "ollama", "oxyy", "provider")):
+    if any(part in name for part in ("model", "api_key", "ollama", "oxyy", "gateway", "provider")):
         return "Models and keys"
     if any(part in name for part in ("data_dir", "backup", "practice_dir", "practice_catalog")):
         return "Storage and backups"
@@ -62,6 +64,10 @@ LABELS = {
     "provider_mode": "Reply mode",
     "speech": "Speech service",
     "speech_url": "Speech server address",
+    "gateway_url": "Custom gateway address",
+    "gateway_api_key": "Custom gateway API key",
+    "oxyy_url": "Oxyy address",
+    "oxyy_api_key": "Oxyy API key",
     "tts_model": "Read-aloud model",
     "stt_model": "Transcription model",
     "tts_voice": "Default voice",
@@ -176,7 +182,9 @@ def validate(values: dict) -> dict:
         if not path.is_absolute():
             raise DesktopError("backup_dir: choose an absolute folder path.")
         settings.backup_dir = str(path.resolve())
-    for name in ("speech_url", "ollama_url", "oxyy_url", "reranker_url", "searxng_url"):
+    for name in (
+        "speech_url", "ollama_url", "oxyy_url", "gateway_url", "reranker_url", "searxng_url"
+    ):
         value = getattr(settings, name)
         if value:
             try:
@@ -336,9 +344,8 @@ def backend(payload: dict) -> None:
         bind_host="127.0.0.1",
         web_dist=Path(payload["resources"]) / "web/dist",
     )
-    with data_lock(settings.data_dir):
-        # Reserve the port before migrations or a worker can dispatch existing jobs.
-        listener = bind_listener(settings.port)
+    # Reserve the port before migrations or a worker can dispatch existing jobs.
+    with data_lock(settings.data_dir), bind_listener(settings.port) as listener:
         app = create_desktop_app(settings, payload["token"])
 
         stop = threading.Event()
@@ -356,7 +363,6 @@ def backend(payload: dict) -> None:
         finally:
             stop.set()
             worker.join(timeout=5)
-            listener.close()
 
 
 @contextlib.contextmanager
@@ -418,6 +424,9 @@ def main() -> None:
             else:
                 raise DesktopError("Unknown desktop action.")
         print(json.dumps(result))
+    except UnsupportedSchemaError as exc:
+        print(f"Assistant database schema is incompatible: {exc}", file=sys.stderr)
+        raise SystemExit(INCOMPATIBLE_SCHEMA_EXIT_STATUS) from None
     except DesktopError as exc:
         print(json.dumps({"error": str(exc)}))
         raise SystemExit(2) from None

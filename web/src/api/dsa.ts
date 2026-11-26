@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { DsaHabit, DsaLogEntry, DsaOpenResult, DsaProblem, DsaProblemSummary, DsaRevisitData, DsaSession, DsaStart } from "./dsaTypes";
+import type { DsaCodeReview, DsaHabit, DsaLogEntry, DsaOpenResult, DsaProblem, DsaProblemSummary, DsaRevisitData, DsaSession, DsaStart, DsaStarter } from "./dsaTypes";
 export type * from "./dsaTypes";
 
 const id = encodeURIComponent;
@@ -15,6 +15,18 @@ export const startDsaSession = (body: DsaStart, signal?: AbortSignal) => write<D
 export const getDsaSession = (sessionId: string, signal?: AbortSignal) => request<DsaSession>("GET", `/dsa/sessions/${id(sessionId)}`, undefined, signal);
 export const getDsaThreadSession = (threadId: string, signal?: AbortSignal) => request<DsaSession>("GET", `/dsa/threads/${id(threadId)}/session`, undefined, signal);
 export const writeDsaSession = (sessionId: string, action: "notes" | "code" | "step" | "end" | "recap", body: Record<string, unknown>, signal?: AbortSignal) => write<DsaSession>(`/dsa/sessions/${id(sessionId)}/${action}`, body, signal);
+export const getDsaCodeReview = async (sessionId: string, signal?: AbortSignal) =>
+  (await request<{ review: DsaCodeReview | null }>("GET", `/dsa/sessions/${id(sessionId)}/code-review`, undefined, signal)).review ?? null;
+export const startDsaCodeReview = async (sessionId: string, code: string, requestId: string, signal?: AbortSignal) =>
+  (await write<{ review: DsaCodeReview }>(`/dsa/sessions/${id(sessionId)}/code-review`, { code, request_id: requestId }, signal)).review;
+export const revealDsaCodeReview = async (sessionId: string, reviewId: string, level: number, requestId: string, signal?: AbortSignal) =>
+  (await write<{ review: DsaCodeReview }>(`/dsa/sessions/${id(sessionId)}/code-review/${id(reviewId)}/reveal`, { level, request_id: requestId }, signal)).review;
+export const guessDsaCodeReview = async (sessionId: string, reviewId: string, answer: string, requestId: string, signal?: AbortSignal) =>
+  (await write<{ review: DsaCodeReview }>(`/dsa/sessions/${id(sessionId)}/code-review/${id(reviewId)}/guess`, { answer, request_id: requestId }, signal)).review;
+export const getDsaStarter = async (sessionId: string, signal?: AbortSignal) =>
+  (await request<{ starter: DsaStarter | null }>("GET", `/dsa/sessions/${id(sessionId)}/starter-code`, undefined, signal)).starter ?? null;
+export const startDsaStarter = async (sessionId: string, requestId: string, signal?: AbortSignal) =>
+  (await write<{ starter: DsaStarter }>(`/dsa/sessions/${id(sessionId)}/starter-code`, { request_id: requestId }, signal)).starter;
 export const reportDsaCase = (sessionId: string, caseId: string, body: { result: "failed" | "passed" | "not_tried"; actual?: string; request_id?: string }, signal?: AbortSignal) => write<DsaSession>(`/dsa/sessions/${id(sessionId)}/cases/${id(caseId)}`, body, signal);
 export const listDsaLog = async (signal?: AbortSignal) => (await request<{ items: DsaLogEntry[] }>("GET", "/dsa/log?limit=200", undefined, signal)).items;
 export const listDsaHabits = async (signal?: AbortSignal) => (await request<{ items: DsaHabit[] }>("GET", "/dsa/habits", undefined, signal)).items;

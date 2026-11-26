@@ -66,8 +66,8 @@ def sse(*chunks):
 
 @pytest.mark.parametrize("env", ["OXYY_API_KEY", "ASSISTANT_OXYY_API_KEY"])
 def test_oxyy_key_aliases_and_blank_keys_are_read_without_changing_the_primary(monkeypatch, env):
-    monkeypatch.delenv("OXYY_API_KEY", raising=False)
-    monkeypatch.delenv("ASSISTANT_OXYY_API_KEY", raising=False)
+    for name in ("OXYY_API_KEY", "ASSISTANT_OXYY_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(env, "gateway-key")
     settings = Settings(_env_file=None, primary_model="gpt-5-nano")
     assert Catalog.from_settings(settings).keys["oxyy"] == "gateway-key"
@@ -75,6 +75,71 @@ def test_oxyy_key_aliases_and_blank_keys_are_read_without_changing_the_primary(m
     assert "gateway-key" not in repr(settings)
     monkeypatch.setenv(env, "  ")
     assert Catalog.from_settings(Settings(_env_file=None)).keys["oxyy"] is None
+
+
+async def test_oxyy_and_custom_gateway_send_the_same_model_to_separate_endpoints(
+    tmp_path, monkeypatch
+):
+    oxyy_entry = json.loads(OXYY_MODELS)[0]
+    gateway_entry = {
+        **oxyy_entry,
+        "id": "custom-chat",
+        "provider": "gateway",
+        "price": {"input": 1, "output": 3},
+    }
+    env = tmp_path / ".env"
+    env.write_text(
+        "ASSISTANT_OXYY_URL=https://oxyy.example/v1\nOXYY_API_KEY=oxyy-key\n"
+        "ASSISTANT_GATEWAY_URL=https://gateway.example/api/v1\n"
+        "ASSISTANT_GATEWAY_API_KEY=gateway-key\n"
+    )
+    settings = Settings(_env_file=env, models=json.dumps([oxyy_entry, gateway_entry]))
+    catalog = Catalog.from_settings(settings)
+    calls = []
+
+    def handler(request):
+        calls.append((str(request.url), request.headers["Authorization"]))
+        assert json.loads(request.content)["model"] == "gpt-5-nano"
+        return httpx2.Response(
+            200, text=sse({"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})
+        )
+
+    mock_gateway(monkeypatch, handler)
+    ports = Ports(catalog)
+    for provider in ("oxyy", "gateway"):
+        entry = catalog.resolve(f"{provider}:gpt-5-nano")
+        port = ports.get(entry, "conversation")
+        try:
+            request = ModelRequest(system=[], messages=[], max_output_tokens=300)
+            events = [event async for event in port.stream(request)]
+            assert events[-1].type == "completed"
+            assert port.model == f"{provider}:gpt-5-nano"
+        finally:
+            await port.aclose()
+    assert calls == [
+        ("https://oxyy.example/v1/chat/completions", "Bearer oxyy-key"),
+        ("https://gateway.example/api/v1/chat/completions", "Bearer gateway-key"),
+    ]
+    assert quote("oxyy:gpt-5-nano", 100, 10).bound() == 280
+    assert quote("gateway:gpt-5-nano", 100, 10).bound() == 130
+
+
+@pytest.mark.parametrize(
+    ("gateway_url", "gateway_key", "missing"),
+    [
+        ("https://gateway.example/v1", " ", "ASSISTANT_GATEWAY_API_KEY"),
+        (" ", "gateway-key", "ASSISTANT_GATEWAY_URL"),
+    ],
+)
+async def test_custom_gateway_requires_its_own_url_and_key(gateway_url, gateway_key, missing):
+    settings = configured(gateway_url=gateway_url, gateway_api_key=gateway_key)
+    catalog = Catalog.from_settings(settings)
+    entry = catalog.resolve("gateway:gpt-5-nano")
+    port = Ports(catalog).get(entry, "background")
+    request = ModelRequest(system=[], messages=[], max_output_tokens=300)
+    (event,) = [event async for event in port.stream(request)]
+    assert event.type == "failed" and event.payload["not_dispatched"]
+    assert missing in event.payload["message"]
 
 
 def test_oxyy_models_keep_separate_prices_and_require_their_own_key():

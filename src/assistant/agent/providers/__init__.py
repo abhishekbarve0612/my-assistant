@@ -103,8 +103,8 @@ class Ports:
             from assistant.agent.providers.anthropic import AnthropicModel
 
             return AnthropicModel(entry.model, api_key=key)
-        if entry.provider != "ollama" and not key:
-            return UnconfiguredModel(tier, self.catalog.unavailable(entry) or "")
+        if entry.provider != "ollama" and (reason := self.catalog.unavailable(entry)):
+            return UnconfiguredModel(tier, reason)
         if entry.provider == "ollama":
             from assistant.agent.providers.ollama import OllamaModel
 

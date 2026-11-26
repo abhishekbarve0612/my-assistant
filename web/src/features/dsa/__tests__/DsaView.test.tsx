@@ -15,8 +15,27 @@ it("opens a problem without revealing its pattern and starts one canonical pract
   expect(screen.queryByText("Track a running count.")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Start practice" }));
   await waitFor(() => expect(window.location.pathname).toMatch(/\/workspaces\/.*\/threads\//));
+  await screen.findByRole("textbox", { name: "Solution code" });
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
   expect(fake.dsa.sessions).toHaveLength(1);
   expect(fake.requests("POST", "/dsa/sessions")[0].body?.language).toBe("java");
+});
+
+it("opens an assistant-proposed problem in the editor and keeps a link back to chat", async () => {
+  const prompt = "Given an integer array, return the sum of all positive elements.";
+  renderApp("/", {}, fake => {
+    const workspace = fake.addWorkspace("Algorithms");
+    const thread = fake.addThread(workspace.id, "Practice ideas", "study");
+    fake.addMessage(thread.id, "assistant", prompt, "study");
+    return `/workspaces/${workspace.id}/threads/${thread.id}`;
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Practice this problem" }));
+  const statement = await screen.findByRole("textbox", { name: "Problem statement" }) as HTMLTextAreaElement;
+  await waitFor(() => expect(statement.value).toBe(prompt));
+  await userEvent.click(screen.getByRole("button", { name: "Save statement" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Start practice" }));
+  await screen.findByRole("textbox", { name: "Solution code" });
+  expect(screen.getByRole("link", { name: "Back to chat" })).toBeTruthy();
 });
 
 it("recovers from a fetch refusal with a pasted statement", async () => {

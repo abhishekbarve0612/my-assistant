@@ -2,7 +2,7 @@ import { RoomHeading } from "../../ui/RoomHeading";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, newRequestId } from "../../api/client";
 import { getDsaProblem, getDsaThreadSession, listDsaProblems, memoryDsaProblem, openDsaProblem, pasteDsaProblem, startDsaSession, type DsaFailure, type DsaLanguage, type DsaMode, type DsaProblem, type DsaProblemSummary, type DsaStart } from "../../api/dsa";
-import { useStoredDraft } from "../../drafts";
+import { readDraft, useStoredDraft } from "../../drafts";
 import { Link, navigate, paths, useSearch } from "../../router";
 import { Button } from "../../ui/Button";
 import { ChoiceCards, Field } from "../../ui/Form";
@@ -14,10 +14,11 @@ import "./dsa.css";
 
 interface Setup { ref: string; problemId: string; workspace: string; mode: DsaMode; style: "live" | "real"; guidance: "ask_first" | "direct"; penPaper: boolean; language: DsaLanguage; minutes: string; pending: DsaStart | null }
 const initial: Setup = { ref: "", problemId: "", workspace: "", mode: "tutor", style: "live", guidance: "ask_first", penPaper: false, language: "java", minutes: "", pending: null };
+const LANGUAGES: Record<DsaLanguage, string> = { java: "Java", typescript: "TypeScript", python3: "Python 3", cpp: "C++", javascript: "JavaScript" };
 const isSetup = (value: unknown): value is Setup => {
   if (!value || typeof value !== "object") return false;
   const v = value as Setup;
-  return typeof v.ref === "string" && typeof v.problemId === "string" && typeof v.workspace === "string" && ["tutor", "interview"].includes(v.mode) && ["live", "real"].includes(v.style) && ["ask_first", "direct"].includes(v.guidance) && ["java", "python3", "cpp", "javascript"].includes(v.language) && typeof v.penPaper === "boolean" && typeof v.minutes === "string" && (v.pending === null || typeof v.pending?.request_id === "string" && typeof v.pending.problem_id === "string" && typeof v.pending.workspace_id === "string" && ["tutor", "interview"].includes(v.pending.mode) && ["live", "real"].includes(v.pending.style) && ["ask_first", "direct"].includes(v.pending.guidance) && ["java", "python3", "cpp", "javascript"].includes(v.pending.language) && typeof v.pending.pen_paper === "boolean" && (v.pending.timebox_minutes === undefined || Number.isInteger(v.pending.timebox_minutes) && v.pending.timebox_minutes >= 5 && v.pending.timebox_minutes <= 180));
+  return typeof v.ref === "string" && typeof v.problemId === "string" && typeof v.workspace === "string" && ["tutor", "interview"].includes(v.mode) && ["live", "real"].includes(v.style) && ["ask_first", "direct"].includes(v.guidance) && Object.hasOwn(LANGUAGES, v.language) && typeof v.penPaper === "boolean" && typeof v.minutes === "string" && (v.pending === null || typeof v.pending?.request_id === "string" && typeof v.pending.problem_id === "string" && typeof v.pending.workspace_id === "string" && ["tutor", "interview"].includes(v.pending.mode) && ["live", "real"].includes(v.pending.style) && ["ask_first", "direct"].includes(v.pending.guidance) && Object.hasOwn(LANGUAGES, v.pending.language) && typeof v.pending.pen_paper === "boolean" && (v.pending.timebox_minutes === undefined || Number.isInteger(v.pending.timebox_minutes) && v.pending.timebox_minutes >= 5 && v.pending.timebox_minutes <= 180));
 };
 const length = (s: string) => Array.from(s).length;
 
@@ -39,14 +40,16 @@ export function DsaView({ data, threadId = null }: { data: ShellData; threadId?:
 
 function DsaHome({ data }: { data: ShellData }) {
   const search = useSearch(); const query = new URLSearchParams(search);
+  const from = query.get("from");
+  const proposal = query.get("proposal");
   const store = useStoredDraft("dsa:setup", initial, isSetup); const setup = store.value;
   const [problem, setProblem] = useState<DsaProblem | null>(null);
   const [failure, setFailure] = useState<DsaFailure | null>(null);
   const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState<string | null>(null);
-  const [paste, setPaste] = useState(false); const [capture, setCapture] = useState(false);
+  const [paste, setPaste] = useState(query.get("paste") === "1"); const [capture, setCapture] = useState(false);
   const [memoryForm, setMemoryForm] = useState(false);
   const memoryTitle = useStoredDraft("dsa:memory-title", "", (v): v is string => typeof v === "string");
-  const pasted = useStoredDraft("dsa:paste", { text: "", title: "" }, (v): v is { text: string; title: string } => !!v && typeof v === "object" && "text" in v && typeof v.text === "string" && "title" in v && typeof v.title === "string");
+  const pasted = useStoredDraft(proposal ? `dsa:paste:proposal:${proposal}` : from ? `dsa:paste:chat:${from}` : "dsa:paste", { text: "", title: "" }, (v): v is { text: string; title: string } => !!v && typeof v === "object" && "text" in v && typeof v.text === "string" && "title" in v && typeof v.title === "string");
   const [saved, setSaved] = useState<DsaProblemSummary[]>([]);
   const [savedVisible, setSavedVisible] = useState(10);
   const timebox = setup.minutes.trim() ? Number(setup.minutes) : undefined;
@@ -55,6 +58,12 @@ function DsaHome({ data }: { data: ShellData }) {
   const mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; controller.current?.abort(); }; }, []);
   const chosen = setup.workspace || data.workspaces?.[0]?.id || "";
   const presetProblem = query.get("problem"); const presetWorkspace = query.get("workspace");
+  useEffect(() => {
+    if (!proposal || pasted.status !== "empty") return;
+    const proposed = readDraft(`dsa:chat-problem:${proposal}`, (value): value is string => typeof value === "string");
+    if (proposed) pasted.setValue({ text: proposed, title: "" });
+    setPaste(true);
+  }, [proposal]);
   useEffect(() => {
     if (setup.pending) return;
     if (presetProblem || presetWorkspace) store.setValue((s) => ({ ...s, problemId: presetProblem ?? s.problemId, workspace: presetWorkspace ?? s.workspace }));
@@ -91,7 +100,12 @@ function DsaHome({ data }: { data: ShellData }) {
     void run("start", async (signal) => {
       try {
         const session = await startDsaSession(payload, signal); if (signal.aborted) return;
-        store.clear(); navigate(paths.thread(session.workspace_id, session.thread_id));
+        store.clear();
+        const next = new URLSearchParams({
+          ...(session.mode === "tutor" && !session.pen_paper ? { editor: "1" } : {}),
+          ...(from ? { from } : {}),
+        });
+        navigate(`${paths.thread(session.workspace_id, session.thread_id)}${next.size ? `?${next}` : ""}`);
       } catch (e) {
         // A refusal is confirmed; only an ambiguous dispatch seals the original intent.
         if (!signal.aborted && e instanceof ApiError && e.status >= 400 && e.status < 500) {
@@ -105,11 +119,13 @@ function DsaHome({ data }: { data: ShellData }) {
   const frozen = busy !== null || setup.pending !== null;
   return <section className="page dsa-home">
     <RoomHeading room="practice" title="DSA practice" description="Untangle a problem. Keep a record of your reasoning." />
+    {from && chosen && <Link to={paths.thread(chosen, from)}>Back to chat</Link>}
     <form noValidate className="dsa-open" onSubmit={(e) => { e.preventDefault(); if (setup.ref.trim() && length(setup.ref) <= 300) void open(); }}>
       <Field label="Problem number, name or link" error={length(setup.ref) > 300 ? "Use 300 characters or fewer." : undefined}><input value={setup.ref} disabled={frozen} placeholder="485, Max Consecutive Ones, or a LeetCode link" onChange={(e) => change({ ref: e.target.value })} /></Field>
       <Button type="submit" variant="primary" busy={busy === "open"} disabled={frozen || !setup.ref.trim() || length(setup.ref) > 300}>Open problem</Button>
       {setup.ref && <Button disabled={frozen} onClick={() => change({ ref: "" })}>Clear reference</Button>}
     </form>
+    {!paste && !failure && <Button variant="outline" disabled={frozen} onClick={() => setPaste(true)}>Paste a problem statement</Button>}
     {error && <Notice notice={{ message: error }} />}
     {setup.pending && <div className="dsa-caution"><p>A practice start is awaiting confirmation. Retry the original start to recover the same session.</p><Button variant="outline" disabled={busy !== null} onClick={() => start()}>Retry original start</Button></div>}
     {(store.status === "unavailable" || pasted.status === "unavailable") && <p role="status" className="muted">This browser couldn't store your writing. Keep this page open until the action is confirmed.</p>}
@@ -137,7 +153,7 @@ function DsaHome({ data }: { data: ShellData }) {
       <form noValidate onSubmit={start}>
         <ChoiceCards legend="Practice mode" name="dsa-mode" value={setup.mode} disabled={frozen} onChange={(mode) => change({ mode })} options={[{ id: "tutor", label: "Tutor", description: "Work through eleven steps, with questions before answers." }, { id: "interview", label: "Interview", description: "Practise under a timer, with quoted feedback afterward." }]} />
         <div className="dsa-setup-grid"><Field label="Learning workspace"><select value={chosen} disabled={frozen} onChange={(e) => change({ workspace: e.target.value })}><option value="">Choose a workspace</option>{data.workspaces?.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}</select></Field>
-        <Field label="Code language"><select value={setup.language} disabled={frozen} onChange={(e) => change({ language: e.target.value as DsaLanguage })}>{[["java", "Java"], ["python3", "Python 3"], ["cpp", "C++"], ["javascript", "JavaScript"]].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
+        <Field label="Code language"><select value={setup.language} disabled={frozen} onChange={(e) => change({ language: e.target.value as DsaLanguage })}>{Object.entries(LANGUAGES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
         {setup.mode === "interview" ? <><Field label="Interview style"><select value={setup.style} disabled={frozen} onChange={(e) => change({ style: e.target.value as Setup["style"] })}><option value="live">Live flags</option><option value="real">Real interview · feedback at the end</option></select></Field>
           <Field label="Timebox in minutes" error={timeboxError} hint="Leave blank for the server's difficulty-based default (25, 40 or 55 minutes)."><input type="number" min={5} max={180} step={1} disabled={frozen} value={setup.minutes} onChange={(e) => change({ minutes: e.target.value })} /></Field></>
           : <Field label="Tutor guidance"><select value={setup.guidance} disabled={frozen} onChange={(e) => change({ guidance: e.target.value as Setup["guidance"] })}><option value="ask_first">Ask first</option><option value="direct">Explain directly</option></select></Field>}

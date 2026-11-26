@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from assistant.core.contracts import DomainError
+from assistant.dsa.review import get_review, queue_guess, queue_review, reveal_review
 from assistant.dsa.sessions import (
     CASE_RESULTS,
     GUIDANCE,
@@ -17,6 +18,7 @@ from assistant.dsa.sessions import (
     habit_patterns,
     revisits_due,
 )
+from assistant.dsa.starter import get_starter, queue_starter
 from assistant.identity.routes import Owner
 
 router = APIRouter()
@@ -74,6 +76,24 @@ class CaseReport(BaseModel):
     result: Literal[CASE_RESULTS]  # type: ignore[valid-type]
     actual: str = Field(default="", max_length=500)
     request_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class CodeReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=12_000)
+    request_id: str = RequestId
+
+
+class CodeReveal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: int = Field(ge=1, le=4)
+    request_id: str = RequestId
+
+
+class CodeGuess(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    answer: str = Field(min_length=1, max_length=1600)
+    request_id: str = RequestId
 
 
 class Move(BaseModel):
@@ -181,6 +201,44 @@ def add_code(session_id: str, body: Code, ctx: Owner, request: Request) -> dict:
         failing_input=body.failing_input,
         request_id=body.request_id,
     )
+
+
+@router.get("/dsa/sessions/{session_id}/code-review")
+def latest_code_review(session_id: str, ctx: Owner, request: Request) -> dict:
+    return get_review(dsa(request).sessions, ctx, session_id)
+
+
+@router.post("/dsa/sessions/{session_id}/code-review", status_code=202)
+def start_code_review(session_id: str, body: CodeReview, ctx: Owner, request: Request) -> dict:
+    return queue_review(dsa(request).sessions, ctx, session_id, body.code, body.request_id)
+
+
+@router.post("/dsa/sessions/{session_id}/code-review/{review_id}/reveal")
+def reveal_code_review(
+    session_id: str, review_id: str, body: CodeReveal, ctx: Owner, request: Request
+) -> dict:
+    return reveal_review(
+        dsa(request).sessions, ctx, session_id, review_id, body.level, body.request_id
+    )
+
+
+@router.post("/dsa/sessions/{session_id}/code-review/{review_id}/guess", status_code=202)
+def guess_code_review(
+    session_id: str, review_id: str, body: CodeGuess, ctx: Owner, request: Request
+) -> dict:
+    return queue_guess(
+        dsa(request).sessions, ctx, session_id, review_id, body.answer, body.request_id
+    )
+
+
+@router.get("/dsa/sessions/{session_id}/starter-code")
+def read_starter_code(session_id: str, ctx: Owner, request: Request) -> dict:
+    return get_starter(dsa(request).sessions, ctx, session_id)
+
+
+@router.post("/dsa/sessions/{session_id}/starter-code", status_code=202)
+def prepare_starter_code(session_id: str, body: End, ctx: Owner, request: Request) -> dict:
+    return queue_starter(dsa(request).sessions, ctx, session_id, body.request_id)
 
 
 @router.post("/dsa/sessions/{session_id}/cases/{case_id}")

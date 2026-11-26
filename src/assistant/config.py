@@ -116,7 +116,8 @@ class Settings(BaseSettings):
     ollama_max_ctx: int = 16384
     # How long a local model stays loaded after its last call.
     ollama_keep_alive: str = "30m"
-    # Optional Oxyy gateway; only models explicitly assigned to "oxyy" use it.
+    # The generic Chat Completions gateway uses its own endpoint and credential.
+    gateway_url: str | None = None
     oxyy_url: str = "https://api.oxyy.ai/v1"
     # Telegram: a bot token from @BotFather. The app then chats and sends reminders there.
     telegram_bot_token: SecretStr | None = None
@@ -156,6 +157,7 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("ASSISTANT_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
     )
+    gateway_api_key: SecretStr | None = None
     oxyy_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ASSISTANT_OXYY_API_KEY", "OXYY_API_KEY"),
@@ -191,7 +193,8 @@ class Settings(BaseSettings):
         "primary_model", "conversation_model", "background_model", "light_model", "grading_model",
         "fallback_model", "models",
         "anthropic_api_key", "openai_api_key", "gemini_api_key", "groq_api_key",
-        "openrouter_api_key", "oxyy_api_key", "brave_api_key", "searxng_url", "tavily_api_key",
+        "openrouter_api_key", "gateway_url", "gateway_api_key", "oxyy_api_key",
+        "brave_api_key", "searxng_url", "tavily_api_key",
         "backup_dir", "owner_passphrase",
         mode="before",
     )  # fmt: skip

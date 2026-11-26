@@ -693,6 +693,71 @@ SCHEMAS: dict[str, dict] = {
             "pitfalls": {"type": "array", "maxItems": 6, "items": _text(300)},
         }
     ),
+    "dsa_code_review": _object(
+        {
+            "verdict": {"type": "string", "enum": ["looks_correct", "issues_found", "uncertain"]},
+            "summary": _text(500),
+            "clue": {
+                "type": "string",
+                "enum": [
+                    "boundary",
+                    "duplicates",
+                    "order",
+                    "sign",
+                    "arithmetic",
+                    "state_update",
+                    "general",
+                ],
+            },
+            "time": _text(80),
+            "space": _text(80),
+            "issues": {
+                "type": "array",
+                "maxItems": 4,
+                "items": _object(
+                    {
+                        "line": {"type": "integer", "minimum": 0},
+                        "kind": {"type": "string", "enum": ["logic", "syntax", "complexity"]},
+                        "detail": _text(400),
+                    }
+                ),
+            },
+            "cases": {
+                "type": "array",
+                "maxItems": 9,
+                "items": _object(
+                    {
+                        "example": {"type": "integer", "minimum": 0, "maximum": 6},
+                        "input": _text(320),
+                        "expected": _text(200),
+                        "predicted": _text(200),
+                        "outcome": {"type": "string", "enum": ["match", "mismatch", "uncertain"]},
+                        "why": _text(400),
+                    }
+                ),
+            },
+        }
+    ),
+    "dsa_code_guess": _object(
+        {
+            "feedback": _text(500),
+            "verdict": {
+                "type": "string",
+                "enum": ["counterexample", "appears_to_pass", "invalid_input", "uncertain"],
+            },
+        }
+    ),
+    "dsa_starter": _object(
+        {
+            "method": _text(72),
+            "returns": _text(100),
+            "parameters": {
+                "type": "array",
+                "maxItems": 12,
+                "items": _object({"name": _text(72), "type": _text(100)}),
+            },
+        }
+    ),
     "dsa_recap": _object(
         {
             "summary": _text(900),
@@ -794,6 +859,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "dsa_tutor": ("dsa_tutor", "conversation", 1_200, "dsa_tutor", False),
     "dsa_brief": ("dsa_brief", "conversation", 3_000, "dsa_tutor", False),
     "dsa_recap": ("dsa_recap", "conversation", 2_000, "dsa_tutor", False),
+    "dsa_code_review": ("dsa_code_review", "grading", 3_000, "dsa_tutor", False),
+    "dsa_code_guess": ("dsa_code_guess", "grading", 900, "dsa_tutor", False),
+    "dsa_starter": ("dsa_starter", "grading", 700, "dsa_tutor", False),
     "daily_proposal": ("daily_proposal", "conversation", 800, "coach", False),
     "feedback": ("feedback", "conversation", 800, "tutor", False),
     "repair": ("repair", "conversation", 800, "tutor", False),
@@ -867,6 +935,7 @@ _EFFORT: dict[str, Effort] = {
     "interview_feedback": "medium",
     "exercise_grade": "medium",
     "dsa_brief": "medium",
+    "dsa_code_guess": "medium",
     "dsa_recap": "medium",
     "letter": "medium",
 }
@@ -1127,6 +1196,20 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
             problems.append("the owner reported how they feel and the suggestion ignores it")
     elif name == "dsa_brief":
         problems += _brief_problems(data, inputs)
+    elif name == "dsa_code_review":
+        cases = data["cases"]
+        outcomes = {case["outcome"] for case in cases}
+        examples = sorted(case["example"] for case in cases if case["example"])
+        if examples != list(range(1, inputs["example_count"] + 1)):
+            problems.append("include each numbered problem example exactly once")
+        if sum(case["example"] == 0 for case in cases) > 3:
+            problems.append("include at most three additional edge cases")
+        if data["verdict"] == "looks_correct" and (data["issues"] or outcomes != {"match"}):
+            problems.append(
+                "looks_correct requires a matching case and no issues or uncertain cases"
+            )
+        if data["verdict"] == "issues_found" and not data["issues"] and "mismatch" not in outcomes:
+            problems.append("issues_found requires an issue or a concrete predicted mismatch")
     elif name == "dsa_recap":
         for aspect, mark in data["marks"].items():
             quote = squash(mark["quote"])

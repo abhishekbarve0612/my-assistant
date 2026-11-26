@@ -1,6 +1,6 @@
 # Models: configuration and API
 
-The assistant can run on Anthropic, OpenAI, the optional Oxyy gateway, local Ollama models,
+The assistant can run on Anthropic, OpenAI, Oxyy, a custom model gateway, local Ollama models,
 and the free tiers of Google AI Studio, Groq and OpenRouter. Only the primary chat model
 changes at runtime, from the app; every other stage is set in `.env`
 ([setup.md](setup.md), step 5).
@@ -49,6 +49,26 @@ model. The native adapter sets, per call:
 - Web search with the model's own tool is Claude only. Other models use the app's own
   search (SearXNG, Tavily, then Brave, whichever are set up), and no search otherwise.
 
+## Custom model gateway
+
+Use `provider: "gateway"` for an endpoint that supports OpenAI-compatible Chat Completions.
+Set both `ASSISTANT_GATEWAY_URL` to its API base URL and `ASSISTANT_GATEWAY_API_KEY` to the
+key from that same service. The app uses the full model identifier supplied by the gateway.
+
+```dotenv
+ASSISTANT_GATEWAY_URL=https://your-gateway.example/v1
+ASSISTANT_GATEWAY_API_KEY=your-gateway-api-key
+ASSISTANT_MODELS=[{"id":"gateway-haiku","label":"Claude Haiku 5.5 (gateway)","provider":"gateway","model":"claude-haiku-5-5","tier":"premium","price":{"input":0.10,"output":0.50,"cached_input":0.01}}]
+```
+
+Use your gateway's prices per million tokens. Check its support for streaming and any tools
+or structured outputs you use. The example assumes it accepts `claude-haiku-5-5` as the API
+model ID. Oxyy can run alongside a custom gateway using its own key and endpoint.
+
+If you copied the earlier shortlist that paired `ASSISTANT_GATEWAY_*` with `provider: "oxyy"`,
+change those entries to `provider: "gateway"`. Keep their `id` values so existing model selections
+still resolve. Usage for new calls is recorded as `gateway:<model>`.
+
 ## Oxyy
 
 Oxyy is an optional provider alongside the direct providers. Adding its key does not
@@ -56,8 +76,8 @@ reroute existing models. Its [API](https://oxyy.ai/docs) uses OpenAI-compatible 
 Completions at `https://api.oxyy.ai/v1`; the assistant reuses its existing adapter for
 streaming, function tools and structured JSON.
 
-1. Add `OXYY_API_KEY` to `.env` (`ASSISTANT_OXYY_API_KEY` also works). Keep the key on
-   the backend, alongside your existing direct-provider keys.
+1. Set `OXYY_API_KEY` (or `ASSISTANT_OXYY_API_KEY`) in `.env`. Use `ASSISTANT_OXYY_URL`
+   if you need to override Oxyy's default base URL. Keep the key on the backend.
 2. Add metered models to `ASSISTANT_MODELS`, with `provider: "oxyy"`,
    `tier: "premium"` and their Oxyy token prices (see below for genuinely free models).
    Merge entries into an existing array;
@@ -88,7 +108,7 @@ Each stage remains independent: `ASSISTANT_BACKGROUND_MODEL=oxyy-chat` opts back
 jobs in, and `ASSISTANT_LIGHT_MODEL` or `ASSISTANT_POLICY_MODELS` can opt other work in.
 Leave their existing values to keep using direct or local models there. An unset
 background stage inherits the configured primary default; an unset light stage inherits
-background. To override the gateway endpoint, set `ASSISTANT_OXYY_URL` (including `/v1`).
+background.
 
 **Switch back:** select your previous direct/local chat model in the picker. If you
 changed stage/default/policy values in `.env`, restore those and restart. Resetting the

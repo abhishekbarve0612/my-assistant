@@ -13,6 +13,8 @@ const ASPECTS = ["solution", "reasoning", "explanation"] as const;
 
 export function DsaRecap({ session, control }: { session: DsaSession; control: DsaController }) {
   const recap = session.recap;
+  const statementHelp = session.events.filter((event) => event.kind === "hint" &&
+    (event.data.statement_action === "scope_check" || event.data.statement_action === "clarification"));
   return <section className="dsa-recap" aria-labelledby={`dsa-recap-${session.id}`}>
     <h3 id={`dsa-recap-${session.id}`}>Practice recap</h3>
     {session.recap_state === "pending" && <p role="status">Preparing recap. Recorded work remains available below. Use Refresh practice to check again.</p>}
@@ -29,6 +31,7 @@ export function DsaRecap({ session, control }: { session: DsaSession; control: D
       {recap.next_time && <section><h4>Next time</h4><p>{recap.next_time}</p></section>}
       {!!recap.recall_ids.length && <RecapRecall session={session} />}
     </>}
+    {!!statementHelp.length && <section><h4>Problem statement</h4><ul>{statementHelp.map((event) => <li key={event.id}><strong>{event.data.statement_action === "scope_check" ? "Requirement check" : "Clarification"}</strong> · {event.detail}</li>)}</ul></section>}
     {session.interview_marks && <section><h4>Interview rubric scores</h4><p className="muted">Practice scores on a 1–4 rubric, separate from the recap marks.</p>{ASPECTS.map((key) => { const mark = session.interview_marks?.[key]; return mark ? <article className="dsa-mark" key={key}><strong>{key[0].toUpperCase() + key.slice(1)} · {mark.score}/4</strong>{mark.scores.map((score, i) => <div key={i}><p>{score.dimension}: {score.score}/4 · {score.note}</p>{score.quote && <blockquote>{score.quote}</blockquote>}</div>)}</article> : null; })}</section>}
     {!!session.flags.length && <section><h4>Interview timeline</h4><ol>{session.flags.map((flag, i) => <li key={i}><strong>{flag.category === "good_move" ? "Good move" : flag.category.replaceAll("_", " ")}</strong> · {flag.note}</li>)}</ol></section>}
     {session.brief ? <details className="dsa-disclosure"><summary>Answer key · revealed after practice</summary><div className="dsa-problem"><p>{session.brief.restatement}</p><h4>Key points</h4><ul>{session.brief.key_points.map((point) => <li key={point.id}>{point.text}</li>)}</ul><h4>Brute force</h4><p>{session.brief.brute_force.idea} · {session.brief.brute_force.time} time, {session.brief.brute_force.space} space.</p>

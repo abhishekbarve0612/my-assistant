@@ -1,5 +1,7 @@
 """Desktop boundaries: actual config parsing, filesystem ownership and process cleanup."""
 
+import contextlib
+import io
 import json
 import os
 import socket
@@ -11,6 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from assistant import desktop
+from assistant.core.db import Database
+from assistant.core.migrations import LATEST_VERSION
 
 
 def test_missing_codecs_are_reported_before_loading_speech_models(tmp_path, monkeypatch):
@@ -43,6 +47,35 @@ def test_packaged_readiness_is_not_shadowed_by_the_spa(tmp_path):
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert client.get("/desktop-ready").json() == {"instance": "this-instance"}
         assert "assistant shell" in client.get("/").text
+
+
+@pytest.mark.fresh_database
+def test_incompatible_schema_does_not_change_database(tmp_path, monkeypatch, capsys):
+    data_dir = tmp_path / "future-data"
+    database = Database(data_dir / "assistant.sqlite3")
+    future_version = LATEST_VERSION + 1
+    with database.write() as connection:
+        connection.execute(
+            "CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT)"
+        )
+        connection.execute("INSERT INTO schema_version VALUES (?, 'future')", (future_version,))
+    payload = {
+        "settings": {"data_dir": str(data_dir)},
+        "resources": str(tmp_path),
+        "token": "test-instance",
+    }
+    monkeypatch.setattr(desktop, "bind_listener", lambda _port: contextlib.nullcontext())
+    monkeypatch.setattr(sys, "argv", ["assistant.desktop", "backend"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+
+    with pytest.raises(SystemExit) as exit_info:
+        desktop.main()
+
+    assert exit_info.value.code == desktop.INCOMPATIBLE_SCHEMA_EXIT_STATUS
+    assert f"database has schema steps [{future_version}]" in capsys.readouterr().err
+    with database.read() as connection:
+        rows = [tuple(row) for row in connection.execute("SELECT * FROM schema_version")]
+    assert rows == [(future_version, "future")]
 
 
 def test_listener_restarts_after_served_connections_and_rejects_active_servers():

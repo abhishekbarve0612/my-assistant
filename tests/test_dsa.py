@@ -16,6 +16,7 @@ from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
 from assistant.dsa.budget import budget
+from assistant.dsa.jobs import _events_text
 from assistant.dsa.leetcode import LeetCodeClient, html_to_text, parse_ref
 from assistant.dsa.sessions import habit_patterns, help_used
 
@@ -400,6 +401,36 @@ def test_hint_ladders_count_toward_needing_help(services, ctx, workspace):
         assert help_used(_events(conn, session["id"]))["needed_help"] is True
 
 
+def test_statement_help_is_separate_from_algorithm_hints(services, ctx, workspace):
+    sessions = services.dsa.sessions
+    session = tutor(services, ctx, workspace)
+    thread_id = session["thread_id"]
+
+    with pytest.raises(DomainError, match="statement help"):
+        sessions.record_hint(
+            ctx, thread_id, "approach", "pointer", "Lower bound", statement_action="clarification"
+        )
+    sessions.record_hint(
+        ctx, thread_id, "approach", "question", "Can a streak cross a zero?",
+        statement_action="scope_check",
+    )  # fmt: skip
+    sessions.record_hint(
+        ctx, thread_id, "approach", "question", "The 1s must be adjacent in the input.",
+        statement_action="clarification",
+    )  # fmt: skip
+
+    events = sessions.get(ctx, session["id"])["events"]
+    assert help_used(events) == {"strongest": {}, "hints": 0, "flags": 0, "needed_help": False}
+    assert "scope check: Can a streak cross a zero?" in sessions.context_block(ctx, thread_id)
+    assert "statement clarification: The 1s must be adjacent in the input." in _events_text(events)
+
+    sessions.record_hint(ctx, thread_id, "approach", "worked_step", "A zero resets the run count.")
+    events = sessions.get(ctx, session["id"])["events"]
+    assert help_used(events)["strongest"] == {"approach": "worked_step"}
+    assert help_used(events)["needed_help"] is True
+    assert "hint approach worked_step: A zero resets the run count." in _events_text(events)
+
+
 def test_judgements_must_quote_the_owner(services, ctx, workspace):
     s = services.dsa.sessions
     session = tutor(services, ctx, workspace)
@@ -625,6 +656,175 @@ def test_routes_cover_a_session_end_to_end(app, services, ctx, workspace):
         assert client.get("/api/v1/dsa/revisits").json() == {"items": []}
         late = client.post(f"/api/v1/dsa/sessions/{sid}/notes", json={"text": "x"}, headers=HEADERS)
         assert late.status_code == 409
+
+
+def test_ai_code_review_uses_the_submitted_snapshot_and_saves_predictions(
+    app, services, ctx, workspace, clock
+):
+    from assistant.agent import jobs as agent_jobs
+    from v3_support import live, prompt_of, run_jobs
+
+    session = tutor(services, ctx, workspace, language="typescript")
+    run_jobs(services)
+    review = {
+        "verdict": "issues_found",
+        "summary": "The function returns a constant length.",
+        "clue": "boundary",
+        "time": "O(1)",
+        "space": "O(1)",
+        "issues": [{"line": 8, "kind": "logic", "detail": "Returns one on every input."}],
+        "cases": [
+            {"example": i, "input": e["input"], "expected": e["output"], "predicted": "1",
+             "outcome": "mismatch", "why": "The function returns a constant."}
+            for i, e in enumerate(session["problem"]["examples"], 1)
+        ] + [{
+            "example": 0, "input": "[1,1]", "expected": "2", "predicted": "1",
+            "outcome": "mismatch", "why": "The input has two consecutive ones.",
+        }],
+    }  # fmt: skip
+    model = live(app, clock, ctx, agent_jobs, review, {
+        "verdict": "counterexample",
+        "feedback": "A run of four should return four. Your code returns one.",
+    })  # fmt: skip
+    sid = session["id"]
+    code = "function solve(nums: number[]): number { return 1; }\n"
+    latest = f"/api/v1/dsa/sessions/{sid}/code-review"
+    with TestClient(app) as client:
+        assert client.get(latest).json() == {"review": None}
+        payload = {"code": code, "request_id": "review-first"}
+        started = client.post(latest, json=payload, headers=HEADERS)
+        assert started.status_code == 202
+        queued = started.json()["review"]
+        assert queued["state"] == "queued" and queued["code"] == code
+        replayed = client.post(latest, json=payload, headers=HEADERS)
+        assert replayed.json()["review"]["id"] == queued["id"]
+        conflict = client.post(latest, json={**payload, "code": "return 2;"}, headers=HEADERS)
+        assert conflict.status_code == 409
+        services.dsa.sessions.add_code(ctx, sid, code="function nextDraft() {}")
+        run_jobs(services)
+        result = client.get(latest).json()["review"]
+        assert result["report"] is None and result["code"] == code
+        assert result["guided"]["has_case"] and result["guided"]["input"] is None
+        assert result["guided"]["clue"] is None and result["guided"]["trace"] is None
+        session_events = client.get(f"/api/v1/dsa/sessions/{sid}").json()["events"]
+        assert all("ai_review" not in e["data"] for e in session_events)
+        reveal = f"{latest}/{queued['id']}/reveal"
+        guess = f"{latest}/{queued['id']}/guess"
+        out_of_order = client.post(reveal, json={"level": 2, "request_id": "skip"}, headers=HEADERS)
+        assert out_of_order.status_code == 409
+        guessed = client.post(guess, json={
+            "answer": "Try [1,1,1,1], expected 4.", "request_id": "first-guess",
+        }, headers=HEADERS)  # fmt: skip
+        assert guessed.status_code == 202
+        first_guess = guessed.json()["review"]["guided"]["guesses"][0]
+        assert first_guess["level"] == 0 and first_guess["state"] == "queued"
+        shown = client.post(reveal, json={"level": 1, "request_id": "clue"}, headers=HEADERS)
+        guided = shown.json()["review"]["guided"]
+        assert guided["clue"] and guided["input"] is None and guided["trace"] is None
+        run_jobs(services)
+        result = client.get(latest).json()["review"]
+        judged = result["guided"]["guesses"][0]
+        assert judged["verdict"] == "counterexample" and judged["level"] == 0
+        assert result["guided"]["input"] is None
+        shown_input = client.post(reveal, json={"level": 2, "request_id": "input"}, headers=HEADERS)
+        stage_two = shown_input.json()["review"]["guided"]
+        assert stage_two["input"] == review["cases"][0]["input"] and stage_two["trace"] is None
+        traced = client.post(reveal, json={"level": 3, "request_id": "trace"}, headers=HEADERS)
+        stage_three = traced.json()["review"]
+        assert stage_three["guided"]["trace"]["expected"] == review["cases"][0]["expected"]
+        assert stage_three["report"] is None
+        messages = client.get(f"/api/v1/threads/{session['thread_id']}/messages").json()["items"]
+        assert len(messages) == 2 and code in messages[0]["text"]
+        assert "Try [1,1,1,1]" in messages[1]["text"]
+        full = client.post(reveal, json={"level": 4, "request_id": "full"}, headers=HEADERS)
+        assert full.json()["review"]["report"] == {
+            **review,
+            "issues": [{**review["issues"][0], "line": 0}],
+        }
+    assert len(model.requests) == 2
+    submitted = json.loads(prompt_of(model))
+    assert submitted["code"] == code and submitted["language"] == "typescript"
+    assert "Max Consecutive Ones" in submitted["problem"]
+    assert not model.requests[0].tools
+    assert "[1,1,1,1]" in prompt_of(model, 1)
+    assert "The input has two consecutive ones." not in prompt_of(model, 1)
+    assert services.jobs.get(ctx, queued["id"]).result == {"state": "ready"}
+    events = services.dsa.sessions.get(ctx, sid)["events"]
+    assert [e["kind"] for e in events] == ["code", "code"]
+    assert events[0]["data"]["ai_reveal"] == 4
+
+
+def test_ai_review_keeps_the_submission_available_after_a_timeout(app, services, ctx, workspace):
+    from v3_support import run_jobs
+
+    session = tutor(services, ctx, workspace)
+    run_jobs(services)
+    endpoint = f"/api/v1/dsa/sessions/{session['id']}/code-review"
+    code = "class Solution {}"
+    with TestClient(app) as client:
+        queued = client.post(endpoint, json={"code": code, "request_id": "first"}, headers=HEADERS)
+        assert queued.status_code == 202
+        review_id = queued.json()["review"]["id"]
+        job = services.jobs.claim("review-worker")
+        assert job.id == review_id
+        services.jobs.mark_dispatch(job.id, "review-worker", None)
+        services.jobs.fail(job, "review-worker", "timed out", retryable=True, code="timeout")
+
+        failed = client.get(endpoint).json()["review"]
+        assert failed["code"] == code
+        assert failed["report"] is None
+        assert failed["message"] == (
+            "The AI review timed out. Your code is saved. Submit again to retry."
+        )
+
+        retried = client.post(endpoint, json={"code": code, "request_id": "retry"}, headers=HEADERS)
+        assert retried.status_code == 202
+        assert retried.json()["review"]["id"] != review_id
+
+
+def test_generates_an_empty_java_starter_from_a_pasted_statement(
+    app, services, ctx, workspace, clock
+):
+    from assistant.agent import jobs as agent_jobs
+    from assistant.dsa.starter import render_signature
+    from v3_support import live, run_jobs
+
+    problem = services.dsa.problems.paste(ctx, "Given an array, return its sum.", title="Sum")
+    session = services.dsa.sessions.start(
+        ctx, workspace, problem["id"], request_id="starter-session"
+    )
+    run_jobs(services)
+    signature = {
+        "method": "sum",
+        "returns": "int",
+        "parameters": [{"name": "nums", "type": "int[]"}],
+    }
+    model = live(app, clock, ctx, agent_jobs, signature)
+    with TestClient(app) as client:
+        url = f"/api/v1/dsa/sessions/{session['id']}/starter-code"
+        started = client.post(url, json={"request_id": "prepare-starter"}, headers=HEADERS)
+        assert started.status_code == 202
+        run_jobs(services)
+        starter = client.get(url).json()["starter"]
+        assert starter["origin"] == "generated" and starter["state"] == "succeeded"
+        assert "public int sum(int[] nums)" in starter["code"]
+        assert "// Write your solution here." in starter["code"]
+        assert "return" not in starter["code"]
+    assert len(model.requests) == 1
+    with pytest.raises(ValueError, match="invalid"):
+        render_signature("java", {**signature, "returns": "int; return 42"})
+
+
+def test_ai_code_review_refuses_timed_interviews(app, services, ctx, workspace):
+    session = interview(services, ctx, workspace, style="real")
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v1/dsa/sessions/{session['id']}/code-review",
+            json={"code": "class Solution {}", "request_id": "review-interview"},
+            headers=HEADERS,
+        )
+    assert response.status_code == 409
+    assert services.dsa.sessions.get(ctx, session["id"])["events"] == []
 
 
 def test_owner_skip_requires_current_step_and_replays_one_receipt(services, ctx, workspace):

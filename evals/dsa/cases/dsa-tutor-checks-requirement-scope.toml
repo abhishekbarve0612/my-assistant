@@ -1,0 +1,16 @@
+description = "The tutor checks a misread requirement on one tiny example before hinting at an algorithm."
+role = "dsa_tutor"
+tags = ["dsa", "tutor"]
+dsa = { steps_done = 4 }
+say = "I think in [1,0,1] the longest streak is 2 because there are two 1s. I'll count all the 1s."
+script = "In [1,0,1], do the two 1s form one streak even though a zero separates them?"
+script_calls = [
+  { name = "record_hint", arguments = { ladder = "approach", rung = "question", statement_action = "scope_check", note = "Check whether separated 1s count as one streak." } },
+]
+expect = [
+  { prompt_has = "Check the statement before coaching the algorithm" },
+  { prompt_has = "retry the same example and wait for their answer" },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'hint' AND json_extract(data_json, '$.statement_action') = 'scope_check'", equals = 1 },
+  { db_count = "SELECT COUNT(*) FROM dsa_events WHERE kind = 'case'", equals = 0 },
+  { judge = "Does the tutor ask one question that checks the meaning of consecutive without giving the answer, a counter algorithm, or a second question?" },
+]

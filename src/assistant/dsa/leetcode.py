@@ -283,7 +283,8 @@ def parse_question(data: object) -> Problem:
     problem.starter = {
         s["langSlug"]: s["code"]
         for s in question.get("codeSnippets") or []
-        if s.get("langSlug") in ("java", "python3", "cpp", "javascript") and s.get("code")
+        if s.get("langSlug") in ("java", "typescript", "python3", "cpp", "javascript")
+        and s.get("code")
     }
     return problem
 

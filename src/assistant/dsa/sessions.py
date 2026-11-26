@@ -38,7 +38,7 @@ RECAP_JOB = "dsa.recap"
 MODES = ("tutor", "interview")
 STYLES = ("live", "real")
 GUIDANCE = ("ask_first", "direct")
-LANGUAGES = ("java", "python3", "cpp", "javascript")
+LANGUAGES = ("java", "python3", "cpp", "javascript", "typescript")
 STEPS = (
     ("read", "Read"),
     ("key_points", "Key points"),
@@ -72,6 +72,7 @@ LADDERS = {
     "approach": ("question", "nudge", "pointer", "worked_step"),
     "break_it": ("case_exists", "case_kind", "case_input", "case_where", "case_fix"),
 }
+STATEMENT_ACTIONS = ("scope_check", "clarification")
 # A rung at or above these means the owner needed real help, so the problem is due again.
 STRONG = {"approach": 2, "break_it": 3}
 ASPECTS = ("solution", "reasoning", "explanation")
@@ -333,14 +334,31 @@ class DsaSessions:
             "note": "All steps are done. Offer to end the session for the recap." if done else "",
         }
 
-    def record_hint(self, ctx: OwnerContext, thread_id: str, ladder: str, rung: str, note: str):
+    def record_hint(
+        self, ctx: OwnerContext, thread_id: str, ladder: str, rung: str, note: str, *,
+        statement_action: str | None = None,
+    ):  # fmt: skip
         row = self._thread_session(ctx, thread_id)
         if ladder not in LADDERS or rung not in LADDERS[ladder]:
             raise DomainError(
                 "invalid", f"Rungs for {ladder}: {', '.join(LADDERS.get(ladder, ()))}."
             )
+        data = None
+        if statement_action is not None:
+            if (
+                statement_action not in STATEMENT_ACTIONS
+                or (ladder, rung) != ("approach", "question")
+                or row["mode"] != "tutor"
+                or not note.strip()
+            ):
+                raise DomainError(
+                    "invalid", "Record statement help as a tutor question with a note."
+                )
+            data = {"statement_action": statement_action}
         with self.db.write() as conn:
-            self._event(conn, ctx, row, "hint", category=f"{ladder}:{rung}", detail=note)
+            self._event(conn, ctx, row, "hint", category=f"{ladder}:{rung}", detail=note, data=data)
+        if statement_action:
+            return {"recorded": f"statement {statement_action.replace('_', ' ')}"}
         return {"recorded": f"{ladder} {rung}".replace("_", " ")}
 
     def suggest_case(
@@ -349,6 +367,11 @@ class DsaSessions:
     ) -> dict:  # fmt: skip
         row = self._thread_session(ctx, thread_id)
         with self.db.write() as conn:
+            review = _latest_review(_events(conn, row["id"]))
+            if review and review.get("ai_reveal", 0) < 4:
+                raise DomainError(
+                    "conflict", "Use the guided review reveal controls for test cases."
+                )
             count = conn.execute(
                 "SELECT COUNT(*) FROM dsa_events WHERE session_id = ? AND kind = 'case'",
                 (row["id"],),
@@ -759,6 +782,23 @@ def render_block(row, problem: dict, brief: dict | None, events: list[dict], hab
     code = [e for e in events if e["kind"] == "code"]
     if code:
         lines.append(f"The owner's latest code:\n```\n{code[-1]['detail'][:6000]}\n```")
+    if review := _latest_review(events):
+        level = review.get("ai_reveal", 0)
+        guesses = review.get("ai_guesses", [])
+        last = (
+            f" Latest submitted guess: {guesses[-1]['answer']!r}."
+            f" Reveal level at that guess: {guesses[-1]['level']}."
+            if guesses
+            else ""
+        )
+        if guesses and guesses[-1].get("assessment"):
+            last += f" Assessment of their case: {guesses[-1]['assessment']}."
+        lines.append(
+            f"Guided code review is active. Current reveal level: {level} of 4."
+            " Before full reveal, discuss only the owner's own case and use the reveal controls"
+            " for additional help. Keep separate failing inputs, code clues, and fixes hidden."
+            + last
+        )
     verdicts = [e for e in events if e["kind"] == "verdict"]
     if verdicts:
         v = verdicts[-1]
@@ -768,11 +808,20 @@ def render_block(row, problem: dict, brief: dict | None, events: list[dict], hab
             + (f", failing on {failing}" if failing else "")
             + "."
         )
-    hints = [
-        e["category"].replace(":", " ").replace("_", " ") for e in events if e["kind"] == "hint"
-    ]
+    hints = [e["category"].replace(":", " ").replace("_", " ") for e in events if _is_hint(e)]
     if hints:
         lines.append("Hints given so far: " + ", ".join(hints) + ".")
+    statement_help = [
+        e for e in events if e["kind"] == "hint" and e["data"].get("statement_action")
+    ]
+    if statement_help:
+        lines.append(
+            "Statement help already given:\n"
+            + "\n".join(
+                f"- {e['data']['statement_action'].replace('_', ' ')}: {e['detail']}"
+                for e in statement_help[-4:]
+            )
+        )
     cases = _cases(events)
     if cases:
         lines.append(
@@ -896,6 +945,10 @@ def _events(conn: sqlite3.Connection, session_id: str) -> list[dict]:
     ]
 
 
+def _latest_review(events: list[dict]) -> dict | None:
+    return next((e["data"] for e in reversed(events) if "ai_review" in e["data"]), None)
+
+
 def _key_point_ids(conn: sqlite3.Connection, problem_id: str) -> list[str]:
     _, brief = current_brief(conn, problem_id)
     return [k["id"] for k in brief["key_points"]] if brief else []
@@ -963,14 +1016,18 @@ def latest_checks(events: list[dict]) -> dict:
     return checks
 
 
+def _is_hint(event: dict) -> bool:
+    return event["kind"] == "hint" and not event.get("data", {}).get("statement_action")
+
+
 def help_used(events: list[dict]) -> dict:
     """The strongest rung on each ladder, and whether that counts as needing real help."""
     strongest = {}
-    for e in events:
-        if e["kind"] == "hint":
-            ladder, _, rung = e["category"].partition(":")
-            level = LADDERS[ladder].index(rung)
-            strongest[ladder] = max(strongest.get(ladder, -1), level)
+    hints = [e for e in events if _is_hint(e)]
+    for e in hints:
+        ladder, _, rung = e["category"].partition(":")
+        level = LADDERS[ladder].index(rung)
+        strongest[ladder] = max(strongest.get(ladder, -1), level)
     flags = [e for e in events if e["kind"] == "flag" and e["category"] != GOOD_MOVE]
     wrong = any(c["verdict"] == "wrong" for c in latest_checks(events).values())
     needed = (
@@ -978,7 +1035,7 @@ def help_used(events: list[dict]) -> dict:
     )
     return {
         "strongest": {ladder: LADDERS[ladder][level] for ladder, level in strongest.items()},
-        "hints": sum(1 for e in events if e["kind"] == "hint"),
+        "hints": len(hints),
         "flags": len(flags),
         "needed_help": needed,
     }
@@ -1021,7 +1078,7 @@ def facts(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     return {
         "steps": step_states(row, events) if row["mode"] == "tutor" else [],
         "help": help_used(events),
-        "hints": [e["category"] for e in events if e["kind"] == "hint"],
+        "hints": [e["category"] for e in events if _is_hint(e)],
         "flags": flags,
         "cases": _cases(events),
         "checks": checks,
@@ -1055,7 +1112,8 @@ def session_json(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     state, brief = current_brief(conn, row["problem_id"])
     shown = row["state"] == "ended"
     visible = [
-        e for e in events
+        {**e, "data": {k: v for k, v in e["data"].items() if k not in {"ai_review", "ai_guesses"}}}
+        for e in events
         if not (e["kind"] == "flag" and not e["data"].get("shown") and not shown)
     ]  # fmt: skip
     return {

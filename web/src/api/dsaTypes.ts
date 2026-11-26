@@ -1,7 +1,36 @@
 import type { InterviewSession } from "./contracts";
 
 export type DsaMode = "tutor" | "interview";
-export type DsaLanguage = "java" | "python3" | "cpp" | "javascript";
+export type DsaLanguage = "java" | "python3" | "cpp" | "javascript" | "typescript";
+export interface DsaCodeReport {
+  verdict: "looks_correct" | "issues_found" | "uncertain";
+  summary: string;
+  clue?: string;
+  time: string;
+  space: string;
+  issues: { line: number; kind: "logic" | "syntax" | "complexity"; detail: string }[];
+  cases: { example: number; input: string; expected: string; predicted: string; outcome: "match" | "mismatch" | "uncertain"; why: string }[];
+}
+export interface DsaCodeReview {
+  id: string;
+  state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "needs_reconciliation";
+  code: string;
+  report: DsaCodeReport | null;
+  message: string | null;
+  guided?: {
+    verdict: DsaCodeReport["verdict"]; has_case: boolean; level: number; clue: string | null;
+    input: string | null; trace: { expected: string; predicted: string; why: string } | null;
+    earlier_help: boolean; guesses: DsaCodeGuess[];
+  } | null;
+}
+export interface DsaCodeGuess {
+  id: string; answer: string; level: number; earlier_help: boolean; state: DsaCodeReview["state"];
+  verdict: "counterexample" | "appears_to_pass" | "invalid_input" | "uncertain" | "unassessed" | null;
+  feedback?: string;
+}
+export interface DsaStarter {
+  id: string; state: DsaCodeReview["state"]; code?: string; origin?: "generated" | "problem"; message?: string;
+}
 export type PreparationState = "pending" | "ready" | "no_model" | "rejected";
 export type DsaVerdict = "accepted" | "wrong_answer" | "time_limit" | "runtime_error" | "not_submitted";
 export type CaseResult = "failed" | "passed" | "not_tried";

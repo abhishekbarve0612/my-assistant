@@ -11,7 +11,11 @@ import { ProblemDetails } from "./ProblemDetails";
 import type { DsaController } from "./useDsaSession";
 import type { DsaFlag } from "../../api/dsa";
 
-export function DsaPanel({ control, active, remaining, unanchoredFlags = [] }: { control: DsaController; active: boolean; remaining: number; unanchoredFlags?: DsaFlag[] }) {
+export function DsaPanel({ control, active, remaining, unanchoredFlags = [], ...workspace }: {
+  control: DsaController; active: boolean; remaining: number; unanchoredFlags?: DsaFlag[];
+  editorOpen: boolean; setEditorOpen: (open: boolean) => void; editorPanel: HTMLElement | null;
+  chatPanel: HTMLDivElement | null; onChatChanged: () => void;
+}) {
   const session = control.session!; const interview = session.interview;
   const [confirm, setConfirm] = useState(false);
   const [confirmSwitch, setConfirmSwitch] = useState(false);
@@ -41,7 +45,7 @@ export function DsaPanel({ control, active, remaining, unanchoredFlags = [] }: {
       <Button variant="outline" disabled={control.locked || control.turnRunning} onClick={() => setConfirm(true)}>{finishLabel}</Button>
     </>}
     <details className="dsa-disclosure"><summary>Problem statement and constraints</summary><ProblemDetails problem={session.problem} ended={session.state === "ended"} /></details>
-    <DsaEvidence key={session.id} session={session} control={control} writable={writable} active={active} />
+    <DsaEvidence key={session.id} session={session} control={control} writable={writable} active={active} {...workspace} />
     {session.state === "ended" && <DsaRecap session={session} control={control} />}
     {confirmSwitch && <Dialog title="Switch this DSA interview to tutoring?" onClose={() => setConfirmSwitch(false)}><p>The timed interview stops. This problem continues in the same conversation as guided tutoring. Your recorded answers and unsent message are kept.</p><div className="dialog-actions"><Button onClick={() => setConfirmSwitch(false)}>Keep interviewing</Button><Button variant="primary" onClick={() => { setConfirmSwitch(false); void control.write("switch", {request_id: newRequestId()}); }}>Stop interview and continue tutoring</Button></div></Dialog>}
     {confirm && <Dialog title={`Finish ${session.problem.label}?`} onClose={() => setConfirm(false)}><p>This ends practice, reveals the answer key when available, and prepares a recap using the configured model and spending limits. Your recorded work is kept.</p><div className="dialog-actions"><Button onClick={() => setConfirm(false)} autoFocus>Keep practising</Button><Button variant="primary" onClick={() => { setConfirm(false); void control.write("end", { request_id: newRequestId() }); }}>Finish and prepare recap</Button></div></Dialog>}

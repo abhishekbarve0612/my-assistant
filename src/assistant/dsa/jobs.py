@@ -25,6 +25,15 @@ from assistant.core.clock import FrozenClock, stamp
 from assistant.core.contracts import DomainError
 from assistant.dsa.budget import render
 from assistant.dsa.problems import BRIEF_JOB, current_brief, problem_json
+from assistant.dsa.review import (
+    GUESS_JOB,
+    REVIEW_JOB,
+    publish_guess,
+    publish_review,
+    review_revision,
+    run_guess,
+    run_review,
+)
 from assistant.dsa.sessions import (
     RECAP_JOB,
     _events,
@@ -34,6 +43,7 @@ from assistant.dsa.sessions import (
     problem_markdown,
     render_brief,
 )
+from assistant.dsa.starter import STARTER_JOB, run_starter
 from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job
 from assistant.learning.recall import insert_proposals
@@ -118,7 +128,13 @@ def _events_text(events: list[dict]) -> str:
                 + (f" (missed {', '.join(missed)})" if missed else "")
             )
         elif e["kind"] == "hint":
-            lines.append(f"hint {e['category'].replace(':', ' ')}")
+            action = e["data"].get("statement_action")
+            label = (
+                f"statement {action.replace('_', ' ')}"
+                if action
+                else f"hint {e['category'].replace(':', ' ')}"
+            )
+            lines.append(f"{label}: {e['detail']}" if e["detail"] else label)
         elif e["kind"] in ("flag", "check"):
             lines.append(
                 f"{e['kind']} {e['category']} {e['data'].get('verdict', '')}: {e['detail']}"
@@ -127,6 +143,10 @@ def _events_text(events: list[dict]) -> str:
             lines.append(f"suggested case {e['category']}: {e['data'].get('input')}")
         elif e["kind"] == "case_result":
             lines.append(f"case {e['category']} {e['detail']}")
+        elif e["kind"] == "code" and e["data"].get("ai_review"):
+            level = e["data"].get("ai_reveal", 0)
+            count = len(e["data"].get("ai_guesses", []))
+            lines.append(f"guided review: reveal level {level} of 4, {count} submitted guesses")
         elif e["kind"] == "verdict":
             lines.append(f"LeetCode verdict {e['category']}")
     return "\n".join(lines)
@@ -230,3 +250,6 @@ def _publish_recap(job: Job, result: dict):
 
 register(BRIEF_JOB, Handler(run=_run_brief, publish=_publish_brief))
 register(RECAP_JOB, Handler(run=_run_recap, publish=_publish_recap))
+register(REVIEW_JOB, Handler(run=run_review, publish=publish_review, revision_of=review_revision))
+register(GUESS_JOB, Handler(run=run_guess, publish=publish_guess, revision_of=review_revision))
+register(STARTER_JOB, Handler(run=run_starter))

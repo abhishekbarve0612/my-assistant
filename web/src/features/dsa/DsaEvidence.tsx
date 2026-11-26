@@ -8,6 +8,7 @@ import { Notice } from "../../ui/Notice";
 import { useSpeechInput } from "../conversation/useSpeechInput";
 import { useRecordedInput } from "../conversation/useRecordedInput";
 import { useMicrophoneOwner } from "../conversation/useMicrophoneOwner";
+import { DsaCodeWorkbench } from "./DsaCodeWorkbench";
 import type { DsaController } from "./useDsaSession";
 import { VERDICT } from "./DsaLog";
 
@@ -15,12 +16,16 @@ const count = (s: string) => Array.from(s).length;
 interface CodeDraft { code: string; verdict: DsaVerdict | ""; failing: string }
 const isCode = (v: unknown): v is CodeDraft => !!v && typeof v === "object" && "code" in v && typeof v.code === "string" && "failing" in v && typeof v.failing === "string" && "verdict" in v && ["", ...Object.keys(VERDICT)].includes(String(v.verdict));
 
-export function DsaEvidence({ session, control, writable, active }: { session: DsaSession; control: DsaController; writable: boolean; active: boolean }) {
+export function DsaEvidence({ session, control, writable, active, editorOpen, setEditorOpen, editorPanel, chatPanel, onChatChanged }: {
+  session: DsaSession; control: DsaController; writable: boolean; active: boolean; editorOpen: boolean;
+  setEditorOpen: (open: boolean) => void; editorPanel: HTMLElement | null; chatPanel: HTMLElement | null; onChatChanged: () => void;
+}) {
   const notes = useStoredDraft(`dsa:notes:${session.id}`, "", (v): v is string => typeof v === "string");
   const code = useStoredDraft<CodeDraft>(`dsa:code:${session.id}`, { code: "", verdict: "", failing: "" }, isCode);
   const currentNotes = useRef(notes); currentNotes.current = notes;
   const currentCode = useRef(code); currentCode.current = code;
   const [open, setOpen] = useState(false); const [room, setRoom] = useState(false);
+  const workbenchOpen = useRef(false); workbenchOpen.current = editorOpen;
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -39,9 +44,14 @@ export function DsaEvidence({ session, control, writable, active }: { session: D
   const savedCode = session.events.filter((e) => e.kind === "code").at(-1);
   const savedVerdict = session.events.filter((e) => e.kind === "verdict").at(-1);
   useEffect(() => {
+    if (!editorOpen || code.status !== "empty") return;
+    const initialCode = savedCode?.detail ?? (writable ? session.problem.starter[session.language] : undefined);
+    if (initialCode) code.setValue((draft) => ({ ...draft, code: initialCode }));
+  }, [editorOpen, code.status, code.setValue, savedCode, session.problem.starter, session.language, writable]);
+  useEffect(() => {
     const confirmed = control.lastConfirmed;
     if (confirmed?.action === "notes" && currentNotes.current.value.trim() === String(confirmed.body.text).trim()) currentNotes.current.clear();
-    if (confirmed?.action === "code") {
+    if (confirmed?.action === "code" && !workbenchOpen.current) {
       const current = currentCode.current.value;
       if (current.code.trim() === String(confirmed.body.code ?? "").trim() && (session.pen_paper || current.verdict === (confirmed.body.verdict ?? "")) && current.failing === (confirmed.body.failing_input ?? "")) currentCode.current.clear();
     }
@@ -58,6 +68,11 @@ export function DsaEvidence({ session, control, writable, active }: { session: D
     if (await control.write("code", body) && currentCode.current.value === snapshot) currentCode.current.clear();
   };
   return <>
+    {session.mode === "tutor" && !session.pen_paper && <DsaCodeWorkbench session={session}
+      code={code.value.code} onCodeChange={(text) => code.setValue((draft) => ({ ...draft, code: text }))}
+      editable={writable} writesLocked={locked} save={() => control.write("code", { code: code.value.code })}
+      editorPanel={editorPanel} chatPanel={chatPanel} onChatChanged={onChatChanged}
+      onClose={() => { setEditorOpen(false); void control.refresh(); }} />}
     <details className="dsa-disclosure" onToggle={(e) => setOpen(e.currentTarget.open)}><summary>My notes</summary>
       <form noValidate onSubmit={(e) => void saveNotes(e)} className="dsa-panel">
         <Field label="Notes for this problem" error={count(notes.value) > 4000 ? "Use 4,000 characters or fewer. Your full draft is kept." : undefined} hint="Saved notes are available to the tutor. Dictation only adds to this draft."><textarea className="dsa-textarea" rows={room ? 18 : 6} value={notes.value} onChange={(e) => notes.setValue(e.target.value)} readOnly={session.state === "ended"} /></Field>

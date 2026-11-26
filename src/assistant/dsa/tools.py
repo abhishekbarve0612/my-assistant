@@ -16,6 +16,7 @@ from assistant.dsa.sessions import (
     GOOD_MOVE,
     LADDERS,
     MODES,
+    STATEMENT_ACTIONS,
     STEP_KEYS,
     STYLES,
     VERDICTS,
@@ -84,7 +85,7 @@ def dsa_tools(services) -> list:
     def record_hint(call: ToolCall, arguments: dict) -> dict:
         return dsa.sessions.record_hint(
             call.ctx, call.thread_id, arguments["ladder"], arguments["rung"],
-            arguments.get("note", ""),
+            arguments.get("note", ""), statement_action=arguments.get("statement_action"),
         )  # fmt: skip
 
     def suggest_case(call: ToolCall, arguments: dict) -> dict:
@@ -177,19 +178,26 @@ def dsa_tools(services) -> list:
             description=(
                 "Record a hint as you give it, with its rung. approach ladder: question, nudge,"
                 " pointer, worked_step. break_it ladder (finding a bug in their code):"
-                " case_exists, case_kind, case_input, case_where, case_fix."
+                " case_exists, case_kind, case_input, case_where, case_fix. For a statement"
+                " scope check or clarification in tutoring, use approach and question with"
+                " statement_action and a short note about the requirement."
             ),
             input_schema=schema(
                 {
                     "ladder": {"type": "string", "enum": sorted(LADDERS)},
                     "rung": {"type": "string", "enum": rungs},
+                    "statement_action": {"type": "string", "enum": list(STATEMENT_ACTIONS)},
                     "note": {"type": "string", "maxLength": 300},
                 },
                 ["ladder", "rung"],
             ),
             handler=record_hint,
             effect="write",
-            summary=lambda a: f"Hint: {a.get('rung', '').replace('_', ' ')}",
+            summary=lambda a: (
+                f"Statement {a['statement_action'].replace('_', ' ')}"
+                if a.get("statement_action")
+                else f"Hint: {a.get('rung', '').replace('_', ' ')}"
+            ),
         ),
         Tool(
             name="suggest_case",

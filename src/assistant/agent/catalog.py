@@ -31,7 +31,7 @@ from chatty.providers.catalog import PROVIDERS, is_free, parse
 log = logging.getLogger(__name__)
 
 Tier = Literal["free", "premium"]
-PROVIDER_IDS = ("anthropic", "openai", "ollama", "groq", "gemini", "openrouter", "oxyy")
+GATEWAY_PROVIDERS = frozenset({"oxyy", "gateway"})
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 
 
@@ -161,9 +161,9 @@ def _complete(fields: dict) -> ModelEntry | None:
     ok = (
         all(isinstance(v, str) and v for v in (entry.id, entry.label, entry.model))
         and entry.tier in ("free", "premium")
-        and entry.provider in PROVIDER_IDS
+        and entry.provider in PROVIDERS
         and (
-            entry.provider != "oxyy"
+            entry.provider not in GATEWAY_PROVIDERS
             or not entry.free
             or (
                 entry.price is not None
@@ -197,8 +197,8 @@ def parse_models(raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN) -> lis
         known = by_id.get(item["id"])
         fields = dict(known.__dict__) if known else {}
         target_provider = item.get("provider", known.provider if known else None)
-        if known and target_provider == "oxyy" and (
-            known.provider != "oxyy" or item.get("model", known.model) != known.model
+        if known and target_provider in GATEWAY_PROVIDERS and (
+            known.provider != target_provider or item.get("model", known.model) != known.model
         ):
             # A different gateway model must not inherit prices or free-tier status.
             fields.update(tier="premium", price=None)
@@ -255,6 +255,7 @@ class Catalog:
     ollama_num_ctx: int = 8192
     ollama_max_ctx: int = 16384
     ollama_keep_alive: str = "30m"
+    gateway_url: str | None = None
 
     def __post_init__(self) -> None:
         if self.probe is None:
@@ -274,6 +275,7 @@ class Catalog:
             "gemini": secret(settings.gemini_api_key),
             "groq": secret(settings.groq_api_key),
             "openrouter": secret(settings.openrouter_api_key),
+            "gateway": secret(settings.gateway_api_key),
             "oxyy": secret(settings.oxyy_api_key),
             "ollama": None,
         }
@@ -281,6 +283,7 @@ class Catalog:
             parse_models(settings.models),
             keys,
             settings.ollama_url,
+            gateway_url=settings.gateway_url,
             oxyy_url=settings.oxyy_url,
             ollama_num_ctx=settings.ollama_num_ctx,
             ollama_max_ctx=settings.ollama_max_ctx,
@@ -312,6 +315,8 @@ class Catalog:
             return self.ollama_url.rstrip("/")
         if entry.provider == "oxyy":
             return self.oxyy_url
+        if entry.provider == "gateway":
+            return self.gateway_url
         return PROVIDERS[entry.provider].base_url
 
     def unavailable(self, entry: ModelEntry) -> str | None:
@@ -326,6 +331,8 @@ class Catalog:
         if not self.keys.get(entry.provider):
             key = KEY_NAMES[entry.provider]
             return f"Set {key} in .env to use {entry.label}."
+        if entry.provider == "gateway" and not self.gateway_url:
+            return f"Set ASSISTANT_GATEWAY_URL in .env to use {entry.label}."
         return None
 
     def first_available(self, *, free_only: bool = False) -> ModelEntry | None:
@@ -374,6 +381,7 @@ KEY_NAMES = {
     "gemini": "GEMINI_API_KEY",
     "groq": "GROQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "gateway": "ASSISTANT_GATEWAY_API_KEY",
     "oxyy": "OXYY_API_KEY",
     "ollama": "ASSISTANT_OLLAMA_URL",
 }

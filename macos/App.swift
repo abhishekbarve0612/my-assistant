@@ -362,12 +362,23 @@ import Carbon
     }
     private func serviceExited(_ kind: String, status: Int32, run: UUID, attempt: UUID) {
         guard generation == run && !quitting else { return }
-        if kind == "backend" { guard backendAttempt == attempt else { return }; backendAttempt = UUID() }
-        else { guard speechAttempt == attempt else { return }; speechAttempt = UUID() }
+        if kind == "backend" {
+            guard backendAttempt == attempt else { return }
+            backendAttempt = UUID()
+            ready = false
+            activeBackendToken = nil
+            focus.backendWillChange()
+            if status == 78 { // INCOMPATIBLE_SCHEMA_EXIT_STATUS in assistant.desktop
+                assistantStatus = "This Mac build can’t open the selected library’s database format. Update Personal Assistant or reopen the version that last used this library."
+                return
+            }
+        } else {
+            guard speechAttempt == attempt else { return }
+            speechAttempt = UUID()
+        }
         let count = retryCounts[kind, default: 0]
-        if kind == "backend" { ready = false; assistantStatus = "Assistant stopped. \(count < 3 ? "Restarting…" : "Open logs or restart services.")" }
+        if kind == "backend" { assistantStatus = "Assistant stopped. \(count < 3 ? "Restarting…" : "Open logs or restart services.")" }
         else { voiceStatus = "Voice stopped. \(count < 3 ? "Restarting…" : "Open logs or restart services.")" }
-        if kind == "backend" { activeBackendToken = nil; focus.backendWillChange() }
         guard count < 3 else { return }
         retryCounts[kind] = count + 1
         Task {

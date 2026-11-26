@@ -91,6 +91,12 @@ PROVIDERS: dict[str, ProviderInfo] = {
             key_env=("ASSISTANT_OXYY_API_KEY", "OXYY_API_KEY"),
             caching=True,
         ),
+        ProviderInfo(
+            "gateway",
+            "Custom gateway",
+            "openai_compat",
+            key_env=("ASSISTANT_GATEWAY_API_KEY",),
+        ),
     )
 }
 

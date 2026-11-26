@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DsaSession } from "../../../api/dsa";
+import * as dsaApi from "../../../api/dsa";
 import type { InterviewSession } from "../../../api/contracts";
 import { renderApp } from "../../../testing";
 import type { FakeOptions } from "../../../api/fake";
@@ -79,6 +80,58 @@ it("hides the reported-verdict picker for pen-and-paper practice", async () => {
   expect(screen.queryByText("Array")).toBeNull();
 });
 
+it("completes Java in the workbench and displays a predicted counterexample", async () => {
+  const load = vi.spyOn(dsaApi, "getDsaCodeReview").mockResolvedValue(null);
+  const submit = vi.spyOn(dsaApi, "startDsaCodeReview").mockResolvedValue({
+    id: "review-1", code: "Arrays.sort(", state: "succeeded", message: null,
+    report: {
+      verdict: "issues_found", summary: "The sort call is incomplete.", time: "Unknown", space: "Unknown",
+      issues: [{ line: 1, kind: "syntax", detail: "The call is missing its argument." }],
+      cases: [{ example: 0, input: "[1]", expected: "1", predicted: "Incomplete expression", outcome: "mismatch", why: "The call is incomplete." }],
+    },
+  });
+  try {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Open code editor" }));
+    const editor = screen.getByRole("textbox", { name: "Solution code" }) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toContain("findMaxConsecutiveOnes"));
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "Arrays.so{Enter}");
+    expect(editor.value).toBe("Arrays.sort(");
+    await userEvent.click(screen.getByRole("button", { name: "Submit code" }));
+    await screen.findByText("Potential issues found");
+    expect(submit).toHaveBeenCalledWith("session-one", "Arrays.sort(", expect.any(String), expect.any(AbortSignal));
+    expect(screen.getByText(/Predicted mismatch/)).toBeTruthy();
+    await userEvent.type(editor, "nums)");
+    expect(screen.getByText(/report is for an earlier version/)).toBeTruthy();
+  } finally { load.mockRestore(); submit.mockRestore(); }
+});
+
+it("keeps the review beside chat and reveals the clue separately from the input", async () => {
+  const initial: dsaApi.DsaCodeReview = {
+    id: "review-one", state: "succeeded", code: "return 1;", report: null, message: null,
+    guided: { verdict: "issues_found", has_case: true, level: 0, clue: null, input: null,
+      trace: null, earlier_help: false, guesses: [] },
+  };
+  const load = vi.spyOn(dsaApi, "getDsaCodeReview").mockResolvedValue(initial);
+  const reveal = vi.spyOn(dsaApi, "revealDsaCodeReview").mockResolvedValue({ ...initial,
+    guided: { ...initial.guided!, level: 1, clue: "Check the boundary." },
+  });
+  try {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Open code editor" }));
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Reveal a clue" }));
+    await screen.findByText(/Check the boundary/);
+    expect(reveal).toHaveBeenCalledWith("session-one", "review-one", 1, expect.any(String), expect.any(AbortSignal));
+    expect(screen.getByRole("button", { name: "Reveal failing input" })).toBeTruthy();
+    expect(screen.queryByText("Predicted failing input")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Close editor" }));
+    expect(screen.queryByRole("textbox", { name: "Solution code" })).toBeNull();
+    expect(screen.getByLabelText("Try a case")).toBeTruthy();
+  } finally { load.mockRestore(); reveal.mockRestore(); }
+});
+
 it("finishes an expired interview explicitly without queuing a recap on read", async () => {
   const interview = { id: "interview-one", state: "ended", remaining_seconds: 0, end_reason: "timebox", hint_policy: "on_request", events: [], hints_used: 0 } as unknown as InterviewSession;
   const { fake } = setup({ mode: "interview", style: "real", interview_session_id: interview.id, interview });
@@ -90,6 +143,21 @@ it("finishes an expired interview explicitly without queuing a recap on read", a
   await screen.findByRole("heading", { name: "Practice recap" });
   expect(fake.dsa.sessions[0].state).toBe("ended");
   expect(screen.getAllByText("Not assessed")).toHaveLength(3);
+});
+
+it("shows recorded statement help while the recap is still being prepared", async () => {
+  setup({
+    state: "ended", recap_state: "pending",
+    events: [{
+      id: 1, kind: "hint", step: 2, category: "approach:question",
+      detail: "Consecutive applies to neighboring positions.",
+      data: { statement_action: "clarification" }, after_ordinal: 1, at: "2026-11-22T07:00:00Z",
+    }],
+  });
+  await screen.findByRole("heading", { name: "Practice recap" });
+  expect(screen.getByRole("heading", { name: "Problem statement" })).toBeTruthy();
+  expect(screen.getByText("Clarification")).toBeTruthy();
+  expect(screen.getByText(/Consecutive applies to neighboring positions/)).toBeTruthy();
 });
 
 it("anchors live flags to a stored message ordinal", async () => {

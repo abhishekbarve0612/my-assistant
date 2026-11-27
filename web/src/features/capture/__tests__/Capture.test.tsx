@@ -48,6 +48,29 @@ describe("Capture from the browser", () => {
     expect(saved.credentials).toBe("omit");
   });
 
+  it("can save a preview directly into an encrypted study track", async () => {
+    const user = userEvent.setup();
+    const { fake } = renderApp("/capture", {}, (f) => {
+      f.studyCaptureTracks.push({ id: "track-1", title: "30-day systems prep" });
+      f.captureDevices.push({ id: "cd1", name: "Computer", created_at: "2026-10-23T00:00:00Z", last_used_at: null, token: "tok-1", revoked: false });
+      localStorage.setItem(TOKEN_KEY, "tok-1");
+    });
+    await screen.findByText(/Waiting for the page/);
+    send(PAGE);
+    await screen.findByText("Lesson 3: Leader election");
+    await user.selectOptions(screen.getByLabelText("Save as"), "study");
+    expect(await screen.findByText("30-day systems prep")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save to encrypted study track" }));
+    expect(await screen.findByText(/Saved “Lesson 3: Leader election” to the encrypted study track/)).toBeTruthy();
+    expect(fake.captures[0].body).toMatchObject({
+      track_id: "track-1",
+      url: PAGE.url,
+      text: PAGE.text,
+      request_id: expect.any(String),
+    });
+    expect(fake.captures[0].credentials).toBe("omit");
+  });
+
   it("refuses a page whose claimed address doesn't match where the message came from", async () => {
     renderApp("/capture", {}, (f) => {
       f.captureDevices.push({ id: "cd1", name: "Computer", created_at: "2026-10-23T00:00:00Z", last_used_at: null, token: "tok-1", revoked: false });

@@ -35,6 +35,7 @@ SALVAGE = {
     "question_extract": "questions",
     "note_points": "points",
     "drill_set": "questions",
+    "study_milestone_extract": "items",
 }
 REPAIR = (
     "That JSON was rejected for these reasons:\n{problems}\n"

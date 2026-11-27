@@ -8,6 +8,7 @@ import type { AuditRun } from './audit';
 import type {
   CitedSource,
   CaptureDevice,
+  CaptureStudyTrack,
   ResearchSettings,
   MailItem,
   MailStatus,
@@ -53,6 +54,7 @@ import { FakeLearningMissions } from "./fakeLearningMissions";
 import { FakePersonalCoaching } from "./fakePersonalCoaching";
 import { FakeMaps } from "./fakeMaps";
 import { FakeOwnerControls } from "./fakeOwnerControls";
+import { FakeStudyCoach } from "./fakeStudyCoach";
 import type { DrillState } from "./modes";
 import { FakeMaterialWorkflows } from "./fakeMaterialWorkflows";
 import { TERMINAL_EVENTS } from "./contracts";
@@ -131,6 +133,7 @@ export class FakeServer {
   readonly connections = new FakeConnections();
   readonly jobPreps = new FakeJobPreps();
   readonly ownerControls = new FakeOwnerControls(this);
+  readonly studyCoach = new FakeStudyCoach();
   readonly materialWorkflows = new FakeMaterialWorkflows(this);
   profile: Profile;
   proposals: ProfileProposal[] = [];
@@ -160,6 +163,7 @@ export class FakeServer {
   mailItems: MailItem[] = [];
   mailScans = 0;
   captureDevices: (CaptureDevice & { token: string; revoked: boolean })[] = [];
+  studyCaptureTracks: CaptureStudyTrack[] = [];
   captures: { body: Record<string, unknown>; credentials: RequestCredentials | undefined; cookie: boolean }[] = [];
   pushEndpoints = new Set<string>();
   eveningSummary: EveningSummary = { local_date: "2026-10-22", workspaces: [], dismissed: false };
@@ -261,13 +265,24 @@ export class FakeServer {
     if (method !== "GET" && (init.headers as Record<string, string> | undefined)?.["X-Assistant-Request"] !== "1") {
       return error(403, "forbidden", "This change must come from the assistant app.");
     }
-    if (path === "/capture" || path === "/capture/workspaces") {
+    if (["/capture", "/capture/workspaces", "/capture/study-tracks", "/capture/study"].includes(path)) {
       const auth = (init.headers as Record<string, string> | undefined)?.Authorization ?? "";
       const device = this.captureDevices.find((d) => !d.revoked && `Bearer ${d.token}` === auth);
       if (!device) return error(401, "unauthenticated", "This capture link was revoked. Set up capture again.");
       if (path === "/capture/workspaces") return json(this.workspaces.map((w) => ({ id: w.id, title: w.title })));
+      if (path === "/capture/study-tracks") return json([
+        ...this.studyCaptureTracks,
+        ...this.studyCoach.data.tracks.filter(track => track.status === "active").map(({ id, title }) => ({ id, title })),
+      ]);
       this.captures.push({ body: body ?? {}, credentials: init.credentials, cookie: init.credentials !== "omit" });
       const text = String(body?.text ?? "");
+      if (path === "/capture/study") {
+        const source = this.studyCoach.addCapture(String(body?.track_id), String(body?.title || "page"), String(body?.url), text.length);
+        return json({
+          id: source?.id ?? this.nextId("st"), track_id: String(body?.track_id), title: String(body?.title || "page"),
+          url: String(body?.url), selection: Boolean(body?.selection), characters: text.length,
+        }, 201);
+      }
       return json({ source_id: this.nextId("s"), revision: "r1", changed: true, name: String(body?.title || "page"), url: String(body?.url), characters: text.length }, 201);
     }
     if (!path.startsWith("/auth") && path !== "/health" && !this.authenticated) {
@@ -296,6 +311,8 @@ export class FakeServer {
     const m = (pattern: RegExp) => path.match(pattern);
     let match: RegExpMatchArray | null;
 
+    const studyCoach = this.studyCoach.route(method, path, body);
+    if (studyCoach) return studyCoach;
     if (method === "GET" && path === "/health") return json({ ok: true, provider_mode: "demo" });
     if (method === "GET" && path === "/auth/session") return json({ mode: this.options.mode, authenticated: this.authenticated });
     if (method === "POST" && path === "/auth/login") {

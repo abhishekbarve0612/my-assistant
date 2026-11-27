@@ -2447,6 +2447,9 @@ MIGRATIONS.extend(TIDY_MIGRATIONS)
 from assistant.continuity.recaps import MIGRATIONS as RECAP_MIGRATIONS  # noqa: E402
 
 MIGRATIONS.extend(RECAP_MIGRATIONS)
+from assistant.study_coach.schema import MIGRATIONS as STUDY_COACH_MIGRATIONS  # noqa: E402
+
+MIGRATIONS.extend(STUDY_COACH_MIGRATIONS)
 LATEST_VERSION = max(version for version, _ in MIGRATIONS)
 
 

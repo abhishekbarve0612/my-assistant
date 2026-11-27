@@ -188,6 +188,10 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/calendar/callback"
     # Gmail (V4 task J) signs in with the same client, so register this redirect too.
     google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
+    # Study Coach asks separately for Gmail send permission; it never reuses read consent.
+    google_study_mail_redirect_uri: str = (
+        "http://127.0.0.1:8000/api/v1/study-coach/email/callback"
+    )
 
     @field_validator(
         "primary_model", "conversation_model", "background_model", "light_model", "grading_model",
@@ -296,6 +300,7 @@ class Settings(BaseSettings):
             for name, path in (
                 ("google_redirect_uri", "calendar"),
                 ("google_mail_redirect_uri", "mail"),
+                ("google_study_mail_redirect_uri", "study-coach/email"),
             ):
                 if _is_local_url(getattr(self, name)):
                     setattr(self, name, f"https://{host}/api/v1/{path}/callback")

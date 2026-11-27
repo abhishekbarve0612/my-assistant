@@ -38,7 +38,7 @@ it("shows the five rooms first and keeps every other page under More", async () 
   expect(more.getAttribute("aria-expanded")).toBe("false");
   await user.click(more);
   expect(more.getAttribute("aria-expanded")).toBe("true");
-  for (const [name, path] of [["Talk", "/chat"], ["Inbox", "/inbox"], ["Library", "/library"], ["Interview", "/interview"], ["DSA practice", "/dsa"], ["Project practice", "/projects"], ["Me", "/me"]]) {
+  for (const [name, path] of [["Study Coach", "/study-coach"], ["Talk", "/chat"], ["Inbox", "/inbox"], ["Library", "/library"], ["Interview", "/interview"], ["DSA practice", "/dsa"], ["Project practice", "/projects"], ["Me", "/me"]]) {
     expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(path);
   }
 });

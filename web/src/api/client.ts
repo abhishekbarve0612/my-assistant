@@ -74,6 +74,8 @@ import type {
   MailItem,
   MailStatus,
   CaptureDevice,
+  CaptureStudySaved,
+  CaptureStudyTrack,
   CapturePayload,
   CaptureSaved,
   UsageTraces,
@@ -407,8 +409,11 @@ async function captureRequest<T>(method: Method, path: string, token: string, bo
   return (await response.json()) as T;
 }
 export const captureWorkspaces = (token: string) => captureRequest<{ id: string; title: string }[]>("GET", "/capture/workspaces", token);
+export const captureStudyTracks = (token: string) => captureRequest<CaptureStudyTrack[]>("GET", "/capture/study-tracks", token);
 export const saveCapture = (token: string, workspaceId: string, page: CapturePayload, requestId: string) =>
   captureRequest<CaptureSaved>("POST", "/capture", token, { ...page, workspace_id: workspaceId, request_id: requestId });
+export const saveStudyCapture = (token: string, trackId: string, page: CapturePayload, requestId: string) =>
+  captureRequest<CaptureStudySaved>("POST", "/capture/study", token, { ...page, track_id: trackId, request_id: requestId });
 
 export const getMail = () => request<MailStatus>("GET", "/mail");
 export const connectMail = (label: string) => request<{ auth_url: string }>("POST", "/mail/connect", mutation({ label }));

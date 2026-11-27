@@ -71,6 +71,10 @@ from assistant.retrieval.citations import location_ref_available
 from assistant.sources import folders as _source_folders  # noqa: F401 - scan job and schedule
 from assistant.sources import reextract as _source_reextract  # noqa: F401 - re-read old sources
 from assistant.sources.service import source_ref_available
+from assistant.study_coach import jobs as _study_coach_jobs  # noqa: F401 - course-plan extraction
+from assistant.study_coach.delivery import StudyCoachDeliveries, study_app_url
+from assistant.study_coach.email import build_study_email
+from assistant.study_coach.service import StudyCoachService
 from assistant.telegram import digests as telegram_digests
 from assistant.telegram.digests import TelegramDigests
 from assistant.telegram.service import TelegramChannel, build_bot
@@ -141,6 +145,22 @@ def _sweep_closed_sessions(ctx: WorkerContext) -> None:
 
 
 register_periodic("continuity.sweep_closed_sessions", 60, _sweep_closed_sessions)
+
+
+def _study_coach_delivery(ctx: WorkerContext) -> None:
+    coach = StudyCoachService(ctx.db, ctx.clock)
+    service = StudyCoachDeliveries(
+        ctx.db,
+        ctx.clock,
+        coach,
+        build_study_email(ctx.db, ctx.clock, ctx.settings, coach),
+        build_bot(ctx.settings),
+        study_app_url(ctx.settings),
+    )
+    service.tick_all(ctx.clock.now())
+
+
+register_periodic("study_coach.delivery", 60, _study_coach_delivery)
 
 
 def _memory_week(ctx: WorkerContext) -> None:

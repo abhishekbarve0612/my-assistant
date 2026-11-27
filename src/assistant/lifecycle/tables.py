@@ -50,7 +50,7 @@ OWNER_TABLES = {
     "interview_score_checks", "learning_maps", "map_nodes", "map_links", "learn_sessions",
     "learn_checks", "daily_sessions", "map_breakdowns", "map_node_notes",
     "study_rules", "engine_runs", "engine_steps", "memory_settings", "memory_passes",
-    "message_memories", "follow_ups", "episodes",
+    "message_memories", "follow_ups", "episodes", "study_vaults",
     "correspondents", "letters", "letter_messages", "letter_proposals", "letter_drafts",
     "session_recaps",
 }  # fmt: skip
@@ -76,6 +76,7 @@ EXCLUDED = {
     "calendar_events": "a mirror of events in the owner's Google calendar",
     "capture_tokens": "capture tokens are credentials; make new ones after a restore",
     "mail_links": "mail access (and its sign-in state) is not carried by exports or restores",
+    "study_mail_links": "study mail OAuth state is reconnected after a restore",
     "operation_receipts": "retry bookkeeping",
     "jobs": "queue bookkeeping; results live in their own records",
     "schema_version": "recorded in the manifest",

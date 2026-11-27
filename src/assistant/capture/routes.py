@@ -32,6 +32,15 @@ class Capture(BaseModel):
     request_id: str = RequestId
 
 
+class StudyCapture(BaseModel):
+    track_id: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1, max_length=4000)
+    title: str = Field(default="", max_length=1000)
+    text: str = Field(min_length=1, max_length=2_100_000)
+    selection: bool = False
+    request_id: str = RequestId
+
+
 def capture(request: Request) -> CaptureService:
     return request.app.state.services.capture
 
@@ -66,6 +75,11 @@ def workspaces(ctx: CaptureOwner, request: Request) -> list[dict]:
     return capture(request).workspaces(ctx)
 
 
+@router.get("/capture/study-tracks")
+def study_tracks(ctx: CaptureOwner, request: Request) -> list[dict]:
+    return request.app.state.services.study_coach.capture_tracks(ctx)
+
+
 @router.post("/capture", status_code=201)
 def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
     saved = capture(request).save(
@@ -88,3 +102,16 @@ def save(body: Capture, ctx: CaptureOwner, request: Request) -> dict:
     if dsa is not None:
         saved["dsa_problem_id"] = dsa.problems.captured(ctx, body.url, body.title, body.text)
     return saved
+
+
+@router.post("/capture/study", status_code=201)
+def save_study(body: StudyCapture, ctx: CaptureOwner, request: Request) -> dict:
+    return request.app.state.services.study_coach.capture_source(
+        ctx,
+        body.track_id,
+        url=body.url,
+        title=body.title,
+        text=body.text,
+        selection=body.selection,
+        request_id=body.request_id,
+    )

@@ -208,6 +208,159 @@ export interface CaptureSaved {
   characters: number;
 }
 
+export interface CaptureStudyTrack {
+  id: string;
+  title: string;
+}
+
+export interface CaptureStudySaved {
+  id: string;
+  track_id: string;
+  title: string;
+  url: string;
+  selection: boolean;
+  characters: number;
+}
+
+export interface StudyVaultStatus {
+  initialized: boolean;
+  unlocked: boolean;
+  recovery_confirmed: boolean;
+  created_at?: string;
+}
+
+export interface StudySubscription {
+  id: string;
+  name: string;
+  provider: string;
+  subject: string;
+  expires_on: string | null;
+  url: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface StudyTrack {
+  id: string;
+  title: string;
+  goal: string;
+  target_date: string;
+  weekly_minutes: number | null;
+  subscription_ids: string[];
+  status: "active" | "paused" | "completed";
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudySource {
+  id: string;
+  track_id: string;
+  title: string;
+  url: string;
+  selection: boolean;
+  characters: number;
+  captured_at: string;
+  state: "captured";
+}
+
+export interface StudyMilestone {
+  id: string;
+  track_id: string;
+  title: string;
+  finish_condition: string;
+  smaller_version: string | null;
+  minutes: number;
+  target_date: string | null;
+  source_id: string | null;
+  quote: string | null;
+  state: "proposed" | "accepted" | "reported_complete" | "dismissed" | "stale" | "needs_review";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyCheckin {
+  id: string;
+  local_date: string;
+  track_id: string;
+  milestone_id: string | null;
+  state: "completed" | "partial" | "too_much" | "blocked" | "not_today";
+  note: string | null;
+  adjustment: "shrink" | "defer" | "replace" | "pause" | "drop" | null;
+  created_at: string;
+}
+
+export interface StudyRecoveryPreferences {
+  enabled: boolean;
+  allowed: string[];
+  excluded: string[];
+}
+
+export interface StudySettings {
+  enabled: boolean;
+  morning_time: string;
+  evening_time: string;
+  channels: { telegram: boolean; email: boolean };
+  availability: Record<Weekday, number>;
+  recovery: StudyRecoveryPreferences;
+  email_address: string | null;
+}
+
+export interface StudyDiscussionMessage {
+  role: "user" | "assistant";
+  text: string;
+  wording?: "model" | "template";
+  created_at: string;
+}
+
+export interface StudyDelivery {
+  id: string;
+  local_date: string;
+  channel: "telegram" | "email";
+  kind: "morning" | "evening";
+  track_id: string | null;
+  state: "dispatching" | "sent" | "failed" | "unknown";
+  attempt: number;
+  subject: string;
+  body: string;
+  recipient: string | null;
+  provider_ref: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyCoachData {
+  version: number;
+  subscriptions: StudySubscription[];
+  tracks: StudyTrack[];
+  sources: StudySource[];
+  milestones: StudyMilestone[];
+  checkins: StudyCheckin[];
+  discussion: StudyDiscussionMessage[];
+  deliveries: StudyDelivery[];
+  settings: StudySettings;
+}
+
+export interface StudyToday {
+  local_date: string;
+  track: Pick<StudyTrack, "id" | "title" | "goal" | "target_date"> | null;
+  milestone: (Pick<
+    StudyMilestone,
+    "id" | "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date" | "source_id" | "state"
+  > & { suggested_minutes: number; suggested_smaller_version: string | null }) | null;
+  available_minutes: number;
+  reason?: string;
+  checkin: StudyCheckin | null;
+}
+
+export interface StudyEmailStatus {
+  configured: boolean;
+  state: "disconnected" | "pending" | "connected" | "needs_reconnect";
+  address: string | null;
+}
+
 export interface UsageTraces {
   days: number;
   models: Record<string, string>;

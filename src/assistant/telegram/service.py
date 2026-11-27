@@ -44,7 +44,8 @@ PRIVATE = "This is a private assistant. It only talks to its owner."
 LINKED = "Linked. Messages here go to your Me conversation, and reminders will arrive here."
 HELP = (
     "Write to me as you would in the app's Me conversation: ask for a reminder, what's on "
-    "today, or just talk. /unlink stops this chat."
+    "today, or just talk. Study check-ins: /study completed, /study partial, "
+    "/study too_much, /study blocked, or /study not_today. /unlink stops this chat."
 )
 UNLINKED = "Unlinked. This chat no longer reaches the assistant."
 BUSY = "One moment, I'm still answering your last message."
@@ -191,11 +192,14 @@ def linked_chat(conn: sqlite3.Connection, owner_id: str) -> int | None:
 class TelegramBridge:
     """Turns chat messages into Me turns and sends the replies back."""
 
-    def __init__(self, bot: TelegramBot, links: TelegramLinks, conversations, workspaces) -> None:
+    def __init__(
+        self, bot: TelegramBot, links: TelegramLinks, conversations, workspaces, study_coach=None
+    ) -> None:
         self.bot = bot
         self.links = links
         self.conversations = conversations
         self.workspaces = workspaces
+        self.study_coach = study_coach
         self._busy: set[int] = set()
 
     async def handle(self, update: dict) -> None:
@@ -222,6 +226,11 @@ class TelegramBridge:
         if text == "/unlink":
             self.links.unlink(owner)
             await self._send(chat_id, UNLINKED)
+            return
+        command = text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+        if command == "/study":
+            answer = await asyncio.to_thread(self._study_checkin, owner, text, update["update_id"])
+            await self._send(chat_id, answer)
             return
         if chat_id in self._busy:
             await self._send(chat_id, BUSY)
@@ -258,6 +267,43 @@ class TelegramBridge:
 
     async def _send(self, chat_id: int, text: str) -> None:
         await asyncio.to_thread(self.bot.send, chat_id, text)
+
+    def _study_checkin(self, owner_id: str, text: str, update_id: int) -> str:
+        if self.study_coach is None:
+            return "Study Coach is not available in this app."
+        command = text.split(maxsplit=1)
+        if len(command) != 2:
+            return "Reply with /study completed, partial, too_much, blocked, or not_today."
+        state = command[1].strip().lower().replace(" ", "_")
+        if state not in {"completed", "partial", "too_much", "blocked", "not_today"}:
+            return "Choose completed, partial, too_much, blocked, or not_today."
+        ctx = OwnerContext(owner_id=owner_id, auth_session_id="telegram")
+        try:
+            plan = self.study_coach.today(ctx)
+            track = plan["track"]
+            if track is None:
+                return (
+                    "There is no active study track to check in against. "
+                    "Open Study Coach to set one up."
+                )
+            self.study_coach.checkin(
+                ctx,
+                {
+                    "local_date": plan["local_date"],
+                    "track_id": track["id"],
+                    "milestone_id": plan["milestone"]["id"] if plan["milestone"] else None,
+                    "state": state,
+                },
+                f"telegram-study:{update_id}",
+            )
+        except DomainError as exc:
+            return exc.message
+        follow_up = (
+            " That step is waiting for your review; no missed work was carried forward."
+            if state in {"too_much", "blocked", "not_today"}
+            else ""
+        )
+        return f"Recorded your study check-in: {state.replace('_', ' ')}.{follow_up}"
 
 
 async def poll(bridge: TelegramBridge, stop: asyncio.Event) -> None:

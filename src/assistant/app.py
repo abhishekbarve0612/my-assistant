@@ -154,6 +154,11 @@ from assistant.retrieval.citations import Citations
 from assistant.retrieval.service import RetrievalService
 from assistant.sources import routes as source_routes
 from assistant.sources.service import SourceService
+from assistant.study_coach import routes as study_coach_routes
+from assistant.study_coach.chat import StudyCoachChat
+from assistant.study_coach.delivery import StudyCoachDeliveries, study_app_url
+from assistant.study_coach.email import build_study_email
+from assistant.study_coach.service import StudyCoachService
 from assistant.telegram import routes as telegram_routes
 from assistant.telegram.service import TelegramBridge, TelegramLinks, build_bot
 from assistant.telegram.service import poll as telegram_poll
@@ -407,6 +412,15 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     # Gmail, one label, read-only (V4 task J): its own sign-in, separate from the calendar's.
     services.mail = build_mail(db, clock, settings, services.jobs)
     mail_jobs.configure(services.mail.port_factory)
+    services.study_coach = StudyCoachService(db, clock, jobs=services.jobs)
+    services.study_coach_chat = StudyCoachChat(
+        services.study_coach, services.conversations.models, services.budgets
+    )
+    services.study_email = build_study_email(db, clock, settings, services.study_coach)
+    services.study_deliveries = StudyCoachDeliveries(
+        db, clock, services.study_coach, services.study_email, build_bot(settings),
+        study_app_url(settings),
+    )
     # The bookmarklet's capture page saves pages as sources with a revocable token (V4 K).
     services.capture = CaptureService(db, clock, services.sources)
     services.exports = ExportService(db, clock, services.jobs)
@@ -516,6 +530,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     api.include_router(note_learning_routes.router)
     api.include_router(mail_routes.router)
     api.include_router(capture_routes.router)
+    api.include_router(study_coach_routes.router)
     api.include_router(ide_routes.router)
     api.include_router(companion_routes.router)
     api.include_router(interview_routes.router)
@@ -547,7 +562,8 @@ def _start_telegram(app: FastAPI) -> None:
     if services.telegram_bot is None:
         return
     bridge = TelegramBridge(
-        services.telegram_bot, services.telegram_links, services.conversations, services.workspaces
+        services.telegram_bot, services.telegram_links, services.conversations,
+        services.workspaces, services.study_coach,
     )
 
     @contextlib.asynccontextmanager

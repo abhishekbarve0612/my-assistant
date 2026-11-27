@@ -88,6 +88,23 @@ def test_speech_and_telegram_tests_use_their_ports(db, clock, owner, tmp_path):
     assert asyncio.run(connections.test(owner, "telegram"))["tested"]["ok"]
 
 
+def test_gmail_test_calls_the_zero_argument_port_factory(db, clock, owner, tmp_path):
+    calls = []
+    port = SimpleNamespace(labels=lambda: ["Assistant"])
+
+    def factory():
+        calls.append("called")
+        return port
+
+    mail = SimpleNamespace(port_factory=factory)
+    connections = Connections(db, clock, Ports(settings(tmp_path), mail=mail))
+
+    result = asyncio.run(connections.test(owner, "gmail"))
+
+    assert result["tested"]["ok"]
+    assert calls == ["called"]
+
+
 def test_a_connection_that_is_not_set_up_has_nothing_to_test(db, clock, owner, tmp_path):
     connections = Connections(db, clock, Ports(settings(tmp_path)))
     try:

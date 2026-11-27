@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.identity.routes import SESSION_COOKIE
+from assistant.study_coach.service import StudyCoachService
+from assistant.study_coach.vault import EncryptedStudyVault
 
 HEADERS = {"X-Assistant-Request": "1"}
 TEXT = "Raft elects a leader with randomised timeouts.\n\nA leader needs a majority of votes."
@@ -30,6 +32,20 @@ def device(client) -> dict:
 
 def bearer(token: str) -> dict:
     return {**HEADERS, "Authorization": f"Bearer {token}"}
+
+
+class MemoryKeys:
+    def __init__(self):
+        self.values = {}
+
+    def get(self, owner_id):
+        return self.values.get(owner_id)
+
+    def set(self, owner_id, key):
+        self.values[owner_id] = key
+
+    def delete(self, owner_id):
+        self.values.pop(owner_id, None)
 
 
 def capture(client, token: str, workspace: str, **extra):
@@ -146,3 +162,56 @@ def test_save_and_make_notes_queues_a_note_from_the_capture(setup):
     job = app.state.services.jobs.get(ctx, saved["notes_job_id"])
     assert job.kind == "make_notes" and job.payload["source_ids"] == [saved["source_id"]]
     assert "notes_job_id" not in capture(client, token, workspace, request_id="cap-2").json()
+
+
+def test_study_capture_is_private_and_never_ingested_as_a_library_source(setup, clock):
+    app, client, _ = setup
+    services = app.state.services
+    ctx = services.identity.local_context()
+    keys = MemoryKeys()
+    services.study_coach = StudyCoachService(
+        app.state.db,
+        clock,
+        EncryptedStudyVault(app.state.db, keys, clock.now),
+    )
+    setup_result = services.study_coach.setup(ctx)
+    services.study_coach.confirm_recovery(ctx, setup_result["recovery_key"])
+    track = services.study_coach.create_track(
+        ctx,
+        {
+            "title": "30-day systems prep",
+            "goal": "Prepare for a systems design interview",
+            "target_date": "2026-11-21",
+            "weekly_minutes": 300,
+            "subscription_ids": [],
+        },
+        "track-1",
+    )
+    token = device(client)["token"]
+    assert client.get("/api/v1/capture/study-tracks", headers=bearer(token)).json() == [
+        {"id": track["id"], "title": track["title"]}
+    ]
+    private_text = "A confidential paid-course outline"
+    saved = client.post(
+        "/api/v1/capture/study",
+        headers=bearer(token),
+        json={
+            "track_id": track["id"],
+            "url": "https://course.example/plan?token=private#module",
+            "title": "Course plan",
+            "text": private_text,
+            "selection": True,
+            "request_id": "study-capture-1",
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["url"] == "https://course.example/plan"
+    assert services.study_coach.source(ctx, track["id"], saved.json()["id"])["text"] == private_text
+    assert "text" not in services.study_coach.data(ctx)["sources"][0]
+    with app.state.db.read() as conn:
+        ciphertext = conn.execute(
+            "SELECT ciphertext FROM study_vaults WHERE owner_id = ?", (ctx.owner_id,)
+        ).fetchone()["ciphertext"]
+        assert conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM source_chunks").fetchone()[0] == 0
+    assert private_text not in ciphertext

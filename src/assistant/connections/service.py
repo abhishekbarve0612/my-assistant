@@ -446,7 +446,7 @@ class Connections:
             await asyncio.to_thread(port.ensure_calendar)
         elif key == "gmail":
             factory = ports.mail.port_factory if ports.mail else None
-            port = factory(ctx) if factory else None
+            port = factory() if factory else None
             if port is None:
                 raise DomainError("not_set_up", "Gmail isn't connected.")
             await asyncio.to_thread(port.labels)

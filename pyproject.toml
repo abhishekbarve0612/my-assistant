@@ -8,10 +8,12 @@ dependencies = [
     "anthropic>=1.0",
     "argon2-cffi>=25.1.0",
     "beautifulsoup4>=4.15.0",
+    "cryptography>=44",
     "fastapi>=0.115",
     # Google Calendar delivery for reminders (only the app's own "Assistant" calendar).
     "google-api-python-client>=2.150",
     "google-auth-oauthlib>=1.2",
+    "keyring>=25",
     # HTTP for OpenAI-compatible providers (the Anthropic SDK uses it too).
     "html5lib>=1.1",
     "httpx2>=2.13",

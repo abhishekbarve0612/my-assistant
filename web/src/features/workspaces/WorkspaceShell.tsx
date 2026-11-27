@@ -159,12 +159,14 @@ const loadMe = () => import("../me/MeView");
 const loadChat = () => import("../me/ChatView");
 const loadDsa = () => import("../dsa/DsaView");
 const loadProjects = () => import("../projects/ProjectsView");
+const loadStudyCoach = () => import("../study-coach/StudyCoachView");
 
 function View({ route, data, onInboxChange }: { route: Route; data: ShellData; onInboxChange: () => void }) {
   switch (route.area) {
     case "notebooks": return <DeferredPanel name="notebook" load={loadNotebooks}>{module => <module.NotebookView data={data} pageId={route.pageId}/>}</DeferredPanel>;
     case "projects": return <DeferredPanel name="project practice" load={loadProjects}>{(module) => <module.ProjectsView data={data} sessionId={route.sessionId} />}</DeferredPanel>;
     case "today": return <TodayView data={data} />;
+    case "study_coach": return <DeferredPanel name="Study Coach" load={loadStudyCoach}>{module => <module.StudyCoachView />}</DeferredPanel>;
     case "chat": return <DeferredPanel name="Talk" load={loadChat}>{(module) => <module.ChatView data={data} />}</DeferredPanel>;
     case "learn": return <DeferredPanel name="learning activities" load={loadLearn}>{(module) => <module.LearnView data={data} />}</DeferredPanel>;
     case "workspaces": return <WorkspacesIndex data={data} />;
@@ -194,6 +196,7 @@ const ROOMS: { to: string; label: string; icon: IconName; room: Room; area: Rout
   { to: "/learn", label: "Practice", icon: "target", room: "practice", area: ["learn"] },
 ];
 const MORE: { to: string; label: string; icon: IconName; area: Route["area"][] }[] = [
+  { to: "/study-coach", label: "Study Coach", icon: "target", area: ["study_coach"] },
   { to: "/chat", label: "Talk", icon: "thread", area: ["chat"] },
   { to: "/inbox", label: "Inbox", icon: "inbox", area: ["inbox"] },
   { to: "/notes", label: "Notes", icon: "pen", area: ["notes"] },
@@ -208,6 +211,7 @@ const MORE: { to: string; label: string; icon: IconName; area: Route["area"][] }
 export function roomOf(area: Route["area"]): Room | null {
   const room = ROOMS.find(item => item.area.includes(area))?.room;
   if (room) return room;
+  if (area === "study_coach") return "study";
   if (area === "notes" || area === "library") return "notes";
   if (area === "interview" || area === "dsa" || area === "projects") return "practice";
   if (area === "chat") return "today";
@@ -276,5 +280,5 @@ function PrimaryNav({ route, inboxCount, letterCount, onNavigate }: { route: Rou
 
 function areaTitle(route: Route, workspaces: Workspace[] | null): string {
   if (route.area === "workspace") return workspaces?.find((w) => w.id === route.workspaceId)?.title ?? "Subject";
-  return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Practice", projects: "Project practice", today: "Today", workspaces: "Study", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
+  return { write: "Write", notebooks: "Notebook", letter: "Letter", correspondents: "Who writes to you", chat: "Talk", notes: "Notes", learn: "Practice", projects: "Project practice", today: "Today", study_coach: "Study Coach", workspaces: "Study", library: "Library", me: "Me", onboarding: "About me", inbox: "Inbox", interview: "Interview", dsa: "DSA practice", settings: "Settings", missing: "Assistant" }[route.area];
 }

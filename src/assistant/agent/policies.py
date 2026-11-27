@@ -844,6 +844,26 @@ SCHEMAS: dict[str, dict] = {
             },
         }
     ),
+    "study_milestone_extract": _object(
+        {
+            "items": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": _object(
+                    {
+                        "title": _text(200),
+                        "finish_condition": _text(500),
+                        "smaller_version": _text(300, 0),
+                        "minutes": {"type": "integer", "minimum": 1, "maximum": 4200},
+                        "target_date": _DATE,
+                        "quote": _text(500),
+                    }
+                ),
+            }
+        }
+    ),
+    "study_coach_chat": _object({"reply": _text(4000)}),
 }
 for _schema in SCHEMAS.values():
     check_schema(_schema)
@@ -912,6 +932,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "debrief": ("debrief", "light", 1_200, "coach", False),
     # Reads one pasted job posting; sees no records (jobprep/jobs.py).
     "job_skills": ("job_skills", "light", 1_500, "coach", False),
+    # Study-source curation and the encrypted study-only conversation.
+    "study_milestone_extract": ("study_milestone_extract", "light", 2_500, "tutor", False),
+    "study_coach_chat": ("study_coach_chat", "conversation", 1_500, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
     # the writing calls are the conversation tier's.
     "note_points": ("note_points", "light", 3_000, "tutor", False),
@@ -946,6 +969,7 @@ SCHEMAS["activity_grade"] = SCHEMAS["exercise_grade"]
 SCHEMAS["letter"] = LETTER_SCHEMA
 CONVERSATION_POLICIES = {
     "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor",
+    "study_coach_chat",
 }  # fmt: skip
 # The interviewer keeps a neutral tone, like a real interview.
 VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
@@ -1047,7 +1071,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     daily_proposal {available_minutes, goal_ids}; suggestion {minutes?, signal?};
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
-    job_skills {posting} (squashed); map_outline {locations: [(source_id, location_id)]};
+    job_skills {posting} (squashed); study_milestone_extract {source_text};
+    map_outline {locations: [(source_id, location_id)]};
     map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py);
     memory_pass {targets: memory ids, follow_ups: follow-up ids} (continuity/consolidation.py).
     """
@@ -1082,6 +1107,17 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
         for i, skill in enumerate(data["skills"]):
             if squash(skill["quote"]) not in posting:
                 problems.append(f"skills[{i}] quotes words that are not in the posting")
+    elif name == "study_milestone_extract":
+        source_text = squash(inputs["source_text"])
+        for i, item in enumerate(data["items"]):
+            if squash(item["quote"]) not in source_text:
+                problems.append(f"items[{i}] quotes words that are not in the captured page")
+            if item["target_date"]:
+                try:
+                    if date.fromisoformat(item["target_date"]).isoformat() != item["target_date"]:
+                        raise ValueError
+                except ValueError:
+                    problems.append(f"items[{i}] target_date is not a YYYY-MM-DD date")
     elif name == "map_outline":
         from assistant.maps.seeds import check_graph
 

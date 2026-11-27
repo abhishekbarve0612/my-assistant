@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ApiError, captureWorkspaces, newRequestId, saveCapture } from "../../api/client";
-import type { CapturePayload, CaptureSaved } from "../../api/contracts";
+import {
+  ApiError, captureStudyTracks, captureWorkspaces, newRequestId, saveCapture, saveStudyCapture,
+} from "../../api/client";
+import type {
+  CapturePayload, CaptureSaved, CaptureStudySaved, CaptureStudyTrack,
+} from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Loading } from "../../ui/Notice";
@@ -11,7 +15,8 @@ type Stage =
   | { kind: "no-token" }
   | { kind: "refused"; message: string }
   | { kind: "preview"; page: CapturePayload }
-  | { kind: "saved"; saved: CaptureSaved; workspace: string };
+  | { kind: "saved"; mode: "library"; saved: CaptureSaved; target: string }
+  | { kind: "saved"; mode: "study"; saved: CaptureStudySaved; target: string };
 
 /** Reads what the bookmarklet sent, if it came from the page it describes. */
 function payloadFrom(event: MessageEvent): CapturePayload | string | null {
@@ -33,6 +38,10 @@ export function CapturePage() {
   const [stage, setStage] = useState<Stage>(token ? { kind: "waiting" } : { kind: "no-token" });
   const [workspaces, setWorkspaces] = useState<{ id: string; title: string }[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
+  const [studyTracks, setStudyTracks] = useState<CaptureStudyTrack[]>([]);
+  const [studyTracksLoaded, setStudyTracksLoaded] = useState(false);
+  const [destination, setDestination] = useState<"library" | "study">("library");
+  const [studyTrackId, setStudyTrackId] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const requestId = useMemo(newRequestId, []);
@@ -57,12 +66,38 @@ export function CapturePage() {
     return () => window.removeEventListener("message", receive);
   }, [token]);
 
+  const loadStudyTracks = async () => {
+    if (!token || studyTracksLoaded) return;
+    setError(undefined);
+    try {
+      const tracks = await captureStudyTracks(token);
+      setStudyTracks(tracks);
+      setStudyTrackId(tracks[0]?.id ?? "");
+      setStudyTracksLoaded(true);
+    } catch (failure) { refuse(failure); }
+  };
+
   const save = async (page: CapturePayload) => {
     if (!token) return;
     setBusy(true); setError(undefined);
     try {
-      const saved = await saveCapture(token, workspaceId, page, requestId);
-      setStage({ kind: "saved", saved, workspace: workspaces.find((w) => w.id === workspaceId)?.title ?? "" });
+      if (destination === "study") {
+        const saved = await saveStudyCapture(token, studyTrackId, page, requestId);
+        setStage({
+          kind: "saved",
+          mode: "study",
+          saved,
+          target: studyTracks.find((track) => track.id === studyTrackId)?.title ?? "",
+        });
+      } else {
+        const saved = await saveCapture(token, workspaceId, page, requestId);
+        setStage({
+          kind: "saved",
+          mode: "library",
+          saved,
+          target: workspaces.find((workspace) => workspace.id === workspaceId)?.title ?? "",
+        });
+      }
     } catch (failure) { refuse(failure); } finally { setBusy(false); }
   };
 
@@ -78,21 +113,54 @@ export function CapturePage() {
         <div><dt>What is saved</dt><dd>{stage.page.selection ? "The text you selected" : "The page's text"}, {stage.page.text.length.toLocaleString()} characters</dd></div>
       </dl>
       <pre className="capture-text" aria-label="Text to save">{stage.page.text}</pre>
-      {workspaces.length === 0
+      <Field label="Save as">
+        <select
+          value={destination}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next !== "library" && next !== "study") return;
+            setDestination(next);
+            if (next === "study") void loadStudyTracks();
+          }}
+        >
+          <option value="library">Library source</option>
+          <option value="study">Private study-plan material</option>
+        </select>
+      </Field>
+      {destination === "library" && (workspaces.length === 0
         ? <p className="callout">Make a workspace in the assistant first.</p>
-        : <Field label="Save to">
+        : <Field label="Workspace">
           <select value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
             {workspaces.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}
           </select>
-        </Field>}
+        </Field>)}
+      {destination === "study" && (studyTracks.length === 0
+        ? <p className="callout">Set up the encrypted Study Coach vault and create an active track first.</p>
+        : <Field label="Study track">
+          <select value={studyTrackId} onChange={(e) => setStudyTrackId(e.target.value)}>
+            {studyTracks.map((track) => <option key={track.id} value={track.id}>{track.title}</option>)}
+          </select>
+        </Field>)}
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="form-actions">
-        <Button type="button" variant="primary" busy={busy} disabled={!workspaceId} onClick={() => void save(stage.page)}>Save as a source</Button>
+        <Button
+          type="button"
+          variant="primary"
+          busy={busy}
+          disabled={destination === "library" ? !workspaceId : !studyTrackId}
+          onClick={() => void save(stage.page)}
+        >
+          {destination === "study" ? "Save to encrypted study track" : "Save as a source"}
+        </Button>
         <Button type="button" variant="ghost" onClick={() => window.close()}>Cancel</Button>
       </div>
     </>}
-    {stage.kind === "saved" && <>
-      <p role="status">Saved “{stage.saved.name}” to {stage.workspace}{stage.saved.changed ? "" : " (it was already there, unchanged)"}.</p>
+    {stage.kind === "saved" && stage.mode === "study" && <>
+      <p role="status">Saved “{stage.saved.title}” to the encrypted study track “{stage.target}”.</p>
+      <Button type="button" variant="primary" onClick={() => window.close()}>Close</Button>
+    </>}
+    {stage.kind === "saved" && stage.mode === "library" && <>
+      <p role="status">Saved “{stage.saved.name}” to {stage.target}{stage.saved.changed ? "" : " (it was already there, unchanged)"}.</p>
       <Button type="button" variant="primary" onClick={() => window.close()}>Close</Button>
     </>}
   </main>;

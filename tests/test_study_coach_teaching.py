@@ -55,7 +55,7 @@ def test_carry_over_reissues_the_same_assignment_without_stacking(document):
     first = open_assignment(document, "t")
     record_report(
         document, document["tracks"][0], outcome="not_done", reason="time", reason_text="",
-        source="email", local_date="2026-10-22", now=NOW,
+        source="email", local_date="2026-10-22", now=NOW, assignment_id=first["id"],
     )
 
     assert save(document, lesson("carry_over", "", carry_over_id=first["id"]), day="2026-10-23")
@@ -159,3 +159,27 @@ def test_an_evening_note_issues_no_assignment():
     assert teacher_problems(lesson("continue"), inputs) == [
         "This note issues no new assignment; leave its fields empty."
     ]
+    inputs["problem_ids"] = ["two-sum"]
+    assert teacher_problems(lesson("continue", "", problem_ids=["two-sum"]), inputs)
+
+
+def test_carry_over_must_fit_the_current_session(document):
+    save(document, lesson(minutes=30))
+    track = document["tracks"][0]
+    current = open_assignment(document, track["id"])
+    decision = lesson("carry_over", "", carry_over_id=current["id"])
+
+    for limit in (10, 30):
+        _, inputs = teacher_context(
+            document, track, occasion="morning", local_date="2026-10-23",
+            session_minutes=limit, resources={}, practice={},
+        )
+        assert bool(teacher_problems(decision, inputs)) == (limit == 10)
+
+    _, inputs = teacher_context(
+        document, track, occasion="morning", local_date="2026-10-23",
+        session_minutes=10, resources={}, practice={},
+    )
+    assert teacher_problems(lesson("continue", ""), inputs) == []
+    assert save(document, lesson("continue", ""), day="2026-10-23")
+    assert track["status"] == "active" and current["issued"] == ["2026-10-22"]

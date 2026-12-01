@@ -2,10 +2,17 @@
 fallback's content; the teacher call decides the real assignment."""
 
 import re
-from datetime import date
+from datetime import date, time
 
 from assistant.study_coach.dsa import is_dsa_direction, is_legacy_auto_proposal
 from assistant.study_coach.practice_lists import ordered_problems, practice_lists_for
+
+
+def schedule_kind(local_time: time, morning: str, evening: str) -> str | None:
+    time_value = local_time.strftime("%H:%M")
+    if time_value < morning:
+        return None
+    return "morning" if time_value < evening else "evening"
 
 
 def select_today(document: dict, day: date, contexts: dict | None = None) -> dict:
@@ -41,7 +48,7 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
         for track in active
         if (request := track.get("next_session"))
         and request["local_date"] == local_date
-        and request["revision"] == track["revision"]
+        and (request.get("max_minutes") is not None or request["revision"] == track["revision"])
         and (contexts or {}).get(track["id"], {}).get("remaining_minutes", minutes) > 0
     }
     track = min(

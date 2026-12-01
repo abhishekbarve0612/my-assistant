@@ -106,9 +106,7 @@ def catalog_details(slug: str) -> tuple[str, str, str] | None:
 def practice_candidates(
     db: Database, ctx: OwnerContext, track: dict, curated: list[dict] | None = None,
 ) -> dict[str, dict]:
-    if curated:
-        return {problem["id"]: problem for problem in curated[:60]}
-    candidates = {
+    candidates = {item["id"]: dict(item) for item in curated[:60]} if curated else {
         slug: {"id": slug, "title": title, "difficulty": difficulty, "topics": topics}
         for slug, title, difficulty, topics in _CATALOG
     }
@@ -134,6 +132,8 @@ def practice_candidates(
         if not _SLUG.fullmatch(slug) or row["difficulty"] not in {"Easy", "Medium", "Hard"}:
             continue
         if slug not in candidates:
+            if curated:
+                continue
             candidates[slug] = {
                 "id": slug,
                 "title": row["title"],

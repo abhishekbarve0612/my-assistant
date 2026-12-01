@@ -16,7 +16,7 @@ from assistant.dsa.leetcode import HOST
 from assistant.study_coach.dsa import is_dsa_direction, practice_candidates
 from assistant.study_coach.practice_lists import ordered_problems, practice_lists_for
 from assistant.study_coach.service import StudyCoachService
-from assistant.study_coach.teaching import letter_text, teacher_context
+from assistant.study_coach.teaching import letter_text, open_assignment, teacher_context
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces.service import SettingsService
 
@@ -41,7 +41,7 @@ async def teach(
         zone = coach._timezone(ctx.owner_id)
         plan = coach.today(
             ctx, datetime.fromisoformat(local_date).replace(hour=12, tzinfo=zone),
-            track_id=track_id,
+            track_id=track_id, allow_replan=occasion == "morning",
         )
         session_minutes = plan.get("session_minutes", 0) if plan["track"] else 0
     resources = _resources(document, track)
@@ -54,6 +54,7 @@ async def teach(
         document, track, occasion=occasion, local_date=local_date,
         session_minutes=session_minutes, resources=resources, practice=practice,
     )
+    context["practice_pool"] = "owner practice lists" if curated else "catalog" if practice else ""
     result = await call(
         POLICY,
         f"Prepare the {occasion} note.",
@@ -63,15 +64,29 @@ async def teach(
     if result is None:
         return None
     chosen = result.data["assignment"]
-    problems = [
-        {
-            "title": practice[key]["title"],
-            "difficulty": practice[key].get("difficulty"),
-            "url": practice[key].get("url") or f"https://{HOST}/problems/{key}/",
+    if result.data["move"] == "carry_over":
+        previous = open_assignment(document, track_id)
+        # Older letters gave linkless entries a LeetCode URL based on their hashed ID.
+        invented_links = {
+            f"https://{HOST}/problems/{item['id']}/" for item in curated if not item.get("url")
         }
-        for key in chosen["problem_ids"]
-    ]
-    links = [resources[key] for key in chosen["resource_ids"]] + [
+        problems = [
+            {**problem, "url": None} if problem.get("url") in invented_links else problem
+            for problem in previous.get("problems", [])
+        ]
+        resource_ids = previous.get("resource_ids", [])
+    else:
+        problems = [
+            {
+                "id": key,
+                "title": practice[key]["title"],
+                "difficulty": practice[key].get("difficulty"),
+                "url": practice[key].get("url", f"https://{HOST}/problems/{key}/"),
+            }
+            for key in chosen["problem_ids"]
+        ]
+        resource_ids = chosen["resource_ids"]
+    links = [resources[key] for key in resource_ids if key in resources] + [
         {"title": item["title"], "url": item["url"]} for item in problems
     ]
     return {"data": result.data, "links": links, "problems": problems}

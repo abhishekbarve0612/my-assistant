@@ -22,7 +22,8 @@ requests lists anything the owner asks to change. kind:
 explicit is true only for a clear instruction ("move my deadline to 15 January"), false for
 musing, wishes, questions or anything you are unsure about. "I want to study a bit less
 this week" is workload, not goal. Leave unused typed fields as "" or 0. Resolve relative
-dates against today's date in the data.
+dates such as "today" and "tomorrow" against reply_sent_date, the owner's local date
+when they sent the reply.
 
 wants_conversation is true when they want to talk something through rather than just report.
 summary is one neutral line about what they said, for the coach's notebook, or "".

@@ -60,6 +60,7 @@ REQUIRED = {
     "dsa_starter",
     "study_coach_chat",
     "study_reply_read",
+    "study_evening_grounding",
     "study_teacher",
     "study_milestone_extract",
     "debrief",
@@ -120,6 +121,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "section_summaries",
         "study_milestone_extract",
         "study_reply_read",
+        "study_evening_grounding",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {

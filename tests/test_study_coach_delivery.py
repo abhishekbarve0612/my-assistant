@@ -19,12 +19,13 @@ from assistant.jobs.worker import run_once
 from assistant.study_coach import email as email_module
 from assistant.study_coach import jobs
 from assistant.study_coach import service as service_module
-from assistant.study_coach.delivery import StudyCoachDeliveries, _current_kind
+from assistant.study_coach.delivery import StudyCoachDeliveries
 from assistant.study_coach.email import StudyEmailService, study_mail_oauth
+from assistant.study_coach.selection import schedule_kind
 from assistant.study_coach.service import StudyCoachService
 from assistant.study_coach.vault import EncryptedStudyVault
 from model_fakes import DONE, GatedModel, text
-from test_study_coach_teaching import lesson
+from test_study_coach_teaching import lesson, teacher_problems
 
 
 class MemoryKeys:
@@ -97,6 +98,33 @@ def initialized_coach(db, clock, owner):
 def deliveries_for(db, clock, coach, telegram):
     email = StudyEmailService(db, clock, coach)
     return StudyCoachDeliveries(db, clock, coach, email, telegram, "http://127.0.0.1:8000")
+
+
+def prepare_teacher_letter(coach, owner, data, *, occasion="morning"):
+    today = coach.today(owner)["local_date"]
+    track = coach.data(owner)["tracks"][0]
+    slot = f"{today}:{occasion}"
+    assert coach.save_teacher_letter(
+        owner, track["id"], data, revision=track["revision"], slot=slot, occasion=occasion,
+        local_date=today, links=[], problems=[], request_id=slot,
+    )
+    return coach.data(owner)["prepared"][slot]["assignment_id"]
+
+
+class StudyMailRecorder:
+    def __init__(self):
+        self.messages = []
+
+    def send(self, ctx, recipient, subject, body, *, delivery_id):
+        self.messages.append(body)
+        return delivery_id
+
+
+def email_deliveries(db, clock, coach, owner):
+    coach.settings(owner, {"channels": {"email": True, "telegram": False}})
+    coach.set_verified_email(owner, "self@example.com")
+    mail = StudyMailRecorder()
+    return StudyCoachDeliveries(db, clock, coach, mail, None, "http://localhost"), mail
 
 
 def test_study_gmail_requests_the_email_scope_google_returns(tmp_path):
@@ -354,10 +382,372 @@ async def test_teacher_letter_is_sent_once_and_a_check_in_becomes_the_reset_lett
     assert coach.data(owner)["tracks"][0]["status"] == "replan_needed"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsupported", [False, True])
+async def test_evening_without_a_report_preserves_the_teachers_grounded_wording(
+    db, clock, owner, monkeypatch, unsupported
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.jobs = JobService(db, clock)
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    assignment = prepare_teacher_letter(coach, owner, lesson())
+    deliveries.tick_owner(owner, clock.now())
+
+    draft = (
+        "Nice work today. You finished your exercises." if unsupported
+        else "The write path is a useful place to start when you pick this up."
+    )
+
+    async def respond(job, runtime, name, message, *, inputs=None, volatile=""):
+        if name == "study_evening_grounding":
+            assert draft in volatile
+            return SimpleNamespace(data={"unsupported_progress": unsupported})
+        assert json.loads(volatile.split("\n", 1)[1])["evening_check_in"]["report"] is None
+        data = lesson("continue", "")
+        data["letter"]["body"] = draft
+        return SimpleNamespace(data=data)
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", respond)
+    clock.advance(hours=10, minutes=30)
+    deliveries.tick_owner(owner, clock.now())
+    await run_once(coach.jobs, HANDLERS, "test-worker")
+    deliveries.tick_owner(owner, clock.now())
+
+    _, body = mail.messages
+    if unsupported:
+        assert "Did you get a chance to try" in body
+        assert "Nice work" not in body
+    else:
+        assert body.startswith(draft)
+    assert coach.deliveries(owner)[-1]["assignment_id"] == assignment
+    if not unsupported:
+        def failed(document):
+            document["deliveries"][-1]["state"] = "failed"
+            return document
+
+        evening = coach.deliveries(owner)[-1]
+        coach.vault.update(owner.owner_id, failed)
+        deliveries.retry(owner, evening["id"], "retry-grounded-letter")
+        assert mail.messages[-1] == body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("send_morning", "optional_extra"), [
+    (False, False), (True, False), (True, True),
+])
+async def test_evening_teacher_gets_the_actual_report_for_the_delivered_assignment(
+    db, clock, owner, monkeypatch, send_morning, optional_extra,
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.jobs = JobService(db, clock)
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    assignment = prepare_teacher_letter(coach, owner, lesson())
+    if send_morning:
+        deliveries.tick_owner(owner, clock.now())
+    track = coach.data(owner)["tracks"][0]
+    coach.record_report(
+        owner, track_id=track["id"], outcome="partial", reason="difficulty",
+        reason_text="I drew the write path and got stuck on replication.",
+        source="app", local_date=coach.today(owner)["local_date"], request_id="partial",
+    )
+    body = "Where did the replication question come up in your write path?"
+
+    async def discuss_report(job, runtime, name, message, *, inputs=None, volatile=""):
+        context = json.loads(volatile.split("\n", 1)[1])
+        assert context["evening_check_in"] == {
+            "assignment_id": assignment,
+            "report": {
+                "outcome": "partial", "state": "partial", "reason": "difficulty",
+                "note": "I drew the write path and got stuck on replication.",
+            },
+        }
+        if optional_extra:
+            assert inputs["session_minutes"] == 10
+            data = lesson("new", "Trace a failed replica write", minutes=8)
+            data["letter"]["body"] = "If you have eight minutes, trace one failed write."
+            assert teacher_problems(data, inputs) == []
+            assert teacher_problems(lesson(minutes=11), inputs)
+            assert teacher_problems(lesson(minutes=8, set_aside_ids=[assignment]), inputs)
+            return SimpleNamespace(data=data)
+        data = lesson("continue", "")
+        data["letter"]["body"] = body
+        return SimpleNamespace(data=data)
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", discuss_report)
+    clock.advance(hours=10, minutes=30)
+    deliveries.tick_owner(owner, clock.now())
+    assert await run_once(coach.jobs, HANDLERS, "test-worker")
+    deliveries.tick_owner(owner, clock.now())
+
+    if optional_extra:
+        assert mail.messages[-1].startswith("If you have eight minutes")
+        first, extra = coach.data(owner)["assignments"]
+        assert first["id"] == assignment and first["state"] == "partial"
+        assert extra["kind"] == "extra"
+        assert coach.deliveries(owner)[-1]["assignment_id"] == extra["id"]
+        assert coach.today(owner)["assignment"]["id"] == assignment
+    else:
+        assert mail.messages[-1].startswith(body)
+        assert coach.deliveries(owner)[-1]["assignment_id"] == assignment
+
+
+@pytest.mark.parametrize("older_delivery", [False, True])
+def test_late_reply_to_evening_applies_to_the_exercise_in_that_letter(
+    db, clock, owner, older_delivery
+):
+    coach = initialized_coach(db, clock, owner)
+    deliveries, _ = email_deliveries(db, clock, coach, owner)
+    first = prepare_teacher_letter(coach, owner, lesson(title="Assignment A"))
+    deliveries.tick_owner(owner, clock.now())
+    clock.advance(hours=10, minutes=30)
+    prepare_teacher_letter(coach, owner, lesson("continue", ""), occasion="evening")
+    deliveries.tick_owner(owner, clock.now())
+    evening = coach.deliveries(owner)[-1]
+    if older_delivery:
+        def clear_link(document):
+            document["deliveries"][-1]["assignment_id"] = None
+            return document
+
+        coach.vault.update(owner.owner_id, clear_link)
+
+    clock.advance(hours=13, minutes=30)
+    second = prepare_teacher_letter(coach, owner, lesson(title="Assignment B"))
+    assert coach.add_pending_reply(
+        owner, delivery_id=evening["id"], message_id="late-reply",
+        text="I finished yesterday's work.",
+    )
+    coach.apply_reply_reading(owner, "late-reply", {
+        "outcome": "done", "reason": "none", "reason_text": "", "requests": [],
+    })
+
+    first_assignment, second_assignment = coach.data(owner)["assignments"]
+    assert first_assignment["id"] == first
+    assert first_assignment["reports"][-1]["outcome"] == "done"
+    assert first_assignment["state"] == "done"
+    assert second_assignment["id"] == second
+    assert second_assignment["state"] == "assigned"
+    assert coach.data(owner)["settings"]["last_reply_date"] == coach.today(owner)["local_date"]
+
+
+def test_reply_to_a_template_evening_preserves_the_morning_milestone(db, clock, owner):
+    coach = initialized_coach(db, clock, owner)
+    deliveries, _ = email_deliveries(db, clock, coach, owner)
+    deliveries.tick_owner(owner, clock.now())
+    milestone = coach.deliveries(owner)[-1]["milestone"]["id"]
+    clock.advance(hours=10, minutes=30)
+    deliveries.tick_owner(owner, clock.now())
+    evening = coach.deliveries(owner)[-1]
+    assert coach.add_pending_reply(
+        owner, delivery_id=evening["id"], message_id="template-reply", text="I reviewed caching."
+    )
+    result = coach.apply_reply_reading(owner, "template-reply", {
+        "outcome": "done", "reason": "none", "reason_text": "", "requests": [],
+    })
+    assert result["report"]["milestone_id"] == milestone
+
+
+@pytest.mark.asyncio
+async def test_delayed_reply_interprets_tomorrow_from_when_the_owner_wrote_it(
+    db, clock, owner, monkeypatch,
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    deliveries, _ = email_deliveries(db, clock, coach, owner)
+    deliveries.tick_owner(owner, clock.now())
+    morning = coach.deliveries(owner)[-1]
+    sent_at = clock.now() + timedelta(hours=12)
+    clock.advance(days=1)
+    coach.jobs = JobService(db, clock)
+    assert coach.add_pending_reply(
+        owner, delivery_id=morning["id"], message_id="delayed-cap",
+        text="I only have ten minutes tomorrow.", sent_at=sent_at,
+    )
+
+    async def interpret(job, runtime, name, message, *, inputs=None, volatile=""):
+        metadata = volatile.split("\n", 1)[1].split("\n<owner_reply>", 1)[0]
+        assert json.loads(metadata)["reply_sent_date"] == "2026-10-22"
+        return SimpleNamespace(data={
+            "outcome": "none", "reason": "none", "reason_text": "",
+            "requests": [{
+                "kind": "time_cap", "date": "2026-10-23", "minutes": 10, "explicit": True,
+            }],
+        })
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", interpret)
+    assert await run_once(coach.jobs, HANDLERS, "test-worker")
+    assert coach.today(owner)["session_minutes"] == 10
+
+
+def test_retry_of_an_unsent_evening_note_also_requires_a_report_to_claim_progress(
+    db, clock, owner,
+):
+    coach = initialized_coach(db, clock, owner)
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    assignment = prepare_teacher_letter(coach, owner, lesson())
+    deliveries.tick_owner(owner, clock.now())
+    clock.advance(hours=10, minutes=30)
+    deliveries.tick_owner(owner, clock.now())
+    evening = coach.deliveries(owner)[-1]
+
+    def unsent_old_wording(document):
+        document["deliveries"][-1].update(
+            state="failed", body="Nice work today. You finished.", subject="You finished today",
+        )
+        document["deliveries"][-1].pop("grounded_evening", None)
+        return document
+
+    coach.vault.update(owner.owner_id, unsent_old_wording)
+    result = deliveries.retry(owner, evening["id"], "retry-old-evening")
+
+    assert result["state"] == "sent"
+    assert result["assignment_id"] == assignment
+    assert "finished" not in result["subject"].lower()
+    assert "Nice work" not in mail.messages[-1]
+    assert "Did you get a chance to try" in mail.messages[-1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("keep_waiting", [False, True])
+async def test_reply_to_a_teacher_check_in_gets_a_follow_up_and_can_restart_assignments(
+    db, clock, owner, monkeypatch, keep_waiting
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.jobs = JobService(db, clock)
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    prepare_teacher_letter(coach, owner, lesson("check_in", ""))
+    deliveries.tick_owner(owner, clock.now())
+    reset = coach.deliveries(owner)[-1]
+    coach.add_pending_reply(
+        owner, delivery_id=reset["id"], message_id="reset-reply", text="An example would help."
+    )
+    coach.apply_reply_reading(owner, "reset-reply", {
+        "outcome": "none", "reason": "none", "reason_text": "", "requests": [],
+        "summary": "An example would help.", "wants_conversation": True,
+    })
+
+    async def respond(job, runtime, name, message, *, inputs=None, volatile=""):
+        if name == "study_reply_read":
+            return None  # This reply has already been read.
+        assert "An example would help." in volatile
+        if keep_waiting:
+            data = lesson("check_in", "")
+            data["letter"]["body"] = "Which step would you like to see in a worked example?"
+        else:
+            data = lesson("step_back", "Trace one worked example", minutes=15)
+            data["letter"]["body"] = "Let's trace one worked example together."
+        return SimpleNamespace(data=data)
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", respond)
+    clock.advance(days=1)
+    deliveries.tick_owner(owner, clock.now())
+    while await run_once(coach.jobs, HANDLERS, "test-worker"):
+        pass
+    deliveries.tick_owner(owner, clock.now())
+    deliveries.tick_owner(owner, clock.now())
+
+    assert len(mail.messages) == 2
+    assert "worked example" in mail.messages[-1]
+    if keep_waiting:
+        assert coach.data(owner)["tracks"][0]["status"] == "replan_needed"
+        assert not coach.data(owner)["assignments"]
+        return
+    assert coach.data(owner)["tracks"][0]["status"] == "active"
+    assert coach.today(owner)["assignment"]["title"] == "Trace one worked example"
+
+
+@pytest.mark.asyncio
+async def test_late_follow_up_cannot_restart_assignments_after_its_window(
+    db, clock, owner, monkeypatch
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.jobs = JobService(db, clock)
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    prepare_teacher_letter(coach, owner, lesson("check_in", ""))
+    deliveries.tick_owner(owner, clock.now())
+    track = coach.data(owner)["tracks"][0]
+    coach.save_discussion(
+        owner, user_text="An example would help.", assistant_text="I'll keep that in mind.",
+        wording="model", request_id="check-in-response", track_id=track["id"],
+    )
+
+    async def respond(job, runtime, name, message, *, inputs=None, volatile=""):
+        clock.advance(hours=10, minutes=30)
+        return SimpleNamespace(data=lesson("step_back", "Trace one worked example"))
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", respond)
+    clock.advance(days=1)
+    deliveries.tick_owner(owner, clock.now())
+    assert await run_once(coach.jobs, HANDLERS, "test-worker")
+    deliveries.tick_owner(owner, clock.now())
+
+    assert len(mail.messages) == 1
+    assert coach.data(owner)["tracks"][0]["status"] == "replan_needed"
+    assert coach.data(owner)["assignments"] == []
+
+
+def test_fallback_does_not_reissue_an_assignment_over_the_time_cap(db, clock, owner):
+    coach = initialized_coach(db, clock, owner)
+    prepare_teacher_letter(coach, owner, lesson(minutes=30))
+    track = coach.data(owner)["tracks"][0]
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    clock.advance(days=1)
+    coach.apply_changes(owner, track["id"], [{
+        "kind": "time_cap", "date": coach.today(owner)["local_date"], "minutes": 10,
+        "explicit": True,
+    }], "ten-minute-cap")
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    deliveries.tick_owner(owner, clock.now())
+
+    assert len(mail.messages) == 1
+    assert "30 minutes" not in mail.messages[0]
+    assert coach.deliveries(owner)[-1]["assignment_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_time_cap_regenerates_a_prepared_letter_before_it_is_sent(
+    db, clock, owner, monkeypatch
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.jobs = JobService(db, clock)
+    deliveries, mail = email_deliveries(db, clock, coach, owner)
+    first = lesson(minutes=30)
+    first["letter"]["body"] = "Give the diagram half an hour."
+    prepare_teacher_letter(coach, owner, first)
+    track = coach.data(owner)["tracks"][0]
+    coach.apply_changes(owner, track["id"], [{
+        "kind": "time_cap", "date": coach.today(owner)["local_date"], "minutes": 10,
+        "explicit": True,
+    }], "ten-minute-cap")
+
+    async def reframe(job, runtime, name, message, *, inputs=None, volatile=""):
+        assert inputs["session_minutes"] == 10
+        data = lesson("reframe", "Draw one part of the write path", minutes=10)
+        data["letter"]["body"] = "Give the first part of the write path ten minutes."
+        return SimpleNamespace(data=data)
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", reframe)
+    deliveries.tick_owner(owner, clock.now())
+    assert mail.messages == []
+    assert await run_once(coach.jobs, HANDLERS, "test-worker")
+    deliveries.tick_owner(owner, clock.now())
+
+    assert len(mail.messages) == 1
+    assert mail.messages[0].startswith("Give the first part")
+    assert coach.today(owner)["assignment"]["minutes"] == 10
+
+
 def test_schedule_selects_only_the_current_message_after_sleep():
-    assert _current_kind(datetime.strptime("07:59", "%H:%M").time(), "08:00", "20:00") is None
-    assert _current_kind(datetime.strptime("08:00", "%H:%M").time(), "08:00", "20:00") == "morning"
-    assert _current_kind(datetime.strptime("20:00", "%H:%M").time(), "08:00", "20:00") == "evening"
+    assert schedule_kind(datetime.strptime("07:59", "%H:%M").time(), "08:00", "20:00") is None
+    assert schedule_kind(datetime.strptime("08:00", "%H:%M").time(), "08:00", "20:00") == "morning"
+    assert schedule_kind(datetime.strptime("20:00", "%H:%M").time(), "08:00", "20:00") == "evening"
 
 
 def test_repeated_worker_ticks_send_once_and_telegram_has_checkin_commands(db, clock, owner):

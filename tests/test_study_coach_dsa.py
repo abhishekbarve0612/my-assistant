@@ -19,7 +19,7 @@ from assistant.study_coach.dsa import practice_candidates
 from assistant.study_coach.email import StudyEmailService
 from assistant.study_coach.practice_lists import parse_practice_list, practices_from_link
 from test_study_coach_delivery import MemoryKeys
-from test_study_coach_teaching import lesson
+from test_study_coach_teaching import lesson, teacher_problems
 
 
 @pytest.fixture
@@ -179,6 +179,58 @@ class RecordingSender:
     def send(self, recipient, subject, body):
         self.notes.append(body)
         return "provider-note-1"
+
+
+async def test_teacher_selects_named_list_problems_and_can_carry_the_exact_set_forward(
+    owner, clock, dsa_track, monkeypatch,
+):
+    coach, track, queue = dsa_track
+    practice = parse_practice_list("text", b"Two Sum\nMy handwritten queue exercise")
+    coach.add_practice_list(
+        owner, track_id=track["id"], discussion_id=None, title="My list", url=None,
+        problems=practice, request_id="practice-list",
+    )
+
+    async def choose(job, runtime, name, message, *, inputs=None, volatile=""):
+        context = state_of(volatile)
+        assert teacher_problems(lesson(minutes=20), inputs) == []
+        if not context["assignments"]:
+            return teacher(problem_ids=[item["id"] for item in practice])
+        (prior,) = context["assignments"]
+        assert [problem["title"] for problem in prior["problems"]] == [
+            "Two Sum", "My handwritten queue exercise",
+        ]
+        assert prior["reports"][0]["reason"] == "time"
+        return teacher(
+            move="carry_over", title="", carry_over_id=prior["id"],
+        )
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", choose)
+    for _ in range(2):
+        day = coach.today(owner)["local_date"]
+        coach.queue_teacher(owner, track, day, "morning", f"{day}:morning")
+        assert await run_once(queue, HANDLERS, "test-worker")
+        current = coach.today(owner)["assignment"]
+        assert [item["url"] for item in current["problems"]] == [
+            "https://leetcode.com/problems/two-sum/", None,
+        ]
+        assert coach.data(owner)["prepared"][f"{day}:morning"]["links"] == [
+            {"title": "Two Sum", "url": "https://leetcode.com/problems/two-sum/"},
+            {"title": "My handwritten queue exercise", "url": None},
+        ]
+        if day == "2026-10-22":
+            def old_problem_link(document):
+                old_problem = document["assignments"][0]["problems"][1]
+                old_problem.pop("id", None)
+                old_problem["url"] = f"https://leetcode.com/problems/{practice[1]['id']}/"
+                return document
+
+            coach.vault.update(owner.owner_id, old_problem_link)
+            coach.record_report(
+                owner, track_id=track["id"], outcome="not_done", reason="time", reason_text="",
+                source="app", local_date=day, request_id="short-day",
+            )
+            clock.advance(days=1)
 
 
 @pytest.mark.asyncio

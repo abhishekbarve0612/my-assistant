@@ -16,7 +16,7 @@ from assistant.jobs.service import Job, JobService
 from assistant.study_coach.context import workspace_context
 from assistant.study_coach.engagement import next_contact, should_replan
 from assistant.study_coach.practice_lists import MAX_LISTS, practice_lists_for
-from assistant.study_coach.selection import select_today
+from assistant.study_coach.selection import schedule_kind, select_today
 from assistant.study_coach.subscriptions import (
     latest_subscription,
     prefill_subscription_name,
@@ -25,6 +25,8 @@ from assistant.study_coach.subscriptions import (
 from assistant.study_coach.teaching import (
     apply_reading,
     apply_requests,
+    delivery_work,
+    morning_delivery,
     open_assignment,
     outline_from_topics,
     record_report,
@@ -365,7 +367,10 @@ class StudyCoachService:
         self._vault_call(lambda: self.vault.update(ctx.owner_id, finish))
         return result["delivery"]
 
-    def retry_delivery(self, ctx: OwnerContext, delivery_id: str) -> dict:
+    def retry_delivery(
+        self, ctx: OwnerContext, delivery_id: str, *,
+        revised_evening: tuple[str, str, str | None, dict | None] | None = None,
+    ) -> dict:
         result: dict = {}
 
         def retry(document: dict) -> dict:
@@ -379,6 +384,12 @@ class StudyCoachService:
                 raise DomainError(
                     "conflict",
                     "Only a confirmed failure can be retried; an unknown send is never retried.",
+                )
+            if revised_evening:
+                body, subject, assignment_id, milestone = revised_evening
+                delivery.update(
+                    body=body, subject=subject, assignment_id=assignment_id, milestone=milestone,
+                    grounded_evening=True,
                 )
             delivery.update(
                 state="dispatching",
@@ -1089,10 +1100,14 @@ class StudyCoachService:
         at: datetime | None = None,
         *,
         track_id: str | None = None,
+        allow_replan: bool = False,
     ) -> dict:
         document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
         if track_id:
-            document["tracks"] = [_track(document, track_id)]
+            track = _track(document, track_id)
+            if allow_replan and track["status"] == "replan_needed":
+                track = {**track, "status": "active"}
+            document["tracks"] = [track]
         now = at or self.clock.now()
         day = now.astimezone(self._timezone(ctx.owner_id)).date()
         plan = self._select_day(ctx, document, day)
@@ -1181,6 +1196,8 @@ class StudyCoachService:
                 track.update(status="replan_needed", updated_at=now, revision=track["revision"] + 1)
                 track["replan_key"] = uuid.uuid4().hex
                 track["replan_discussion_started"] = False
+            if any(item["track_id"] == track["id"] for item in document["pending_replies"]):
+                return document
             kind, finished = next_contact(document, track, today)
             if finished:
                 track.update(status="paused", updated_at=now)
@@ -1208,9 +1225,14 @@ class StudyCoachService:
 
         def record(document: dict) -> dict:
             track = _track(document, track_id)
+            assignment = open_assignment(document, track_id)
+            morning = morning_delivery(document, track_id, local_date) if not assignment else None
+            milestone = (morning or {}).get("milestone") or {}
             entry = record_report(
                 document, track, outcome=outcome, reason=reason, reason_text=reason_text,
                 source=source, local_date=local_date, now=now,
+                assignment_id=assignment["id"] if assignment else None,
+                milestone_id=milestone.get("id"),
             )
             if entry is not None:
                 document["settings"]["last_reply_date"] = local_date
@@ -1325,9 +1347,11 @@ class StudyCoachService:
                 if delivery["kind"] in {"morning", "evening"}
                 else sent_day.isoformat()
             )
+            assignment_id, milestone = delivery_work(document, delivery)
             result = apply_reading(
                 document, track, reading, source="email", local_date=local_date,
-                now=now.isoformat(), assignment_id=delivery.get("assignment_id"),
+                now=now.isoformat(), assignment_id=assignment_id,
+                milestone_id=(milestone or {}).get("id"),
             )
             return {"applied": True, **result}
 
@@ -1384,17 +1408,27 @@ class StudyCoachService:
         links: list[dict],
         problems: list[dict],
         request_id: str,
+        scheduled: bool = False,
     ) -> bool:
-        now = self.clock.now().isoformat()
+        now = self.clock.now()
+        local_now = now.astimezone(self._timezone(ctx.owner_id)) if scheduled else None
 
         def save(document: dict) -> dict:
+            settings = document["settings"]
+            if local_now is not None and (
+                local_date != local_now.date().isoformat()
+                or occasion != schedule_kind(
+                    local_now.time(), settings["morning_time"], settings["evening_time"],
+                )
+            ):
+                return {"saved": False}
             track = next((t for t in document["tracks"] if t["id"] == track_id), None)
             if track is None:
                 return {"saved": False}
             return {
                 "saved": save_teacher_result(
                     document, track, data, revision=revision, slot=slot, occasion=occasion,
-                    local_date=local_date, links=links, problems=problems, now=now,
+                    local_date=local_date, links=links, problems=problems, now=now.isoformat(),
                 )
             }
 

@@ -276,6 +276,8 @@ def test_only_explicit_typed_changes_apply_and_goal_keeps_subscriptions(
     assert (updated["title"], updated["goal"]) == ("LLD systems", "Design parking-lot systems")
     assert updated["subscription_ids"] == track["subscription_ids"]
     assert coach.today(owner, clock.now() + timedelta(days=7))["session_minutes"] == 15
+    coach.apply_changes(owner, track["id"], [request("tone", tone="direct")], "different-tone")
+    assert coach.today(owner, clock.now() + timedelta(days=7))["session_minutes"] == 15
     assert coach.today(owner, clock.now() + timedelta(days=14))["session_minutes"] == 40
 
 

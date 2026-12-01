@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Mapping
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
@@ -24,8 +24,14 @@ from assistant.study_coach.email import (
     StudyMailUnknown,
 )
 from assistant.study_coach.letters import write_requested_note
+from assistant.study_coach.selection import schedule_kind
 from assistant.study_coach.service import StudyCoachService
-from assistant.study_coach.teaching import letter_text, open_assignment
+from assistant.study_coach.teaching import (
+    evening_checkin,
+    evening_work,
+    letter_text,
+    open_assignment,
+)
 from assistant.telegram.service import TelegramBot, TelegramLinks
 
 log = logging.getLogger(__name__)
@@ -98,7 +104,7 @@ class StudyCoachDeliveries:
         local_now = now.astimezone(zone)
         if not any(settings["channels"].values()):
             return
-        kind = _current_kind(local_now.time(), settings["morning_time"], settings["evening_time"])
+        kind = schedule_kind(local_now.time(), settings["morning_time"], settings["evening_time"])
         if kind is None:
             return
         plan = self.coach.today(ctx, now)
@@ -147,10 +153,19 @@ class StudyCoachDeliveries:
             )
             return
         document = self.coach.data(ctx)
-        if document["settings"].get("engagement_paused") or any(
-            track["status"] == "replan_needed" for track in document["tracks"]
-        ):
+        if document["settings"].get("engagement_paused"):
             return
+        waiting = [t for t in document["tracks"] if t["status"] == "replan_needed"]
+        replanning = bool(waiting)
+        if replanning:
+            track = waiting[0]
+            if kind != "morning" or not track.get("replan_discussion_started") or any(
+                item["track_id"] == track["id"] and item["local_date"] == local_date
+                and item["kind"] in {"morning", "reset", "weekly"}
+                for item in document["deliveries"]
+            ):
+                return
+            plan = self.coach.today(ctx, now, track_id=track["id"], allow_replan=True)
         if not plan["track"] or not plan["available_minutes"]:
             return
         track = next(t for t in document["tracks"] if t["id"] == plan["track"]["id"])
@@ -171,53 +186,59 @@ class StudyCoachDeliveries:
                 return
             document = self.coach.data(ctx)
             prepared = document["prepared"].get(slot)
-            if prepared and prepared["move"] == "check_in":
+            if kind == "morning" and prepared and prepared["move"] == "check_in":
                 return  # The track now waits for a conversation; the contact path sends it.
             prepared = _prepared(document, slot, track)
+        if kind == "evening" and prepared and not prepared.get("grounded_evening"):
+            prepared = None
+        if replanning and not prepared:
+            return  # Only the teacher can decide whether daily assignments should restart.
         for channel in channels:
             if prepared:
                 self._deliver(
-                    ctx, channel, kind, local_date, {"track": plan["track"], "milestone": None},
+                    ctx, channel, kind, local_date,
+                    {"track": plan["track"], "milestone": prepared.get("milestone")},
                     letter_text(prepared, self.app_url), prepared["subject"], settings,
                     assignment_id=prepared["assignment_id"],
                 )
                 continue
-            message_plan, assignment_id = self._fallback_plan(kind, plan, document, channel)
+            message_plan, assignment_id = self._fallback_plan(kind, plan, document)
             if channel == "email":
                 body = self._email_body(kind, message_plan, document, local_date)
                 subject = f"Your study note · {local_date}"
             else:
                 body, subject = self._message(kind, message_plan, document, local_date)
+            if kind == "evening" and assignment_id:
+                message_plan["milestone"] = None
             self._deliver(
                 ctx, channel, kind, local_date, message_plan, body, subject, settings,
                 assignment_id=assignment_id,
             )
 
     def _fallback_plan(
-        self, kind: str, plan: dict, document: dict, channel: str
+        self, kind: str, plan: dict, document: dict
     ) -> tuple[dict, str | None]:
         """Template content when the teacher can't write: re-issue the open assignment."""
         if kind == "evening":
-            morning = next(
+            track_id, local_date = plan["track"]["id"], plan["local_date"]
+            assignment_id, milestone = evening_work(document, track_id, local_date)
+            assigned = next(
                 (
-                    item
-                    for item in document["deliveries"]
-                    if item["channel"] == channel
-                    and item["kind"] == "morning"
-                    and item["state"] == "sent"
-                    and item["local_date"] == plan["local_date"]
-                    and item.get("track_revision") == plan["track"]["revision"]
-                    and item["track_id"] == plan["track"]["id"]
+                    item for item in document["assignments"]
+                    if item["id"] == assignment_id and item["track_id"] == track_id
                 ),
                 None,
             )
-            return (
-                {**plan, "milestone": morning.get("milestone") if morning else None},
-                morning.get("assignment_id") if morning else None,
-            )
+            return {
+                **plan,
+                "milestone": {"title": assigned["title"]} if assigned else milestone,
+                "checkin": evening_checkin(document, track_id, local_date),
+            }, assignment_id
         current = open_assignment(document, plan["track"]["id"])
         if current is None:
             return plan, None
+        if current["minutes"] > plan.get("session_minutes", 0):
+            return {**plan, "milestone": None}, None
         step = {
             "id": current["id"],
             "title": current["title"],
@@ -310,6 +331,7 @@ class StudyCoachDeliveries:
         )
         if previous is None:
             raise DomainError("not_found", "That study delivery is no longer in recent history.")
+        revised_evening = None
         if previous["state"] == "failed" and previous["kind"] != "on_demand":
             now = self.clock.now()
             zone = self.coach._timezone(ctx.owner_id)
@@ -317,7 +339,7 @@ class StudyCoachDeliveries:
                 reminder_settings = owner_settings(conn, ctx)
             local = now.astimezone(zone)
             settings = self.coach.settings(ctx)
-            current = _current_kind(
+            current = schedule_kind(
                 local.time(),
                 settings["morning_time"],
                 settings["evening_time"],
@@ -328,7 +350,26 @@ class StudyCoachDeliveries:
                 or (previous["kind"] in {"morning", "evening"} and previous["kind"] != current)
             ):
                 raise DomainError("conflict", "This study note's delivery window has ended.")
-        record = self.coach.retry_delivery(ctx, delivery_id)
+            if previous["kind"] == "evening" and not previous.get("grounded_evening"):
+                document = self.coach.data(ctx)
+                local_date = previous["local_date"]
+                track = next(
+                    (item for item in document["tracks"] if item["id"] == previous["track_id"]),
+                    None,
+                )
+                if track:
+                    plan, assignment_id = self._fallback_plan(
+                        "evening", {"track": track, "local_date": local_date}, document,
+                    )
+                    if previous["channel"] == "email":
+                        body = self._email_body("evening", plan, document, local_date)
+                        subject = f"Your study note · {local_date}"
+                    else:
+                        body, _ = self._message("evening", plan, document, local_date)
+                        subject = ""
+                    milestone = None if assignment_id else plan["milestone"]
+                    revised_evening = body, subject, assignment_id, milestone
+        record = self.coach.retry_delivery(ctx, delivery_id, revised_evening=revised_evening)
         self._dispatch(ctx, record)
         return next(item for item in self.coach.deliveries(ctx) if item["id"] == delivery_id)
 
@@ -360,6 +401,7 @@ class StudyCoachDeliveries:
             "track_revision": plan["track"].get("revision") if plan["track"] else None,
             "milestone": plan["milestone"],
             "assignment_id": assignment_id,
+            "grounded_evening": kind == "evening",
             "accept_reply": channel == "email",
             **({"fresh_note": True, "discussion_id": discussion_id} if fresh_note else {}),
             "state": "dispatching",
@@ -558,26 +600,7 @@ class StudyCoachDeliveries:
             if recovery:
                 lines.append(f"If a reset would help: {recovery}. Rest does not need to be earned.")
         else:
-            if milestone:
-                lines.extend(
-                    [
-                        f"You planned {milestone['title']} "
-                        f"(about {milestone['suggested_minutes']} minutes) for {title}.",
-                        "How did it go: completed, partly done, too much, blocked, or not today?",
-                    ]
-                )
-            else:
-                lines.extend(
-                    [
-                        f"How did it go with {title} today? Did you get a chance to study?",
-                    ]
-                )
-            checkin = plan["checkin"]
-            if checkin:
-                lines.append(
-                    f"You already recorded: {checkin['state'].replace('_', ' ')}. "
-                    "You can still adjust or pause the next step."
-                )
+            lines.extend(_evening_letter(plan))
             recovery = settings_recovery(document)
             if recovery:
                 lines.append(f"If a reset would help: {recovery}. Rest does not need to be earned.")
@@ -681,7 +704,7 @@ def _evening_letter(plan: dict) -> list[str]:
     opening = (
         f"Did you get a chance to try “{step['title']}” today?"
         if step
-        else f"Did you get any time for {plan['track']['title']} today?"
+        else f"How did it go with {plan['track']['title']} today? Did you get a chance to study?"
     )
     return [
         opening,
@@ -727,13 +750,6 @@ def settings_recovery(document: dict) -> str | None:
         (item for item in preferences["allowed"] if item.casefold() not in excluded),
         None,
     )
-
-
-def _current_kind(local_time: time, morning: str, evening: str) -> str | None:
-    time_value = local_time.strftime("%H:%M")
-    if time_value < morning:
-        return None
-    return "morning" if time_value < evening else "evening"
 
 
 def study_app_url(settings) -> str:

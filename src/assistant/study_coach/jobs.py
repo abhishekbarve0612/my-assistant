@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 from assistant.agent import jobs as agent_jobs
 from assistant.core.contracts import DomainError
@@ -10,6 +11,7 @@ from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job
 from assistant.study_coach.letters import teach
 from assistant.study_coach.service import StudyCoachService
+from assistant.study_coach.teaching import delivery_work, evening_checkin
 
 SOURCE_CHARS = 24_000
 SKIPPED = {"skipped": "no_live_model"}
@@ -67,13 +69,21 @@ async def _teach(job: Job, runtime: JobRuntime) -> dict:
         if exc.code != "not_found":
             raise
         return {"skipped": "deleted"}
-    if track["revision"] != payload["track_revision"] or track["status"] != "active":
+    occasion = payload["occasion"]
+    following_up = (
+        occasion == "morning" and track["status"] == "replan_needed"
+        and track.get("replan_discussion_started")
+    )
+    if track["revision"] != payload["track_revision"] or (
+        track["status"] != "active" and not following_up
+    ):
         return {"skipped": "stale"}
     document = coach.data(job.ctx)
-    if payload["slot"] in document["prepared"]:
+    prepared = document["prepared"].get(payload["slot"]) or {}
+    if prepared.get("track_id") == track["id"] and prepared.get("revision") == track["revision"]:
         return {"saved": True}
     lesson = await teach(
-        coach, job.ctx, document, track, occasion=payload["occasion"],
+        coach, job.ctx, document, track, occasion=occasion,
         local_date=payload["local_date"],
         call=lambda name, message, inputs, volatile: agent_jobs.call_policy(
             job, runtime, name, message, inputs=inputs, volatile=volatile,
@@ -81,10 +91,20 @@ async def _teach(job: Job, runtime: JobRuntime) -> dict:
     )
     if lesson is None:
         return SKIPPED
+    if occasion == "evening":
+        if not evening_checkin(document, track["id"], payload["local_date"]):
+            review = await agent_jobs.call_policy(
+                job, runtime, "study_evening_grounding",
+                "Check this draft for claims about the learner's unreported work.",
+                volatile="Draft letter, as data:\n" + json.dumps(lesson["data"]["letter"]),
+            )
+            if review is None or review.data["unsupported_progress"]:
+                return {"skipped": "unverified_progress"}
+        lesson["data"]["grounded_evening"] = True
     saved = coach.save_teacher_letter(
         job.ctx, track["id"], lesson["data"], revision=track["revision"], slot=payload["slot"],
-        occasion=payload["occasion"], local_date=payload["local_date"], links=lesson["links"],
-        problems=lesson["problems"], request_id=job.id,
+        occasion=occasion, local_date=payload["local_date"], links=lesson["links"],
+        problems=lesson["problems"], request_id=job.id, scheduled=True,
     )
     return {"saved": saved}
 
@@ -106,13 +126,17 @@ async def _read_reply(job: Job, runtime: JobRuntime) -> dict:
         (item for item in document["deliveries"] if item["id"] == pending["delivery_id"]), {}
     )
     track = next((t for t in document["tracks"] if t["id"] == pending["track_id"]), {})
+    assignment_id, milestone = delivery_work(document, delivery) if delivery else (None, None)
     assignment = next(
-        (a for a in document["assignments"] if a["id"] == delivery.get("assignment_id")), None
+        (a for a in document["assignments"] if a["id"] == assignment_id), None
     )
-    step = assignment or delivery.get("milestone") or {}
+    step = assignment or milestone or {}
     timezone = coach._timezone(job.owner_id)
+    now = coach.clock.now()
+    sent_at = min(datetime.fromisoformat(pending["sent_at"]), now)
     reference = {
-        "today": coach.clock.now().astimezone(timezone).date().isoformat(),
+        "today": now.astimezone(timezone).date().isoformat(),
+        "reply_sent_date": sent_at.astimezone(timezone).date().isoformat(),
         "note": {
             "occasion": delivery.get("kind"),
             "date": delivery.get("local_date"),

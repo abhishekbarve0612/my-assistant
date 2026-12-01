@@ -956,6 +956,7 @@ SCHEMAS: dict[str, dict] = {
             "summary": _text(200, 0),
         }
     ),
+    "study_evening_grounding": _object({"unsupported_progress": {"type": "boolean"}}),
     "study_teacher": _object(
         {
             "move": {
@@ -1068,6 +1069,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "study_milestone_extract": ("study_milestone_extract", "light", 2_500, "tutor", False),
     "study_coach_chat": ("study_coach_chat", "conversation", 2_000, "coach", False),
     "study_reply_read": ("study_reply_read", "light", 800, "coach", False),
+    "study_evening_grounding": ("study_evening_grounding", "light", 250, "coach", False),
     "study_teacher": ("study_teacher", "conversation", 3_000, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
     # the writing calls are the conversation tier's.

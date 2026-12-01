@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 
 from assistant.agent import jobs as agent_jobs
 from assistant.core.contracts import DomainError
 from assistant.jobs.handlers import Handler, JobRuntime, register
 from assistant.jobs.service import Job
-from assistant.study_coach.dsa import is_dsa_direction, practice_candidates, resolve_problems
-from assistant.study_coach.practice_lists import ordered_problems, practice_lists_for
+from assistant.study_coach.letters import teach
 from assistant.study_coach.service import StudyCoachService
 
 SOURCE_CHARS = 24_000
@@ -60,114 +58,89 @@ async def _extract_milestones(job: Job, runtime: JobRuntime) -> dict:
 register("study.milestone.extract", Handler(run=_extract_milestones))
 
 
-async def _next_step(job: Job, runtime: JobRuntime) -> dict:
+async def _teach(job: Job, runtime: JobRuntime) -> dict:
     coach = StudyCoachService(runtime.service.db, runtime.service.clock)
-    track_id = job.payload["track_id"]
-    revision = job.payload["track_revision"]
+    payload = job.payload
     try:
-        track = coach.track(job.ctx, track_id)
+        track = coach.track(job.ctx, payload["track_id"])
     except DomainError as exc:
         if exc.code != "not_found":
             raise
         return {"skipped": "deleted"}
-    if track["revision"] != revision or track["status"] != "active":
+    if track["revision"] != payload["track_revision"] or track["status"] != "active":
         return {"skipped": "stale"}
     document = coach.data(job.ctx)
-    settings = document["settings"]
-    if not job.payload.get("requested") and (
-        not settings["enabled"] or not any(settings["channels"].values())
-    ):
-        return {"skipped": "delivery_disabled"}
-    timezone = coach._timezone(job.owner_id)
-    day = (
-        job.payload.get("local_date")
-        or datetime.fromisoformat(job.created_at).astimezone(timezone).date().isoformat()
-    )
-    if day < coach.clock.now().astimezone(timezone).date().isoformat():
-        return {"skipped": "stale"}
-    plan = coach.today(
-        job.ctx, datetime.fromisoformat(day).replace(tzinfo=timezone), track_id=track_id
-    )
-    step = plan["milestone"]
-    if step is None:
-        return {"skipped": "no_session"}
-    generation_key = plan.get("generation_key")
-    if job.payload.get("generation_key") not in (None, generation_key):
-        return {"skipped": "stale"}
-    if step["id"] and not plan.get("needs_dsa_recommendation"):
-        return {"skipped": "already_has_candidates"}
-    curated = ordered_problems(document, practice_lists_for(document, track_id), day)
-    dsa = bool(curated) or is_dsa_direction(track)
-    options = practice_candidates(coach.db, job.ctx, track, curated) if dsa else {}
-    request = track.get("next_session", {})
-    if (request.get("local_date"), request.get("revision")) != (day, revision):
-        request = {}
-    context = {
-        "direction": {
-            key: track.get(key)
-            for key in (
-                "title",
-                "goal",
-                "target_date",
-                "weekly_minutes",
-                "pace",
-                "study_preferences",
-            )
-        },
-        "session_date": day,
-        "session_minutes": plan["session_minutes"],
-        "session_adjustment": {
-            key: request[key]
-            for key in ("max_minutes", "shrink", "blocker", "progress")
-            if key in request
-        },
-        "recent_topics": [
-            {
-                "topic": item["title"],
-                "status": item["state"],
-                "problems": [problem["title"] for problem in item.get("problems", [])],
-            }
-            for item in document["milestones"]
-            if item["track_id"] == track_id
-            and (not item.get("generated_for") or item["generated_for"] < day)
-        ][-12:],
-        "recent_checkins": [
-            {"state": item["state"], "note": item["note"]}
-            for item in document["checkins"]
-            if item["track_id"] == track_id and item["local_date"] <= day
-        ][-5:],
-        "dsa_candidate_source": (
-            "owner practice lists" if curated else "catalog and practice history"
+    if payload["slot"] in document["prepared"]:
+        return {"saved": True}
+    lesson = await teach(
+        coach, job.ctx, document, track, occasion=payload["occasion"],
+        local_date=payload["local_date"],
+        call=lambda name, message, inputs, volatile: agent_jobs.call_policy(
+            job, runtime, name, message, inputs=inputs, volatile=volatile,
         ),
-        "dsa_candidates": [
-            {key: value for key, value in problem.items() if key != "url"}
-            for problem in options.values()
-        ],
+    )
+    if lesson is None:
+        return SKIPPED
+    saved = coach.save_teacher_letter(
+        job.ctx, track["id"], lesson["data"], revision=track["revision"], slot=payload["slot"],
+        occasion=payload["occasion"], local_date=payload["local_date"], links=lesson["links"],
+        problems=lesson["problems"], request_id=job.id,
+    )
+    return {"saved": saved}
+
+
+register("study.teacher", Handler(run=_teach))
+
+
+async def _read_reply(job: Job, runtime: JobRuntime) -> dict:
+    """Read one unread reply with the light model. The reply text stays in the vault."""
+    coach = StudyCoachService(runtime.service.db, runtime.service.clock)
+    document = coach.data(job.ctx)
+    pending = next(
+        (item for item in document["pending_replies"] if item["id"] == job.payload["message_id"]),
+        None,
+    )
+    if pending is None:
+        return {"skipped": "already_read"}
+    delivery = next(
+        (item for item in document["deliveries"] if item["id"] == pending["delivery_id"]), {}
+    )
+    track = next((t for t in document["tracks"] if t["id"] == pending["track_id"]), {})
+    assignment = next(
+        (a for a in document["assignments"] if a["id"] == delivery.get("assignment_id")), None
+    )
+    step = assignment or delivery.get("milestone") or {}
+    timezone = coach._timezone(job.owner_id)
+    reference = {
+        "today": coach.clock.now().astimezone(timezone).date().isoformat(),
+        "note": {
+            "occasion": delivery.get("kind"),
+            "date": delivery.get("local_date"),
+            "subject": delivery.get("subject"),
+            "assignment": {
+                key: step.get(key) for key in ("title", "what", "finish_condition", "minutes")
+            } if step else None,
+        },
+        "direction": {
+            "title": track.get("title"),
+            "goal": track.get("goal"),
+            "topics": [item["topic"] for item in track.get("outline", [])],
+        },
     }
     result = await agent_jobs.call_policy(
         job,
         runtime,
-        "study_direction_next",
-        "Choose the next practical study step.",
-        volatile=json.dumps(context, ensure_ascii=False),
+        "study_reply_read",
+        "Interpret the owner's reply in the data.",
+        volatile=(
+            "Reference data:\n" + json.dumps(reference, ensure_ascii=False)
+            + "\n<owner_reply>\n" + pending["text"] + "\n</owner_reply>"
+        ),
     )
     if result is None:
         return SKIPPED
-    problems = resolve_problems(result.data, options, plan["session_minutes"])
-    if problems is None or (curated and not problems):
-        return {"skipped": "invalid_recommendation"}
-    step = {key: value for key, value in result.data.items() if key != "problems"}
-    if problems:
-        step["problems"] = problems
-    return coach.save_generated_step(
-        job.ctx,
-        track_id,
-        revision,
-        step,
-        job.id,
-        local_date=day if dsa else None,
-        generation_key=generation_key,
-    )
+    outcome = coach.apply_reply_reading(job.ctx, pending["id"], result.data)
+    return {"applied": outcome["applied"]}
 
 
-register("study.direction.next", Handler(run=_next_step))
+register("study.reply.read", Handler(run=_read_reply))

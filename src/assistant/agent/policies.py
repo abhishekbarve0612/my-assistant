@@ -111,6 +111,42 @@ _ACTION = _object(
 )
 
 _DATE = {"type": "string", "minLength": 0, "maxLength": 10}
+_STUDY_REPORT = _object(
+    {
+        "outcome": {"type": "string", "enum": ["done", "partial", "not_done", "unclear", "none"]},
+        "reason": {
+            "type": "string",
+            "enum": [
+                "time", "too_much", "difficulty", "understanding", "motivation",
+                "circumstance", "other", "none",
+            ],
+        },
+        "reason_text": _text(200, 0),
+    }
+)
+# Absent typed values are "" or 0, since the schema subset has no null or union types.
+_STUDY_REQUEST = _object(
+    {
+        "kind": {
+            "type": "string",
+            "enum": [
+                "pause", "resume", "goal", "deadline", "pace", "tone", "availability",
+                "time_cap", "workload", "topics", "other",
+            ],
+        },
+        "detail": _text(300, 0),
+        "explicit": {"type": "boolean"},
+        "goal": _text(550, 0),
+        "title": _text(160, 0),
+        "date": _DATE,
+        "pace": {"type": "string", "enum": ["", "sustainable", "balanced", "intensive"]},
+        "tone": {"type": "string", "enum": ["", "warm", "direct"]},
+        "minutes": {"type": "integer", "minimum": 0, "maximum": 4200},
+        "weekday": {
+            "type": "string", "enum": ["", "mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        },
+    }
+)
 _MEMORY_PASS = _object(
     {
         "memories": {
@@ -868,7 +904,7 @@ SCHEMAS: dict[str, dict] = {
         {
             "decision": {
                 "type": "string",
-                "enum": ["discuss", "direction", "subscription", "new", "save", "send_note"],
+                "enum": ["discuss", "direction", "subscription", "new", "save", "send_note", "start"],
             },
             "actions": {
                 "type": "array",
@@ -889,40 +925,72 @@ SCHEMAS: dict[str, dict] = {
             "directions": {
                 "type": "array",
                 "maxItems": 1,
-                "items": _object({
-                    "title": _text(160),
-                    "goal": _text(550),
-                    "pace": {"type": "string", "enum": ["sustainable", "balanced", "intensive"]},
-                    "target_date": _DATE,
-                    "weekly_minutes": {"type": "integer", "minimum": 0, "maximum": 4200},
-                    "study_preferences": _text(500, 0),
-                }),
+                "items": _object(
+                    {
+                        "title": _text(160),
+                        "goal": _text(550),
+                        "pace": {"type": "string", "enum": ["sustainable", "balanced", "intensive"]},
+                        "target_date": _DATE,
+                        "weekly_minutes": {"type": "integer", "minimum": 0, "maximum": 4200},
+                        "study_preferences": _text(500, 0),
+                        "topics": {"type": "array", "maxItems": 30, "items": _text(120)},
+                    },
+                    required=["title", "goal", "pace", "target_date", "weekly_minutes"],
+                ),
             },
+            "report": _STUDY_REPORT,
+            "changes": {"type": "array", "maxItems": 6, "items": _STUDY_REQUEST},
             "reply": _text(4000),
         },
         required=["decision", "subscription", "directions", "reply"],
     ),
-    "study_requested_email": _object({
-        "subject": _text(150),
-        "body": _text(5000),
-        "reference_ids": {"type": "array", "maxItems": 3, "items": _text(180)},
-    }),
-    "study_direction_next": _object(
+    "study_reply_read": _object(
         {
-            "title": _text(200),
-            "why_now": _text(300),
-            "finish_condition": _text(500),
-            "smaller_version": _text(300),
-            "minutes": {"type": "integer", "minimum": 1, "maximum": 90},
-            "problems": {
-                "type": "array",
-                "items": _object({
-                    "id": _text(160),
-                    "minutes": {"type": "integer", "minimum": 1, "maximum": 90},
-                }),
+            **_STUDY_REPORT["properties"],
+            "requests": {"type": "array", "maxItems": 6, "items": _STUDY_REQUEST},
+            "wants_conversation": {"type": "boolean"},
+            "summary": _text(200, 0),
+        }
+    ),
+    "study_teacher": _object(
+        {
+            "move": {
+                "type": "string",
+                "enum": ["new", "continue", "carry_over", "reframe", "step_back", "check_in"],
             },
-        },
-        required=["title", "why_now", "finish_condition", "smaller_version", "minutes"],
+            "assignment": _object(
+                {
+                    "title": _text(200, 0),
+                    "what": _text(800, 0),
+                    "finish_condition": _text(400, 0),
+                    "minutes": {"type": "integer", "minimum": 0, "maximum": 240},
+                    "topic": _text(120, 0),
+                    "carry_over_id": _text(64, 0),
+                    "resource_ids": {"type": "array", "maxItems": 3, "items": _text(180)},
+                    "problem_ids": {"type": "array", "maxItems": 6, "items": _text(160)},
+                    "set_aside_ids": {"type": "array", "maxItems": 5, "items": _text(64)},
+                }
+            ),
+            "outline": _object(
+                {
+                    "add": {"type": "array", "maxItems": 15, "items": _text(120)},
+                    "drop": {"type": "array", "maxItems": 15, "items": _text(120)},
+                    "mark": {
+                        "type": "array",
+                        "maxItems": 30,
+                        "items": _object({
+                            "topic": _text(120),
+                            "status": {
+                                "type": "string",
+                                "enum": ["planned", "working", "covered", "set_aside"],
+                            },
+                        }),
+                    },
+                }
+            ),
+            "notebook": _text(800, 0),
+            "letter": _object({"subject": _text(150), "body": _text(6000)}),
+        }
     ),
 }
 for _schema in SCHEMAS.values():
@@ -994,9 +1062,9 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "job_skills": ("job_skills", "light", 1_500, "coach", False),
     # Study-source curation and the encrypted study-only conversation.
     "study_milestone_extract": ("study_milestone_extract", "light", 2_500, "tutor", False),
-    "study_coach_chat": ("study_coach_chat", "conversation", 1_500, "coach", False),
-    "study_requested_email": ("study_requested_email", "conversation", 1_500, "coach", False),
-    "study_direction_next": ("study_direction_next", "light", 500, "coach", False),
+    "study_coach_chat": ("study_coach_chat", "conversation", 2_000, "coach", False),
+    "study_reply_read": ("study_reply_read", "light", 800, "coach", False),
+    "study_teacher": ("study_teacher", "conversation", 3_000, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
     # the writing calls are the conversation tier's.
     "note_points": ("note_points", "light", 3_000, "tutor", False),
@@ -1031,7 +1099,7 @@ SCHEMAS["activity_grade"] = SCHEMAS["exercise_grade"]
 SCHEMAS["letter"] = LETTER_SCHEMA
 CONVERSATION_POLICIES = {
     "study", "tutor", "coach", "mentor", "interviewer", "thinking_partner", "dsa_tutor",
-    "study_coach_chat",
+    "study_coach_chat", "study_teacher",
 }  # fmt: skip
 # The interviewer keeps a neutral tone, like a real interview.
 VOICED_POLICIES = CONVERSATION_POLICIES - {"interviewer"}
@@ -1134,7 +1202,8 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
     job_skills {posting} (squashed); study_milestone_extract {source_text};
-    study_coach_chat {can_save_reviewed_subscription}; study_requested_email {reference_ids};
+    study_coach_chat {can_save_reviewed_subscription};
+    study_teacher {resource_ids, problem_ids, assignment_ids, session_minutes, needs_assignment};
     map_outline {locations: [(source_id, location_id)]};
     map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py);
     memory_pass {targets: memory ids, follow_ups: follow-up ids} (continuity/consolidation.py).
@@ -1191,16 +1260,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 "Save requires a complete draft already shown to the owner. Prepare the "
                 "subscription for review if the details are available."
             )
-    elif name == "study_requested_email":
-        if not data["subject"].strip() or len(data["subject"].splitlines()) != 1:
-            problems.append("Write a non-empty subject on one line.")
-        if not data["body"].strip():
-            problems.append("Write the complete email in body.")
-        if re.search(r"(?:https?://|www\.)", data["body"], re.IGNORECASE):
-            problems.append("Use reference_ids when including a link. Leave URLs out of the body.")
-        ids = data["reference_ids"]
-        if len(ids) != len(set(ids)) or not set(ids) <= set(inputs.get("reference_ids", [])):
-            problems.append("Choose distinct reference IDs from those supplied in the context.")
+    elif name == "study_teacher":
+        from assistant.study_coach.teaching import teacher_problems
+
+        problems += teacher_problems(data, inputs)
     elif name == "map_outline":
         from assistant.maps.seeds import check_graph
 

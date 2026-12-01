@@ -14,7 +14,6 @@ from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
 from assistant.jobs.service import Job, JobService
 from assistant.study_coach.context import workspace_context
-from assistant.study_coach.directions import StudyReply, interpret_reply
 from assistant.study_coach.engagement import next_contact, should_replan
 from assistant.study_coach.practice_lists import MAX_LISTS, practice_lists_for
 from assistant.study_coach.selection import select_today
@@ -22,6 +21,13 @@ from assistant.study_coach.subscriptions import (
     latest_subscription,
     prefill_subscription_name,
     subscription_ready,
+)
+from assistant.study_coach.teaching import (
+    apply_reading,
+    apply_requests,
+    outline_from_topics,
+    record_report,
+    save_teacher_result,
 )
 from assistant.study_coach.vault import (
     EncryptedStudyVault,
@@ -35,11 +41,9 @@ from assistant.study_coach.vault import (
 )
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-CHECKIN_STATES = {"completed", "partial", "too_much", "blocked", "not_today"}
-ADJUSTMENTS = {"shrink", "defer", "replace", "pause", "drop"}
 MAX_SOURCES = 20
 MAX_MILESTONES = 250
-RECENT_RECOMMENDATIONS = 30
+PENDING_REPLY_DAYS = 7
 MAX_DISCUSSION_MESSAGES = 120
 
 
@@ -232,6 +236,10 @@ class StudyCoachService:
                         "track_id": track_id,
                         "revision": draft_revision,
                         **_direction_preferences(draft),
+                        "topics": [
+                            topic.strip()[:120] for topic in draft.get("topics") or []
+                            if isinstance(topic, str) and topic.strip()
+                        ][:30],
                     }
                 except DomainError:
                     pass  # A malformed draft must not discard an otherwise valid reply.
@@ -410,91 +418,6 @@ class StudyCoachService:
             request_id,
         )
 
-    def queue_next_step(
-        self,
-        ctx: OwnerContext,
-        track: dict,
-        day: str,
-        *,
-        generation_key: str | None = None,
-        requested: bool = False,
-    ) -> Job | None:
-        if self.jobs is None:
-            return None
-        return self.jobs.enqueue(
-            ctx,
-            None,
-            "study.direction.next",
-            {
-                "track_id": track["id"],
-                "track_revision": track["revision"],
-                "local_date": day,
-                "generation_key": generation_key,
-                "requested": requested,
-            },
-            f"study-next:{track['id']}:{track['revision']}:{day}:{generation_key}:{int(requested)}",
-        )
-
-    def save_generated_step(
-        self,
-        ctx: OwnerContext,
-        track_id: str,
-        revision: int,
-        step: dict,
-        request_id: str,
-        *,
-        local_date: str | None = None,
-        generation_key: str | None = None,
-    ) -> dict:
-        def save(document: dict) -> dict:
-            track = _track(document, track_id)
-            if track["revision"] != revision or track["status"] != "active":
-                return {"saved": False}
-            session = {}
-            if local_date:
-                current = self._select_day(
-                    ctx, {**document, "tracks": [track]}, date.fromisoformat(local_date)
-                )
-                if (
-                    not current.get("needs_dsa_recommendation")
-                    or current.get("generation_key") != generation_key
-                ):
-                    return {"saved": False}
-                session = {
-                    "generated_for": local_date,
-                    "generated_revision": revision,
-                    "generated_key": generation_key,
-                }
-            elif _milestone_count(document) >= MAX_MILESTONES or any(
-                item["track_id"] == track_id and not item.get("generated_for")
-                and (
-                    item["state"] in {"accepted", "proposed"}
-                    or item["title"].casefold() == step["title"].casefold()
-                )
-                for item in document["milestones"]
-            ):
-                return {"saved": False}
-            now = self.clock.now().isoformat()
-            document["milestones"].append(
-                {
-                    **step,
-                    **session,
-                    "id": uuid.uuid4().hex,
-                    "track_id": track_id,
-                    "target_date": None,
-                    "source_id": None,
-                    "quote": None,
-                    "state": "proposed",
-                    "created_at": now,
-                    "updated_at": now,
-                }
-            )
-            if local_date:
-                _prune_recommendations(document, track_id, local_date)
-            return {"saved": True}
-
-        return self._once(ctx, "direction.next", request_id, save)
-
     def create_subscription(self, ctx: OwnerContext, values: dict, request_id: str) -> dict:
         cleaned = _subscription_values(values)
         return self._once(
@@ -601,6 +524,8 @@ class StudyCoachService:
                 "study_preferences": None,
                 "workspace_id": workspace_id,
                 **_direction_preferences(values),
+                "outline": outline_from_topics(values.get("topics")),
+                "notebook": "",
                 "subscription_ids": list(dict.fromkeys(subscription_ids)),
                 "status": "paused" if paused else "active",
                 **({"awaiting_start": True} if paused else {}),
@@ -695,7 +620,7 @@ class StudyCoachService:
         proposal_id: str | None = None,
     ) -> dict:
         allowed = {"title", "goal", "target_date", "weekly_minutes", "subscription_ids", "status"}
-        allowed.update({"pace", "tone", "study_preferences", "workspace_id"})
+        allowed.update({"pace", "tone", "study_preferences", "workspace_id", "topics"})
         if not values or set(values) - allowed:
             raise DomainError("invalid", "No valid study-track changes were supplied.")
         cleaned = _direction_preferences(values)
@@ -713,6 +638,8 @@ class StudyCoachService:
             cleaned["weekly_minutes"] = _minutes(
                 values["weekly_minutes"], "Weekly minutes", allow_none=True
             )
+        if "topics" in values:
+            cleaned["outline"] = outline_from_topics(values["topics"])
         if "status" in values:
             if values["status"] not in {"active", "paused", "completed"}:
                 raise DomainError("invalid", "Track status must be active, paused, or completed.")
@@ -1258,68 +1185,45 @@ class StudyCoachService:
         self._vault_call(lambda: self.vault.update(ctx.owner_id, advance))
         return result
 
-    def checkin(self, ctx: OwnerContext, values: dict, request_id: str) -> dict:
-        local_date = _date_value(values.get("local_date"), "Check-in date")
-        state = values.get("state")
-        if state not in CHECKIN_STATES:
-            raise DomainError(
-                "invalid", "Choose completed, partial, too much, blocked, or not today."
-            )
-        note = _optional_text(values.get("note"), 1000)
-        adjustment = values.get("adjustment")
-        if adjustment is not None and adjustment not in ADJUSTMENTS:
-            raise DomainError("invalid", "Choose a supported plan adjustment.")
-        track_id = values.get("track_id")
-        milestone_id = values.get("milestone_id")
+    def record_report(
+        self,
+        ctx: OwnerContext,
+        *,
+        track_id: str,
+        outcome: str,
+        reason: str,
+        reason_text: str,
+        source: str,
+        local_date: str,
+        request_id: str,
+    ) -> dict | None:
+        now = self.clock.now().isoformat()
 
         def record(document: dict) -> dict:
             track = _track(document, track_id)
-            if milestone_id is not None:
-                milestone = next(
-                    (
-                        item
-                        for item in document["milestones"]
-                        if item["id"] == milestone_id
-                        and item["track_id"] == track_id
-                        and item["state"] in {"proposed", "accepted", "needs_review"}
-                    ),
-                    None,
-                )
-                if milestone is None:
-                    raise DomainError("not_found", "The planned milestone was not found.")
-                if state == "completed":
-                    milestone["state"] = "reported_complete"
-                    milestone["updated_at"] = self.clock.now().isoformat()
-                elif adjustment == "drop":
-                    milestone["state"] = "dismissed"
-                    milestone["updated_at"] = self.clock.now().isoformat()
-                elif adjustment in {"shrink", "defer", "replace"} or state in {
-                    "too_much",
-                    "blocked",
-                    "not_today",
-                }:
-                    milestone["state"] = "needs_review"
-                    milestone["updated_at"] = self.clock.now().isoformat()
-            if adjustment == "pause":
-                track["status"] = "paused"
-                track["revision"] += 1
-                track["updated_at"] = self.clock.now().isoformat()
-            entry = {
-                "id": uuid.uuid4().hex,
-                "local_date": local_date,
-                "track_id": track["id"],
-                "milestone_id": milestone_id,
-                "state": state,
-                "note": note,
-                "adjustment": adjustment,
-                "created_at": self.clock.now().isoformat(),
-            }
-            document["checkins"].append(entry)
-            return entry
+            entry = record_report(
+                document, track, outcome=outcome, reason=reason, reason_text=reason_text,
+                source=source, local_date=local_date, now=now,
+            )
+            if entry is not None:
+                document["settings"]["last_reply_date"] = local_date
+            return {"checkin": entry}
 
-        return self._once(ctx, "checkin.create", request_id, record)
+        return self._once(ctx, "report.record", request_id, record)["checkin"]
 
-    def receive_study_reply(
+    def apply_changes(
+        self, ctx: OwnerContext, track_id: str, requests: list[dict], request_id: str
+    ) -> list[str]:
+        now = self.clock.now().isoformat()
+
+        def change(document: dict) -> dict:
+            track = _track(document, track_id)
+            applied = apply_requests(document, track, requests, now)
+            return {"applied": [item["kind"] for item in applied]}
+
+        return self._once(ctx, "changes.apply", request_id, change)["applied"]
+
+    def add_pending_reply(
         self,
         ctx: OwnerContext,
         *,
@@ -1328,17 +1232,12 @@ class StudyCoachService:
         text: str,
         sent_at: datetime | None = None,
         requested: bool = False,
-    ) -> dict:
-        """Apply an already verified self-reply once, within the vault transaction."""
-        timezone = self._timezone(ctx.owner_id)
+    ) -> bool:
+        """Keep a verified self-reply until the model reads it. Nothing is guessed from it."""
         received_at = self.clock.now()
-        now = received_at.isoformat()
-        today = received_at.astimezone(timezone).date()
-        sent_day = min(sent_at or received_at, received_at).astimezone(timezone).date()
-        reply = interpret_reply(text)
-        state, command = reply.state, reply.command
+        today = received_at.astimezone(self._timezone(ctx.owner_id)).date().isoformat()
 
-        def apply(document: dict) -> dict:
+        def add(document: dict) -> dict:
             delivery = next(
                 (item for item in document["deliveries"] if item["id"] == delivery_id), None
             )
@@ -1352,81 +1251,147 @@ class StudyCoachService:
                     or delivery.get("fresh_note") or requested
                 )
             ):
-                return {"applied": False}
+                return {"added": False}
             seen = delivery.setdefault("reply_ids", [])
             if message_id in seen:
-                return {"applied": False}
+                return {"added": False}
             seen.append(message_id)
-            track = next((t for t in document["tracks"] if t["id"] == delivery["track_id"]), None)
-            if delivery.get("fresh_note"):
-                if text and (track or delivery["track_id"] is None):
-                    _append_email_discussion(document, text, now, delivery)
-                return {"applied": False}
-            if not track or not text:
-                return {"applied": False}
-            document["settings"]["last_reply_date"] = today.isoformat()
-            if track["status"] == "replan_needed":
-                track["replan_discussion_started"] = True
-            current = track["revision"] == delivery["track_revision"]
-            changed = False
-            if command and (current or command == {"status": "paused"}):
-                if track["status"] == "completed" and "status" in command:
-                    return {"applied": False}
-                if "goal" in command and command["goal"] != track["goal"]:
-                    self._stale_candidates(document, track["id"])
-                    command["subscription_ids"] = []
-                track.update(command, revision=track["revision"] + 1, updated_at=now)
-                if command.get("status") == "active":
-                    document["settings"].update(engagement_paused=False, engagement_since=now)
-                changed = True
-            scheduled = (
-                current
-                and "goal" not in (command or {})
-                and track["status"] == "active"
-                and (reply.session is not None or reply.blocker is not None)
-                and _schedule_reply_session(document, track, sent_day, today, reply)
-            )
-            recorded = (
-                state is not None
-                and current
-                and delivery["kind"] in {"morning", "evening", "on_demand"}
-            )
-            if recorded:
-                milestone_id = (delivery.get("milestone") or {}).get("id")
-                report_date = (
-                    sent_day.isoformat()
-                    if delivery["kind"] == "on_demand"
-                    else delivery["local_date"]
-                )
-                if state == "completed":
-                    for item in document["milestones"]:
-                        if item["id"] == milestone_id and item["state"] in {
-                            "accepted",
-                            "proposed",
-                            "needs_review",
-                        }:
-                            item.update(state="reported_complete", updated_at=now)
-                document["checkins"].append(
-                    {
-                        "id": uuid.uuid4().hex,
-                        "local_date": report_date,
-                        "track_id": track["id"],
-                        "milestone_id": milestone_id,
-                        "state": state,
-                        "note": reply.note[:1000] if reply.note else None,
-                        "adjustment": None,
-                        "created_at": now,
-                    }
-                )
-            clarify_session = reply.clarify_session or (
-                reply.session is not None and not scheduled and not changed
-            )
-            if (changed or recorded or scheduled) and not clarify_session:
-                return {"applied": True}
-            _append_email_discussion(document, text, now, delivery)
-            return {"applied": changed or recorded or scheduled}
+            if not text.strip():
+                return {"added": False}
+            document["settings"]["last_reply_date"] = today
+            if not any(track["id"] == delivery["track_id"] for track in document["tracks"]):
+                _append_email_discussion(document, text, received_at.isoformat(), delivery)
+                return {"added": False}
+            document["pending_replies"].append({
+                "id": message_id,
+                "delivery_id": delivery_id,
+                "track_id": delivery["track_id"],
+                "text": text[:2000],
+                "sent_at": (sent_at or received_at).isoformat(),
+                "received_at": received_at.isoformat(),
+            })
+            return {"added": True}
 
-        return self._once(ctx, "correspondence.reply", message_id, apply)
+        added = self._once(ctx, "correspondence.pending", message_id, add)["added"]
+        if added:
+            self.queue_reply_reads(ctx)
+        return added
+
+    def queue_reply_reads(self, ctx: OwnerContext) -> None:
+        """Queue a model read for every unread reply; a new job each hour retries a failed read."""
+        if self.jobs is None:
+            return
+        document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
+        hour = self.clock.now().strftime("%Y%m%d%H")
+        for item in document["pending_replies"]:
+            self.jobs.enqueue(
+                ctx, None, "study.reply.read", {"message_id": item["id"]},
+                f"study-reply:{item['id']}:{hour}",
+            )
+
+    def apply_reply_reading(self, ctx: OwnerContext, message_id: str, reading: dict) -> dict:
+        timezone = self._timezone(ctx.owner_id)
+        now = self.clock.now()
+
+        def apply(document: dict) -> dict:
+            pending = next(
+                (item for item in document["pending_replies"] if item["id"] == message_id), None
+            )
+            if pending is None:
+                return {"applied": False}
+            document["pending_replies"].remove(pending)
+            delivery = next(
+                (item for item in document["deliveries"] if item["id"] == pending["delivery_id"]),
+                None,
+            )
+            track = next((t for t in document["tracks"] if t["id"] == pending["track_id"]), None)
+            if delivery is None or track is None:
+                return {"applied": False}
+            _append_email_discussion(document, pending["text"], now.isoformat(), delivery)
+            if track["status"] == "completed":
+                return {"applied": False}
+            sent_day = (
+                min(datetime.fromisoformat(pending["sent_at"]), now).astimezone(timezone).date()
+            )
+            local_date = (
+                delivery["local_date"]
+                if delivery["kind"] in {"morning", "evening"}
+                else sent_day.isoformat()
+            )
+            result = apply_reading(
+                document, track, reading, source="email", local_date=local_date,
+                now=now.isoformat(), assignment_id=delivery.get("assignment_id"),
+            )
+            return {"applied": True, **result}
+
+        return self._once(ctx, "correspondence.read", message_id, apply)
+
+    def expire_pending_replies(self, ctx: OwnerContext) -> None:
+        cutoff = (self.clock.now() - timedelta(days=PENDING_REPLY_DAYS)).isoformat()
+        document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
+        if not any(item["received_at"] < cutoff for item in document["pending_replies"]):
+            return
+        now = self.clock.now().isoformat()
+
+        def expire(document: dict) -> dict:
+            for item in [p for p in document["pending_replies"] if p["received_at"] < cutoff]:
+                document["pending_replies"].remove(item)
+                delivery = next(
+                    (d for d in document["deliveries"] if d["id"] == item["delivery_id"]), None
+                )
+                if delivery:
+                    _append_email_discussion(document, item["text"], now, delivery)
+            return document
+
+        self._vault_call(lambda: self.vault.update(ctx.owner_id, expire))
+
+    def queue_teacher(
+        self, ctx: OwnerContext, track: dict, local_date: str, occasion: str, slot: str
+    ) -> Job | None:
+        if self.jobs is None:
+            return None
+        return self.jobs.enqueue(
+            ctx,
+            None,
+            "study.teacher",
+            {
+                "track_id": track["id"],
+                "track_revision": track["revision"],
+                "local_date": local_date,
+                "occasion": occasion,
+                "slot": slot,
+            },
+            f"study-teacher:{track['id']}:{track['revision']}:{slot}",
+        )
+
+    def save_teacher_letter(
+        self,
+        ctx: OwnerContext,
+        track_id: str,
+        data: dict,
+        *,
+        revision: int,
+        slot: str,
+        occasion: str,
+        local_date: str,
+        links: list[dict],
+        problems: list[dict],
+        request_id: str,
+    ) -> bool:
+        now = self.clock.now().isoformat()
+
+        def save(document: dict) -> dict:
+            track = next((t for t in document["tracks"] if t["id"] == track_id), None)
+            if track is None:
+                return {"saved": False}
+            return {
+                "saved": save_teacher_result(
+                    document, track, data, revision=revision, slot=slot, occasion=occasion,
+                    local_date=local_date, links=links, problems=problems, now=now,
+                )
+            }
+
+        return self._once(ctx, "teacher.save", request_id, save)["saved"]
 
     @staticmethod
     def _stale_candidates(document: dict, track_id: str) -> None:
@@ -1500,41 +1465,6 @@ class StudyCoachService:
             raise DomainError("study_vault", str(exc)) from exc
 
 
-def _schedule_reply_session(
-    document: dict, track: dict, sent_day: date, today: date, reply: StudyReply
-) -> bool:
-    availability = document["settings"]["availability"]
-    for offset in range(1, 8):
-        scheduled = sent_day + timedelta(days=offset)
-        local_date = scheduled.isoformat()
-        if not availability.get(WEEKDAYS[scheduled.weekday()]) or local_date < (
-            track.get("scheduled_from") or ""
-        ):
-            continue
-        if scheduled < today or any(
-            item["local_date"] == local_date
-            and item["kind"] == "morning"
-            and item["state"] in {"dispatching", "sent", "unknown"}
-            for item in document["deliveries"]
-        ):
-            return False
-        revision = track["revision"]
-        previous = track.get("next_session", {})
-        request = dict(previous)
-        if request.get("local_date") != local_date or request.get("revision") != revision:
-            request = {"local_date": local_date, "revision": revision}
-        if reply.session is not None:
-            cap = reply.session.max_minutes
-            request.update(max_minutes=cap, shrink=cap is None)
-        if reply.blocker:
-            request.update(blocker=reply.blocker, progress=reply.progress)
-        if request != previous:
-            request["feedback_id"] = uuid.uuid4().hex
-        track["next_session"] = request
-        return True
-    return False
-
-
 def _current_discussion(document: dict) -> list[dict]:
     discussion_id = document.get("discussion_id")
     return [
@@ -1579,22 +1509,6 @@ def _track(document: dict, track_id: str) -> dict:
 
 def _milestone_count(document: dict) -> int:
     return sum(not item.get("generated_for") for item in document["milestones"])
-
-
-def _prune_recommendations(document: dict, track_id: str, local_date: str) -> None:
-    previous = [
-        item["id"] for item in document["milestones"]
-        if item["track_id"] == track_id and item["state"] == "proposed"
-        and item.get("generated_for") and item["generated_for"] <= local_date
-    ]
-    expired = set(previous[:-RECENT_RECOMMENDATIONS])
-    if not expired:
-        return
-    expired.difference_update(report.get("milestone_id") for report in document["checkins"])
-    expired.difference_update(
-        (delivery.get("milestone") or {}).get("id") for delivery in document["deliveries"]
-    )
-    document["milestones"] = [item for item in document["milestones"] if item["id"] not in expired]
 
 
 def _required_text(value, label: str, limit: int) -> str:

@@ -23,13 +23,14 @@ from assistant.study_coach.email import (
     StudyMailRejected,
     StudyMailUnknown,
 )
-from assistant.study_coach.on_demand import write_requested_email
+from assistant.study_coach.letters import write_requested_note
 from assistant.study_coach.service import StudyCoachService
+from assistant.study_coach.teaching import letter_text, open_assignment
 from assistant.telegram.service import TelegramBot, TelegramLinks
 
 log = logging.getLogger(__name__)
 DISPATCH_STALE = timedelta(minutes=10)
-PLAN_PREPARATION_WINDOW = timedelta(minutes=4)
+TEACHER_WAIT = timedelta(minutes=10)
 REPLY_REFRESH_SECONDS = 6
 
 
@@ -73,6 +74,8 @@ class StudyCoachDeliveries:
                         self.email.poll_replies(ctx)
                     except Exception:  # noqa: BLE001 - a read outage must not block delivery
                         log.warning("Study Coach could not check Gmail replies")
+                    self.coach.expire_pending_replies(ctx)
+                    self.coach.queue_reply_reads(ctx)
                 self.tick_owner(ctx, now)
             except Exception:  # noqa: BLE001 - one owner's delivery must not stop another's
                 log.exception("Study Coach delivery tick failed for an owner")
@@ -116,11 +119,21 @@ class StudyCoachDeliveries:
             )
             plan = {"track": track, "milestone": None}
             kind = "reset" if slot == "reset" else "weekly"
-            body = (
-                self._email_body(kind, plan, document, local_date)
-                if channel == "email"
-                else f"{body}\n\nTalk it through: {self.app_url}"
-            )
+            subject = f"Study Coach · {local_date}"
+            check_in = next(
+                (
+                    item for item in self.coach.data(ctx)["prepared"].values()
+                    if item["track_id"] == track["id"] and item["move"] == "check_in"
+                    and item["revision"] == track["revision"]
+                ),
+                None,
+            ) if slot == "reset" else None
+            if check_in:
+                body, subject = letter_text(check_in, self.app_url), check_in["subject"]
+            elif channel == "email":
+                body = self._email_body(kind, plan, document, local_date)
+            else:
+                body = f"{body}\n\nTalk it through: {self.app_url}"
             self._deliver(
                 ctx,
                 channel,
@@ -128,7 +141,7 @@ class StudyCoachDeliveries:
                 local_date,
                 plan,
                 body,
-                f"Study Coach · {local_date}",
+                subject,
                 settings,
                 contact_key=f"replan:{track['id']}:{track['replan_key']}:{slot}",
             )
@@ -140,65 +153,82 @@ class StudyCoachDeliveries:
             return
         if not plan["track"] or not plan["available_minutes"]:
             return
-        step = plan["milestone"]
-        if kind == "morning" and step is None:
+        track = next(t for t in document["tracks"] if t["id"] == plan["track"]["id"])
+        if any(item["track_id"] == track["id"] for item in document["pending_replies"]):
+            return  # An unread reply may pause or change the plan; wait for the model to read it.
+        channels = [channel for channel in ("telegram", "email") if settings["channels"].get(channel)]
+        sent_keys = {item["key"] for item in document["deliveries"]}
+        if all(f"{local_date}:{channel}:{kind}" in sent_keys for channel in channels):
             return
-        dsa = "needs_dsa_recommendation" in plan
-        needs_preparation = plan.get("needs_dsa_recommendation") if dsa else (
-            step and not step["id"] and not step["source_id"]
-        )
-        if kind == "morning" and needs_preparation:
-            already_attempted = any(
-                item["kind"] == "morning" and item["local_date"] == local_date
-                for item in document["deliveries"]
-            )
-            if not already_attempted:
-                job = self.coach.queue_next_step(
-                    ctx, plan["track"], local_date, generation_key=plan.get("generation_key")
-                )
-                if (
-                    dsa and job and job.state not in TERMINAL
-                    and now - datetime.fromisoformat(job.created_at) < PLAN_PREPARATION_WINDOW
-                ):
-                    return
-                if dsa and job and (job.result or {}).get("saved"):
-                    plan = self.coach.today(ctx, now)
-        for channel in ("telegram", "email"):
-            if settings["channels"].get(channel):
-                message_plan = plan
-                if kind == "evening":
-                    morning = next(
-                        (
-                            item
-                            for item in document["deliveries"]
-                            if item["channel"] == channel
-                            and item["kind"] == "morning"
-                            and item["state"] == "sent"
-                            and item["local_date"] == local_date
-                            and item.get("track_revision") == plan["track"]["revision"]
-                            and item["track_id"] == plan["track"]["id"]
-                        ),
-                        None,
-                    )
-                    message_plan = {
-                        **plan,
-                        "milestone": morning.get("milestone") if morning else None,
-                    }
-                if channel == "email":
-                    body = self._email_body(kind, message_plan, document, local_date)
-                    subject = f"Your study note · {local_date}"
-                else:
-                    body, subject = self._message(kind, message_plan, document, local_date)
+        slot = f"{local_date}:{kind}"
+        prepared = _prepared(document, slot, track)
+        if prepared is None:
+            job = self.coach.queue_teacher(ctx, track, local_date, kind, slot)
+            if (
+                job is not None and job.state not in TERMINAL
+                and now - datetime.fromisoformat(job.created_at) < TEACHER_WAIT
+            ):
+                return
+            document = self.coach.data(ctx)
+            prepared = document["prepared"].get(slot)
+            if prepared and prepared["move"] == "check_in":
+                return  # The track now waits for a conversation; the contact path sends it.
+            prepared = _prepared(document, slot, track)
+        for channel in channels:
+            if prepared:
                 self._deliver(
-                    ctx,
-                    channel,
-                    kind,
-                    local_date,
-                    message_plan,
-                    body,
-                    subject,
-                    settings,
+                    ctx, channel, kind, local_date, {"track": plan["track"], "milestone": None},
+                    letter_text(prepared, self.app_url), prepared["subject"], settings,
+                    assignment_id=prepared["assignment_id"],
                 )
+                continue
+            message_plan, assignment_id = self._fallback_plan(kind, plan, document, channel)
+            if channel == "email":
+                body = self._email_body(kind, message_plan, document, local_date)
+                subject = f"Your study note · {local_date}"
+            else:
+                body, subject = self._message(kind, message_plan, document, local_date)
+            self._deliver(
+                ctx, channel, kind, local_date, message_plan, body, subject, settings,
+                assignment_id=assignment_id,
+            )
+
+    def _fallback_plan(
+        self, kind: str, plan: dict, document: dict, channel: str
+    ) -> tuple[dict, str | None]:
+        """Template content when the teacher can't write: re-issue the open assignment."""
+        if kind == "evening":
+            morning = next(
+                (
+                    item
+                    for item in document["deliveries"]
+                    if item["channel"] == channel
+                    and item["kind"] == "morning"
+                    and item["state"] == "sent"
+                    and item["local_date"] == plan["local_date"]
+                    and item.get("track_revision") == plan["track"]["revision"]
+                    and item["track_id"] == plan["track"]["id"]
+                ),
+                None,
+            )
+            return (
+                {**plan, "milestone": morning.get("milestone") if morning else None},
+                morning.get("assignment_id") if morning else None,
+            )
+        current = open_assignment(document, plan["track"]["id"])
+        if current is None:
+            return plan, None
+        step = {
+            "id": current["id"],
+            "title": current["title"],
+            "finish_condition": current["finish_condition"],
+            "suggested_minutes": current["minutes"],
+            "suggested_smaller_version": "",
+            "why_now": current["what"],
+            "source_id": None,
+            "problems": current["problems"],
+        }
+        return {**plan, "milestone": step}, current["id"]
 
     def recent(self, ctx: OwnerContext) -> list[dict]:
         return self.coach.deliveries(ctx)
@@ -255,13 +285,16 @@ class StudyCoachDeliveries:
                 raise DomainError("conflict", "The discussion changed. Request your note again.")
             track = self.coach.track(ctx, track_id) if track_id is not None else None
             now = self.clock.now().astimezone(self.coach._timezone(ctx.owner_id))
-            subject, body = await write_requested_email(
+            note = await write_requested_note(
                 self.coach, ctx, self.models, document, track, now, request_id, self.app_url,
             )
+            if track is not None:
+                track = self.coach.track(ctx, track_id)
             await asyncio.to_thread(
                 self._deliver, ctx, "email", "on_demand", now.date().isoformat(),
-                {"track": track, "milestone": None}, body, subject, document["settings"],
-                contact_key=key, fresh_note=True, discussion_id=document.get("discussion_id"),
+                {"track": track, "milestone": None}, note["body"], note["subject"],
+                document["settings"], contact_key=key, fresh_note=True,
+                discussion_id=document.get("discussion_id"), assignment_id=note["assignment_id"],
             )
             return self._requested_record(ctx, key)
 
@@ -313,6 +346,7 @@ class StudyCoachDeliveries:
         contact_key: str | None = None,
         fresh_note: bool = False,
         discussion_id: str | None = None,
+        assignment_id: str | None = None,
     ) -> None:
         now = self.clock.now()
         key = contact_key or f"{local_date}:{channel}:{kind}"
@@ -325,20 +359,13 @@ class StudyCoachDeliveries:
             "track_id": plan["track"]["id"] if plan["track"] else None,
             "track_revision": plan["track"].get("revision") if plan["track"] else None,
             "milestone": plan["milestone"],
+            "assignment_id": assignment_id,
             "accept_reply": channel == "email",
             **({"fresh_note": True, "discussion_id": discussion_id} if fresh_note else {}),
             "state": "dispatching",
             "attempt": 1,
             "subject": subject if channel == "email" else "",
-            "body": (
-                body
-                + (
-                    "\n\nReply /study completed, /study partial, /study too_much, "
-                    "/study blocked, or /study not_today."
-                    if channel == "telegram" and kind == "evening"
-                    else ""
-                )
-            ),
+            "body": body,
             "recipient": settings.get("email_address") if channel == "email" else None,
             "provider_ref": None,
             "error": None,
@@ -678,10 +705,13 @@ def _study_resource(step: dict, document: dict) -> str | None:
 def _practice_links(step: dict) -> list[str]:
     lines = []
     for problem in step.get("problems", []):
-        duration = f"{problem['minutes']} min"
-        difficulty = problem.get("difficulty")
-        details = f"{difficulty}, {duration}" if difficulty else duration
-        line = f"{problem['title']} ({details})"
+        details = ", ".join(
+            part for part in (
+                problem.get("difficulty"),
+                f"{problem['minutes']} min" if problem.get("minutes") else None,
+            ) if part
+        )
+        line = f"{problem['title']} ({details})" if details else problem["title"]
         if url := problem.get("url"):
             line += f"\n{url}"
         lines.append(line)
@@ -713,3 +743,10 @@ def study_app_url(settings) -> str:
     if redirect.scheme and redirect.netloc:
         return f"{redirect.scheme}://{redirect.netloc}"
     return f"http://127.0.0.1:{settings.port}"
+
+
+def _prepared(document: dict, slot: str, track: dict) -> dict | None:
+    prepared = document["prepared"].get(slot)
+    if prepared and prepared["track_id"] == track["id"] and prepared["revision"] == track["revision"]:
+        return prepared
+    return None

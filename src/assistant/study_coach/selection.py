@@ -1,6 +1,6 @@
-"""Select the next manageable study step from the owner's current direction."""
+"""Choose today's track and its study minutes. The step picked here is only the template
+fallback's content; the teacher call decides the real assignment."""
 
-import hashlib
 import re
 from datetime import date
 
@@ -81,49 +81,21 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
     else:
         cap = {"balanced": 40, "intensive": 90}[pace]
     minutes = min(minutes, cap)
-    lighten = bool(
-        previous
-        and (
-            previous[-1]["state"] in {"too_much", "blocked"}
-            or previous[-1]["adjustment"] == "shrink"
-        )
-    )
-    shrink = request.get("shrink", False)
-    if lighten and not shrink:
-        minutes = max(1, minutes // 2)
     cap = request.get("max_minutes")
     if cap is not None:
         minutes = min(minutes, cap)
-    session_minutes = max(1, minutes // 2) if shrink else minutes
-    result["session_minutes"] = session_minutes
+    result["session_minutes"] = minutes
+    lighten = bool(previous and previous[-1]["state"] in {"too_much", "blocked"})
+    if lighten:
+        minutes = max(1, minutes // 2)
     lists = practice_lists_for(document, track["id"])
     dsa = bool(lists) or is_dsa_direction(track)
-    if dsa:
-        # The opaque key keeps feedback text out of the job queue and lets a changed
-        # timebox or new feedback replace a note prepared before the morning selection.
-        inputs = ":".join(
-            [
-                str(session_minutes),
-                request.get("feedback_id", ""),
-                *(item["id"] for item in lists),
-                *(report["id"] for report in history[-5:]),
-            ]
-        )
-        result["generation_key"] = hashlib.sha256(inputs.encode()).hexdigest()[:16]
     candidates = [
         m
         for m in document["milestones"]
         if m["track_id"] == track["id"]
         and m["state"] in {"accepted", "proposed"}
-        and (
-            not m.get("generated_for")
-            or (
-                m["generated_for"] == local_date
-                and m.get("generated_revision") == track["revision"]
-                and m.get("generated_key") == result.get("generation_key")
-                and m["minutes"] <= session_minutes
-            )
-        )
+        and not m.get("generated_for")
     ]
     blocker = request.get("blocker")
     if blocker:
@@ -131,8 +103,7 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
         candidates = [
             item
             for item in candidates
-            if item.get("generated_for")
-            or any(
+            if any(
                 topic in f" {_topic_words(item[field])} "
                 for field in ("title", "finish_condition", "smaller_version")
                 if item.get(field)
@@ -161,8 +132,8 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
         why = step.get("why_now") or why
     elif lists:
         problem = ordered_problems(document, lists, local_date)[0]
-        effort = min(minutes, 40 if shrink else 20)
-        problem_minutes = max(1, effort // 2) if shrink else effort
+        effort = min(minutes, 20)
+        problem_minutes = effort
         why = "This problem comes from your practice list. Use the approach set for this track."
         step = {
             "id": None,
@@ -191,25 +162,11 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
         }
     else:
         step, why = _fallback(document, track, history, minutes)
-    if dsa:
-        result["needs_dsa_recommendation"] = not step["id"] or is_legacy_auto_proposal(step)
-    if step.get("generated_for"):
-        result["milestone"] = {
-            **step,
-            "suggested_minutes": step["minutes"],
-            "suggested_smaller_version": step["smaller_version"],
-            "why_now": why,
-        }
-        result["milestone"].pop("quote", None)
-        result["why_now"] = why
-        return result
     effort = min(minutes, step["minutes"])
-    if shrink:
-        effort = max(1, effort // 2)
     smaller = step["smaller_version"] or f"Spend {max(1, effort // 2)} minutes on one example."
     focus = dict(step)
     focus.pop("quote", None)
-    if lighten or shrink or step["minutes"] > minutes:
+    if lighten or step["minutes"] > minutes:
         focus["finish_condition"] = step["smaller_version"] or (
             "Work through one example and note where you'd pick up next."
         )
@@ -220,8 +177,6 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
             step.get("why_now")
             or "One small example gives us a chance to see exactly where it gets tricky."
         )
-    elif shrink or (lighten and previous[-1]["adjustment"] == "shrink"):
-        why = "You asked for a smaller step last time. One short example is enough."
     elif lighten:
         why = "Let's give one example some room this time. We can see where it starts to get hard."
     result["milestone"] = {

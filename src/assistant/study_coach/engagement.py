@@ -1,4 +1,5 @@
-"""Scheduled contact limits. Only days with a delivered check-in count as silence."""
+"""Scheduled contact limits. Only days with a delivered check-in count as silence; repeated
+difficulty is the teacher's judgement (its check_in move), not a counter here."""
 
 from datetime import date, timedelta
 
@@ -22,16 +23,7 @@ def should_replan(document: dict, today: str, since: str, last_practiced: str = 
         and item["created_at"] >= since
         and last_response < item["local_date"] < today
     }
-    if len(silent_days) >= 10:
-        return True
-    # Multiple reports from a single day cannot trigger replanning.
-    by_day = {report["local_date"]: report for report in reports}
-    recent = [by_day[day] for day in sorted(by_day)[-3:]]
-    return (
-        len(recent) == 3
-        and len({report["track_id"] for report in recent}) == 1
-        and all(report["state"] in {"too_much", "blocked"} for report in recent)
-    )
+    return len(silent_days) >= 10
 
 
 def next_contact(document: dict, track: dict, today: str) -> tuple[str | None, bool]:

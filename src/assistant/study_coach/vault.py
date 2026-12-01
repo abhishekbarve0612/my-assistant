@@ -268,6 +268,9 @@ def empty_document() -> dict:
         "checkins": [],
         "discussion": [],
         "deliveries": [],
+        "assignments": [],
+        "pending_replies": [],
+        "prepared": {},
         "settings": {
             "enabled": False,
             "morning_time": "08:00",
@@ -302,6 +305,9 @@ def _read_document(row: sqlite3.Row, data_key: bytes, owner_id: str) -> dict:
         raise VaultCorrupt("The study vault could not be authenticated or decoded.") from None
     if not isinstance(document, dict) or document.get("version") != 1:
         raise VaultCorrupt("The study vault uses an unsupported or invalid data format.")
+    for key in ("assignments", "pending_replies"):
+        document.setdefault(key, [])
+    document.setdefault("prepared", {})
     return document
 
 

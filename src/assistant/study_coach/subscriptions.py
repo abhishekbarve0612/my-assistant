@@ -2,11 +2,6 @@
 
 import re
 
-_NEW = re.compile(
-    r"(?:please\s+)?(?:add|set up|save|record|start)\s+"
-    r"(?:(?:a\s+)?(?:new|fresh)|another)\s+subscription(?:\s+for\b|[.!?]*$)",
-    re.I,
-)
 _COMMAND = re.compile(
     r"(?:please\s+)?(?:add|set up|save|record|start)\s+"
     r"(?:(?:this|that|my|the|a|another)\s+)?(?:(?:new|fresh)\s+)?subscription"
@@ -14,10 +9,6 @@ _COMMAND = re.compile(
     re.I,
 )
 _URL = re.compile(r"https?://[^\s<>()\]\"']+", re.I)
-
-
-def starts_subscription(text: str) -> bool:
-    return _NEW.match(" ".join(text.split())) is not None
 
 
 def prefill_subscription_name(action: dict) -> None:

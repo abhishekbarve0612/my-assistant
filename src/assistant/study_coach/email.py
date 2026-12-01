@@ -354,7 +354,7 @@ class StudyEmailService:
                     users,
                     address,
                     item,
-                    lambda delivery_id, message_id, reply, sent_at: self.coach.receive_study_reply(
+                    lambda delivery_id, message_id, reply, sent_at: self.coach.add_pending_reply(
                         ctx,
                         delivery_id=delivery_id,
                         message_id=message_id,

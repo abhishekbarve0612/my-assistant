@@ -148,16 +148,6 @@ class StudySettingsUpdate(StudySettings):
     request_id: str = RequestId
 
 
-class CheckIn(BaseModel):
-    local_date: str
-    track_id: str
-    milestone_id: str | None = None
-    state: Literal["completed", "partial", "too_much", "blocked", "not_today"]
-    note: str | None = Field(default=None, max_length=1000)
-    adjustment: Literal["shrink", "defer", "replace", "pause", "drop"] | None = None
-    request_id: str = RequestId
-
-
 class Discuss(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     track_id: str | None = None
@@ -407,10 +397,3 @@ def review_milestone(
 ) -> dict:
     values = body.model_dump(exclude_unset=True, exclude={"request_id"})
     return study_coach(request).review_milestone(ctx, milestone_id, values, body.request_id)
-
-
-@router.post("/checkins", status_code=201)
-def checkin(body: CheckIn, ctx: Owner, request: Request) -> dict:
-    return study_coach(request).checkin(
-        ctx, body.model_dump(exclude={"request_id"}), body.request_id
-    )

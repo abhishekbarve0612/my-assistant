@@ -86,14 +86,6 @@ export const reviewStudyMilestone = (
   },
 ) => mutation<StudyMilestone>("PATCH", `/milestones/${enc(id)}`, values);
 
-export const recordStudyCheckin = (values: {
-  local_date: string;
-  track_id: string;
-  milestone_id?: string | null;
-  state: "completed" | "partial" | "too_much" | "blocked" | "not_today";
-  note?: string | null;
-  adjustment?: "shrink" | "defer" | "replace" | "pause" | "drop" | null;
-}) => mutation<StudyCoachData["checkins"][number]>("POST", "/checkins", values);
 
 export const getStudyDiscussion = (signal?: AbortSignal) =>
   request<StudyCoachData["discussion"]>("GET", `${root}/discussion`, undefined, signal);

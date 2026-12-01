@@ -156,7 +156,7 @@ class StudyCoachDeliveries:
         track = next(t for t in document["tracks"] if t["id"] == plan["track"]["id"])
         if any(item["track_id"] == track["id"] for item in document["pending_replies"]):
             return  # An unread reply may pause or change the plan; wait for the model to read it.
-        channels = [channel for channel in ("telegram", "email") if settings["channels"].get(channel)]
+        channels = [name for name in ("telegram", "email") if settings["channels"].get(name)]
         sent_keys = {item["key"] for item in document["deliveries"]}
         if all(f"{local_date}:{channel}:{kind}" in sent_keys for channel in channels):
             return
@@ -747,6 +747,6 @@ def study_app_url(settings) -> str:
 
 def _prepared(document: dict, slot: str, track: dict) -> dict | None:
     prepared = document["prepared"].get(slot)
-    if prepared and prepared["track_id"] == track["id"] and prepared["revision"] == track["revision"]:
-        return prepared
-    return None
+    if not prepared or prepared["track_id"] != track["id"]:
+        return None
+    return prepared if prepared["revision"] == track["revision"] else None

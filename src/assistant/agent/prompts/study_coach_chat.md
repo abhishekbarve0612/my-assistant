@@ -80,8 +80,7 @@ return only the fields to change. An empty string clears an optional field when 
 owner asks to remove it. The owner can review and edit the form or ask you to revise it.
 
 If the owner wants a separate subscription, choose decision new and use only
-details they gave for the new draft. starting_new_subscription means the owner explicitly
-asked to open a new draft. If a complete draft was already presented and the latest owner
+details they gave for the new draft. If a complete draft was already presented and the latest owner
 message clearly accepts it, choose decision save and confirm the save in your
 reply. In a clear approval context this includes wording like “I approve,” “I’m okay with
 it,” or “Start the subscription.” Save is available only when

@@ -294,28 +294,6 @@ export class FakeStudyCoach {
       Object.assign(item, changes, { updated_at: this.now() });
       return json(item);
     }
-    if (method === "POST" && subpath === "/checkins") {
-      const track = this.data.tracks.find(item => item.id === String(body?.track_id));
-      if (!track) return error(404, "not_found", "That track was not found.");
-      const checkin = {
-        id: this.nextId("checkin"), local_date: String(body?.local_date ?? "2026-10-22"), track_id: track.id,
-        milestone_id: body?.milestone_id ? String(body.milestone_id) : null,
-        state: String(body?.state ?? "partial") as StudyCoachData["checkins"][number]["state"],
-        note: body?.note ? String(body.note) : null,
-        adjustment: body?.adjustment ? String(body.adjustment) as StudyCoachData["checkins"][number]["adjustment"] : null,
-        created_at: this.now(),
-      };
-      this.data.checkins.push(checkin);
-      const milestone = this.data.milestones.find(item => item.id === checkin.milestone_id);
-      if (milestone) {
-        if (checkin.state === "completed") milestone.state = "reported_complete";
-        else if (checkin.adjustment === "drop") milestone.state = "dismissed";
-        else if (["too_much", "blocked", "not_today"].includes(checkin.state) || ["shrink", "defer", "replace"].includes(checkin.adjustment ?? "")) milestone.state = "needs_review";
-        milestone.updated_at = this.now();
-      }
-      if (checkin.adjustment === "pause") track.status = "paused";
-      return json(checkin, 201);
-    }
     if (method === "POST" && subpath === "/email/callback") return error(404, "not_found", "Callback route is browser-only.");
     if ((found = match(/^\/sources\/([^/]+)$/)) && method === "DELETE") {
       const sourceId = decodeURIComponent(found[1]);

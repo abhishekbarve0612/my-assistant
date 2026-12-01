@@ -2,27 +2,11 @@ import base64
 from datetime import UTC, datetime
 from email.message import EmailMessage
 
-import pytest
-
-from assistant.study_coach.directions import interpret_reply
 from assistant.study_coach.replies import poll_delivery, study_message_id
 
 ADDRESS = "owner@example.com"
 DELIVERY_ID = "1" * 32
 RFC_ID = study_message_id(DELIVERY_ID)
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "I got stuck on retries. I have 15 minutes tomorrow. Thanks!",
-        "I have 15 minutes tomorrow. I got stuck on retries. Thanks!",
-    ],
-)
-def test_study_reply_keeps_time_and_blocker_after_courtesy_signoff(text):
-    reply = interpret_reply(text)
-    assert reply.state == "blocked" and reply.blocker == "retries"
-    assert reply.session is not None and reply.session.max_minutes == 15
 
 
 def metadata(message_id, *, sent=True, **fields):

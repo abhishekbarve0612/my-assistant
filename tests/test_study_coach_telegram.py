@@ -72,10 +72,14 @@ async def test_study_command_records_checkin_without_treating_it_as_chat(db, own
     bridge = TelegramBridge(bot, links, None, None, coach)
     code = links.new_code(owner)["code"]
     await bridge.handle(telegram_update(f"/start {code}", 1))
-    await bridge.handle(telegram_update("/study blocked", 2))
+    await bridge.handle(telegram_update("/study stuck - the invalidation part lost me", 2))
+    await bridge.handle(telegram_update("/study not today", 3))
 
-    assert coach.data(owner)["checkins"][-1]["state"] == "blocked"
-    assert coach.data(owner)["milestones"][0]["state"] == "needs_review"
-    assert "adjust the next step" in bot.sent[-1][1]
+    stuck, missed = coach.data(owner)["checkins"][-2:]
+    assert (stuck["outcome"], stuck["reason"]) == ("not_done", "difficulty")
+    assert stuck["note"] == "the invalidation part lost me"
+    assert (missed["outcome"], missed["reason"]) == ("not_done", "time")
+    assert missed["state"] == "not_today"
+    assert "next note" in bot.sent[-1][1]
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0

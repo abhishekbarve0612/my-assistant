@@ -146,165 +146,21 @@ def test_self_report_does_not_change_learning_evidence_or_other_owner_data(
 ):
     coach = service(db, clock)
     initialized(coach, owner)
-    track = coach.create_track(
-        owner,
-        {
-            "title": "DSA prep",
-            "goal": "Practice graphs",
-            "target_date": "2026-11-21",
-            "weekly_minutes": 200,
-            "subscription_ids": [],
-        },
-        "track-1",
-    )
-    proposal = coach.propose_milestone(
-        owner,
-        track["id"],
-        {
-            "title": "Review BFS",
-            "finish_condition": "Trace BFS on one graph",
-            "minutes": 30,
-        },
-        "proposal-1",
-    )
-    coach.review_milestone(owner, proposal["id"], {"state": "accepted"}, "review-1")
-    report = coach.checkin(
-        owner,
-        {
-            "local_date": "2026-10-22",
-            "track_id": track["id"],
-            "milestone_id": proposal["id"],
-            "state": "completed",
-        },
-        "checkin-1",
+    track = coach.create_track(owner, {"title": "DSA prep", "goal": "Practice graphs"}, "track-1")
+
+    report = coach.record_report(
+        owner, track_id=track["id"], outcome="done", reason="none", reason_text="",
+        source="app", local_date="2026-10-22", request_id="report-1",
     )
 
-    assert report["state"] == "completed"
-    assert coach.data(owner)["milestones"][0]["state"] == "reported_complete"
+    assert report["state"] == "completed" and report["outcome"] == "done"
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM attempts").fetchone()[0] == 0
     with pytest.raises(DomainError, match="Set up the study vault"):
         coach.data(other_owner)
 
 
-@pytest.mark.parametrize(
-    ("text", "report_count", "next_minutes"),
-    [
-        ("It was too much. Move my deadline to 2026-12-12.", 1, 20),
-        ("Less tomorrow. Move my deadline to 2026-12-12.", 0, 15),
-    ],
-)
-def test_verified_reply_adjusts_next_work_and_explicit_deadline_once(
-    db, clock, owner, text, report_count, next_minutes
-):
-    coach = service(db, clock)
-    initialized(coach, owner)
-    track = coach.create_track(owner, {"title": "LLD", "goal": "Practice class design"}, "track")
-    coach.settings(
-        owner,
-        {
-            "enabled": True,
-            "channels": {"email": True},
-            "availability": {"thu": 40, "fri": 40},
-        },
-    )
-    coach.set_verified_email(owner, "self@example.com")
-    step = coach.propose_milestone(
-        owner,
-        track["id"],
-        {
-            "title": "Practice class design",
-            "minutes": 30,
-            "finish_condition": "Draw a class diagram",
-            "smaller_version": "Draw two related classes",
-        },
-        "step",
-    )
-    now = clock.now()
-    delivery = {
-        "id": "delivery",
-        "key": "key",
-        "state": "dispatching",
-        "kind": "morning",
-        "channel": "email",
-        "recipient": "self@example.com",
-        "track_id": track["id"],
-        "track_revision": 1,
-        "milestone": step,
-        "local_date": "2026-10-22",
-        "created_at": now.isoformat(),
-        "updated_at": now.isoformat(),
-    }
-    coach.claim_delivery(owner, delivery, now.isoformat())
-    coach.finish_delivery(owner, "delivery", "sent", provider_ref="provider")
-    for _ in range(2):
-        coach.receive_study_reply(
-            owner,
-            delivery_id="delivery",
-            message_id="reply",
-            text=text,
-        )
-
-    assert coach.track(owner, track["id"])["target_date"] == "2026-12-12"
-    assert len(coach.data(owner)["checkins"]) == report_count
-    tomorrow = coach.today(owner, now + timedelta(days=1))["milestone"]
-    assert tomorrow["suggested_minutes"] == next_minutes
-    assert tomorrow["finish_condition"] == "Draw two related classes"
-
-
-@pytest.mark.parametrize(
-    ("reply", "next_minutes", "needs_discussion", "change_direction", "read_days_later", "state"),
-    [
-        ("Less tomorrow", 20, False, False, 0, None),
-        ("I only have 15 minutes tomorrow.", 15, False, False, 0, None),
-        (
-            "Could we keep tomorrow to 15 minutes? Or maybe leave it at 30?",
-            40,
-            True,
-            False,
-            0,
-            None,
-        ),
-        ("Keep the next session to 15 minutes, please.", 40, True, True, 0, None),
-        ("I only have 15 minutes tomorrow.", 15, False, False, 2, None),
-        ("I only have 15 minutes tomorrow.", 40, True, False, 3, None),
-        ("Partly done. Keep tomorrow to 15 or 30 minutes?", 40, True, False, 0, "partial"),
-        ("Done. Less tomorrow.", 10, False, False, 0, "completed"),
-    ],
-)
-def test_email_workload_request_applies_to_one_scheduled_session(
-    db,
-    clock,
-    owner,
-    reply,
-    next_minutes,
-    needs_discussion,
-    change_direction,
-    read_days_later,
-    state,
-):
-    coach = service(db, clock)
-    initialized(coach, owner)
-    track = coach.create_track(owner, {"title": "Queues", "goal": "Practice queues"}, "track")
-    coach.settings(
-        owner,
-        {
-            "enabled": True,
-            "channels": {"email": True},
-            "availability": {"thu": 40, "sat": 40, "sun": 40},
-        },
-    )
-    coach.set_verified_email(owner, "self@example.com")
-    step = coach.propose_milestone(
-        owner,
-        track["id"],
-        {
-            "title": "Practice queues",
-            "minutes": 40,
-            "finish_condition": "Trace two messages",
-        },
-        "step",
-    )
+def sent_note(coach, owner, clock, track, **fields):
     now = clock.now()
     coach.claim_delivery(
         owner,
@@ -317,32 +173,110 @@ def test_email_workload_request_applies_to_one_scheduled_session(
             "recipient": "self@example.com",
             "track_id": track["id"],
             "track_revision": track["revision"],
-            "milestone": step,
+            "milestone": None,
             "local_date": "2026-10-22",
             "created_at": now.isoformat(),
             "updated_at": now.isoformat(),
+            **fields,
         },
         now.isoformat(),
     )
     coach.finish_delivery(owner, "delivery", "sent", provider_ref="provider")
 
-    if change_direction:
-        coach.update_track(owner, track["id"], {"tone": "direct"}, "update-track")
-    clock.advance(days=read_days_later)
-    coach.receive_study_reply(
-        owner, delivery_id="delivery", message_id="reply", text=reply, sent_at=now
-    )
 
-    reports = coach.data(owner)["checkins"]
-    assert [report["state"] for report in reports] == ([state] if state else [])
-    discussion = coach.discussion(owner)
-    assert [item["role"] for item in discussion] == (["user"] if needs_discussion else [])
-    assert coach.today(owner, now + timedelta(days=1))["milestone"] is None
-    next_session = coach.today(owner, now + timedelta(days=2))
-    assert next_session["milestone"]["suggested_minutes"] == next_minutes
-    later_session = coach.today(owner, now + timedelta(days=3))
-    normal_minutes = 20 if state == "completed" else 40
-    assert later_session["milestone"]["suggested_minutes"] == normal_minutes
+def reading(outcome="none", reason="none", reason_text="", requests=()):
+    return {
+        "outcome": outcome, "reason": reason, "reason_text": reason_text,
+        "requests": [request(**item) for item in requests],
+        "wants_conversation": False, "summary": "",
+    }
+
+
+def request(kind, explicit=True, **values):
+    return {
+        "kind": kind, "detail": values.pop("detail", ""), "explicit": explicit, "goal": "",
+        "title": "", "date": "", "pace": "", "tone": "", "minutes": 0, "weekday": "", **values,
+    }
+
+
+@pytest.fixture
+def emailed(db, clock, owner):
+    coach = StudyCoachService(
+        db, clock, EncryptedStudyVault(db, MemoryKeys(), clock.now), jobs=JobService(db, clock)
+    )
+    initialized(coach, owner)
+    subscription = coach.create_subscription(
+        owner, {"provider": "Academy", "name": "LLD course", "subject": "LLD"}, "sub"
+    )
+    track = coach.create_track(
+        owner,
+        {"title": "LLD", "goal": "Practice class design", "subscription_ids": [subscription["id"]]},
+        "track",
+    )
+    coach.settings(
+        owner, {"enabled": True, "channels": {"email": True}, "availability": {"thu": 40}}
+    )
+    coach.set_verified_email(owner, "self@example.com")
+    sent_note(coach, owner, clock, track)
+    return coach, track
+
+
+def test_reply_waits_unread_until_the_model_reads_it_and_applies_once(db, clock, owner, emailed):
+    coach, track = emailed
+
+    for _ in range(2):
+        assert coach.add_pending_reply(
+            owner, delivery_id="delivery", message_id="reply", text="Too much. Deadline 12 Dec."
+        )
+    document = coach.data(owner)
+    assert [item["id"] for item in document["pending_replies"]] == ["reply"]
+    assert document["checkins"] == []
+    with db.read() as conn:
+        payloads = [row[0] for row in conn.execute("SELECT payload_json FROM jobs")]
+    assert payloads and all("Too much" not in payload for payload in payloads)
+
+    result = reading(
+        "not_done", "too_much", "It felt like a lot",
+        [
+            {"kind": "deadline", "date": "2026-12-12"},
+            {"kind": "workload", "explicit": False, "detail": "wants it lighter"},
+        ],
+    )
+    for _ in range(2):
+        coach.apply_reply_reading(owner, "reply", result)
+
+    document = coach.data(owner)
+    updated = coach.track(owner, track["id"])
+    assert document["pending_replies"] == []
+    assert [item["state"] for item in document["checkins"]] == ["too_much"]
+    assert updated["target_date"] == "2026-12-12"
+    assert updated["inbox"][-1]["requests"] == [
+        {"kind": "workload", "detail": "wants it lighter"}
+    ]
+    assert [item["text"] for item in coach.discussion(owner)] == ["Too much. Deadline 12 Dec."]
+
+
+def test_only_explicit_typed_changes_apply_and_goal_keeps_subscriptions(
+    db, clock, owner, emailed
+):
+    coach, track = emailed
+    coach.add_pending_reply(owner, delivery_id="delivery", message_id="m1", text="musing")
+    coach.apply_reply_reading(owner, "m1", reading(requests=[
+        {"kind": "goal", "explicit": False, "goal": "a bit less this week", "title": "less"},
+    ]))
+    assert coach.track(owner, track["id"])["goal"] == "Practice class design"
+
+    coach.add_pending_reply(owner, delivery_id="delivery", message_id="m2", text="switch")
+    coach.apply_reply_reading(owner, "m2", reading(requests=[
+        {"kind": "goal", "goal": "Design parking-lot systems", "title": "LLD systems"},
+        {"kind": "time_cap", "date": "2026-10-29", "minutes": 15},
+    ]))
+
+    updated = coach.track(owner, track["id"])
+    assert (updated["title"], updated["goal"]) == ("LLD systems", "Design parking-lot systems")
+    assert updated["subscription_ids"] == track["subscription_ids"]
+    assert coach.today(owner, clock.now() + timedelta(days=7))["session_minutes"] == 15
+    assert coach.today(owner, clock.now() + timedelta(days=14))["session_minutes"] == 40
 
 
 def test_source_reference_must_be_owned_by_the_same_track_and_quote_its_text(db, clock, owner):

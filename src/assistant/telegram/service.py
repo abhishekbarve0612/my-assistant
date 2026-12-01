@@ -44,9 +44,21 @@ PRIVATE = "This is a private assistant. It only talks to its owner."
 LINKED = "Linked. Messages here go to your Me conversation, and reminders will arrive here."
 HELP = (
     "Write to me as you would in the app's Me conversation: ask for a reminder, what's on "
-    "today, or just talk. Study check-ins: /study completed, /study partial, "
-    "/study too_much, /study blocked, or /study not_today. /unlink stops this chat."
+    "today, or just talk. Study check-ins: /study done, /study partial, /study not today, "
+    "or /study stuck, optionally followed by a few words about why. /study pause and "
+    "/study resume stop and restart study notes. /unlink stops this chat."
 )
+STUDY_COMMANDS = {
+    "done": ("done", "none"),
+    "completed": ("done", "none"),
+    "partial": ("partial", "none"),
+    "not today": ("not_done", "time"),
+    "not_today": ("not_done", "time"),
+    "stuck": ("not_done", "difficulty"),
+    "blocked": ("not_done", "difficulty"),
+    "too much": ("not_done", "too_much"),
+    "too_much": ("not_done", "too_much"),
+}
 UNLINKED = "Unlinked. This chat no longer reaches the assistant."
 BUSY = "One moment, I'm still answering your last message."
 FAILED = "I couldn't answer that just now. Try again in a bit, or use the app."
@@ -286,21 +298,24 @@ class TelegramBridge:
     def _study_checkin(self, owner_id: str, text: str, update_id: int) -> str:
         if self.study_coach is None:
             return "Study Coach is not available in this app."
-        command = text.split(maxsplit=1)
-        if len(command) != 2:
-            return "Use /study completed, partial, too_much, blocked, not_today, pause, or resume."
-        state = command[1].strip().lower().replace(" ", "_")
+        words = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) == 2 else ""
+        lowered = words.casefold()
+        state = next(
+            (
+                key for key in sorted([*STUDY_COMMANDS, "pause", "resume"], key=len, reverse=True)
+                if lowered == key or lowered.startswith(f"{key} ")
+            ),
+            None,
+        )
+        if state is None:
+            return "Use /study done, partial, not today, stuck, pause, or resume."
+        note = words[len(state):].strip(" -:,.")
         ctx = OwnerContext(owner_id=owner_id, auth_session_id="telegram")
         if state in {"pause", "resume"}:
             try:
                 tracks = self.study_coach.data(ctx)["tracks"]
                 eligible = (
-                    {"active", "replan_needed"}
-                    if state == "pause"
-                    else {
-                        "paused",
-                        "replan_needed",
-                    }
+                    {"active", "replan_needed"} if state == "pause" else {"paused", "replan_needed"}
                 )
                 matching = [track for track in tracks if track["status"] in eligible]
                 if len(matching) != 1:
@@ -314,8 +329,7 @@ class TelegramBridge:
                 return "Study notes paused." if state == "pause" else "Study notes resumed."
             except DomainError as exc:
                 return exc.message
-        if state not in {"completed", "partial", "too_much", "blocked", "not_today"}:
-            return "Choose completed, partial, too_much, blocked, or not_today."
+        outcome, reason = STUDY_COMMANDS[state]
         try:
             plan = self.study_coach.today(ctx)
             track = plan["track"]
@@ -324,25 +338,19 @@ class TelegramBridge:
                     "There is no active study track to check in against. "
                     "Open Study Coach to set one up."
                 )
-            self.study_coach.checkin(
+            self.study_coach.record_report(
                 ctx,
-                {
-                    "local_date": plan["local_date"],
-                    "track_id": track["id"],
-                    "milestone_id": plan["milestone"]["id"] if plan["milestone"] else None,
-                    "state": state,
-                },
-                f"telegram-study:{update_id}",
+                track_id=track["id"],
+                outcome=outcome,
+                reason=reason,
+                reason_text=note,
+                source="telegram",
+                local_date=plan["local_date"],
+                request_id=f"telegram-study:{update_id}",
             )
         except DomainError as exc:
             return exc.message
-        follow_up = (
-            " I'll use that to adjust the next step."
-            if state in {"too_much", "blocked", "not_today"}
-            else ""
-        )
-        return f"Recorded your study check-in: {state.replace('_', ' ')}.{follow_up}"
-
+        return "Got it. Your coach will take that into the next note."
 
 async def poll(bridge: TelegramBridge, stop: asyncio.Event) -> None:
     """Read the bot's messages until `stop`, one long poll at a time, backing off on errors."""

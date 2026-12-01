@@ -13,12 +13,18 @@ from oauthlib.oauth2.rfc6749.parameters import parse_token_response
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
+from assistant.jobs.handlers import HANDLERS
+from assistant.jobs.service import JobService
+from assistant.jobs.worker import run_once
 from assistant.study_coach import email as email_module
+from assistant.study_coach import jobs
+from assistant.study_coach import service as service_module
 from assistant.study_coach.delivery import StudyCoachDeliveries, _current_kind
 from assistant.study_coach.email import StudyEmailService, study_mail_oauth
 from assistant.study_coach.service import StudyCoachService
 from assistant.study_coach.vault import EncryptedStudyVault
 from model_fakes import DONE, GatedModel, text
+from test_study_coach_teaching import lesson
 
 
 class MemoryKeys:
@@ -155,10 +161,7 @@ def test_google_callback_connects_and_a_fresh_note_can_send(tmp_path, clock, mon
 
     email = StudyEmailService(db, clock, coach, sender_factory=lambda: SimpleNamespace(send=send),
         oauth=study_mail_oauth(client_secrets, "http://127.0.0.1/callback", tmp_path))
-    model = GatedModel([text(json.dumps({
-        "subject": "Picking up on caching", "body": "Here is a short follow-up to try.",
-        "reference_ids": [],
-    })), DONE])
+    model = GatedModel([text(json.dumps(lesson("continue", ""))), DONE])
     model.capabilities = replace(model.capabilities, live=True)
     services.study_coach = coach
     services.study_email = email
@@ -187,11 +190,11 @@ async def test_requested_email_uses_completed_work_and_leaves_reminders_alone(db
     coach = initialized_coach(db, clock, owner)
     track = coach.data(owner)["tracks"][0]
     coach.settings(owner, {"enabled": False, "availability": {"fri": 30}})
-    milestone = coach.data(owner)["milestones"][0]
-    coach.checkin(owner, {
-        "track_id": track["id"], "milestone_id": milestone["id"], "state": "completed",
-        "local_date": "2026-10-22", "note": "I traced two invalidation cases.",
-    }, "completed-today")
+    coach.record_report(
+        owner, track_id=track["id"], outcome="done", reason="none",
+        reason_text="I traced two invalidation cases.", source="app",
+        local_date="2026-10-22", request_id="completed-today",
+    )
     coach.set_verified_email(owner, "owner@example.com")
 
     class RecordingSender:
@@ -208,10 +211,9 @@ async def test_requested_email_uses_completed_work_and_leaves_reminders_alone(db
             "INSERT INTO study_mail_links (owner_id, state, updated_at) VALUES (?, 'connected', ?)",
             (owner.owner_id, clock.now().isoformat()),
         )
-    body = "You finished reviewing caching. If you have time, try one optional retry scenario."
-    model = GatedModel([text(json.dumps({
-        "subject": "An optional follow-up", "body": body, "reference_ids": [],
-    })), DONE])
+    extra = lesson("new", "Try one retry scenario", minutes=1)
+    extra["letter"] = {"subject": "An optional follow-up", "body": "Nicely done on caching."}
+    model = GatedModel([text(json.dumps(extra)), DONE])
     model.capabilities = replace(model.capabilities, live=True)
     deliveries = StudyCoachDeliveries(
         db, clock, coach, email, None, "http://localhost", models={"conversation": model},
@@ -223,22 +225,18 @@ async def test_requested_email_uses_completed_work_and_leaves_reminders_alone(db
     assert repeated == result
     assert model.dispatches == 1
     assert result["kind"] == "on_demand" and result["state"] == "sent"
-    assert len(sender.calls) == 1
-    assert sender.calls[0][0] == "owner@example.com"
-    assert sender.calls[0][1] == "An optional follow-up"
-    assert sender.calls[0][2].startswith(body)
-    context = json.loads(model.requests[0].system_text("volatile"))
-    assert context["today"]["checkin"]["state"] == "completed"
-    assert context["today"]["checkin"]["reported_step"] == "Review caching"
-    assert context["next_session"]["local_date"] == "2026-10-23"
-    assert [entry["kind"] for entry in coach.deliveries(owner)] == ["on_demand"]
+    ((recipient, subject, body),) = sender.calls
+    assert (recipient, subject) == ("owner@example.com", "An optional follow-up")
+    assert body.startswith("Nicely done on caching.")
+    context = json.loads(model.requests[0].system_text("volatile").split("\n", 1)[1])
+    assert context["occasion"] == "requested"
+    assert [item["kind"] for item in coach.data(owner)["assignments"]] == ["extra"]
+    assert result["assignment_id"] == coach.data(owner)["assignments"][0]["id"]
     assert coach.settings(owner)["enabled"] is False
-    assert len(coach.data(owner)["milestones"]) == 1
-    coach.receive_study_reply(
+    assert coach.add_pending_reply(
         owner, delivery_id=result["id"], message_id="fresh-note-reply", text="Done.",
     )
-    assert len(coach.data(owner)["checkins"]) == 1
-    assert coach.discussion(owner)[-1]["text"] == "Done."
+    assert coach.data(owner)["pending_replies"][0]["track_id"] == track["id"]
 
 
 async def test_fresh_email_can_use_preparation_discussion_before_coaching_starts(db, clock, owner):
@@ -263,11 +261,12 @@ async def test_fresh_email_can_use_preparation_discussion_before_coaching_starts
             return "fake-provider-ref"
 
     email = StudyEmailService(db, clock, coach, sender_factory=Sender)
-    model = GatedModel([text(json.dumps({
+    warm_up = lesson("continue", "")
+    warm_up["letter"] = {
         "subject": "A short warm-up before tomorrow",
         "body": "For an optional warm-up, pick a familiar exercise and sketch your first approach.",
-        "reference_ids": [],
-    })), DONE])
+    }
+    model = GatedModel([text(json.dumps(warm_up)), DONE])
     model.capabilities = replace(model.capabilities, live=True)
     deliveries = StudyCoachDeliveries(
         db, clock, coach, email, None, "http://localhost", models={"conversation": model},
@@ -279,114 +278,80 @@ async def test_fresh_email_can_use_preparation_discussion_before_coaching_starts
     assert "System design prep" not in context
 
 
-def test_mixed_email_reply_shapes_the_next_study_note(db, clock, owner):
+def test_unread_reply_holds_the_note_and_a_missing_teacher_resends_the_open_assignment(
+    db, clock, owner
+):
     coach = initialized_coach(db, clock, owner)
-    track_id = coach.data(owner)["tracks"][0]["id"]
-    coach.update_track(owner, track_id, {"goal": "Practice queue design"}, "queue-goal")
-    coach.propose_milestone(
-        owner,
-        track_id,
-        {
-            "title": "Practice queue design",
-            "finish_condition": "Work through two queues",
-            "minutes": 30,
-        },
-        "queue-step",
-    )
-    coach.propose_milestone(
-        owner,
-        track_id,
-        {
-            "title": "Trace queue retry behavior",
-            "finish_condition": "Trace two retry scenarios",
-            "smaller_version": "Trace what happens when a message arrives twice",
-            "minutes": 30,
-        },
-        "retry-step",
-    )
-    coach.settings(
-        owner,
-        {
-            "availability": {"thu": 40, "fri": 40, "sat": 40},
-            "channels": {"email": True, "telegram": False},
-        },
-    )
-    coach.set_verified_email(owner, "owner@example.com")
+    track = coach.data(owner)["tracks"][0]
+    now = clock.now().isoformat()
 
-    class RecordingSender:
-        def __init__(self):
-            self.bodies = []
+    def seed(document):
+        document["assignments"].append({
+            "id": "a1", "track_id": track["id"], "kind": "daily", "state": "not_done",
+            "title": "Sketch a URL shortener", "what": "Draw the write path.",
+            "finish_condition": "A diagram you can explain.", "minutes": 30, "problems": [],
+            "reports": [], "issued": ["2026-10-21"],
+        })
+        document["pending_replies"].append({
+            "id": "r1", "delivery_id": "d", "track_id": track["id"], "text": "pause please",
+            "sent_at": now, "received_at": now,
+        })
+        return document
 
-        def send(self, recipient, subject, body):
-            self.bodies.append(body)
-            return f"provider-{len(self.bodies)}"
+    coach.vault.update(owner.owner_id, seed)
+    telegram = FakeTelegram()
+    deliveries = deliveries_for(db, clock, coach, telegram)
 
-    sender = RecordingSender()
-    email = StudyEmailService(db, clock, coach, sender_factory=lambda: sender)
-    with db.write() as conn:
-        conn.execute(
-            "INSERT INTO study_mail_links (owner_id, state, updated_at) VALUES (?, 'connected', ?)",
-            (owner.owner_id, clock.now().isoformat()),
-        )
-    deliveries = StudyCoachDeliveries(db, clock, coach, email, None, "http://localhost")
     deliveries.tick_owner(owner, clock.now())
-    (morning,) = coach.deliveries(owner)
-    assert morning["milestone"]["title"] == "Practice queue design"
-    for _ in range(2):
-        coach.receive_study_reply(
-            owner,
-            delivery_id=morning["id"],
-            message_id="reply",
-            text=(
-                "I finished one queue problem after my private appointment "
-                "but got stuck on retries. "
-                "Could we keep tomorrow to 15 minutes?"
-            ),
-        )
+    assert telegram.messages == []
 
-    (report,) = coach.data(owner)["checkins"]
-    assert report["state"] == "partial"
-    assert report["milestone_id"] == morning["milestone"]["id"]
-    assert "one queue problem" in report["note"]
+    coach.vault.update(owner.owner_id, lambda document: {**document, "pending_replies": []})
+    deliveries.tick_owner(owner, clock.now())
+
+    ((_, body),) = telegram.messages
+    assert "Sketch a URL shortener" in body
+    assert coach.deliveries(owner)[0]["assignment_id"] == "a1"
+
+
+@pytest.mark.asyncio
+async def test_teacher_letter_is_sent_once_and_a_check_in_becomes_the_reset_letter(
+    db, clock, owner, monkeypatch
+):
+    coach = initialized_coach(db, clock, owner)
+    monkeypatch.setattr(service_module, "SystemKeyStore", lambda: coach.vault.keys)
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    queue = JobService(db, clock)
+    coach.jobs = queue
+    decisions = [lesson(minutes=30), lesson("check_in", "")]
+    decisions[1]["letter"] = {"subject": "Can we talk?", "body": "What is getting in the way?"}
+
+    async def teach(job, runtime, name, message, *, inputs=None, volatile=""):
+        assert name == "study_teacher" and inputs["needs_assignment"]
+        return SimpleNamespace(data=decisions.pop(0))
+
+    monkeypatch.setattr(jobs.agent_jobs, "call_policy", teach)
+    telegram = FakeTelegram()
+    deliveries = deliveries_for(db, clock, coach, telegram)
+
+    deliveries.tick_owner(owner, clock.now())
+    assert telegram.messages == []
+    assert await run_once(queue, HANDLERS, "test-worker")
+    deliveries.tick_owner(owner, clock.now())
+    deliveries.tick_owner(owner, clock.now())
+
+    ((_, morning),) = telegram.messages
+    assert morning.startswith("A note.") and morning.endswith("http://127.0.0.1:8000/study-coach")
+    assert coach.today(owner)["assignment"]["title"] == "Sketch a URL shortener"
+
     clock.advance(days=1)
     deliveries.tick_owner(owner, clock.now())
-    next_note = sender.bodies[-1]
-    assert "Trace queue retry behavior" in next_note and "15 minutes" in next_note
-    assert "Trace what happens when a message arrives twice" in next_note
-    assert "You said you got partway through" in next_note
-    assert "private appointment" not in next_note
-    assert next_note.index("stuck on retries") < next_note.index("Trace queue retry behavior")
-    assert next_note.count("15 minutes") == 1
-    assert "where you have to make a choice" in next_note
-    assert "Today's focus" not in next_note
-    assert "Finish when:" not in next_note
-    following_day = coach.today(owner, clock.now() + timedelta(days=1))
-    assert following_day["milestone"]["suggested_minutes"] == 30
-
-    clock.advance(hours=11)
+    assert await run_once(queue, HANDLERS, "test-worker")
     deliveries.tick_owner(owner, clock.now())
-    evening_note = sender.bodies[-1]
-    assert "Trace queue retry behavior" in evening_note
-    assert "where did you get stuck" in evening_note.lower()
-    assert "completed, partly done, too much" not in evening_note
-
-    evening = coach.deliveries(owner)[-1]
-    coach.receive_study_reply(
-        owner,
-        delivery_id=evening["id"],
-        message_id="completed-reply",
-        text="Done. A private aside I don't need repeated in the letter.",
-    )
-    coach.receive_study_reply(
-        owner, delivery_id=evening["id"], message_id="shorter-reply", text="Less tomorrow."
-    )
-    clock.advance(hours=13)
     deliveries.tick_owner(owner, clock.now())
-    follow_up = sender.bodies[-1]
-    assert "You said you finished “Trace queue retry behavior”" in follow_up
-    assert "You asked for a smaller step" in follow_up and "15 minutes" in follow_up
-    assert "A private aside" not in follow_up
-    assert evening_note not in follow_up
+
+    assert telegram.messages[-1][1].startswith("What is getting in the way?")
+    assert coach.deliveries(owner)[-1]["kind"] == "reset"
+    assert coach.data(owner)["tracks"][0]["status"] == "replan_needed"
 
 
 def test_schedule_selects_only_the_current_message_after_sleep():
@@ -437,7 +402,6 @@ def test_after_both_windows_only_evening_catchup_is_sent(db, clock, owner):
 
     assert len(telegram.messages) == 1
     assert "How did it go" in telegram.messages[0][1]
-    assert "/study partial" in telegram.messages[0][1]
     assert coach.deliveries(owner)[0]["kind"] == "evening"
 
 

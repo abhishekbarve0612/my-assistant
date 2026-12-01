@@ -904,7 +904,9 @@ SCHEMAS: dict[str, dict] = {
         {
             "decision": {
                 "type": "string",
-                "enum": ["discuss", "direction", "subscription", "new", "save", "send_note", "start"],
+                "enum": [
+                    "discuss", "direction", "subscription", "new", "save", "send_note", "start",
+                ],
             },
             "actions": {
                 "type": "array",
@@ -929,7 +931,9 @@ SCHEMAS: dict[str, dict] = {
                     {
                         "title": _text(160),
                         "goal": _text(550),
-                        "pace": {"type": "string", "enum": ["sustainable", "balanced", "intensive"]},
+                        "pace": {
+                            "type": "string", "enum": ["sustainable", "balanced", "intensive"],
+                        },
                         "target_date": _DATE,
                         "weekly_minutes": {"type": "integer", "minimum": 0, "maximum": 4200},
                         "study_preferences": _text(500, 0),

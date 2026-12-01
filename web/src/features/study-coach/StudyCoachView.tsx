@@ -20,7 +20,6 @@ import {
   getStudyToday,
   getStudyVaultStatus,
   newStudyDiscussion,
-  recordStudyCheckin,
   retryStudyDelivery,
   rotateStudyRecovery,
   setupStudyVault,
@@ -334,16 +333,6 @@ export function StudyCoachView() {
               today={today}
               sourceUrl={data?.sources.find(source => source.id === today?.milestone?.source_id)?.url ?? today?.milestone?.source_url}
               tracks={data?.tracks ?? []}
-              onSubmit={values => run(async () => {
-                if (!today?.track) return;
-                await recordStudyCheckin({
-                  local_date: today.local_date,
-                  track_id: today.track.id,
-                  milestone_id: today.milestone?.id ?? null,
-                  ...values,
-                });
-              }, "Recorded your check-in.")}
-              busy={busy}
             />
             <TracksSection
               workspaces={workspaces}
@@ -434,55 +423,43 @@ function RecoveryPanel({ busy, keyShown, keyInput, onKeyInput, onSubmit }: {
   </section>;
 }
 
-function TodaySection({ today, tracks, sourceUrl, busy, onSubmit }: {
-  today: StudyToday | null; tracks: StudyTrack[]; sourceUrl?: string | null; busy: boolean;
-  onSubmit: (values: { state: "completed" | "partial" | "too_much" | "blocked" | "not_today"; note?: string; adjustment?: "shrink" | "defer" | "replace" | "pause" | "drop" | null }) => void;
+function TodaySection({ today, tracks, sourceUrl }: {
+  today: StudyToday | null; tracks: StudyTrack[]; sourceUrl?: string | null;
 }) {
-  const [state, setState] = useState<"completed" | "partial" | "too_much" | "blocked" | "not_today">("completed");
-  const [adjustment, setAdjustment] = useState<"shrink" | "defer" | "replace" | "pause" | "drop" | "">("");
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    if (today?.checkin) setState(today.checkin.state);
-    setAdjustment("");
-  }, [today?.checkin?.id]);
   const track = today?.track;
   if (!today) return <section id="study-today" className="study-card" tabIndex={-1}><h2>Today</h2><p>Your plan is not available yet.</p></section>;
+  const assignment = today.assignment;
   return <section id="study-today" className="study-card study-today" tabIndex={-1}>
     <header><div><p className="study-kicker">{today.local_date}</p><h2>Today’s study</h2></div><span className="study-time">{today.available_minutes} min available</span></header>
     {!track ? <p>{today.reason ?? "Create a track to begin planning study sessions."}</p> : <>
       <h3>{track.title}</h3>
-      <p>{today.milestone?.title ?? today.reason ?? track.goal}</p>
-      {today.why_now && <p>{today.why_now}</p>}
-      {sourceUrl && <p><a href={sourceUrl} target="_blank" rel="noreferrer">Open study resource</a></p>}
-      {!!today.milestone?.problems?.length && <ul aria-label="Practice problems">
-        {today.milestone.problems.map(problem => <li key={problem.url ?? problem.title}>
-          {problem.url ? <a href={problem.url} target="_blank" rel="noreferrer">{problem.title}</a> : problem.title}
-          {problem.difficulty && ` · ${problem.difficulty}`}{` · ${problem.minutes} min`}
-        </li>)}
-      </ul>}
-      {today.milestone && <p className="study-finish"><strong>Done means:</strong> {today.milestone.finish_condition}</p>}
-      {today.milestone && <p>Suggested session: {today.milestone.suggested_minutes} min{today.milestone.suggested_smaller_version ? `, or ${today.milestone.suggested_smaller_version}` : ""}.</p>}
-      {today.checkin && <p role="status">You checked in today: {today.checkin.state.replaceAll("_", " ")}. You can add an update if your plan changed.</p>}
-      <form onSubmit={event => { event.preventDefault(); onSubmit({ state, note: note || undefined, adjustment: adjustment || undefined }); }}>
-          <Field label="How did it go?">
-            <select value={state} onChange={event => setState(event.target.value as typeof state)}>
-              <option value="completed">Completed</option><option value="partial">Partly completed</option>
-              <option value="too_much">Too much for today</option><option value="blocked">Blocked</option><option value="not_today">Not today</option>
-            </select>
-          </Field>
-          {["too_much", "blocked", "not_today"].includes(state) && <Field label="What should change?">
-            <select value={adjustment} onChange={event => setAdjustment(event.target.value as typeof adjustment)}>
-              <option value="">Let the coach adjust</option><option value="shrink">Make it smaller</option>
-              <option value="defer">Choose a later day</option><option value="replace">Replace it</option>
-              <option value="pause">Pause this track</option><option value="drop">Remove this step</option>
-            </select>
-          </Field>}
-          <Field label="Optional note"><textarea maxLength={1000} value={note} onChange={event => setNote(event.target.value)} rows={2} /></Field>
-          <Button type="submit" variant="primary" busy={busy}>{today.checkin ? "Add check-in update" : "Save check-in"}</Button>
-      </form>
+      {assignment ? <>
+        <p>{assignment.title}</p>
+        <p>{assignment.what}</p>
+        {!!assignment.problems.length && <ul aria-label="Practice problems">
+          {assignment.problems.map(problem => <li key={problem.url ?? problem.title}>
+            {problem.url ? <a href={problem.url} target="_blank" rel="noreferrer">{problem.title}</a> : problem.title}
+            {problem.difficulty && ` · ${problem.difficulty}`}
+          </li>)}
+        </ul>}
+        <p className="study-finish"><strong>Done means:</strong> {assignment.finish_condition}</p>
+        <p>About {assignment.minutes} min.</p>
+      </> : <>
+        <p>{today.milestone?.title ?? today.reason ?? track.goal}</p>
+        {today.why_now && <p>{today.why_now}</p>}
+        {sourceUrl && <p><a href={sourceUrl} target="_blank" rel="noreferrer">Open study resource</a></p>}
+        {!!today.milestone?.problems?.length && <ul aria-label="Practice problems">
+          {today.milestone.problems.map(problem => <li key={problem.url ?? problem.title}>
+            {problem.url ? <a href={problem.url} target="_blank" rel="noreferrer">{problem.title}</a> : problem.title}
+            {problem.difficulty && ` · ${problem.difficulty}`}{problem.minutes ? ` · ${problem.minutes} min` : ""}
+          </li>)}
+        </ul>}
+        {today.milestone && <p className="study-finish"><strong>Done means:</strong> {today.milestone.finish_condition}</p>}
+      </>}
+      {today.checkin && <p role="status">You told your coach today: {today.checkin.state.replaceAll("_", " ")}.</p>}
+      <p className="study-quiet">Tell your coach how it went in the discussion, or reply to its email.</p>
       {!tracks.some(item => item.status === "active") && <p>All tracks are paused or complete.</p>}
     </>}
-    <p className="study-quiet">A check-in is your self-report; it doesn’t claim mastery or automatically carry missed work forward.</p>
   </section>;
 }
 

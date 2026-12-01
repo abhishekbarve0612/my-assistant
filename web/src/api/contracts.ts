@@ -298,7 +298,7 @@ export interface StudyMilestone {
   target_date: string | null;
   source_id: string | null;
   quote: string | null;
-  problems?: { title: string; url: string | null; difficulty: string | null; minutes: number }[];
+  problems?: { title: string; url: string | null; difficulty: string | null; minutes?: number }[];
   state: "proposed" | "accepted" | "reported_complete" | "dismissed" | "stale" | "needs_review";
   created_at: string;
   updated_at: string;
@@ -311,8 +311,16 @@ export interface StudyCheckin {
   milestone_id: string | null;
   state: "completed" | "partial" | "too_much" | "blocked" | "not_today";
   note: string | null;
-  adjustment: "shrink" | "defer" | "replace" | "pause" | "drop" | null;
   created_at: string;
+}
+
+export interface StudyAssignment {
+  id: string;
+  title: string;
+  what: string;
+  finish_condition: string;
+  minutes: number;
+  problems: { title: string; url: string | null; difficulty: string | null }[];
 }
 
 export interface StudyRecoveryPreferences {
@@ -397,6 +405,7 @@ export interface StudyToday {
   reason?: string;
   why_now?: string;
   checkin: StudyCheckin | null;
+  assignment?: StudyAssignment | null;
 }
 
 export interface StudyEmailStatus {

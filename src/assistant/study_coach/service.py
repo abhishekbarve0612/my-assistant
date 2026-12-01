@@ -25,6 +25,7 @@ from assistant.study_coach.subscriptions import (
 from assistant.study_coach.teaching import (
     apply_reading,
     apply_requests,
+    open_assignment,
     outline_from_topics,
     record_report,
     save_teacher_result,
@@ -1094,7 +1095,13 @@ class StudyCoachService:
             document["tracks"] = [_track(document, track_id)]
         now = at or self.clock.now()
         day = now.astimezone(self._timezone(ctx.owner_id)).date()
-        return self._select_day(ctx, document, day)
+        plan = self._select_day(ctx, document, day)
+        current = open_assignment(document, plan["track"]["id"]) if plan["track"] else None
+        plan["assignment"] = {
+            key: current[key]
+            for key in ("id", "title", "what", "finish_condition", "minutes", "problems")
+        } if current else None
+        return plan
 
     def _select_day(self, ctx: OwnerContext, document: dict, day: date) -> dict:
         context = {

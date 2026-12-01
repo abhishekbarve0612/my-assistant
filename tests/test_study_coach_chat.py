@@ -468,7 +468,7 @@ async def test_an_older_subscription_draft_gets_a_name_when_reopened(chat, owner
 
 @pytest.mark.parametrize(
     ("message", "intervening_turn"),
-    [("I approve everything.", False), ("Add this subscription", True)],
+    [("I approve everything.", False)],
 )
 async def test_approval_recovers_fields_for_an_existing_unfilled_action(
     chat, owner, message, intervening_turn
@@ -533,26 +533,35 @@ async def test_corrections_update_separate_fields_in_the_same_pending_subscripti
     }
 
 
-async def test_setup_multiple_owner_directions_in_one_turn_and_retry(chat, owner):
-    message = (
-        "I want to study System Design and DSA. Use a sustainable pace. "
-        "I can study 120 minutes a week. Be direct. I prefer short sessions."
+def change(kind, explicit=True, **values):
+    return {
+        "kind": kind, "detail": "", "explicit": explicit, "goal": "", "title": "", "date": "",
+        "pace": "", "tone": "", "minutes": 0, "weekday": "", **values,
+    }
+
+
+async def test_setup_proposes_topics_and_starts_on_a_clear_yes(chat, owner):
+    direction = {
+        "title": "HLD interviews", "goal": "Be ready for system design rounds", "pace": "balanced",
+        "target_date": "", "weekly_minutes": 120, "study_preferences": "",
+        "topics": ["Load balancing", "Caching", "Sharding"],
+    }
+    use_model(
+        chat,
+        {"reply": "I'd start with load balancing, caching and sharding.", "direction": direction},
+        {"reply": "Great, starting now.", "decision": "start"},
     )
-    use_model(chat, {"reply": "I’ve drafted a direction for System Design and DSA."})
-    reply = await chat.respond(owner, message, "setup")
-    assert await chat.respond(owner, message, "setup") == reply
-    tracks = chat.service.data(owner)["tracks"]
-    assert len(tracks) == 1
-    track = tracks[0]
-    assert track["title"] == track["goal"] == "System Design and DSA"
-    assert track["target_date"] is None
-    assert track["weekly_minutes"] == 120
-    assert track["pace"] == "sustainable"
-    assert track["tone"] == "direct"
-    assert track["study_preferences"] == "short sessions"
-    assert track["status"] == "paused"
-    assert track["title"] in reply["reply"]
-    assert len(chat.service.discussion(owner)) == 2
+    message = "I want to prepare for HLD interviews."
+    draft = await chat.respond(owner, message, "setup")
+    assert await chat.respond(owner, message, "setup") == draft
+    assert chat.service.data(owner)["tracks"] == []
+
+    started = await chat.respond(owner, "Looks good, give it a go.", "go")
+
+    assert started["started"] is True
+    (track,) = chat.service.data(owner)["tracks"]
+    assert (track["title"], track["status"]) == ("HLD interviews", "active")
+    assert [item["topic"] for item in track["outline"]] == ["Load balancing", "Caching", "Sharding"]
 
 
 async def test_discussion_keeps_model_explanations_with_numbered_points(chat, owner):
@@ -625,54 +634,52 @@ async def test_explicit_overview_preserves_markdown_without_setting_direction(ch
     assert chat.service.data(owner)["tracks"] == []
 
 
-async def test_replan_edits_only_named_track_and_explicit_fields(chat, owner):
+async def test_only_explicit_changes_apply_to_the_selected_track(chat, owner):
     dsa = existing(chat, owner, "DSA")
     other = existing(chat, owner, "Networks")
-    use_model(chat, {"reply": "Which track do you mean?"}, {"reply": "I updated DSA."})
-    await chat.respond(owner, "Use an intensive pace.", "ambiguous")
-    assert chat.service.track(owner, dsa["id"]) == dsa
-    assert chat.service.track(owner, other["id"]) == other
-    await chat.respond(owner, "For DSA, move my deadline to 2026-12-15. Be direct.", "update")
+    use_model(chat, {"reply": "Noted.", "changes": [
+        change("pace", explicit=False, pace="intensive"),
+        change("goal", goal="Networks only", title="Networks"),
+        change("deadline", date="2026-12-15"),
+        change("tone", tone="direct"),
+    ]})
+
+    await chat.respond(owner, "Deadline 15 Dec, be direct.", "update", dsa["id"])
+
     revised = chat.service.track(owner, dsa["id"])
-    assert revised["target_date"] == "2026-12-15"
-    assert revised["tone"] == "direct"
-    assert revised["pace"] == dsa["pace"]
+    assert (revised["target_date"], revised["tone"]) == ("2026-12-15", "direct")
+    assert (revised["pace"], revised["goal"]) == (dsa["pace"], dsa["goal"])
     assert chat.service.track(owner, other["id"]) == other
 
 
 async def test_pause_discuss_then_explicit_resume(chat, owner):
     track = existing(chat, owner, "System Design")
     use_model(
-        chat, {"reply": "I paused it."}, {"reply": "What changed?"}, {"reply": "I resumed it."},
+        chat,
+        {"reply": "I paused it.", "changes": [change("pause")]},
+        {"reply": "What changed?", "changes": [change("resume", explicit=False)]},
+        {"reply": "I resumed it.", "changes": [change("resume")]},
     )
-    await chat.respond(owner, "Please pause my track.", "pause")
+    await chat.respond(owner, "Please pause my track.", "pause", track["id"])
     assert chat.service.track(owner, track["id"])["status"] == "paused"
-    await chat.respond(owner, "I have more time now.", "talk")
+    await chat.respond(owner, "Maybe I have more time now.", "talk", track["id"])
     assert chat.service.track(owner, track["id"])["status"] == "paused"
-    await chat.respond(owner, "Resume my track.", "resume")
+    await chat.respond(owner, "Resume my track.", "resume", track["id"])
     assert chat.service.track(owner, track["id"])["status"] == "active"
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
-        "Should I add Spring Boot?",
-        "Less tomorrow, please.",
-        "Yes.",
-        "Maybe switch my focus to Networks.",
-        "Use an intensive pace tomorrow.",
-        "Use a balanced pace. Move my deadline to 2026-02-31.",
-        "Use a balanced pace. Can I add something else?",
-    ],
-)
-async def test_ambiguous_or_partial_command_leaves_direction_intact(chat, owner, message):
+async def test_a_report_in_chat_is_recorded_for_the_teacher(chat, owner):
     track = existing(chat, owner, "HLD")
-    model = use_model(chat, {"reply": "Let’s discuss that first."})
-    await chat.respond(owner, message, "discuss")
-    assert chat.service.track(owner, track["id"]) == track
-    assert json.loads(model.requests[0].system_text("volatile").split("\n", 1)[1])[
-        "direction_request"
-    ] is None
+    use_model(chat, {"reply": "That's fine, we'll pick it up.", "report": {
+        "outcome": "not_done", "reason": "time", "reason_text": "busy at work",
+    }})
+
+    await chat.respond(owner, "Didn't get to it, work ate my day.", "report", track["id"])
+
+    (report,) = chat.service.data(owner)["checkins"]
+    assert (report["outcome"], report["reason"], report["note"]) == (
+        "not_done", "time", "busy at work",
+    )
 
 
 async def test_model_dialogue_is_scoped_to_selected_subject(chat, owner):
@@ -716,7 +723,9 @@ def test_track_and_discussion_routes_accept_new_direction_fields(tmp_path, clock
     initialized(coach, services.identity.local_context())
     services.study_coach = coach
     services.study_coach_chat = StudyCoachChat(coach, {}, BudgetService(app.state.db, clock))
-    use_model(services.study_coach_chat, {"reply": "I updated your deadline."})
+    use_model(services.study_coach_chat, {"reply": "I updated your deadline.", "changes": [
+        change("deadline", date="2026-12-15"),
+    ]})
     with TestClient(app, headers=HEADERS) as client:
         response = client.post(
             f"{ROOT}/tracks",
@@ -827,7 +836,7 @@ async def test_fresh_subscription_model_uses_only_the_new_subscription_messages(
     )
     model = GatedModel(
         [text(json.dumps({
-            "decision": "subscription",
+            "decision": "new",
             "directions": [],
             "reply": "Where are you learning cryptography?",
             "subscription": {"subject": "Cryptography", "provider": "Old Academy"},
@@ -845,9 +854,6 @@ async def test_fresh_subscription_model_uses_only_the_new_subscription_messages(
         owner, "Start a fresh subscription for Cryptography", "fresh-sub"
     )
     assert opening["actions"][0]["draft"] == {"subject": "Cryptography"}
-    assert model.requests[0].messages[0].plain_text() == (
-        "Start a fresh subscription for Cryptography"
-    )
     reply = await chat.respond(owner, "New Academy", "fresh-provider")
     assert all("Old Academy" not in message.plain_text() for message in model.requests[1].messages)
     assert reply["actions"][0]["draft"] == {

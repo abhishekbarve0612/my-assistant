@@ -235,10 +235,21 @@ Reconnect a previous send-only connection to grant reply access.
 
 Gmail grants mailbox-wide read permission. Study Coach checks recent threads opened by
 its own notes and reads a body only when Gmail shows a reply sent from your verified address
-back to that address. Reply directly to a note. For example, “It was too much” lightens
-the next study step. Open Study Coach to continue a discussion if the reply needs clarification.
+back to that address. Reply directly to a note, in your own words. The coach reads each reply
+with the light model (what happened, why, and anything you want changed), and the next note
+takes it into account. A clear instruction such as a new deadline, pace or pause is applied;
+anything less certain is left for the coach to raise in its next note. While a reply is still
+unread (for example, no model is available), the next scheduled note waits for it.
 
-Use **Start coaching** in the discussion when the direction is ready. Regular notes use
+Each morning and evening the coach writes the note itself with your chat model: it decides
+whether to carry an unfinished assignment forward, reframe it, try something new, or stop and
+ask what is getting in the way. If the model can't write in time, a plain template note goes
+out and re-sends the open assignment. In the app, tell the coach how it went in the
+discussion. In Telegram, `/study done`, `/study partial`, `/study not today` or `/study stuck`
+works, optionally followed by a few words about why.
+
+The coach offers **Start coaching** when it thinks it has enough to begin; you can keep
+talking, press it, or simply tell it to go ahead. Regular notes use
 the saved reminder schedule, starting the next day if the morning time has already passed.
 Discussion needs an available live chat model. If the model cannot reply, the composer
 keeps your message so you can retry. Starting coaching opens the track with its setup

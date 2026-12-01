@@ -60,7 +60,11 @@ async def _run_scan(job: Job, runtime: JobRuntime) -> dict:
     port, ids = found
     label_id = mail.label_id(job.ctx)
     read = suggested = dropped = 0
+    study_correspondence = getattr(port, "is_study_correspondence", None)
     for message_id in ids[:MAX_MESSAGES_PER_SCAN]:
+        if study_correspondence and study_correspondence(message_id):
+            dropped += 1
+            continue
         message = port.get(message_id)
         if label_id is None or label_id not in message.label_ids:
             mail.record(job.ctx, message, [])  # not under the label: never processed

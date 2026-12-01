@@ -188,7 +188,7 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://127.0.0.1:8000/api/v1/calendar/callback"
     # Gmail (V4 task J) signs in with the same client, so register this redirect too.
     google_mail_redirect_uri: str = "http://127.0.0.1:8000/api/v1/mail/callback"
-    # Study Coach asks separately for Gmail send permission; it never reuses read consent.
+    # Study Coach has a separate Google connection for its own notes and replies.
     google_study_mail_redirect_uri: str = (
         "http://127.0.0.1:8000/api/v1/study-coach/email/callback"
     )

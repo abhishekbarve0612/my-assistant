@@ -166,12 +166,14 @@ class PublicFetcher:
         timeout: float = TIMEOUT_SECONDS,
         max_bytes: int = MAX_BYTES,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        extra_types: dict[str, str] | None = None,
     ) -> None:
         self.resolver = resolver
         self.dial = dial
         self.timeout = timeout
         self.max_bytes = max_bytes
         self.clock = clock
+        self.types = {**TYPES, **(extra_types or {})}
 
     async def fetch(self, url: str) -> SourceInput:
         """One page as a SourceInput, or DomainError: url_invalid, url_blocked,
@@ -193,7 +195,7 @@ class PublicFetcher:
             transport=_transport(backend),
             follow_redirects=False,
             trust_env=False,
-            headers={"User-Agent": USER_AGENT, "Accept": ", ".join(TYPES)},
+            headers={"User-Agent": USER_AGENT, "Accept": ", ".join(self.types)},
         ) as client:
             for _ in range(MAX_REDIRECTS + 1):
                 _, host, port = check_url(current)
@@ -222,7 +224,7 @@ class PublicFetcher:
                 "fetch_failed", f"The page answered with status {response.status_code}."
             )
         content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-        kind = TYPES.get(content_type)
+        kind = self.types.get(content_type)
         if kind is None:
             raise DomainError(
                 "fetch_unsupported_type",

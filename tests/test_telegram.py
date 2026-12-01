@@ -175,7 +175,7 @@ def test_long_replies_are_split_at_paragraphs():
     assert split("x" * 5000) == ["x" * 4096, "x" * 904]
 
 
-def test_the_bot_client_speaks_the_bot_api():
+def test_the_bot_client_speaks_the_bot_api(caplog):
     seen = []
 
     def handler(request):
@@ -183,8 +183,11 @@ def test_the_bot_client_speaks_the_bot_api():
         return httpx2.Response(200, json={"ok": True, "result": []})
 
     bot = TelegramBot("123:abc", client=httpx2.Client(transport=httpx2.MockTransport(handler)))
-    assert bot.updates(5) == []
-    bot.send(42, "hi")
+    with caplog.at_level("INFO", logger="httpx2"):
+        assert bot.updates(5) == []
+        bot.send(42, "hi")
+    assert "getUpdates" in caplog.text
+    assert "123:abc" not in caplog.text
     assert seen[0] == (
         "/bot123:abc/getUpdates",
         {"timeout": 10, "allowed_updates": ["message"], "offset": 5},

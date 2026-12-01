@@ -76,6 +76,6 @@ async def test_study_command_records_checkin_without_treating_it_as_chat(db, own
 
     assert coach.data(owner)["checkins"][-1]["state"] == "blocked"
     assert coach.data(owner)["milestones"][0]["state"] == "needs_review"
-    assert "waiting for your review" in bot.sent[-1][1]
+    assert "adjust the next step" in bot.sent[-1][1]
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0

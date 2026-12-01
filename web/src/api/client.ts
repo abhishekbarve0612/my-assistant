@@ -465,9 +465,13 @@ export async function addSource(workspaceId: string, input: { file: File } | { t
     form.set("text", input.text);
     if (input.name) form.set("name", input.name);
   }
+  return postMultipart<IngestionResult>(`/workspaces/${enc(workspaceId)}/sources`, form, signal);
+}
+
+export async function postMultipart<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${BASE}/workspaces/${enc(workspaceId)}/sources`, {
+    response = await fetch(`${BASE}${path}`, {
       method: "POST", body: form, credentials: "same-origin", signal, headers: { "X-Assistant-Request": "1", Accept: "application/json" },
     });
   } catch (error) { if (signal?.aborted) throw error; throw offline(); }
@@ -476,7 +480,7 @@ export async function addSource(workspaceId: string, input: { file: File } | { t
     if (failure.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED));
     throw failure;
   }
-  return (await response.json()) as IngestionResult;
+  return (await response.json()) as T;
 }
 
 // Note review (Task 14).

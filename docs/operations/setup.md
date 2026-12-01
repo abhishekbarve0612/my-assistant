@@ -216,6 +216,42 @@ pending ones, the tutor and coach never do. The sign-in token is kept in
 Disconnect in Settings revokes the token and deletes everything extracted. To-dos you already
 added stay unless you untick "Keep to-dos I added from mail".
 
+### Study Coach practice lists
+
+Open **Add practice list** beside the Study Coach composer. Paste one problem name or
+link per line, upload a CSV, TSV, PDF, Markdown or text file, or enter a public link.
+For tables, a **Problem** column is enough. **URL**, **Difficulty**, and **Topic** give
+the coach more context. Paste up to 200,000 characters or upload a file up to 2 MiB.
+Lists added during setup follow the discussion into the new track. The chat can refer
+to them, and the DSA planner uses them for that track's problem choices. Open a saved
+list and use **Pick a problem** to draw one immediately.
+
+### Study Coach email
+
+Add `http://127.0.0.1:8000/api/v1/study-coach/email/callback` to the OAuth client's redirect
+URIs and include `gmail.send` and `gmail.readonly` on the consent screen. On another port,
+set `ASSISTANT_GOOGLE_STUDY_MAIL_REDIRECT_URI` to match. Connect Gmail from **Study Coach**.
+Reconnect a previous send-only connection to grant reply access.
+
+Gmail grants mailbox-wide read permission. Study Coach checks recent threads opened by
+its own notes and reads a body only when Gmail shows a reply sent from your verified address
+back to that address. Reply directly to a note. For example, “It was too much” lightens
+the next study step. Open Study Coach to continue a discussion if the reply needs clarification.
+
+Use **Start coaching** in the discussion when the direction is ready. Regular notes use
+the saved reminder schedule, starting the next day if the morning time has already passed.
+Discussion needs an available live chat model. If the model cannot reply, the composer
+keeps your message so you can retry. Starting coaching opens the track with its setup
+conversation still available to the coach.
+At the top of **Discuss your plan**, choose **Email me a fresh note**. With Gmail connected,
+the coach uses your chat model to write and send a note about your current discussion or
+selected track. It can suggest a follow-up, optional extra practice or preparation for an
+upcoming session. This works with scheduled reminders turned off.
+
+The Mac must be awake and the app running to send notes or check replies. The worker
+sends only the current daily note after waking. A delivery marked unknown stays blocked
+from retry. Disconnect Gmail in Study Coach to revoke the separate grant.
+
 ## 8. Phone access through Tailscale
 
 Tailscale is a private network of only your own devices. The app keeps listening on

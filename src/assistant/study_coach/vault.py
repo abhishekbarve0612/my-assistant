@@ -263,6 +263,7 @@ def empty_document() -> dict:
         "subscriptions": [],
         "tracks": [],
         "sources": [],
+        "practice_lists": [],
         "milestones": [],
         "checkins": [],
         "discussion": [],

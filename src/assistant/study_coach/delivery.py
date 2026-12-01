@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
+from collections.abc import Mapping
 from datetime import datetime, time, timedelta
 from urllib.parse import urlsplit
+from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
 
+from assistant.agent.contracts import ModelPort
 from assistant.core.clock import Clock
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.core.db import Database
+from assistant.jobs.service import TERMINAL
 from assistant.reminders.scheduler import in_quiet_hours, owner_settings
 from assistant.study_coach.email import (
     StudyEmailService,
@@ -18,12 +23,14 @@ from assistant.study_coach.email import (
     StudyMailRejected,
     StudyMailUnknown,
 )
+from assistant.study_coach.on_demand import write_requested_email
 from assistant.study_coach.service import StudyCoachService
 from assistant.telegram.service import TelegramBot, TelegramLinks
 
 log = logging.getLogger(__name__)
-WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DISPATCH_STALE = timedelta(minutes=10)
+PLAN_PREPARATION_WINDOW = timedelta(minutes=4)
+REPLY_REFRESH_SECONDS = 6
 
 
 class StudyCoachDeliveries:
@@ -35,6 +42,8 @@ class StudyCoachDeliveries:
         email: StudyEmailService,
         telegram: TelegramBot | None,
         app_url: str,
+        *,
+        models: Mapping[str, ModelPort] | None = None,
     ) -> None:
         self.db = db
         self.clock = clock
@@ -43,6 +52,10 @@ class StudyCoachDeliveries:
         self.telegram = telegram
         self.links = TelegramLinks(db, clock)
         self.app_url = app_url.rstrip("/") + "/study-coach"
+        self.models = models if models is not None else {}
+        self._requested_locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = (
+            WeakValueDictionary()
+        )
 
     def tick_all(self, now: datetime | None = None) -> None:
         now = now or self.clock.now()
@@ -54,6 +67,12 @@ class StudyCoachDeliveries:
         for owner_id in owner_ids:
             ctx = OwnerContext(owner_id=owner_id, auth_session_id="worker:study-coach")
             try:
+                # Read replies before selecting the next recommendation.
+                if now.minute % 5 == 0:
+                    try:
+                        self.email.poll_replies(ctx)
+                    except Exception:  # noqa: BLE001 - a read outage must not block delivery
+                        log.warning("Study Coach could not check Gmail replies")
                 self.tick_owner(ctx, now)
             except Exception:  # noqa: BLE001 - one owner's delivery must not stop another's
                 log.exception("Study Coach delivery tick failed for an owner")
@@ -74,29 +93,208 @@ class StudyCoachDeliveries:
         if in_quiet_hours(now, reminder_settings, zone):
             return
         local_now = now.astimezone(zone)
-        weekday = WEEKDAYS[local_now.weekday()]
-        if not settings["availability"].get(weekday, 0):
-            return
-        if not any(track["status"] == "active" for track in document["tracks"]):
+        if not any(settings["channels"].values()):
             return
         kind = _current_kind(local_now.time(), settings["morning_time"], settings["evening_time"])
         if kind is None:
             return
         plan = self.coach.today(ctx, now)
-        body, subject = self._message(kind, plan, document, local_now.date().isoformat())
+        local_date = local_now.date().isoformat()
+        contact = self.coach.contact(
+            ctx, local_now.date(), plan["track"]["id"] if plan["track"] else None
+        )
+        if contact:
+            track, slot = contact
+            channel = "email" if settings["channels"]["email"] else "telegram"
+            body = (
+                "Let's take a break from daily study notes. Has your goal, time, or energy changed?"
+                " "
+                "Tell me what would make studying feel doable again."
+                if slot == "reset"
+                else "Would you like to pick things back up with a different pace or focus? "
+                "We can start from where you left off."
+            )
+            plan = {"track": track, "milestone": None}
+            kind = "reset" if slot == "reset" else "weekly"
+            body = (
+                self._email_body(kind, plan, document, local_date)
+                if channel == "email"
+                else f"{body}\n\nTalk it through: {self.app_url}"
+            )
+            self._deliver(
+                ctx,
+                channel,
+                kind,
+                local_date,
+                plan,
+                body,
+                f"Study Coach · {local_date}",
+                settings,
+                contact_key=f"replan:{track['id']}:{track['replan_key']}:{slot}",
+            )
+            return
+        document = self.coach.data(ctx)
+        if document["settings"].get("engagement_paused") or any(
+            track["status"] == "replan_needed" for track in document["tracks"]
+        ):
+            return
+        if not plan["track"] or not plan["available_minutes"]:
+            return
+        step = plan["milestone"]
+        if kind == "morning" and step is None:
+            return
+        dsa = "needs_dsa_recommendation" in plan
+        needs_preparation = plan.get("needs_dsa_recommendation") if dsa else (
+            step and not step["id"] and not step["source_id"]
+        )
+        if kind == "morning" and needs_preparation:
+            already_attempted = any(
+                item["kind"] == "morning" and item["local_date"] == local_date
+                for item in document["deliveries"]
+            )
+            if not already_attempted:
+                job = self.coach.queue_next_step(
+                    ctx, plan["track"], local_date, generation_key=plan.get("generation_key")
+                )
+                if (
+                    dsa and job and job.state not in TERMINAL
+                    and now - datetime.fromisoformat(job.created_at) < PLAN_PREPARATION_WINDOW
+                ):
+                    return
+                if dsa and job and (job.result or {}).get("saved"):
+                    plan = self.coach.today(ctx, now)
         for channel in ("telegram", "email"):
             if settings["channels"].get(channel):
+                message_plan = plan
+                if kind == "evening":
+                    morning = next(
+                        (
+                            item
+                            for item in document["deliveries"]
+                            if item["channel"] == channel
+                            and item["kind"] == "morning"
+                            and item["state"] == "sent"
+                            and item["local_date"] == local_date
+                            and item.get("track_revision") == plan["track"]["revision"]
+                            and item["track_id"] == plan["track"]["id"]
+                        ),
+                        None,
+                    )
+                    message_plan = {
+                        **plan,
+                        "milestone": morning.get("milestone") if morning else None,
+                    }
+                if channel == "email":
+                    body = self._email_body(kind, message_plan, document, local_date)
+                    subject = f"Your study note · {local_date}"
+                else:
+                    body, subject = self._message(kind, message_plan, document, local_date)
                 self._deliver(
-                    ctx, channel, kind, local_now.date().isoformat(),
-                    plan, body, subject, settings,
+                    ctx,
+                    channel,
+                    kind,
+                    local_date,
+                    message_plan,
+                    body,
+                    subject,
+                    settings,
                 )
 
     def recent(self, ctx: OwnerContext) -> list[dict]:
         return self.coach.deliveries(ctx)
 
+    async def prepare_and_send_now(
+        self,
+        ctx: OwnerContext,
+        track_id: str | None,
+        request_id: str,
+        *,
+        discussion_id: str | None = None,
+    ) -> dict:
+        if not request_id.strip() or len(request_id) > 128:
+            raise DomainError("invalid", "A request ID is required.")
+        key = f"on-demand:{request_id}"
+        lock_key = (ctx.owner_id, request_id)
+        lock = self._requested_locks.get(lock_key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._requested_locks[lock_key] = lock
+        async with lock:
+            document = self.coach.data(ctx)
+            existing = next((item for item in document["deliveries"] if item["key"] == key), None)
+            if existing:
+                if existing["track_id"] != track_id or (
+                    track_id is None and existing.get("discussion_id") != discussion_id
+                ):
+                    raise DomainError(
+                        "conflict", "This request belongs to another study discussion.",
+                    )
+                if existing["state"] == "dispatching":
+                    await asyncio.to_thread(
+                        self.coach.claim_delivery, ctx, existing,
+                        (self.clock.now() - DISPATCH_STALE).isoformat(),
+                    )
+                    return self._requested_record(ctx, key)
+                return existing
+            if track_id is None and discussion_id != document.get("discussion_id"):
+                raise DomainError("conflict", "The discussion changed. Request your note again.")
+            if track_id is not None:
+                self.coach.track(ctx, track_id)
+            if self.email.status(ctx)["state"] != "connected":
+                raise DomainError("conflict", "Connect Gmail in Email and delivery first.")
+            try:
+                async with asyncio.timeout(REPLY_REFRESH_SECONDS):
+                    await asyncio.to_thread(
+                        self.email.poll_replies, ctx, requested=True, track_id=track_id,
+                        discussion_id=discussion_id,
+                    )
+            except Exception:  # noqa: BLE001 - a failed read must not prevent a requested note
+                log.warning("Study Coach could not refresh replies before writing a fresh note")
+            document = self.coach.data(ctx)
+            if track_id is None and discussion_id != document.get("discussion_id"):
+                raise DomainError("conflict", "The discussion changed. Request your note again.")
+            track = self.coach.track(ctx, track_id) if track_id is not None else None
+            now = self.clock.now().astimezone(self.coach._timezone(ctx.owner_id))
+            subject, body = await write_requested_email(
+                self.coach, ctx, self.models, document, track, now, request_id, self.app_url,
+            )
+            await asyncio.to_thread(
+                self._deliver, ctx, "email", "on_demand", now.date().isoformat(),
+                {"track": track, "milestone": None}, body, subject, document["settings"],
+                contact_key=key, fresh_note=True, discussion_id=document.get("discussion_id"),
+            )
+            return self._requested_record(ctx, key)
+
+    def _requested_record(self, ctx: OwnerContext, key: str) -> dict:
+        return next(item for item in self.coach.data(ctx)["deliveries"] if item["key"] == key)
+
     def retry(self, ctx: OwnerContext, delivery_id: str, request_id: str) -> dict:
         if not request_id.strip() or len(request_id) > 128:
             raise DomainError("invalid", "A request ID is required.")
+        previous = next(
+            (item for item in self.coach.deliveries(ctx) if item["id"] == delivery_id),
+            None,
+        )
+        if previous is None:
+            raise DomainError("not_found", "That study delivery is no longer in recent history.")
+        if previous["state"] == "failed" and previous["kind"] != "on_demand":
+            now = self.clock.now()
+            zone = self.coach._timezone(ctx.owner_id)
+            with self.db.read() as conn:
+                reminder_settings = owner_settings(conn, ctx)
+            local = now.astimezone(zone)
+            settings = self.coach.settings(ctx)
+            current = _current_kind(
+                local.time(),
+                settings["morning_time"],
+                settings["evening_time"],
+            )
+            if (
+                local.date().isoformat() != previous["local_date"]
+                or in_quiet_hours(now, reminder_settings, zone)
+                or (previous["kind"] in {"morning", "evening"} and previous["kind"] != current)
+            ):
+                raise DomainError("conflict", "This study note's delivery window has ended.")
         record = self.coach.retry_delivery(ctx, delivery_id)
         self._dispatch(ctx, record)
         return next(item for item in self.coach.deliveries(ctx) if item["id"] == delivery_id)
@@ -111,9 +309,13 @@ class StudyCoachDeliveries:
         body: str,
         subject: str,
         settings: dict,
+        *,
+        contact_key: str | None = None,
+        fresh_note: bool = False,
+        discussion_id: str | None = None,
     ) -> None:
         now = self.clock.now()
-        key = f"{local_date}:{channel}:{kind}"
+        key = contact_key or f"{local_date}:{channel}:{kind}"
         record = {
             "id": uuid.uuid4().hex,
             "key": key,
@@ -121,6 +323,10 @@ class StudyCoachDeliveries:
             "channel": channel,
             "kind": kind,
             "track_id": plan["track"]["id"] if plan["track"] else None,
+            "track_revision": plan["track"].get("revision") if plan["track"] else None,
+            "milestone": plan["milestone"],
+            "accept_reply": channel == "email",
+            **({"fresh_note": True, "discussion_id": discussion_id} if fresh_note else {}),
             "state": "dispatching",
             "attempt": 1,
             "subject": subject if channel == "email" else "",
@@ -149,6 +355,44 @@ class StudyCoachDeliveries:
 
     def _dispatch(self, ctx: OwnerContext, record: dict) -> None:
         try:
+            document = self.coach.data(ctx)
+            settings = document["settings"]
+            track = next((t for t in document["tracks"] if t["id"] == record["track_id"]), None)
+            contact = record["kind"] in {"reset", "weekly"}
+            requested = record["kind"] == "on_demand"
+            required_status = "replan_needed" if contact else "active"
+            source_id = (record.get("milestone") or {}).get("source_id")
+            if record.get("fresh_note"):
+                if record["track_id"] is None:
+                    scope_changed = document.get("discussion_id") != record.get("discussion_id")
+                else:
+                    scope_changed = not track or track["revision"] != record.get("track_revision")
+            else:
+                scope_changed = (
+                    not track or track["status"] != required_status
+                    or track["revision"] != record.get("track_revision")
+                )
+            if (
+                scope_changed
+                or source_id
+                and not any(item["id"] == source_id for item in document["sources"])
+                or (
+                    not requested
+                    and (
+                        not settings["enabled"]
+                        or not settings["channels"].get(record["channel"])
+                        or settings.get("engagement_paused")
+                        or (
+                            not contact
+                            and any(t["status"] == "replan_needed" for t in document["tracks"])
+                        )
+                    )
+                )
+            ):
+                self._finish(
+                    ctx, record, "failed", "The study direction or delivery settings changed."
+                )
+                return
             if record["channel"] == "telegram":
                 chat_id = self.links.chat_of(ctx.owner_id)
                 if self.telegram is None or chat_id is None:
@@ -158,9 +402,15 @@ class StudyCoachDeliveries:
                 self._finish(ctx, record, "sent")
                 return
             provider_ref = self.email.send(
-                ctx, record["recipient"] or "", record["subject"], record["body"]
+                ctx,
+                record["recipient"] or "",
+                record["subject"],
+                record["body"],
+                delivery_id=record["id"],
             )
-            self._finish(ctx, record, "sent", provider_ref=provider_ref or None)
+            if not provider_ref:
+                raise StudyMailUnknown("Gmail did not return a delivery receipt.")
+            self._finish(ctx, record, "sent", provider_ref=provider_ref)
         except StudyMailReconnect as exc:
             self._finish(ctx, record, "failed", str(exc))
         except StudyMailRejected as exc:
@@ -187,42 +437,82 @@ class StudyCoachDeliveries:
         error: str | None = None,
         provider_ref: str | None = None,
     ) -> None:
-        self.coach.finish_delivery(
-            ctx, record["id"], state, error=error, provider_ref=provider_ref
-        )
+        self.coach.finish_delivery(ctx, record["id"], state, error=error, provider_ref=provider_ref)
+
+    def _email_body(
+        self, kind: str, plan: dict, document: dict, local_date: str, *, when: str = "Today"
+    ) -> str:
+        track, step = plan["track"], plan["milestone"]
+        paragraphs = [] if track.get("tone") == "direct" else ["Hi,"]
+        if kind == "reset":
+            paragraphs.extend(
+                [
+                    "I'm going to leave a little room between study notes. Before we pick another "
+                    "exercise, I'd like to hear whether the goal still fits the time you have.",
+                    "What would make studying feel doable again? Reply whenever you feel ready.",
+                ]
+            )
+        elif kind == "weekly":
+            paragraphs.append(
+                f"If {track['title']} is still on your mind, we can pick up with something "
+                "that fits this week. Is there one part you’d like to come back to?"
+            )
+        elif kind == "evening":
+            paragraphs.extend(_evening_letter(plan))
+        elif step:
+            study_date = plan.get("local_date", local_date)
+            paragraphs.extend(_letter_context(track, step, document, study_date))
+            title = " ".join(step["title"].split()).rstrip(".")
+            finish = _prose_sentence(step["finish_condition"])
+            minutes = step["suggested_minutes"]
+            duration = f"{minutes} {'minute' if minutes == 1 else 'minutes'}"
+            paragraphs.append(f"{when}, I'd give “{title}” about {duration}. {finish}")
+            if guidance := _teaching_note(finish):
+                paragraphs.append(guidance)
+            if practice := _practice_links(step):
+                paragraphs.append("\n".join(practice))
+            smaller = _prose_sentence(step.get("suggested_smaller_version"))
+            if smaller and smaller.casefold() != finish.casefold():
+                paragraphs.append(f"If time gets away from you, try the short version. {smaller}")
+            if source := _study_resource(step, document):
+                paragraphs.append(f"Here's the material I had in mind.\n{source}")
+        else:
+            paragraphs.append(
+                f"When you think about {track['title']}, which bit would you most like to "
+                "understand better? We can find a place to start in our study conversation."
+            )
+        if kind in {"morning", "evening"} and (recovery := settings_recovery(document)):
+            paragraphs.append(
+                f"You had an idea for a break if you need one. {_prose_sentence(recovery)}"
+            )
+        paragraphs.append(f"Open our study conversation.\n{self.app_url}")
+        return "\n\n".join(paragraphs)
 
     def _message(self, kind: str, plan: dict, document: dict, local_date: str) -> tuple[str, str]:
         track = plan["track"]
         milestone = plan["milestone"]
         title = track["title"] if track else "your study plan"
-        subject = f"Study Coach - {local_date}"
-        lines = [f"Study Coach · {local_date}", ""]
+        subject = f"Your study note · {local_date}"
+        lines = [] if track and track.get("tone") == "direct" else ["Hey,", ""]
         if kind == "morning":
             lines.append(f"Today's focus for {title}:")
             if milestone:
                 lines.extend(
                     [
                         f"{milestone['title']} · about {milestone['suggested_minutes']} minutes",
-                        f"Why it fits: {track['goal']}",
+                        milestone.get("why_now") or f"This supports your goal of {track['goal']}.",
                         f"Finish when: {milestone['finish_condition']}",
                     ]
                 )
                 smaller = milestone.get("suggested_smaller_version")
+                lines.extend(_practice_links(milestone))
                 if smaller:
                     lines.append(f"If time is tight: {smaller}")
-                source = next(
-                    (
-                        item for item in document["sources"]
-                        if item["id"] == milestone.get("source_id")
-                    ),
-                    None,
-                )
-                if source:
-                    lines.append(f"Captured plan: {source['url']}")
+                if link := _study_resource(milestone, document):
+                    lines.append(f"Open your study resource: {link}")
             else:
                 lines.append(
-                    "There is no owner-approved milestone queued. Review a proposal or "
-                    "choose a small next step in the app."
+                    "How about using today to think about which part of your goal matters most?"
                 )
             previous = next(
                 (
@@ -234,10 +524,9 @@ class StudyCoachDeliveries:
                 None,
             )
             if previous and previous["state"] in {"too_much", "blocked", "not_today"}:
-                lines.append(
-                    "Your last check-in said the plan was too much, blocked, or not today; "
-                    "you can adjust this proposal without carrying missed work as debt."
-                )
+                lines.append("One focused session is plenty for today. We can adjust from there.")
+            elif previous and previous["state"] == "completed":
+                lines.append("You made time for the last step. Let's build on that today.")
             recovery = settings_recovery(document)
             if recovery:
                 lines.append(f"If a reset would help: {recovery}. Rest does not need to be earned.")
@@ -253,8 +542,7 @@ class StudyCoachDeliveries:
             else:
                 lines.extend(
                     [
-                        f"There was no approved study step queued for {title} today.",
-                        "Did you study, change the plan, or leave it for another day?",
+                        f"How did it go with {title} today? Did you get a chance to study?",
                     ]
                 )
             checkin = plan["checkin"]
@@ -266,8 +554,138 @@ class StudyCoachDeliveries:
             recovery = settings_recovery(document)
             if recovery:
                 lines.append(f"If a reset would help: {recovery}. Rest does not need to be earned.")
-        lines.extend(["", f"Open Study Coach to check in or edit the plan: {self.app_url}"])
+        lines.extend(["", f"Tell me how it goes or open Study Coach: {self.app_url}"])
         return "\n".join(lines), subject
+
+
+def _letter_context(track: dict, step: dict, document: dict, local_date: str) -> list[str]:
+    reason = _prose_sentence(step.get("why_now"))
+    goal = track["goal"]
+    if not reason or reason in {
+        f"This gives you practice toward your goal: {goal}.",
+        f"This gives you a starting point for {goal}.",
+        f"This supports your goal of {goal}.",
+    }:
+        reason = (
+            f"For {track['title']}, I picked one exercise you can work through in a sitting. "
+            "A single example gives you something concrete to explain when you’re done."
+        )
+    previous = max(
+        (
+            item
+            for item in document["checkins"]
+            if item["track_id"] == track["id"] and item["local_date"] < local_date
+        ),
+        key=lambda item: (item["local_date"], item["created_at"]),
+        default=None,
+    )
+    if not previous or any(
+        message["track_id"] == track["id"]
+        and message["channel"] == "email"
+        and message["state"] == "sent"
+        and message["kind"] in {"morning", "on_demand"}
+        and message["created_at"] > previous["created_at"]
+        for message in document["deliveries"]
+    ):
+        return [reason]
+    if previous["state"] == "completed":
+        finished = next(
+            (
+                item
+                for item in document["milestones"]
+                if item["id"] == previous["milestone_id"] and item["state"] != "stale"
+            ),
+            None,
+        )
+        if finished and finished["title"] not in reason:
+            return [
+                f"You said you finished “{finished['title']}” last time. That gives us a "
+                "concrete example to build from.",
+                reason,
+            ]
+    if previous["state"] == "partial" and not reason.startswith("You said you "):
+        return [
+            "You got partway through the last exercise. That's useful to know as we go on.",
+            reason,
+        ]
+    if previous["state"] == "not_today":
+        return [
+            "I'm glad you let me know you didn't get to it. We can pick up with today's work.",
+            reason,
+        ]
+    return [reason]
+
+
+def _teaching_note(finish: str) -> str | None:
+    action = finish.split(" ", 1)[0].casefold()
+    if action in {"trace", "work", "walk", "solve"}:
+        return (
+            "As you go, pause where you have to make a choice. If you can explain why you'd "
+            "take that next step, you've got something worth keeping from the exercise. "
+            "If you're still unsure, that's a useful question to bring back."
+        )
+    if action in {"explain", "recall", "describe"}:
+        return (
+            "Try putting it in your own words first. The place where you reach for your notes "
+            "will give us a useful clue about what to revisit."
+        )
+    if action == "compare":
+        return "Try both options against the same example. That's where the trade-off gets clearer."
+    if action == "write":
+        return (
+            "Read back what you wrote as if you were seeing it for the first time. "
+            "Where would you ask for an example?"
+        )
+    if action in {"read", "review"}:
+        return (
+            "Before you open the material, see what you can remember. "
+            "Then check the part you were least sure about."
+        )
+    return None
+
+
+def _evening_letter(plan: dict) -> list[str]:
+    if plan["checkin"]:
+        return [
+            "Thanks for checking in already. I've got your update.",
+            "Reply if there's more you'd like me to take into account next time.",
+        ]
+    step = plan["milestone"]
+    opening = (
+        f"Did you get a chance to try “{step['title']}” today?"
+        if step
+        else f"Did you get any time for {plan['track']['title']} today?"
+    )
+    return [
+        opening,
+        "If you started, where did you get stuck, or what started to click? If you didn't get "
+        "to it, you can tell me that too. Your reply will help me pick the next step.",
+    ]
+
+
+def _prose_sentence(text: str | None) -> str:
+    sentence = " ".join((text or "").split())
+    if sentence and sentence[-1] not in ".!?":
+        return sentence + "."
+    return sentence
+
+
+def _study_resource(step: dict, document: dict) -> str | None:
+    source = next((item for item in document["sources"] if item["id"] == step.get("source_id")), {})
+    return source.get("url") or step.get("source_url")
+
+
+def _practice_links(step: dict) -> list[str]:
+    lines = []
+    for problem in step.get("problems", []):
+        duration = f"{problem['minutes']} min"
+        difficulty = problem.get("difficulty")
+        details = f"{difficulty}, {duration}" if difficulty else duration
+        line = f"{problem['title']} ({details})"
+        if url := problem.get("url"):
+            line += f"\n{url}"
+        lines.append(line)
+    return lines
 
 
 def settings_recovery(document: dict) -> str | None:

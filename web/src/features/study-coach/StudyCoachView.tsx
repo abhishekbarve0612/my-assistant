@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  addStudyPracticeList,
   confirmStudyRecovery,
   connectStudyEmail,
-  createStudyMilestone,
   createStudySubscription,
   createStudyTrack,
   destroyStudyVault,
   deleteStudySource,
+  deleteStudyPracticeList,
   deleteStudySubscription,
   deleteStudyTrack,
   disconnectStudyEmail,
@@ -14,40 +15,48 @@ import {
   extractStudyMilestones,
   getStudyCoachData,
   getStudyDeliveries,
-  getStudyDiscussion,
   getStudyEmailStatus,
   getStudyJob,
   getStudyToday,
   getStudyVaultStatus,
+  newStudyDiscussion,
   recordStudyCheckin,
   retryStudyDelivery,
-  reviewStudyMilestone,
   rotateStudyRecovery,
   setupStudyVault,
+  sendStudyNoteNow,
+  startStudyCoaching,
   unlockStudyVault,
   updateStudySettings,
   updateStudySubscription,
   updateStudyTrack,
+  type StudyPracticeInput,
 } from "../../api/studyCoach";
-import { ApiError } from "../../api/client";
+import { ApiError, listWorkspaces, newRequestId } from "../../api/client";
 import type {
   Job,
   StudyCoachData,
   StudyDelivery,
   StudyDiscussionMessage,
   StudyEmailStatus,
-  StudyMilestone,
+  StudyPracticeList,
   StudySettings,
   StudySubscription,
+  StudySubscriptionInput,
   StudyToday,
   StudyTrack,
+  StudyTrackInput,
+  StudyTrackChanges,
   StudyVaultStatus,
   Weekday,
+  Workspace,
 } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Form";
 import { Loading, Notice, type NoticeState } from "../../ui/Notice";
 import { Link } from "../../router";
+import { ReplyContent } from "../conversation/ReplyContent";
+import { PracticeLists } from "./PracticeLists";
 import "./study-coach.css";
 
 const WEEKDAYS: { id: Weekday; label: string }[] = [
@@ -68,14 +77,17 @@ export function StudyCoachView() {
   const [today, setToday] = useState<StudyToday | null>(null);
   const [email, setEmail] = useState<StudyEmailStatus | null>(null);
   const [deliveries, setDeliveries] = useState<StudyDelivery[]>([]);
-  const [discussion, setDiscussion] = useState<StudyDiscussionMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [noticeTone, setNoticeTone] = useState<"info" | "error">("info");
+  const [noteFeedback, setNoteFeedback] = useState<{ trackId: string | null; text: string } | null>(null);
+  const [writingNote, setWritingNote] = useState(false);
+  const pendingNotes = useRef(new Map<string, string>());
   const [recoveryKey, setRecoveryKey] = useState("");
   const [recoveryInput, setRecoveryInput] = useState("");
   const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [job, setJob] = useState<Job | null>(null);
 
   const refresh = useCallback(async (showLoading = false) => {
@@ -88,17 +100,17 @@ export function StudyCoachView() {
         setToday(null);
         setEmail(null);
         setDeliveries([]);
-        setDiscussion([]);
         return;
       }
-      const [nextData, nextToday, nextEmail, nextDeliveries, nextDiscussion] = await Promise.all([
-        getStudyCoachData(), getStudyToday(), getStudyEmailStatus(), getStudyDeliveries(), getStudyDiscussion(),
+      const [nextData, nextToday, nextEmail, nextDeliveries, nextWorkspaces] = await Promise.all([
+        getStudyCoachData(), getStudyToday(), getStudyEmailStatus(), getStudyDeliveries(),
+        listWorkspaces().catch(() => []),
       ]);
       setData(nextData);
       setToday(nextToday);
       setEmail(nextEmail);
       setDeliveries(nextDeliveries);
-      setDiscussion(nextDiscussion);
+      setWorkspaces(nextWorkspaces);
     } catch (error) {
       setNoticeTone("error");
       setNotice({ message: messageOf(error) });
@@ -110,12 +122,24 @@ export function StudyCoachView() {
   useEffect(() => { void refresh(true); }, [refresh]);
 
   useEffect(() => {
+    if (!authUrl && email?.state !== "pending") return;
+    const updateConnection = () => {
+      void getStudyEmailStatus().then(status => {
+        setEmail(status);
+        if (status.state === "connected") setAuthUrl(null);
+      }).catch(() => {});
+    };
+    window.addEventListener("focus", updateConnection);
+    return () => window.removeEventListener("focus", updateConnection);
+  }, [authUrl, email?.state]);
+
+  useEffect(() => {
     if (!job) return;
     if (job.state === "succeeded") {
       if (job.result?.skipped === "no_live_model") {
         setNoticeTone("error");
         setNotice({
-          message: "No live model is configured for course-plan extraction. Add milestones manually or configure a live model; no suggestions were saved.",
+          message: "The coach can link to this page. Configure a live model to extract individual study topics.",
         });
       } else {
         setNoticeTone("info");
@@ -127,7 +151,7 @@ export function StudyCoachView() {
     if (job.state === "failed" || job.state === "cancelled" || job.state === "needs_reconciliation") {
       setNoticeTone("error");
       setNotice({
-        message: job.error?.message ?? "Course-plan extraction did not complete. You can add milestones manually or try again.",
+        message: job.error?.message ?? "The coach could not extract topics from this page. You can try again.",
       });
       void refresh();
       return;
@@ -155,9 +179,11 @@ export function StudyCoachView() {
         setNotice({ message: success });
       }
       await refresh();
+      return true;
     } catch (error) {
       setNoticeTone("error");
       setNotice({ message: messageOf(error) });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -217,10 +243,16 @@ export function StudyCoachView() {
 
   if (loading) return <section className="page"><Loading label="Opening your encrypted study vault…" /></section>;
 
-  return <section className="page study-coach">
+  const workspaceOpen = Boolean(data && vault?.unlocked && vault.recovery_confirmed);
+  return <section className={workspaceOpen ? "page study-coach study-coach-workspace" : "page study-coach"}>
     <header className="page-header">
       <h1>Study Coach</h1>
-      <p>A flexible study plan shaped around your goals, time, and subscriptions—not a fixed checklist.</p>
+      {workspaceOpen && <nav className="study-page-links" aria-label="On this page">
+        <a href="#study-fresh-note">Fresh email</a>
+        <a href="#study-today">Today’s study</a>
+        <a href="#study-tracks">Tracks and subscriptions</a>
+        <a href="#study-settings">Study Coach settings</a>
+      </nav>}
     </header>
     <Notice notice={notice} tone={noticeTone} />
     {!vault?.initialized
@@ -240,8 +272,67 @@ export function StudyCoachView() {
           </section>
         : <div className="study-coach-layout">
           <div className="study-coach-main">
+            <DiscussionSection
+              key={data.discussion_id ?? "legacy"}
+              isNewDiscussion={Boolean(data.discussion_id)}
+              messages={data.discussion.slice(-40)}
+              tracks={data.tracks}
+              practiceLists={data.practice_lists ?? []}
+              emailConnected={email?.state === "connected"}
+              remindersEnabled={data.settings.enabled}
+              noteFeedback={noteFeedback}
+              writingNote={writingNote}
+              busy={busy}
+              onNew={() => run(async () => {
+                const { discussion_id } = await newStudyDiscussion();
+                setNoteFeedback(null);
+                setData(current => current && { ...current, discussion_id, discussion: [] });
+              }, "New discussion started.")}
+              onSend={(text, trackId) => run(async () => {
+                try {
+                  await discussStudyPlan(text, trackId, data.discussion_id ?? null);
+                } catch (error) {
+                  if (error instanceof ApiError && error.status === 409) await refresh();
+                  throw error;
+                }
+              })}
+              onStart={(direction, selectTrack) => run(async () => {
+                const track = await startStudyCoaching(direction);
+                selectTrack(track.id);
+              }, "Study coaching started.")}
+              onAddPracticeList={(input, trackId, requestId) => run(async () => {
+                await addStudyPracticeList(input, trackId, data.discussion_id, requestId);
+              }, "Practice list added.")}
+              onRemovePracticeList={id => run(async () => { await deleteStudyPracticeList(id); }, "Practice list removed.")}
+              onAddSubscription={async (values, requestId) => {
+                await createStudySubscription(values, requestId);
+                await refresh();
+              }}
+              onSendNote={trackId => run(async () => {
+                const discussionId = data.discussion_id ?? null;
+                const key = trackId ? `track:${trackId}` : `discussion:${discussionId ?? "initial"}`;
+                const requestId = pendingNotes.current.get(key) ?? newRequestId();
+                pendingNotes.current.set(key, requestId);
+                setWritingNote(true);
+                setNoteFeedback({ trackId, text: "Writing and sending your note…" });
+                try {
+                  const delivery = await sendStudyNoteNow(trackId, discussionId, requestId);
+                  if (delivery.state !== "dispatching") pendingNotes.current.delete(key);
+                  const text = delivery.state === "sent" ? "A fresh study note was sent."
+                    : delivery.state === "dispatching" ? "Your note is being sent. Check Email and delivery for its status."
+                    : delivery.error ?? "Delivery could not be confirmed. Check Email and delivery.";
+                  setNoteFeedback({ trackId, text });
+                } catch (error) {
+                  if (error instanceof ApiError && error.code !== "offline") pendingNotes.current.delete(key);
+                  setNoteFeedback({ trackId, text: messageOf(error) });
+                } finally {
+                  setWritingNote(false);
+                }
+              })}
+            />
             <TodaySection
               today={today}
+              sourceUrl={data?.sources.find(source => source.id === today?.milestone?.source_id)?.url ?? today?.milestone?.source_url}
               tracks={data?.tracks ?? []}
               onSubmit={values => run(async () => {
                 if (!today?.track) return;
@@ -255,6 +346,7 @@ export function StudyCoachView() {
               busy={busy}
             />
             <TracksSection
+              workspaces={workspaces}
               data={data}
               busy={busy}
               onCreate={values => run(async () => { await createStudyTrack(values); }, "Study track created.")}
@@ -270,7 +362,7 @@ export function StudyCoachView() {
                 try {
                   setJob(await extractStudyMilestones(trackId, sourceId));
                   setNoticeTone("info");
-                  setNotice({ message: "Milestone suggestions are being prepared. Review each one before it enters your plan." });
+                  setNotice({ message: "The coach is finding useful study material for your goal." });
                 } catch (error) {
                   setNoticeTone("error");
                   setNotice({ message: messageOf(error) });
@@ -278,16 +370,10 @@ export function StudyCoachView() {
                   setBusy(false);
                 }
               }}
-              onMilestoneCreate={(trackId, values) => run(async () => { await createStudyMilestone(trackId, values); }, "Milestone added.")}
-              onMilestoneReview={(id, values) => run(async () => { await reviewStudyMilestone(id, values); }, "Milestone review saved.")}
             />
-            <DiscussionSection
-              messages={discussion}
-              busy={busy}
-              onSend={text => run(async () => { await discussStudyPlan(text); }, "Your message was added to the encrypted study discussion.")}
-            />
+
           </div>
-          <aside className="study-coach-side">
+          <aside id="study-settings" className="study-coach-side" aria-label="Study Coach settings" tabIndex={-1}>
             <SettingsSection settings={data!.settings} busy={busy} onSave={values => run(async () => {
               await updateStudySettings(values);
             }, "Study reminders saved.")} />
@@ -348,8 +434,8 @@ function RecoveryPanel({ busy, keyShown, keyInput, onKeyInput, onSubmit }: {
   </section>;
 }
 
-function TodaySection({ today, tracks, busy, onSubmit }: {
-  today: StudyToday | null; tracks: StudyTrack[]; busy: boolean;
+function TodaySection({ today, tracks, sourceUrl, busy, onSubmit }: {
+  today: StudyToday | null; tracks: StudyTrack[]; sourceUrl?: string | null; busy: boolean;
   onSubmit: (values: { state: "completed" | "partial" | "too_much" | "blocked" | "not_today"; note?: string; adjustment?: "shrink" | "defer" | "replace" | "pause" | "drop" | null }) => void;
 }) {
   const [state, setState] = useState<"completed" | "partial" | "too_much" | "blocked" | "not_today">("completed");
@@ -360,12 +446,20 @@ function TodaySection({ today, tracks, busy, onSubmit }: {
     setAdjustment("");
   }, [today?.checkin?.id]);
   const track = today?.track;
-  if (!today) return <section className="study-card"><h2>Today</h2><p>Your plan is not available yet.</p></section>;
-  return <section className="study-card study-today">
+  if (!today) return <section id="study-today" className="study-card" tabIndex={-1}><h2>Today</h2><p>Your plan is not available yet.</p></section>;
+  return <section id="study-today" className="study-card study-today" tabIndex={-1}>
     <header><div><p className="study-kicker">{today.local_date}</p><h2>Today’s study</h2></div><span className="study-time">{today.available_minutes} min available</span></header>
     {!track ? <p>{today.reason ?? "Create a track to begin planning study sessions."}</p> : <>
       <h3>{track.title}</h3>
-      <p>{today.milestone?.title ?? track.goal}</p>
+      <p>{today.milestone?.title ?? today.reason ?? track.goal}</p>
+      {today.why_now && <p>{today.why_now}</p>}
+      {sourceUrl && <p><a href={sourceUrl} target="_blank" rel="noreferrer">Open study resource</a></p>}
+      {!!today.milestone?.problems?.length && <ul aria-label="Practice problems">
+        {today.milestone.problems.map(problem => <li key={problem.url ?? problem.title}>
+          {problem.url ? <a href={problem.url} target="_blank" rel="noreferrer">{problem.title}</a> : problem.title}
+          {problem.difficulty && ` · ${problem.difficulty}`}{` · ${problem.minutes} min`}
+        </li>)}
+      </ul>}
       {today.milestone && <p className="study-finish"><strong>Done means:</strong> {today.milestone.finish_condition}</p>}
       {today.milestone && <p>Suggested session: {today.milestone.suggested_minutes} min{today.milestone.suggested_smaller_version ? `, or ${today.milestone.suggested_smaller_version}` : ""}.</p>}
       {today.checkin && <p role="status">You checked in today: {today.checkin.state.replaceAll("_", " ")}. You can add an update if your plan changed.</p>}
@@ -378,7 +472,7 @@ function TodaySection({ today, tracks, busy, onSubmit }: {
           </Field>
           {["too_much", "blocked", "not_today"].includes(state) && <Field label="What should change?">
             <select value={adjustment} onChange={event => setAdjustment(event.target.value as typeof adjustment)}>
-              <option value="">Leave this step for my review</option><option value="shrink">Make it smaller</option>
+              <option value="">Let the coach adjust</option><option value="shrink">Make it smaller</option>
               <option value="defer">Choose a later day</option><option value="replace">Replace it</option>
               <option value="pause">Pause this track</option><option value="drop">Remove this step</option>
             </select>
@@ -392,18 +486,16 @@ function TodaySection({ today, tracks, busy, onSubmit }: {
   </section>;
 }
 
-function TracksSection({ data, busy, onCreate, onUpdate, onDelete, onSubscriptionCreate, onSubscriptionUpdate, onSubscriptionDelete, onSourceDelete, onExtract, onMilestoneCreate, onMilestoneReview }: {
-  data: StudyCoachData | null; busy: boolean;
-  onCreate: (values: { title: string; goal: string; target_date: string; weekly_minutes?: number | null; subscription_ids?: string[] }) => void;
-  onUpdate: (id: string, changes: Partial<Pick<StudyTrack, "title" | "goal" | "target_date" | "weekly_minutes" | "subscription_ids" | "status">>) => void;
+function TracksSection({ data, workspaces, busy, onCreate, onUpdate, onDelete, onSubscriptionCreate, onSubscriptionUpdate, onSubscriptionDelete, onSourceDelete, onExtract }: {
+  data: StudyCoachData | null; workspaces: Workspace[]; busy: boolean;
+  onCreate: (values: StudyTrackInput) => void;
+  onUpdate: (id: string, changes: StudyTrackChanges) => void;
   onDelete: (id: string) => void;
   onSubscriptionCreate: (values: { name: string; provider: string; subject: string; expires_on?: string | null; url?: string | null; notes?: string | null }) => void;
   onSubscriptionUpdate: (id: string, values: Partial<Omit<StudySubscription, "id" | "created_at" | "updated_at">>) => void;
   onSubscriptionDelete: (id: string) => void;
   onSourceDelete: (trackId: string, sourceId: string) => void;
   onExtract: (trackId: string, sourceId: string) => void;
-  onMilestoneCreate: (trackId: string, values: Pick<StudyMilestone, "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date"> & Partial<Pick<StudyMilestone, "source_id" | "quote">>) => void;
-  onMilestoneReview: (id: string, values: { state: "accepted" | "dismissed"; title?: string; finish_condition?: string; smaller_version?: string | null; minutes?: number; target_date?: string | null }) => void;
 }) {
   const [subscriptionEditor, setSubscriptionEditor] = useState<StudySubscription | "new" | null>(null);
   const [trackEditor, setTrackEditor] = useState(false);
@@ -413,9 +505,8 @@ function TracksSection({ data, busy, onCreate, onUpdate, onDelete, onSubscriptio
   const activeId = tracks.find(track => track.id === selectedTrack)?.id ?? tracks.find(track => track.status === "active")?.id ?? tracks[0]?.id ?? "";
   const activeTrack = tracks.find(track => track.id === activeId);
   const sources = data.sources.filter(source => source.track_id === activeId);
-  const milestones = data.milestones.filter(item => item.track_id === activeId);
-  return <section className="study-card">
-    <header className="study-section-heading"><div><p className="study-kicker">Your learning plan</p><h2>Tracks and subscriptions</h2></div></header>
+  return <section id="study-tracks" className="study-card" tabIndex={-1}>
+    <header className="study-section-heading"><h2>Tracks and subscriptions</h2></header>
     <div className="study-subscriptions">
       <h3>Subscriptions</h3>
       {data.subscriptions.length === 0 ? <p>No subscriptions recorded yet.</p> : <ul className="study-list">{data.subscriptions.map(subscription => <li key={subscription.id}>
@@ -433,17 +524,15 @@ function TracksSection({ data, busy, onCreate, onUpdate, onDelete, onSubscriptio
     <hr />
     <div className="study-tracks">
       <div className="study-row"><h3>Study tracks</h3><Button onClick={() => setTrackEditor(value => !value)}>{trackEditor ? "Close form" : "Add track"}</Button></div>
-      {trackEditor && <TrackForm subscriptions={data.subscriptions} busy={busy} onCancel={() => setTrackEditor(false)} onSave={values => { onCreate(values); setTrackEditor(false); }} />}
-      {tracks.length === 0 ? <p>Create a track with a goal and target date; weekly availability can remain flexible.</p> : <>
+      {trackEditor && <TrackForm workspaces={workspaces} subscriptions={data.subscriptions} busy={busy} onCancel={() => setTrackEditor(false)} onSave={values => { onCreate(values); setTrackEditor(false); }} />}
+      {tracks.length === 0 ? <p>Tell your coach what you want to study, or set your direction here.</p> : <>
         <Field label="Choose a track"><select value={activeId} onChange={event => setSelectedTrack(event.target.value)}>{tracks.map(track => <option key={track.id} value={track.id}>{track.title} · {track.status}</option>)}</select></Field>
         {activeTrack && <TrackDetail
-          track={activeTrack} sources={sources} milestones={milestones} busy={busy} subscriptions={data.subscriptions}
+          track={activeTrack} sources={sources} workspaces={workspaces} busy={busy} subscriptions={data.subscriptions}
           onUpdate={changes => onUpdate(activeTrack.id, changes)}
           onDelete={() => { onDelete(activeTrack.id); setSelectedTrack(""); }}
           onSourceDelete={id => onSourceDelete(activeTrack.id, id)}
           onExtract={id => onExtract(activeTrack.id, id)}
-          onMilestoneCreate={values => onMilestoneCreate(activeTrack.id, values)}
-          onMilestoneReview={onMilestoneReview}
         />}
       </>}
     </div>
@@ -451,8 +540,8 @@ function TracksSection({ data, busy, onCreate, onUpdate, onDelete, onSubscriptio
 }
 
 function SubscriptionForm({ initial, busy, onCancel, onSave }: {
-  initial?: StudySubscription; busy: boolean; onCancel: () => void;
-  onSave: (values: { name: string; provider: string; subject: string; expires_on?: string | null; url?: string | null; notes?: string | null }) => void;
+  initial?: Partial<StudySubscriptionInput>; busy: boolean; onCancel: () => void;
+  onSave: (values: StudySubscriptionInput) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [provider, setProvider] = useState(initial?.provider ?? "");
@@ -471,34 +560,39 @@ function SubscriptionForm({ initial, busy, onCancel, onSave }: {
   </form>;
 }
 
-function TrackForm({ subscriptions, busy, onCancel, onSave }: {
-  subscriptions: StudySubscription[]; busy: boolean; onCancel: () => void;
-  onSave: (values: { title: string; goal: string; target_date: string; weekly_minutes?: number | null; subscription_ids?: string[] }) => void;
+function TrackForm({ subscriptions, workspaces, busy, onCancel, onSave }: {
+  subscriptions: StudySubscription[]; workspaces: Workspace[]; busy: boolean; onCancel: () => void;
+  onSave: (values: StudyTrackInput) => void;
 }) {
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
   const [targetDate, setTargetDate] = useState("");
+  const [pace, setPace] = useState<StudyTrack["pace"]>("balanced");
+  const [tone, setTone] = useState<StudyTrack["tone"]>("warm");
+  const [preferences, setPreferences] = useState("");
+  const [workspace, setWorkspace] = useState("");
   const [weekly, setWeekly] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, goal, target_date: targetDate, weekly_minutes: weekly ? Number(weekly) : null, subscription_ids: selected }); }}>
+  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, goal, target_date: targetDate || null, pace, tone, study_preferences: preferences || null, workspace_id: workspace || null, weekly_minutes: weekly ? Number(weekly) : null, subscription_ids: selected }); }}>
     <Field label="Track name"><input maxLength={160} value={title} onChange={event => setTitle(event.target.value)} required placeholder="System design interview prep" /></Field>
     <Field label="What are you aiming for?"><textarea maxLength={1000} value={goal} onChange={event => setGoal(event.target.value)} required rows={2} /></Field>
-    <Field label="Target date"><input type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} required /></Field>
+    <Field label="Deadline (optional)"><input type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} /></Field>
+    <Field label="Pace"><select value={pace} onChange={event => setPace(event.target.value as StudyTrack["pace"])}><option value="sustainable">Start slow</option><option value="balanced">Balanced</option><option value="intensive">Intensive</option></select></Field>
+    <Field label="Tone"><select value={tone} onChange={event => setTone(event.target.value as StudyTrack["tone"])}><option value="warm">Warm</option><option value="direct">Direct</option></select></Field>
+    {workspaces.length > 0 && <Field label="Learning workspace" hint="Optional. Link only a workspace for this goal."><select value={workspace} onChange={event => setWorkspace(event.target.value)}><option value="">None</option>{workspaces.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></Field>}
+    <Field label="What helps you study?" hint="Optional. Mention things like short sessions, variety, or a slow start."><textarea rows={2} maxLength={1000} value={preferences} onChange={event => setPreferences(event.target.value)} /></Field>
     <Field label="Weekly study time in minutes" hint="Optional. Leave blank if you want to decide week by week."><input type="number" min={1} max={4200} value={weekly} onChange={event => setWeekly(event.target.value)} /></Field>
     {subscriptions.length > 0 && <fieldset className="study-check-list"><legend>Use these subscriptions</legend>{subscriptions.map(subscription => <label key={subscription.id}><input type="checkbox" checked={selected.includes(subscription.id)} onChange={event => setSelected(event.target.checked ? [...selected, subscription.id] : selected.filter(id => id !== subscription.id))} /> {subscription.name}</label>)}</fieldset>}
     <div className="form-actions"><Button type="submit" variant="primary" busy={busy}>Create track</Button><Button onClick={onCancel}>Cancel</Button></div>
   </form>;
 }
 
-function TrackDetail({ track, sources, milestones, busy, subscriptions, onUpdate, onDelete, onSourceDelete, onExtract, onMilestoneCreate, onMilestoneReview }: {
-  track: StudyTrack; sources: StudyCoachData["sources"]; milestones: StudyMilestone[]; busy: boolean; subscriptions: StudySubscription[];
-  onUpdate: (changes: Partial<Pick<StudyTrack, "title" | "goal" | "target_date" | "weekly_minutes" | "subscription_ids" | "status">>) => void;
+function TrackDetail({ track, sources, workspaces, busy, subscriptions, onUpdate, onDelete, onSourceDelete, onExtract }: {
+  track: StudyTrack; sources: StudyCoachData["sources"]; workspaces: Workspace[]; busy: boolean; subscriptions: StudySubscription[];
+  onUpdate: (changes: StudyTrackChanges) => void;
   onDelete: () => void; onSourceDelete: (id: string) => void; onExtract: (id: string) => void;
-  onMilestoneCreate: (values: Pick<StudyMilestone, "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date"> & Partial<Pick<StudyMilestone, "source_id" | "quote">>) => void;
-  onMilestoneReview: (id: string, values: { state: "accepted" | "dismissed"; title?: string; finish_condition?: string; smaller_version?: string | null; minutes?: number; target_date?: string | null }) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [addingMilestone, setAddingMilestone] = useState(false);
   return <div className="study-track-detail">
     <div className="study-row"><div><h4>{track.title}</h4><span className={`study-status study-status-${track.status}`}>{track.status}</span></div><div className="study-actions">
       <Button onClick={() => setEditing(value => !value)}>{editing ? "Close edit" : "Edit"}</Button>
@@ -506,127 +600,217 @@ function TrackDetail({ track, sources, milestones, busy, subscriptions, onUpdate
       {track.status !== "completed" && <Button disabled={busy} onClick={() => onUpdate({ status: "completed" })}>Complete</Button>}
       <Button disabled={busy} onClick={onDelete}>Delete</Button>
     </div></div>
-    {editing && <TrackEditForm key={track.id + track.updated_at} track={track} subscriptions={subscriptions} busy={busy} onSave={values => { onUpdate(values); setEditing(false); }} />}
-    <p>{track.goal}</p><p className="study-quiet">Target: {track.target_date}{track.weekly_minutes ? ` · ${track.weekly_minutes} min/week` : " · flexible weekly time"}</p>
+    {editing && <TrackEditForm key={track.id + track.updated_at} track={track} subscriptions={subscriptions} workspaces={workspaces} busy={busy} onSave={values => { onUpdate(values); setEditing(false); }} />}
+    <p>{track.goal}</p><p className="study-quiet">{track.target_date ? `Deadline ${track.target_date}` : "No deadline"}{track.weekly_minutes ? ` · ${track.weekly_minutes} min/week` : " · flexible weekly time"}</p>
+    {track.status === "replan_needed" && <p>Daily notes are on hold. <a href="#study-discussion">Talk through what changed</a> before you resume.</p>}
     <h4>Captured pages</h4>
     {sources.length === 0
       ? <p>No pages captured for this track. Set up browser capture in <Link to="/settings">Settings</Link>, then save a course page to this track.</p>
       : <ul className="study-list">{sources.map(source => <li key={source.id}>
         <div><strong>{source.title}</strong><span><a href={source.url} target="_blank" rel="noreferrer">{source.url}</a> · {source.characters.toLocaleString()} characters</span></div>
-        <div className="study-actions"><Button disabled={busy} onClick={() => onExtract(source.id)}>Suggest milestones</Button><Button disabled={busy} onClick={() => onSourceDelete(source.id)}>Delete</Button></div>
+        <div className="study-actions"><Button disabled={busy} onClick={() => onExtract(source.id)}>Find study topics</Button><Button disabled={busy} onClick={() => onSourceDelete(source.id)}>Delete</Button></div>
       </li>)}</ul>}
-    <h4>Milestones</h4>
-    {milestones.length === 0 ? <p>No milestones yet. Add one yourself or review suggestions from a captured page.</p>
-      : <ul className="study-list study-milestones">{milestones.map(milestone => <li key={milestone.id}>
-        <MilestoneCard milestone={milestone} busy={busy} onReview={values => onMilestoneReview(milestone.id, values)} />
-      </li>)}</ul>}
-    {addingMilestone
-      ? <MilestoneForm sources={sources} busy={busy} onCancel={() => setAddingMilestone(false)} onSave={values => { onMilestoneCreate(values); setAddingMilestone(false); }} />
-      : <Button onClick={() => setAddingMilestone(true)}>Add milestone</Button>}
   </div>;
 }
 
-function TrackEditForm({ track, subscriptions, busy, onSave }: {
-  track: StudyTrack; subscriptions: StudySubscription[]; busy: boolean;
-  onSave: (values: Partial<Pick<StudyTrack, "title" | "goal" | "target_date" | "weekly_minutes" | "subscription_ids">>) => void;
+function TrackEditForm({ track, subscriptions, workspaces, busy, onSave }: {
+  track: StudyTrack; subscriptions: StudySubscription[]; workspaces: Workspace[]; busy: boolean;
+  onSave: (values: StudyTrackChanges) => void;
 }) {
   const [title, setTitle] = useState(track.title);
   const [goal, setGoal] = useState(track.goal);
-  const [targetDate, setTargetDate] = useState(track.target_date);
+  const [targetDate, setTargetDate] = useState(track.target_date ?? "");
+  const [pace, setPace] = useState<StudyTrack["pace"]>(track.pace ?? "balanced");
+  const [tone, setTone] = useState<StudyTrack["tone"]>(track.tone ?? "warm");
+  const [preferences, setPreferences] = useState(track.study_preferences ?? "");
+  const [workspace, setWorkspace] = useState(track.workspace_id ?? "");
   const [weekly, setWeekly] = useState(track.weekly_minutes?.toString() ?? "");
   const [selected, setSelected] = useState(track.subscription_ids);
-  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, goal, target_date: targetDate, weekly_minutes: weekly ? Number(weekly) : null, subscription_ids: selected }); }}>
+  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, goal, target_date: targetDate || null, pace, tone, study_preferences: preferences || null, workspace_id: workspace || null, weekly_minutes: weekly ? Number(weekly) : null, subscription_ids: selected }); }}>
     <Field label="Track name"><input value={title} onChange={event => setTitle(event.target.value)} required /></Field>
     <Field label="Goal"><textarea value={goal} onChange={event => setGoal(event.target.value)} required rows={2} /></Field>
-    <Field label="Target date"><input type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} required /></Field>
+    <Field label="Deadline (optional)"><input type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} /></Field>
+    <Field label="Pace"><select value={pace} onChange={event => setPace(event.target.value as StudyTrack["pace"])}><option value="sustainable">Start slow</option><option value="balanced">Balanced</option><option value="intensive">Intensive</option></select></Field>
+    <Field label="Tone"><select value={tone} onChange={event => setTone(event.target.value as StudyTrack["tone"])}><option value="warm">Warm</option><option value="direct">Direct</option></select></Field>
+    {workspaces.length > 0 && <Field label="Learning workspace" hint="Optional. Link only a workspace for this goal."><select value={workspace} onChange={event => setWorkspace(event.target.value)}><option value="">None</option>{workspaces.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></Field>}
+    <Field label="What helps you study?" hint="Optional. Mention things like short sessions, variety, or a slow start."><textarea rows={2} maxLength={1000} value={preferences} onChange={event => setPreferences(event.target.value)} /></Field>
     <Field label="Weekly minutes"><input type="number" min={1} max={4200} value={weekly} onChange={event => setWeekly(event.target.value)} /></Field>
     {subscriptions.map(subscription => <label className="study-inline-check" key={subscription.id}><input type="checkbox" checked={selected.includes(subscription.id)} onChange={event => setSelected(event.target.checked ? [...selected, subscription.id] : selected.filter(id => id !== subscription.id))} />{subscription.name}</label>)}
     <Button type="submit" variant="primary" busy={busy}>Save track</Button>
   </form>;
 }
 
-function MilestoneCard({ milestone, busy, onReview }: {
-  milestone: StudyMilestone; busy: boolean;
-  onReview: (values: { state: "accepted" | "dismissed"; title?: string; finish_condition?: string; smaller_version?: string | null; minutes?: number; target_date?: string | null }) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  return <article className="study-milestone">
-    <div className="study-row"><div><strong>{milestone.title}</strong><span className={`study-status study-status-${milestone.state}`}>{milestone.state.replaceAll("_", " ")}</span></div>
-      {["proposed", "needs_review"].includes(milestone.state) && <div className="study-actions"><Button onClick={() => setEditing(value => !value)}>{editing ? "Close review" : "Review"}</Button><Button disabled={busy} onClick={() => onReview({ state: "dismissed" })}>Dismiss</Button></div>}
-    </div>
-    <p>{milestone.finish_condition}</p>
-    {milestone.quote && <blockquote>{milestone.quote}</blockquote>}
-    {milestone.state === "stale" && <div><p>The captured source was removed. This proposal is not scheduled.</p><Button disabled={busy} onClick={() => onReview({ state: "dismissed" })}>Dismiss stale proposal</Button></div>}
-    {milestone.state === "accepted" && <p>{milestone.minutes} min{milestone.target_date ? ` · target ${milestone.target_date}` : ""}</p>}
-    {editing && <MilestoneReviewForm key={milestone.updated_at} milestone={milestone} busy={busy} onSave={values => { onReview({ state: "accepted", ...values }); setEditing(false); }} />}
-  </article>;
+function coachMarkdown(text: string): string {
+  // Older replies sometimes packed a whole numbered list into a single paragraph.
+  if (text.includes("\n") || text.includes("`")) return text;
+  const items = [...text.matchAll(/(?:^|\s)([1-9])\)\s+/g)];
+  if (items.length < 2 || items.some((item, index) => Number(item[1]) !== index + 1)) return text;
+  return text.replace(/(^|\s)([1-9])\)\s+/g,
+    (_match, _space, index, offset) => `${offset === 0 ? "" : index === "1" ? "\n\n" : "\n"}${index}. `);
 }
 
-function MilestoneReviewForm({ milestone, busy, onSave }: {
-  milestone: StudyMilestone; busy: boolean; onSave: (values: { title?: string; finish_condition?: string; smaller_version?: string | null; minutes?: number; target_date?: string | null }) => void;
-}) {
-  const [title, setTitle] = useState(milestone.title);
-  const [finish, setFinish] = useState(milestone.finish_condition);
-  const [smaller, setSmaller] = useState(milestone.smaller_version ?? "");
-  const [minutes, setMinutes] = useState(String(milestone.minutes));
-  const [date, setDate] = useState(milestone.target_date ?? "");
-  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, finish_condition: finish, smaller_version: smaller || null, minutes: Number(minutes), target_date: date || null }); }}>
-    <Field label="Milestone"><input value={title} onChange={event => setTitle(event.target.value)} required /></Field>
-    <Field label="Finish condition"><textarea value={finish} onChange={event => setFinish(event.target.value)} required rows={2} /></Field>
-    <Field label="Smaller version"><input value={smaller} onChange={event => setSmaller(event.target.value)} /></Field>
-    <Field label="Minutes"><input type="number" min={1} max={4200} value={minutes} onChange={event => setMinutes(event.target.value)} required /></Field>
-    <Field label="Suggested date"><input type="date" value={date} onChange={event => setDate(event.target.value)} /></Field>
-    <Button type="submit" variant="primary" busy={busy}>Accept milestone</Button>
-  </form>;
-}
-
-function MilestoneForm({ sources, busy, onCancel, onSave }: {
-  sources: StudyCoachData["sources"]; busy: boolean; onCancel: () => void;
-  onSave: (values: Pick<StudyMilestone, "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date"> & Partial<Pick<StudyMilestone, "source_id" | "quote">>) => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [finish, setFinish] = useState("");
-  const [smaller, setSmaller] = useState("");
-  const [minutes, setMinutes] = useState("30");
-  const [date, setDate] = useState("");
-  const [sourceId, setSourceId] = useState("");
-  return <form className="study-form" onSubmit={event => { event.preventDefault(); onSave({ title, finish_condition: finish, smaller_version: smaller || null, minutes: Number(minutes), target_date: date || null, source_id: sourceId || null }); }}>
-    <Field label="Milestone"><input maxLength={200} value={title} onChange={event => setTitle(event.target.value)} required /></Field>
-    <Field label="What counts as done?"><textarea maxLength={500} value={finish} onChange={event => setFinish(event.target.value)} required rows={2} /></Field>
-    <Field label="Smaller version"><input maxLength={300} value={smaller} onChange={event => setSmaller(event.target.value)} /></Field>
-    <Field label="Minutes"><input type="number" min={1} max={4200} value={minutes} onChange={event => setMinutes(event.target.value)} required /></Field>
-    <Field label="Target date"><input type="date" value={date} onChange={event => setDate(event.target.value)} /></Field>
-    {sources.length > 0 && <Field label="Related captured page"><select value={sourceId} onChange={event => setSourceId(event.target.value)}><option value="">None</option>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></Field>}
-    <div className="form-actions"><Button type="submit" variant="primary" busy={busy}>Add milestone</Button><Button onClick={onCancel}>Cancel</Button></div>
-  </form>;
-}
-
-function DiscussionSection({ messages, busy, onSend }: {
-  messages: StudyDiscussionMessage[]; busy: boolean; onSend: (text: string) => void;
+function DiscussionSection({ messages, tracks, practiceLists, isNewDiscussion, emailConnected, remindersEnabled, noteFeedback, writingNote, busy, onNew, onSend, onStart, onSendNote, onAddSubscription, onAddPracticeList, onRemovePracticeList }: {
+  messages: StudyDiscussionMessage[]; tracks: StudyTrack[]; busy: boolean;
+  practiceLists: StudyPracticeList[];
+  isNewDiscussion: boolean; emailConnected: boolean; remindersEnabled: boolean;
+  noteFeedback: { trackId: string | null; text: string } | null;
+  writingNote: boolean;
+  onNew: () => void;
+  onSend: (text: string, trackId?: string | null) => Promise<boolean>;
+  onStart: (direction: { track_id: string } | { proposal_id: string }, selectTrack: (id: string) => void) => void;
+  onSendNote: (trackId: string | null) => void;
+  onAddSubscription: (values: StudySubscriptionInput, requestId: string) => Promise<void>;
+  onAddPracticeList: (input: StudyPracticeInput, trackId: string | undefined, requestId: string) => Promise<boolean>;
+  onRemovePracticeList: (id: string) => void;
 }) {
   const [text, setText] = useState("");
-  function submit(event: FormEvent) {
+  const [selection, setSelection] = useState(() =>
+    isNewDiscussion ? messages.at(-1)?.track_id ?? "" : "",
+  );
+  const active = tracks.filter(track => track.status !== "completed");
+  const selected = active.find(item => item.id === selection)
+    ?? (isNewDiscussion ? undefined : active.find(item => item.status === "replan_needed") ?? active[0]);
+  const trackId = selected?.id ?? (isNewDiscussion ? null : undefined);
+  const noteTrackId = selected?.id ?? null;
+  const visible = messages.filter(message =>
+    (message.track_id ?? null) === (trackId ?? null) || (!isNewDiscussion && !message.track_id),
+  );
+  const latest = visible.at(-1);
+  const mailAction = latest?.actions?.some(action => action.kind === "send_note");
+  const subscriptionMessage = [...visible].reverse().find(message =>
+    message.actions?.some(action => action.kind === "add_subscription"),
+  );
+  const subscriptionAction = subscriptionMessage?.actions?.find(action => action.kind === "add_subscription");
+  const proposed = latest?.direction_draft;
+  const draft = proposed && (selected ? proposed.track_id === selected.id && proposed.revision === selected.revision
+    : !proposed.track_id) ? proposed : undefined;
+  const readyTrack = selected && (selected.status === "paused" || selected.status === "replan_needed")
+    ? selected : undefined;
+  const readyDirection = draft ?? readyTrack;
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!text.trim()) return;
-    onSend(text.trim());
-    setText("");
+    const sent = text;
+    if (await onSend(sent.trim(), trackId)) {
+      setText(current => current === sent ? "" : current);
+    }
   }
-  return <section className="study-card">
-    <h2>Discuss your plan</h2>
-    <p>Explain what you’re aiming for, what changed, or what feels unrealistic. You can revise the plan together; it won’t silently change accepted milestones.</p>
+  return <section id="study-discussion" className="study-card study-conversation" aria-labelledby="study-discussion-title">
+    <header>
+      <h2 id="study-discussion-title">Discuss your plan</h2>
+      <div className="study-actions">
+        {visible.length > 3 && <a href="#study-coach-message">Jump to reply</a>}
+        <Button disabled={busy} onClick={onNew}>New discussion</Button>
+        <Button id="study-fresh-note" variant="primary" busy={writingNote} disabled={busy || !emailConnected}
+          onClick={() => onSendNote(noteTrackId)}>Email me a fresh note</Button>
+      </div>
+    </header>
+    {!emailConnected && <p className="study-quiet"><a href="#study-email-delivery" onClick={() => {
+      const emailSettings = document.getElementById("study-email-delivery");
+      if (emailSettings instanceof HTMLDetailsElement) emailSettings.open = true;
+    }}>Connect Gmail to send a note.</a></p>}
+    {noteFeedback?.trackId === noteTrackId && <p role="status">{noteFeedback.text}</p>}
+    <p>Explain what you’re aiming for, what changed, or what feels unrealistic. You can set a new direction or ask for a short overview of what comes next.</p>
+    {(active.length > 1 || (isNewDiscussion && active.length > 0)) &&
+      <Field label="Discuss a track">
+        <select value={selected?.id ?? ""} disabled={busy} onChange={event => setSelection(event.target.value)}>
+          {isNewDiscussion && <option value="">No track selected</option>}
+          {active.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </Field>}
     <div className="study-discussion" aria-live="polite">
-      {messages.length === 0 ? <p>No discussion yet. Tell your coach what you’re preparing for and how much time you have.</p> : messages.map((message, index) => <article key={`${message.created_at}-${index}`} className={`study-message study-message-${message.role}`}>
+      {visible.map((message, index) => <article key={`${message.created_at}-${index}`} className={`study-message study-message-${message.role}`}>
         <strong>{message.role === "user" ? "You" : "Coach"}</strong>
-        <p>{message.text}</p>
-        {message.role === "assistant" && message.wording === "template" && <small>Template reply — no live model was used for this response.</small>}
+        {message.role === "assistant" ? <ReplyContent text={coachMarkdown(message.text)} /> : <p>{message.text}</p>}
+        {message.role === "assistant" && message.wording === "template" && <small>Earlier template reply</small>}
+        {message.role === "assistant" && message === latest && mailAction && <div className="study-actions">
+          {emailConnected && <Button disabled={busy} onClick={() => onSendNote(noteTrackId)}>Send a fresh study email</Button>}
+        </div>}
+        {message.role === "assistant" && message === subscriptionMessage && subscriptionAction &&
+          <ChatSubscription proposalId={subscriptionAction.id} draft={subscriptionAction.draft} busy={busy}
+            alreadySaved={subscriptionAction.saved}
+            onAdd={onAddSubscription}
+            onRecover={() => void onSend("Add this subscription", message.track_id ?? (isNewDiscussion ? null : undefined))} />}
       </article>)}
     </div>
-    <form onSubmit={submit}>
-      <Field label="Message your Study Coach"><textarea maxLength={4000} rows={3} value={text} onChange={event => setText(event.target.value)} required /></Field>
+    {readyDirection && <section className="study-start-direction" aria-label="Study direction ready to start">
+      <strong>{readyDirection.title}</strong>
+      <p>{readyDirection.goal}</p>
+      <p className="study-quiet">{readyDirection.pace ?? "balanced"} pace
+        {readyDirection.weekly_minutes ? ` · ${readyDirection.weekly_minutes} min/week` : ""}
+        {readyDirection.target_date ? ` · deadline ${readyDirection.target_date}` : ""}
+      </p>
+      {readyDirection.study_preferences && <p>{readyDirection.study_preferences}</p>}
+      <Button busy={busy} disabled={busy} onClick={() => {
+        if (draft) onStart({ proposal_id: draft.id }, setSelection);
+        else if (readyTrack) onStart({ track_id: readyTrack.id }, setSelection);
+      }}>{draft?.track_id ? "Use this direction" : readyTrack && !readyTrack.awaiting_start
+          ? "Resume coaching" : "Start coaching"}</Button>
+      {!remindersEnabled && <p className="study-quiet">Set your schedule under <a href="#study-settings">Daily reminders</a> for regular delivery.</p>}
+    </section>}
+    <PracticeLists key={selected?.id ?? "setup"} trackName={selected?.title} busy={busy}
+      lists={practiceLists.filter(list => list.track_id === (selected?.id ?? null))}
+      onAdd={(input, requestId) => onAddPracticeList(input, selected?.id, requestId)}
+      onRemove={onRemovePracticeList} />
+    <form id="study-coach-message" tabIndex={-1} className="study-composer" onSubmit={submit}>
+      <Field label="Message your Study Coach"><textarea maxLength={4000} rows={5} value={text} onChange={event => setText(event.target.value)} required /></Field>
       <Button type="submit" variant="primary" busy={busy} disabled={!text.trim()}>Send</Button>
     </form>
-    <p className="study-quiet">This conversation is encrypted with your study data. Captured page text is not sent to this discussion model.</p>
+    <Button disabled={busy} onClick={() => {
+      void onSend(subscriptionAction ? "Set up a new subscription" : "Set up a subscription", trackId);
+    }}>{subscriptionAction && !subscriptionAction.saved ? "New subscription" : "Set up a subscription"}</Button>
+    <p className="study-quiet">Your discussion and lists are encrypted in the study vault. The coach uses the problem names, topics and links from your lists.</p>
   </section>;
+}
+
+function ChatSubscription({ proposalId, draft, busy, alreadySaved, onAdd, onRecover }: {
+  proposalId?: string; draft?: Partial<StudySubscriptionInput>; busy: boolean; alreadySaved?: boolean;
+  onAdd: (values: StudySubscriptionInput, requestId: string) => Promise<void>;
+  onRecover: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pending = useRef<{ id: string; payload: string } | null>(null);
+  const ready = draft?.name && draft.provider && draft.subject
+    ? { ...draft, name: draft.name, provider: draft.provider, subject: draft.subject }
+    : null;
+
+  async function add(values: StudySubscriptionInput) {
+    if (saving) return;
+    const payload = JSON.stringify(values);
+    const id = proposalId ? `chat-subscription:${proposalId}`
+      : pending.current?.payload === payload ? pending.current.id : newRequestId();
+    pending.current = { id, payload };
+    setSaving(true);
+    setError(null);
+    try {
+      await onAdd(values, id);
+      setSaved(true);
+    } catch (error) {
+      setError(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (saved || alreadySaved) return <p role="status">Subscription saved.</p>;
+  if (!draft && !proposalId) return <Button onClick={onRecover} disabled={busy}>Use details from this chat</Button>;
+  const summary = draft && [draft.name, draft.provider !== draft.name ? draft.provider : null, draft.subject, draft.url].filter(Boolean).join(" · ");
+  return <div>
+    {editing ? <SubscriptionForm initial={draft} busy={busy || saving} onCancel={() => setEditing(false)} onSave={values => void add(values)} />
+      : <>
+        {summary && <p>{summary}</p>}
+        {draft?.expires_on && <p>Expires {draft.expires_on}</p>}
+        {draft?.notes && <p>{draft.notes}</p>}
+        <div className="study-actions">
+          {ready && <Button disabled={busy} busy={saving} onClick={() => void add(ready)}>Add this subscription</Button>}
+          <Button disabled={busy || saving} onClick={() => setEditing(true)}>{ready ? "Edit details" : "Review details"}</Button>
+        </div>
+      </>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }
 
 function SettingsSection({ settings, busy, onSave }: {
@@ -640,8 +824,9 @@ function SettingsSection({ settings, busy, onSave }: {
   const [recoveryEnabled, setRecoveryEnabled] = useState(settings.recovery.enabled);
   const [allowed, setAllowed] = useState(settings.recovery.allowed.join("\n"));
   const [excluded, setExcluded] = useState(settings.recovery.excluded.join("\n"));
-  return <section className="study-card">
-    <h2>Daily reminders</h2>
+  return <details className="study-utility">
+    <summary><span>Daily reminders</span><span className="study-utility-status">{settings.enabled ? "On" : "Off"}</span></summary>
+    <div className="study-utility-body">
     <p>One current catch-up per day, in your app’s time zone. Missed reminder windows are not replayed.</p>
     <form className="study-form" onSubmit={event => {
       event.preventDefault();
@@ -668,37 +853,45 @@ function SettingsSection({ settings, busy, onSave }: {
       </details>
       <Button type="submit" variant="primary" busy={busy}>Save reminder settings</Button>
     </form>
-  </section>;
+    </div>
+  </details>;
 }
 
 function EmailSection({ status, authUrl, deliveries, busy, onConnect, onDisconnect, onRetry, onRefresh }: {
   status: StudyEmailStatus | null; authUrl: string | null; deliveries: StudyDelivery[]; busy: boolean;
   onConnect: () => void; onDisconnect: () => void; onRetry: (id: string) => void; onRefresh: () => void;
 }) {
-  return <section className="study-card">
-    <header className="study-row"><h2>Email and delivery</h2><Button onClick={onRefresh}>Refresh</Button></header>
-    <p>Gmail delivery is optional and restricted to the verified account owner address.</p>
+  const connection = status?.state === "connected" ? "Connected"
+    : status?.state === "needs_reconnect" ? "Reconnect" : null;
+  return <details id="study-email-delivery" className="study-utility">
+    <summary><span>Email and delivery</span>{connection && <span className="study-utility-status">{connection}</span>}</summary>
+    <div className="study-utility-body">
+    <p>Google asks for permission to send and read mail. Study Coach sends to your verified address and checks replies in its own study threads.</p>
     {!status?.configured && <p role="status">Gmail sending is not configured on this server yet.</p>}
     {status?.state === "connected"
       ? <><p className="study-email-connected">Connected to <strong>{status.address}</strong>.</p><Button disabled={busy} onClick={onDisconnect}>Disconnect Gmail</Button></>
       : status?.configured && <Button variant="primary" disabled={busy} onClick={onConnect}>{status.state === "needs_reconnect" ? "Reconnect Gmail" : "Connect Gmail"}</Button>}
     {authUrl && <p><a href={authUrl} target="_blank" rel="noreferrer">Continue Google authorization</a></p>}
-    <h3>Recent reminders</h3>
-    {deliveries.length === 0 ? <p>No reminders have been sent yet.</p> : <ul className="study-delivery-list">{deliveries.slice(0, 8).map(delivery => <li key={delivery.id}>
-      <div><strong>{delivery.kind} · {delivery.channel}</strong><span>{delivery.local_date} · {delivery.state}</span></div>
+    <header className="study-row"><h3>Recent deliveries</h3><Button onClick={onRefresh}>Refresh</Button></header>
+    {deliveries.length === 0 ? <p>No study emails or reminders have been sent yet.</p> : <ul className="study-delivery-list">{deliveries.slice(0, 8).map(delivery => <li key={delivery.id}>
+      <div><strong>{delivery.kind === "on_demand" ? "Requested note" : delivery.kind} · {delivery.channel}</strong><span>{delivery.local_date} · {delivery.state}</span>
+        {delivery.kind === "on_demand" && delivery.subject && <span>{delivery.subject}</span>}</div>
       {delivery.state === "failed" && <Button disabled={busy} onClick={() => onRetry(delivery.id)}>Retry known failure</Button>}
       {delivery.state === "unknown" && <p>This delivery may have reached its destination; it will not be retried automatically. Check the channel before sending again.</p>}
       {delivery.error && <p>{delivery.error}</p>}
     </li>)}</ul>}
-  </section>;
+    </div>
+  </details>;
 }
 
 function RecoveryActions({ busy, onRotate, onDestroy }: { busy: boolean; onRotate: () => void; onDestroy: () => void }) {
-  return <section className="study-card study-danger-zone">
-    <h2>Vault and recovery</h2>
+  return <details className="study-utility">
+    <summary><span>Vault and recovery</span></summary>
+    <div className="study-utility-body">
     <p>Save a new recovery key before replacing the one you have. If both the OS key store and recovery key are lost, encrypted data cannot be recovered.</p>
     <Button disabled={busy} onClick={onRotate}>Rotate recovery key</Button>
     <Button disabled={busy} onClick={onDestroy}>Delete Study Coach data</Button>
-  </section>;
+    </div>
+  </details>;
 }
 

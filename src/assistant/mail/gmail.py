@@ -119,6 +119,20 @@ class GoogleGmail:
             body=_body(payload),
         )
 
+    def is_study_correspondence(self, message_id: str) -> bool:
+        from assistant.study_coach.replies import is_study_header
+
+        message = _execute(
+            self.service.users().messages().get(
+                userId="me", id=message_id, format="metadata",
+                metadataHeaders=["Message-ID", "In-Reply-To", "References"],
+            )
+        )
+        return any(
+            is_study_header({header["name"].lower(): header["value"]})
+            for header in message.get("payload", {}).get("headers", [])
+        )
+
 
 def _body(payload: dict) -> str:
     """Plain text from a message payload: text/plain when there is one, else HTML as text."""

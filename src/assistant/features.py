@@ -148,7 +148,7 @@ register_periodic("continuity.sweep_closed_sessions", 60, _sweep_closed_sessions
 
 
 def _study_coach_delivery(ctx: WorkerContext) -> None:
-    coach = StudyCoachService(ctx.db, ctx.clock)
+    coach = StudyCoachService(ctx.db, ctx.clock, jobs=JobService(ctx.db, ctx.clock))
     service = StudyCoachDeliveries(
         ctx.db,
         ctx.clock,

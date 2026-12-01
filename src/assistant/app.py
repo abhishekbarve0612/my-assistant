@@ -207,6 +207,7 @@ STATUS_BY_CODE = {
 
 
 def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
+    logging.getLogger("uvicorn.access").addFilter(study_coach_routes.redact_callback_query)
     clock = clock or SystemClock()
     db = Database(settings.data_dir / "assistant.sqlite3")
     migrate(db)
@@ -419,7 +420,7 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     services.study_email = build_study_email(db, clock, settings, services.study_coach)
     services.study_deliveries = StudyCoachDeliveries(
         db, clock, services.study_coach, services.study_email, build_bot(settings),
-        study_app_url(settings),
+        study_app_url(settings), models=services.conversations.models,
     )
     # The bookmarklet's capture page saves pages as sources with a revocable token (V4 K).
     services.capture = CaptureService(db, clock, services.sources)

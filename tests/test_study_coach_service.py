@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 
 from assistant.core.contracts import DomainError
@@ -21,9 +23,7 @@ class MemoryKeys:
 
 
 def service(db, clock):
-    return StudyCoachService(
-        db, clock, EncryptedStudyVault(db, MemoryKeys(), clock.now)
-    )
+    return StudyCoachService(db, clock, EncryptedStudyVault(db, MemoryKeys(), clock.now))
 
 
 def initialized(coach, owner):
@@ -81,7 +81,7 @@ def test_capture_stays_encrypted_and_retries_do_not_duplicate(db, clock, owner):
     assert chunk_count == 0
 
 
-def test_milestones_require_owner_review_and_daily_plan_respects_availability(
+def test_daily_selection_uses_candidates_without_approval_and_respects_availability(
     db, clock, owner
 ):
     coach = service(db, clock)
@@ -126,7 +126,7 @@ def test_milestones_require_owner_review_and_daily_plan_respects_availability(
         owner,
         {"availability": {"thu": 25}, "enabled": True, "channels": {"telegram": True}},
     )
-    assert coach.today(owner)["milestone"] is None
+    assert coach.today(owner)["milestone"]["id"] == proposal["id"]
 
     accepted = coach.review_milestone(
         owner,
@@ -187,9 +187,165 @@ def test_self_report_does_not_change_learning_evidence_or_other_owner_data(
         coach.data(other_owner)
 
 
-def test_source_reference_must_be_owned_by_the_same_track_and_quote_its_text(
-    db, clock, owner
+@pytest.mark.parametrize(
+    ("text", "report_count", "next_minutes"),
+    [
+        ("It was too much. Move my deadline to 2026-12-12.", 1, 20),
+        ("Less tomorrow. Move my deadline to 2026-12-12.", 0, 15),
+    ],
+)
+def test_verified_reply_adjusts_next_work_and_explicit_deadline_once(
+    db, clock, owner, text, report_count, next_minutes
 ):
+    coach = service(db, clock)
+    initialized(coach, owner)
+    track = coach.create_track(owner, {"title": "LLD", "goal": "Practice class design"}, "track")
+    coach.settings(
+        owner,
+        {
+            "enabled": True,
+            "channels": {"email": True},
+            "availability": {"thu": 40, "fri": 40},
+        },
+    )
+    coach.set_verified_email(owner, "self@example.com")
+    step = coach.propose_milestone(
+        owner,
+        track["id"],
+        {
+            "title": "Practice class design",
+            "minutes": 30,
+            "finish_condition": "Draw a class diagram",
+            "smaller_version": "Draw two related classes",
+        },
+        "step",
+    )
+    now = clock.now()
+    delivery = {
+        "id": "delivery",
+        "key": "key",
+        "state": "dispatching",
+        "kind": "morning",
+        "channel": "email",
+        "recipient": "self@example.com",
+        "track_id": track["id"],
+        "track_revision": 1,
+        "milestone": step,
+        "local_date": "2026-10-22",
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    coach.claim_delivery(owner, delivery, now.isoformat())
+    coach.finish_delivery(owner, "delivery", "sent", provider_ref="provider")
+    for _ in range(2):
+        coach.receive_study_reply(
+            owner,
+            delivery_id="delivery",
+            message_id="reply",
+            text=text,
+        )
+
+    assert coach.track(owner, track["id"])["target_date"] == "2026-12-12"
+    assert len(coach.data(owner)["checkins"]) == report_count
+    tomorrow = coach.today(owner, now + timedelta(days=1))["milestone"]
+    assert tomorrow["suggested_minutes"] == next_minutes
+    assert tomorrow["finish_condition"] == "Draw two related classes"
+
+
+@pytest.mark.parametrize(
+    ("reply", "next_minutes", "needs_discussion", "change_direction", "read_days_later", "state"),
+    [
+        ("Less tomorrow", 20, False, False, 0, None),
+        ("I only have 15 minutes tomorrow.", 15, False, False, 0, None),
+        (
+            "Could we keep tomorrow to 15 minutes? Or maybe leave it at 30?",
+            40,
+            True,
+            False,
+            0,
+            None,
+        ),
+        ("Keep the next session to 15 minutes, please.", 40, True, True, 0, None),
+        ("I only have 15 minutes tomorrow.", 15, False, False, 2, None),
+        ("I only have 15 minutes tomorrow.", 40, True, False, 3, None),
+        ("Partly done. Keep tomorrow to 15 or 30 minutes?", 40, True, False, 0, "partial"),
+        ("Done. Less tomorrow.", 10, False, False, 0, "completed"),
+    ],
+)
+def test_email_workload_request_applies_to_one_scheduled_session(
+    db,
+    clock,
+    owner,
+    reply,
+    next_minutes,
+    needs_discussion,
+    change_direction,
+    read_days_later,
+    state,
+):
+    coach = service(db, clock)
+    initialized(coach, owner)
+    track = coach.create_track(owner, {"title": "Queues", "goal": "Practice queues"}, "track")
+    coach.settings(
+        owner,
+        {
+            "enabled": True,
+            "channels": {"email": True},
+            "availability": {"thu": 40, "sat": 40, "sun": 40},
+        },
+    )
+    coach.set_verified_email(owner, "self@example.com")
+    step = coach.propose_milestone(
+        owner,
+        track["id"],
+        {
+            "title": "Practice queues",
+            "minutes": 40,
+            "finish_condition": "Trace two messages",
+        },
+        "step",
+    )
+    now = clock.now()
+    coach.claim_delivery(
+        owner,
+        {
+            "id": "delivery",
+            "key": "key",
+            "state": "dispatching",
+            "kind": "morning",
+            "channel": "email",
+            "recipient": "self@example.com",
+            "track_id": track["id"],
+            "track_revision": track["revision"],
+            "milestone": step,
+            "local_date": "2026-10-22",
+            "created_at": now.isoformat(),
+            "updated_at": now.isoformat(),
+        },
+        now.isoformat(),
+    )
+    coach.finish_delivery(owner, "delivery", "sent", provider_ref="provider")
+
+    if change_direction:
+        coach.update_track(owner, track["id"], {"tone": "direct"}, "update-track")
+    clock.advance(days=read_days_later)
+    coach.receive_study_reply(
+        owner, delivery_id="delivery", message_id="reply", text=reply, sent_at=now
+    )
+
+    reports = coach.data(owner)["checkins"]
+    assert [report["state"] for report in reports] == ([state] if state else [])
+    discussion = coach.discussion(owner)
+    assert [item["role"] for item in discussion] == (["user"] if needs_discussion else [])
+    assert coach.today(owner, now + timedelta(days=1))["milestone"] is None
+    next_session = coach.today(owner, now + timedelta(days=2))
+    assert next_session["milestone"]["suggested_minutes"] == next_minutes
+    later_session = coach.today(owner, now + timedelta(days=3))
+    normal_minutes = 20 if state == "completed" else 40
+    assert later_session["milestone"]["suggested_minutes"] == normal_minutes
+
+
+def test_source_reference_must_be_owned_by_the_same_track_and_quote_its_text(db, clock, owner):
     coach = service(db, clock)
     initialized(coach, owner)
     track = coach.create_track(
@@ -259,9 +415,7 @@ def test_extraction_jobs_exclude_source_text_and_reject_bad_quotes_and_stale_tra
         request_id="capture-1",
     )
 
-    job = coach.queue_milestone_extraction(
-        owner, track["id"], source["id"], "extract-1"
-    )
+    job = coach.queue_milestone_extraction(owner, track["id"], source["id"], "extract-1")
     assert private_text not in str(job.payload)
     assert job.payload == {
         "track_id": track["id"],
@@ -376,7 +530,7 @@ def test_settings_and_deletion_keep_the_encrypted_document_intact(db, clock, own
     assert coach.delete_track(owner, track["id"], "delete-track-1") == deleted
     assert coach.data(owner)["tracks"] == []
     assert coach.data(owner)["settings"]["enabled"] is True
-    assert coach.delete_subscription(
-        owner, subscription["id"], "delete-subscription-1"
-    ) == {"deleted": subscription["id"]}
+    assert coach.delete_subscription(owner, subscription["id"], "delete-subscription-1") == {
+        "deleted": subscription["id"]
+    }
     assert coach.data(owner)["subscriptions"] == []

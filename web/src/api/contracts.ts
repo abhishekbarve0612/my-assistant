@@ -241,18 +241,31 @@ export interface StudySubscription {
   updated_at?: string;
 }
 
+export type StudySubscriptionInput = Pick<StudySubscription, "name" | "provider" | "subject"> &
+  Partial<Pick<StudySubscription, "expires_on" | "url" | "notes">>;
+
 export interface StudyTrack {
   id: string;
   title: string;
   goal: string;
-  target_date: string;
+  target_date: string | null;
+  pace?: "sustainable" | "balanced" | "intensive";
+  tone?: "warm" | "direct";
+  study_preferences?: string | null;
+  workspace_id?: string | null;
   weekly_minutes: number | null;
   subscription_ids: string[];
-  status: "active" | "paused" | "completed";
+  status: "active" | "paused" | "replan_needed" | "completed";
+  awaiting_start?: boolean;
+  scheduled_from?: string;
   revision: number;
   created_at: string;
   updated_at: string;
 }
+
+export type StudyTrackInput = Pick<StudyTrack, "title" | "goal"> &
+  Partial<Pick<StudyTrack, "target_date" | "weekly_minutes" | "subscription_ids" | "pace" | "tone" | "study_preferences" | "workspace_id">>;
+export type StudyTrackChanges = Partial<StudyTrackInput & Pick<StudyTrack, "status">>;
 
 export interface StudySource {
   id: string;
@@ -265,6 +278,16 @@ export interface StudySource {
   state: "captured";
 }
 
+export interface StudyPracticeList {
+  id: string;
+  title: string;
+  track_id: string | null;
+  discussion_id: string | null;
+  url: string | null;
+  problem_count: number;
+  problems: { id: string; title: string; url: string | null; difficulty: string | null; topics: string }[];
+}
+
 export interface StudyMilestone {
   id: string;
   track_id: string;
@@ -275,6 +298,7 @@ export interface StudyMilestone {
   target_date: string | null;
   source_id: string | null;
   quote: string | null;
+  problems?: { title: string; url: string | null; difficulty: string | null; minutes: number }[];
   state: "proposed" | "accepted" | "reported_complete" | "dismissed" | "stale" | "needs_review";
   created_at: string;
   updated_at: string;
@@ -307,18 +331,35 @@ export interface StudySettings {
   email_address: string | null;
 }
 
+export type StudyDiscussionAction =
+  | { kind: "send_note" }
+  | { kind: "add_subscription"; id?: string; draft?: Partial<StudySubscriptionInput>; saved?: boolean };
+
 export interface StudyDiscussionMessage {
   role: "user" | "assistant";
   text: string;
   wording?: "model" | "template";
   created_at: string;
+  track_id?: string | null;
+  actions?: StudyDiscussionAction[];
+  direction_draft?: {
+    id: string;
+    title: string;
+    goal: string;
+    track_id?: string | null;
+    revision?: number | null;
+    pace: NonNullable<StudyTrack["pace"]>;
+    target_date: string | null;
+    weekly_minutes: number | null;
+    study_preferences?: string | null;
+  };
 }
 
 export interface StudyDelivery {
   id: string;
   local_date: string;
   channel: "telegram" | "email";
-  kind: "morning" | "evening";
+  kind: "morning" | "evening" | "reset" | "weekly" | "on_demand";
   track_id: string | null;
   state: "dispatching" | "sent" | "failed" | "unknown";
   attempt: number;
@@ -333,9 +374,11 @@ export interface StudyDelivery {
 
 export interface StudyCoachData {
   version: number;
+  discussion_id?: string | null;
   subscriptions: StudySubscription[];
   tracks: StudyTrack[];
   sources: StudySource[];
+  practice_lists?: StudyPracticeList[];
   milestones: StudyMilestone[];
   checkins: StudyCheckin[];
   discussion: StudyDiscussionMessage[];
@@ -348,10 +391,11 @@ export interface StudyToday {
   track: Pick<StudyTrack, "id" | "title" | "goal" | "target_date"> | null;
   milestone: (Pick<
     StudyMilestone,
-    "id" | "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date" | "source_id" | "state"
-  > & { suggested_minutes: number; suggested_smaller_version: string | null }) | null;
+    "title" | "finish_condition" | "smaller_version" | "minutes" | "target_date" | "source_id" | "state" | "problems"
+  > & { id: string | null; suggested_minutes: number; suggested_smaller_version: string | null; source_url?: string | null }) | null;
   available_minutes: number;
   reason?: string;
+  why_now?: string;
   checkin: StudyCheckin | null;
 }
 

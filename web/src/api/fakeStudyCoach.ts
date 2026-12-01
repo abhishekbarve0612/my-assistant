@@ -1,6 +1,7 @@
 import type {
   Job,
   StudyCoachData,
+  StudyDiscussionAction,
   StudyEmailStatus,
   StudyMilestone,
   StudySettings,
@@ -25,6 +26,7 @@ export class FakeStudyCoach {
     subscriptions: [],
     tracks: [],
     sources: [],
+    practice_lists: [],
     milestones: [],
     checkins: [],
     discussion: [],
@@ -41,6 +43,7 @@ export class FakeStudyCoach {
   };
   email: StudyEmailStatus = { configured: true, state: "disconnected", address: null };
   jobs: Job[] = [];
+  replyToDiscussion?: (text: string) => { reply: string; actions?: StudyDiscussionAction[] };
   private id = 0;
 
   route(method: string, path: string, body: Record<string, unknown> | null): Response | null {
@@ -68,7 +71,7 @@ export class FakeStudyCoach {
     }
     if (method === "DELETE" && subpath === "/vault") {
       this.vault = { initialized: false, unlocked: false, recovery_confirmed: false };
-      this.data = { ...this.data, subscriptions: [], tracks: [], sources: [], milestones: [], checkins: [], discussion: [], deliveries: [] };
+      this.data = { ...this.data, subscriptions: [], tracks: [], sources: [], practice_lists: [], milestones: [], checkins: [], discussion: [], discussion_id: null, deliveries: [] };
       return json({ deleted: true });
     }
     if (method === "POST" && subpath === "/vault/rotate-recovery") {
@@ -79,7 +82,26 @@ export class FakeStudyCoach {
     }
     if (!this.isOpen()) return error(423, "vault_locked", "Unlock and confirm your study vault first.");
 
-    if (method === "GET" && subpath === "/data") return json(this.data);
+    if (method === "GET" && subpath === "/data") return json({ ...this.data, practice_lists: this.data.practice_lists?.filter(
+      list => list.track_id || list.discussion_id === (this.data.discussion_id ?? null),
+    ) });
+    if (method === "POST" && subpath === "/practice-lists") {
+      if (typeof body?.text !== "string") return error(422, "invalid", "File and link import need the backend.");
+      const names = body.text.split("\n").map(line => line.trim()).filter(Boolean);
+      const list = {
+        id: this.nextId("practice-list"), title: "Pasted practice list", url: null,
+        track_id: typeof body.track_id === "string" ? body.track_id : null,
+        discussion_id: typeof body.discussion_id === "string" ? body.discussion_id : null,
+        problem_count: names.length,
+        problems: names.map(title => ({ id: this.nextId("problem"), title, url: null, difficulty: null, topics: "" })),
+      };
+      (this.data.practice_lists ??= []).push(list);
+      return json(list, 201);
+    }
+    if (method === "DELETE" && (found = match(/^\/practice-lists\/([^/]+)$/))) {
+      this.data.practice_lists = this.data.practice_lists?.filter(list => list.id !== found?.[1]);
+      return json({ deleted: found[1] });
+    }
     if (method === "GET" && subpath === "/today") return json(this.today());
     if (method === "GET" && subpath === "/settings") return json(this.data.settings);
     if (method === "PATCH" && subpath === "/settings") {
@@ -88,16 +110,55 @@ export class FakeStudyCoach {
       return json(this.data.settings);
     }
     if (method === "GET" && subpath === "/discussion") return json(this.data.discussion);
+    if (method === "POST" && subpath === "/discussion/new") {
+      const discussion_id = this.nextId("discussion");
+      this.data = { ...this.data, discussion_id, discussion: [] };
+      return json({ discussion_id });
+    }
     if (method === "POST" && subpath === "/discuss") {
+      if (!this.replyToDiscussion) return error(503, "model_not_configured", "Study Coach chat needs a live model.");
       const text = String(body?.text ?? "");
-      this.data.discussion.push({ role: "user", text, created_at: this.now() });
+      const track_id = typeof body?.track_id === "string" ? body.track_id : null;
+      const { reply, actions } = this.replyToDiscussion(text);
+      this.data.discussion.push({ role: "user", text, track_id, created_at: this.now() });
       this.data.discussion.push({
         role: "assistant",
-        text: "Template reply: let’s keep the next step small enough to fit your available time, then adjust it together.",
-        wording: "template",
+        text: reply,
+        actions,
+        track_id,
+        wording: "model",
         created_at: this.now(),
       });
-      return json({ reply: this.data.discussion.at(-1)!.text, wording: "template" });
+      return json({ reply, wording: "model", actions });
+    }
+    if (method === "POST" && subpath === "/start-coaching") {
+      const draft = this.data.discussion.at(-1)?.direction_draft;
+      if (draft && draft.id === body?.proposal_id) {
+        if (!draft.track_id) {
+          const response = this.route("POST", "/study-coach/tracks", draft);
+          const track = this.data.tracks.at(-1);
+          if (response?.ok && track) {
+            this.data.discussion = this.data.discussion.map(message =>
+              message.track_id ? message : { ...message, track_id: track.id });
+            this.data.practice_lists = this.data.practice_lists?.map(list =>
+              list.track_id || list.discussion_id !== (this.data.discussion_id ?? null)
+                ? list : { ...list, track_id: track.id });
+          }
+          return response;
+        }
+        const track = this.data.tracks.find(item => item.id === draft.track_id);
+        if (track) return this.route("PATCH", `/study-coach/tracks/${track.id}`, {
+          title: draft.title, goal: draft.goal, pace: draft.pace, target_date: draft.target_date,
+          weekly_minutes: draft.weekly_minutes, study_preferences: draft.study_preferences, status: "active",
+        });
+      }
+      const track = this.data.tracks.find(item => item.id === body?.track_id);
+      if (!track || !["paused", "replan_needed"].includes(track.status)) {
+        return error(409, "conflict", "This study direction is no longer waiting to start.");
+      }
+      track.status = "active";
+      delete track.awaiting_start;
+      return json(track);
     }
     if (method === "GET" && subpath === "/email") return json(this.email);
     if (method === "POST" && subpath === "/email/connect") {
@@ -110,6 +171,21 @@ export class FakeStudyCoach {
       return json(this.email);
     }
     if (method === "GET" && subpath === "/deliveries") return json(this.data.deliveries);
+    if (method === "POST" && subpath === "/deliveries/send-now") {
+      if (this.email.state !== "connected") return error(409, "conflict", "Connect Gmail first.");
+      const track_id = typeof body?.track_id === "string" ? body.track_id : null;
+      if (track_id && !this.data.tracks.some(item => item.id === track_id)) {
+        return error(404, "not_found", "That study track was not found.");
+      }
+      const delivery = {
+        id: this.nextId("delivery"), track_id, channel: "email", kind: "on_demand",
+        local_date: this.now().slice(0, 10), state: "sent", attempt: 1, subject: "A study note for you",
+        body: "A quick note about your study goal.", recipient: this.email.address, provider_ref: "demo",
+        error: null, created_at: this.now(), updated_at: this.now(),
+      } as const;
+      this.data.deliveries.push(delivery);
+      return json(delivery);
+    }
     if ((found = match(/^\/deliveries\/([^/]+)\/retry$/)) && method === "POST") {
       const delivery = this.data.deliveries.find(item => item.id === decodeURIComponent(found![1]));
       if (!delivery || delivery.state !== "failed") return error(409, "delivery_not_retryable", "Only confirmed failures can be retried.");
@@ -145,7 +221,9 @@ export class FakeStudyCoach {
     if (method === "POST" && subpath === "/tracks") {
       const track: StudyTrack = {
         id: this.nextId("track"), title: String(body?.title ?? ""), goal: String(body?.goal ?? ""),
-        target_date: String(body?.target_date ?? ""), weekly_minutes: body?.weekly_minutes ? Number(body.weekly_minutes) : null,
+        target_date: body?.target_date ? String(body.target_date) : null, weekly_minutes: body?.weekly_minutes ? Number(body.weekly_minutes) : null,
+        pace: body?.pace as StudyTrack["pace"], tone: body?.tone as StudyTrack["tone"],
+        study_preferences: typeof body?.study_preferences === "string" ? body.study_preferences : null,
         subscription_ids: Array.isArray(body?.subscription_ids) ? body.subscription_ids.map(String) : [],
         status: "active", revision: 1, created_at: this.now(), updated_at: this.now(),
       };
@@ -264,7 +342,7 @@ export class FakeStudyCoach {
   private today() {
     const track = this.data.tracks.find(item => item.status === "active") ?? null;
     const milestone = track
-      ? this.data.milestones.find(item => item.track_id === track.id && item.state === "accepted") ?? null
+      ? this.data.milestones.find(item => item.track_id === track.id && ["accepted", "proposed"].includes(item.state)) ?? null
       : null;
     const checkin = track
       ? this.data.checkins.find(item => item.track_id === track.id && item.local_date === "2026-10-22") ?? null

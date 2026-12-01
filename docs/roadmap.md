@@ -154,34 +154,38 @@ This is general personal-development support, not diagnosis, treatment, or a cla
 | Web Notes publishing | V4 | Prioritize when external destinations are clear |
 | Communication/confidence practice | V5 | Extend only after the V1 mentor is useful and controllable |
 
-## Study-track coaching and sustainable check-ins — proposed follow-up
+## Study correspondence and sustainable check-ins — proposed follow-up
 
-Status: planning package drafted; the [feature specification](superpowers/specs/2026-11-26-study-coach-design.md),
-[implementation plan](superpowers/plans/2026-11-26-study-coach-implementation.md), and
-[pre-implementation review](review/2026-11-26-study-coach-review.md) require owner review.
-This does not authorize product-code changes.
+Status: owner-confirmed design revision; the [feature specification](superpowers/specs/2026-11-26-study-coach-design.md),
+[implementation plan](superpowers/plans/2026-11-27-study-correspondence-implementation.md), and
+[independent-review brief](review/2026-11-27-study-coach-correspondence-review-brief.md)
+require independent review and owner implementation authorization. The committed Study Coach
+prototype is not acceptance evidence and does not authorize further product-code work.
 
 The proposed addition builds on the existing daily planner, evidence-based debrief,
 Telegram check-ins, read-only Gmail integration, and owner-invoked browser capture:
 
-- Keep subscriptions and study targets owner-entered. Use explicit capture and owner
-  confirmation to turn course-plan pages into source-linked milestones.
-- Adapt daily learning recommendations to declared study time, accepted work, and recent
-  evidence. Add optional, owner-controlled celebration and recovery suggestions; no guilt,
-  streak pressure, automatic debt, or diagnosis.
-- Add morning/evening personalized Gmail delivery to the owner's verified address while
-  retaining Telegram. Gmail sending requires separate consent from existing read-only
-  access.
+- Keep subscriptions and study targets owner-entered. Use explicit capture to create a
+  resource inventory, then permit a target-bound coach to reorder it or suggest a
+  prerequisite with an explicit reason.
+- Adapt daily recommendations to declared pace, selected target, recent learning evidence,
+  and self-reported difficulty. Encourage sustainable consistency without streak pressure,
+  automatic debt, diagnosis, or productivity-gated rest.
+- Add morning/evening personalized Gmail correspondence to the verified owner address while
+  retaining Telegram. Narrow, thread-matched replies may adapt the next plan; Gmail send
+  and inbound correspondence require separate, explicit consent and safe handling.
+- When repeated adjustments fail, ask for a replanning conversation, move to four weekly
+  low-touch notes at most, then pause completely until the owner resumes.
 - Protect study-plan data at rest across every persisted and derived copy, with a reviewed
   key/recovery and backup design.
 - Keep scheduling on the local Mac. Delivery pauses while it sleeps; the wake catch-up rule
   must be approved and tested.
 
-Exclude automatic subscription-site monitoring, stored course credentials/cookies, email
-replies as commands, arbitrary email recipients, app-open triggers, and unrelated Me
-records. Promotion requires owner-reviewed course extraction, humane personalization
-evaluations, privacy and restore tests, idempotent email handling, bounded model spend, and
-explicit handling of sleep-time missed delivery. Do not fold this into the historical V1
+Exclude automatic subscription-site monitoring, stored course credentials/cookies, arbitrary
+email recipients, general inbox automation, app-open triggers, and silent target expansion.
+Promotion requires owner-reviewed course extraction, humane personalization evaluations,
+privacy and restore tests, idempotent inbound/outbound email handling, bounded model spend,
+and explicit handling of sleep-time missed delivery. Do not fold this into the historical V1
 scope or claim exact-time delivery while the local worker is stopped.
 
 ## Release and reprioritization method

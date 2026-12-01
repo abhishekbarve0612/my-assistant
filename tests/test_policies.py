@@ -55,6 +55,13 @@ REQUIRED = {
     "dsa_tutor",
     "dsa_brief",
     "dsa_recap",
+    "dsa_code_guess",
+    "dsa_code_review",
+    "dsa_starter",
+    "study_coach_chat",
+    "study_requested_email",
+    "study_direction_next",
+    "study_milestone_extract",
     "debrief",
     "ide_nudge",
     "practice_draft",
@@ -111,6 +118,8 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "episode_rollup_me",
         "chunk_context",
         "section_summaries",
+        "study_milestone_extract",
+        "study_direction_next",
     }
     efforts = {name: policy(name).effort for name in POLICY_NAMES}
     assert {n for n, e in efforts.items() if e == "medium"} == {
@@ -120,6 +129,7 @@ def test_every_planned_policy_exists_with_the_right_tier():
         "exercise_grade",
         "dsa_brief",
         "dsa_recap",
+        "dsa_code_guess",
         "practice_draft",
         "letter",
     }

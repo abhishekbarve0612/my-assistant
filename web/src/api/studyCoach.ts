@@ -2,15 +2,20 @@ import type {
   Job,
   StudyCoachData,
   StudyDelivery,
+  StudyDiscussionAction,
   StudyEmailStatus,
   StudyMilestone,
+  StudyPracticeList,
   StudySettings,
   StudySubscription,
+  StudySubscriptionInput,
   StudyToday,
   StudyTrack,
+  StudyTrackChanges,
+  StudyTrackInput,
   StudyVaultStatus,
 } from "./contracts";
-import { newRequestId, request } from "./client";
+import { newRequestId, postMultipart, request } from "./client";
 
 const root = "/study-coach";
 const enc = (value: string) => encodeURIComponent(value);
@@ -38,14 +43,8 @@ export const updateStudySettings = (
   changes: Partial<Omit<StudySettings, "email_address">>,
 ) => mutation<StudySettings>("PATCH", "/settings", changes);
 
-export const createStudySubscription = (values: {
-  name: string;
-  provider: string;
-  subject: string;
-  expires_on?: string | null;
-  url?: string | null;
-  notes?: string | null;
-}) => mutation<StudySubscription>("POST", "/subscriptions", values);
+export const createStudySubscription = (values: StudySubscriptionInput, requestId = newRequestId()) =>
+  request<StudySubscription>("POST", `${root}/subscriptions`, { ...values, request_id: requestId });
 export const updateStudySubscription = (
   id: string,
   values: Partial<Omit<StudySubscription, "id" | "created_at" | "updated_at">>,
@@ -53,20 +52,10 @@ export const updateStudySubscription = (
 export const deleteStudySubscription = (id: string) =>
   mutation<{ deleted: string }>("DELETE", `/subscriptions/${enc(id)}`);
 
-export const createStudyTrack = (values: {
-  title: string;
-  goal: string;
-  target_date: string;
-  weekly_minutes?: number | null;
-  subscription_ids?: string[];
-}) => mutation<StudyTrack>("POST", "/tracks", values);
-export const updateStudyTrack = (
-  id: string,
-  values: Partial<Pick<
-    StudyTrack,
-    "title" | "goal" | "target_date" | "weekly_minutes" | "subscription_ids" | "status"
-  >>,
-) => mutation<StudyTrack>("PATCH", `/tracks/${enc(id)}`, values);
+export const createStudyTrack = (values: StudyTrackInput) =>
+  mutation<StudyTrack>("POST", "/tracks", values);
+export const updateStudyTrack = (id: string, values: StudyTrackChanges) =>
+  mutation<StudyTrack>("PATCH", `/tracks/${enc(id)}`, values);
 export const deleteStudyTrack = (id: string) =>
   mutation<{ deleted: string }>("DELETE", `/tracks/${enc(id)}`);
 
@@ -108,8 +97,31 @@ export const recordStudyCheckin = (values: {
 
 export const getStudyDiscussion = (signal?: AbortSignal) =>
   request<StudyCoachData["discussion"]>("GET", `${root}/discussion`, undefined, signal);
-export const discussStudyPlan = (text: string) =>
-  mutation<{ reply: string; wording: "model" | "template" }>("POST", "/discuss", { text });
+export const newStudyDiscussion = () =>
+  mutation<{ discussion_id: string }>("POST", "/discussion/new");
+export const discussStudyPlan = (text: string, trackId?: string | null, discussionId?: string | null) =>
+  mutation<{ reply: string; wording: "model" | "template"; actions?: StudyDiscussionAction[] }>(
+    "POST", "/discuss", { text, track_id: trackId, discussion_id: discussionId },
+  );
+export const startStudyCoaching = (direction: { track_id: string } | { proposal_id: string }) =>
+  mutation<StudyTrack>("POST", "/start-coaching", direction);
+export type StudyPracticeInput = { file: File } | { text: string } | { url: string };
+export function addStudyPracticeList(input: StudyPracticeInput, trackId?: string, discussionId?: string | null, requestId = newRequestId()) {
+  const form = new FormData();
+  form.set("request_id", requestId);
+  if (trackId) form.set("track_id", trackId);
+  if (discussionId) form.set("discussion_id", discussionId);
+  if ("file" in input) form.set("file", input.file);
+  else if ("text" in input) form.set("text", input.text);
+  else form.set("url", input.url);
+  return postMultipart<Omit<StudyPracticeList, "problems">>(`${root}/practice-lists`, form);
+}
+export const deleteStudyPracticeList = (id: string) =>
+  mutation<{ deleted: string }>("DELETE", `/practice-lists/${enc(id)}`);
+export const sendStudyNoteNow = (trackId: string | null, discussionId: string | null, requestId: string) =>
+  request<StudyDelivery>("POST", `${root}/deliveries/send-now`, {
+    track_id: trackId, discussion_id: discussionId, request_id: requestId,
+  });
 
 export const getStudyEmailStatus = (signal?: AbortSignal) =>
   request<StudyEmailStatus>("GET", `${root}/email`, undefined, signal);

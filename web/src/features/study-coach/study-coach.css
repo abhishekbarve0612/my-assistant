@@ -1,15 +1,91 @@
+.page.study-coach-workspace {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: clamp(1rem, 2.6vw, 3rem);
+  container-type: inline-size;
+}
+
+.study-page-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+
+.study-page-links a,
+.study-conversation > header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .study-coach-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(18rem, .85fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 1.25rem;
+  gap: clamp(1.5rem, 3vw, 3rem);
+}
+
+@container (min-width: 58rem) {
+  .study-coach-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 23cqi, 23rem);
+  }
 }
 
 .study-coach-main,
 .study-coach-side {
   display: grid;
-  gap: 1rem;
   min-width: 0;
+}
+
+.study-coach-main { gap: var(--space-6); }
+.study-coach-side { gap: var(--space-3); }
+
+.study-utility {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.study-utility > summary {
+  min-height: 3rem;
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.study-utility > summary:hover {
+  background: var(--subtle);
+  border-radius: inherit;
+}
+
+.study-utility-status {
+  margin-inline-start: var(--space-2);
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 400;
+}
+
+.study-utility-body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.study-utility-body > p,
+.study-utility-body h3 {
+  margin: 0;
+}
+
+.study-utility-body h3 { font-size: 1rem; }
+
+.study-utility-body > .study-form {
+  border: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .study-card {
@@ -94,7 +170,6 @@
 
 .study-finish {
   padding: .6rem .75rem;
-  border-left: 3px solid var(--accent);
   background: var(--subtle);
 }
 
@@ -230,29 +305,103 @@
 
 .study-discussion {
   display: grid;
-  gap: .6rem;
-  max-height: 30rem;
+  gap: var(--space-4);
+  margin-block: var(--space-5);
+}
+
+.study-card.study-conversation {
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  box-shadow: none;
+}
+
+.study-conversation h2 {
+  margin: 0;
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+}
+
+.study-conversation > header {
+  flex-wrap: wrap;
+}
+
+.study-conversation > p {
+  max-width: 70ch;
+}
+
+.study-composer > .field {
+  margin-bottom: var(--space-3);
+}
+
+.study-practice-lists {
+  display: grid;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+
+.study-practice-lists details {
+  padding: .65rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius, 12px);
+}
+
+.study-practice-lists summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.study-practice-lists details > form {
+  margin-top: .65rem;
+}
+
+.study-practice-list-items {
+  max-height: 16rem;
   overflow: auto;
-  margin: .8rem 0;
+  overflow-wrap: anywhere;
+}
+
+.study-composer textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 8rem;
+  resize: vertical;
 }
 
 .study-message {
-  padding: .7rem;
+  min-width: 0;
+  width: fit-content;
+  max-width: min(92%, 78ch);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
   background: var(--subtle);
 }
 
 .study-message-user {
-  margin-left: 8%;
+  justify-self: end;
 }
 
-.study-message-assistant {
-  margin-right: 8%;
-}
-
-.study-message p {
+.study-message > p {
   margin: .25rem 0;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.study-message > strong {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+
+.study-start-direction {
+  margin-block: var(--space-5);
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--line);
+}
+
+.study-start-direction p {
+  margin-block: var(--space-2);
+}
+
+.study-composer + .button {
+  margin-top: var(--space-3);
 }
 
 .study-message small {
@@ -274,16 +423,6 @@
 
 .study-email-connected {
   overflow-wrap: anywhere;
-}
-
-.study-danger-zone {
-  border-color: var(--danger-line);
-}
-
-@media (max-width: 900px) {
-  .study-coach-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 560px) {

@@ -52,10 +52,25 @@ BUSY = "One moment, I'm still answering your last message."
 FAILED = "I couldn't answer that just now. Try again in a bit, or use the app."
 
 
+def _redact_bot_request(record: logging.LogRecord) -> bool:
+    args = record.args
+    if (
+        isinstance(args, tuple) and len(args) >= 2
+        and isinstance(record.msg, str) and record.msg.startswith("HTTP Request:")
+    ):
+        prefix = f"{API}/bot"
+        url = str(args[1])
+        if url.startswith(prefix):
+            endpoint = url.removeprefix(prefix).partition("/")[2].partition("?")[0]
+            record.args = (args[0], f"{prefix}[redacted]/{endpoint}", *args[2:])
+    return True
+
+
 class TelegramBot:
     """The few Bot API calls the app uses, over HTTPS."""
 
     def __init__(self, token: str, client: httpx2.Client | None = None) -> None:
+        logging.getLogger("httpx2").addFilter(_redact_bot_request)
         self._base = f"{API}/bot{token}"
         self._client = client or httpx2.Client(
             timeout=httpx2.Timeout(POLL_SECONDS + 10, connect=10.0)
@@ -273,11 +288,34 @@ class TelegramBridge:
             return "Study Coach is not available in this app."
         command = text.split(maxsplit=1)
         if len(command) != 2:
-            return "Reply with /study completed, partial, too_much, blocked, or not_today."
+            return "Use /study completed, partial, too_much, blocked, not_today, pause, or resume."
         state = command[1].strip().lower().replace(" ", "_")
+        ctx = OwnerContext(owner_id=owner_id, auth_session_id="telegram")
+        if state in {"pause", "resume"}:
+            try:
+                tracks = self.study_coach.data(ctx)["tracks"]
+                eligible = (
+                    {"active", "replan_needed"}
+                    if state == "pause"
+                    else {
+                        "paused",
+                        "replan_needed",
+                    }
+                )
+                matching = [track for track in tracks if track["status"] in eligible]
+                if len(matching) != 1:
+                    return "Open Study Coach to choose a track."
+                self.study_coach.update_track(
+                    ctx,
+                    matching[0]["id"],
+                    {"status": "paused" if state == "pause" else "active"},
+                    f"telegram-study:{update_id}",
+                )
+                return "Study notes paused." if state == "pause" else "Study notes resumed."
+            except DomainError as exc:
+                return exc.message
         if state not in {"completed", "partial", "too_much", "blocked", "not_today"}:
             return "Choose completed, partial, too_much, blocked, or not_today."
-        ctx = OwnerContext(owner_id=owner_id, auth_session_id="telegram")
         try:
             plan = self.study_coach.today(ctx)
             track = plan["track"]
@@ -299,7 +337,7 @@ class TelegramBridge:
         except DomainError as exc:
             return exc.message
         follow_up = (
-            " That step is waiting for your review; no missed work was carried forward."
+            " I'll use that to adjust the next step."
             if state in {"too_much", "blocked", "not_today"}
             else ""
         )

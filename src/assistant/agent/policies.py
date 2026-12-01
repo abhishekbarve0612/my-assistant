@@ -855,6 +855,7 @@ SCHEMAS: dict[str, dict] = {
                         "title": _text(200),
                         "finish_condition": _text(500),
                         "smaller_version": _text(300, 0),
+                        "why_now": _text(300),
                         "minutes": {"type": "integer", "minimum": 1, "maximum": 4200},
                         "target_date": _DATE,
                         "quote": _text(500),
@@ -863,7 +864,66 @@ SCHEMAS: dict[str, dict] = {
             }
         }
     ),
-    "study_coach_chat": _object({"reply": _text(4000)}),
+    "study_coach_chat": _object(
+        {
+            "decision": {
+                "type": "string",
+                "enum": ["discuss", "direction", "subscription", "new", "save", "send_note"],
+            },
+            "actions": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {"type": "string", "enum": ["send_note", "add_subscription"]},
+            },
+            "subscription": _object(
+                {
+                    "name": _text(120),
+                    "provider": _text(120),
+                    "subject": _text(160),
+                    "url": _text(4000, 0),
+                    "expires_on": _DATE,
+                    "notes": _text(1000, 0),
+                },
+                required=[],
+            ),
+            "directions": {
+                "type": "array",
+                "maxItems": 1,
+                "items": _object({
+                    "title": _text(160),
+                    "goal": _text(550),
+                    "pace": {"type": "string", "enum": ["sustainable", "balanced", "intensive"]},
+                    "target_date": _DATE,
+                    "weekly_minutes": {"type": "integer", "minimum": 0, "maximum": 4200},
+                    "study_preferences": _text(500, 0),
+                }),
+            },
+            "reply": _text(4000),
+        },
+        required=["decision", "subscription", "directions", "reply"],
+    ),
+    "study_requested_email": _object({
+        "subject": _text(150),
+        "body": _text(5000),
+        "reference_ids": {"type": "array", "maxItems": 3, "items": _text(180)},
+    }),
+    "study_direction_next": _object(
+        {
+            "title": _text(200),
+            "why_now": _text(300),
+            "finish_condition": _text(500),
+            "smaller_version": _text(300),
+            "minutes": {"type": "integer", "minimum": 1, "maximum": 90},
+            "problems": {
+                "type": "array",
+                "items": _object({
+                    "id": _text(160),
+                    "minutes": {"type": "integer", "minimum": 1, "maximum": 90},
+                }),
+            },
+        },
+        required=["title", "why_now", "finish_condition", "smaller_version", "minutes"],
+    ),
 }
 for _schema in SCHEMAS.values():
     check_schema(_schema)
@@ -935,6 +995,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     # Study-source curation and the encrypted study-only conversation.
     "study_milestone_extract": ("study_milestone_extract", "light", 2_500, "tutor", False),
     "study_coach_chat": ("study_coach_chat", "conversation", 1_500, "coach", False),
+    "study_requested_email": ("study_requested_email", "conversation", 1_500, "coach", False),
+    "study_direction_next": ("study_direction_next", "light", 500, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
     # the writing calls are the conversation tier's.
     "note_points": ("note_points", "light", 3_000, "tutor", False),
@@ -1072,6 +1134,7 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     dsa_brief {text (squashed statement and constraints), memory}; dsa_recap {owner_text}
     (squashed); debrief {strengths, findings, better, tasks} (see debrief/writer.py);
     job_skills {posting} (squashed); study_milestone_extract {source_text};
+    study_coach_chat {can_save_reviewed_subscription}; study_requested_email {reference_ids};
     map_outline {locations: [(source_id, location_id)]};
     map_expand {keys: existing map keys, above: keys the topic sits under} (maps/breakdown.py);
     memory_pass {targets: memory ids, follow_ups: follow-up ids} (continuity/consolidation.py).
@@ -1118,6 +1181,26 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                         raise ValueError
                 except ValueError:
                     problems.append(f"items[{i}] target_date is not a YYYY-MM-DD date")
+    elif name == "study_coach_chat":
+        if not data["reply"].strip():
+            problems.append("Write a reply that responds to the owner's latest message.")
+        if data["decision"] == "direction" and not data["directions"]:
+            problems.append("Put the proposed study direction in the directions array.")
+        if data["decision"] == "save" and not inputs.get("can_save_reviewed_subscription"):
+            problems.append(
+                "Save requires a complete draft already shown to the owner. Prepare the "
+                "subscription for review if the details are available."
+            )
+    elif name == "study_requested_email":
+        if not data["subject"].strip() or len(data["subject"].splitlines()) != 1:
+            problems.append("Write a non-empty subject on one line.")
+        if not data["body"].strip():
+            problems.append("Write the complete email in body.")
+        if re.search(r"(?:https?://|www\.)", data["body"], re.IGNORECASE):
+            problems.append("Use reference_ids when including a link. Leave URLs out of the body.")
+        ids = data["reference_ids"]
+        if len(ids) != len(set(ids)) or not set(ids) <= set(inputs.get("reference_ids", [])):
+            problems.append("Choose distinct reference IDs from those supplied in the context.")
     elif name == "map_outline":
         from assistant.maps.seeds import check_graph
 

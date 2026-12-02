@@ -146,6 +146,36 @@ it("renders coach Markdown and keeps starting and sending a note separate", asyn
   expect(fake.studyCoach.data.deliveries[0].kind).toBe("on_demand");
 });
 
+it("shows a held draft with what the check found, then sends it anyway", async () => {
+  const user = userEvent.setup();
+  const { fake } = renderApp("/study-coach");
+  fake.studyCoach.vault = { initialized: true, unlocked: true, recovery_confirmed: true };
+  fake.studyCoach.email = { configured: true, state: "connected", address: "owner@example.com" };
+  fake.studyCoach.rejectNextNote = {
+    subject: "More practice", body: "Solve four or five array problems today.",
+    failed: ["Doesn't name the exact work"],
+  };
+
+  await user.click(await screen.findByRole("button", { name: "Email me a fresh note" }));
+
+  expect(await screen.findByText(/nothing was sent/)).toBeTruthy();
+  const found = screen.getByRole("list", { name: "What the check found" });
+  expect(within(found).getByText("Doesn't name the exact work")).toBeTruthy();
+  const draft = screen.getByRole("article", { name: "Held draft" });
+  expect(within(draft).getByText("Solve four or five array problems today.")).toBeTruthy();
+  expect(fake.studyCoach.data.deliveries).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Send anyway" }));
+
+  expect(await screen.findByText("A fresh study note was sent.")).toBeTruthy();
+  expect(screen.queryByRole("article", { name: "Held draft" })).toBeNull();
+  expect(fake.studyCoach.data.deliveries[0].body).toBe("Solve four or five array problems today.");
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("Written by demo")).toBeTruthy();
+  expect(screen.getByText("Sent despite: Doesn't name the exact work")).toBeTruthy();
+});
+
 it("keeps the fresh email action visible before Gmail is connected", async () => {
   const { fake } = renderApp("/study-coach");
   fake.studyCoach.vault = { initialized: true, unlocked: true, recovery_confirmed: true };

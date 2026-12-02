@@ -81,7 +81,7 @@ def test_capture_stays_encrypted_and_retries_do_not_duplicate(db, clock, owner):
     assert chunk_count == 0
 
 
-def test_daily_selection_uses_candidates_without_approval_and_respects_availability(
+def test_daily_selection_shows_only_reviewed_course_work_and_respects_availability(
     db, clock, owner
 ):
     coach = service(db, clock)
@@ -126,7 +126,7 @@ def test_daily_selection_uses_candidates_without_approval_and_respects_availabil
         owner,
         {"availability": {"thu": 25}, "enabled": True, "channels": {"telegram": True}},
     )
-    assert coach.today(owner)["milestone"]["id"] == proposal["id"]
+    assert coach.today(owner)["milestone"] is None
 
     accepted = coach.review_milestone(
         owner,
@@ -470,3 +470,21 @@ def test_settings_and_deletion_keep_the_encrypted_document_intact(db, clock, own
         "deleted": subscription["id"]
     }
     assert coach.data(owner)["subscriptions"] == []
+
+
+def test_a_check_in_today_does_not_raise_todays_sustainable_budget(db, clock, owner):
+    coach = service(db, clock)
+    initialized(coach, owner)
+    track = coach.create_track(owner, {"title": "DSA prep", "goal": "Practice graphs"}, "track-1")
+    coach.apply_changes(owner, track["id"], [
+        {"kind": "pace", "pace": "sustainable", "explicit": True},
+    ], "pace")
+    coach.settings(owner, {"availability": {"thu": 60}})
+    today = coach.today(owner)["local_date"]
+    for day in ("2026-10-20", "2026-10-21", today):
+        coach.record_report(
+            owner, track_id=track["id"], outcome="done", reason="none", reason_text="",
+            source="app", local_date=day, request_id=f"done-{day}",
+        )
+
+    assert coach.today(owner)["session_minutes"] == 12

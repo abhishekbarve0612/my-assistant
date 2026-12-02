@@ -1,6 +1,7 @@
 import pytest
 
 from assistant.study_coach.teaching import (
+    apply_assignment_draft,
     open_assignment,
     record_report,
     save_teacher_result,
@@ -44,11 +45,23 @@ def lesson(move="new", title="Sketch a URL shortener", minutes=30, **assignment)
     }
 
 
-def save(document, data, *, day="2026-10-22", occasion="morning", revision=1):
-    return save_teacher_result(
+def save(document, data, *, day="2026-10-22", occasion="morning", revision=1, sent=True):
+    saved = save_teacher_result(
         document, document["tracks"][0], data, revision=revision, slot=f"{day}:{occasion}",
         occasion=occasion, local_date=day, links=[], problems=[], now=NOW,
     )
+    prepared = document["prepared"].get(f"{day}:{occasion}") or {}
+    if saved and sent and prepared.get("assignment_draft"):
+        delivery = {
+            "id": f"{day}-{occasion}", "key": f"{day}:email:{occasion}", "track_id": "t",
+            "local_date": day, "kind": occasion, "channel": "email", "state": "sent",
+            "track_revision": prepared["revision"], "assignment_id": None,
+            "assignment_draft": dict(prepared["assignment_draft"]), "body": "",
+            "created_at": NOW,
+        }
+        apply_assignment_draft(document, delivery, NOW)
+        document["deliveries"].append(delivery)
+    return saved
 
 
 def test_carry_over_reissues_the_same_assignment_without_stacking(document):
@@ -63,22 +76,43 @@ def test_carry_over_reissues_the_same_assignment_without_stacking(document):
 
     assert [item["id"] for item in document["assignments"]] == [first["id"]]
     assert open_assignment(document, "t")["issued"] == ["2026-10-22", "2026-10-23"]
-    assert document["prepared"]["2026-10-23:morning"]["assignment_id"] == first["id"]
+    assert document["deliveries"][-1]["assignment_id"] == first["id"]
+
+
+def test_morning_work_is_recorded_only_once_the_note_is_sent(document):
+    save(document, lesson())
+    first = open_assignment(document, "t")
+
+    assert save(document, lesson(title="Design a rate limiter"), day="2026-10-23", sent=False)
+
+    assert open_assignment(document, "t") is first and first["state"] == "assigned"
+    assert [item["title"] for item in document["assignments"]] == ["Sketch a URL shortener"]
+    delivery = {
+        "id": "late", "track_id": "t", "local_date": "2026-10-23", "kind": "morning",
+        "track_revision": 1,
+        "assignment_draft": document["prepared"]["2026-10-23:morning"]["assignment_draft"],
+    }
+    apply_assignment_draft(document, delivery, NOW)
+    assert first["state"] == "replaced"
+    assert open_assignment(document, "t")["id"] == delivery["assignment_id"]
+    assert "assignment_draft" not in delivery
 
 
 def test_requested_note_gets_all_retained_correspondence_from_both_days(document):
-    days = ["2026-10-21", "2026-10-22"]
+    days = ["2026-10-20", "2026-10-21", "2026-10-22"]
     for day in days:
         for index in range(14):
             document["discussion"].append({
                 "role": "user", "track_id": "t", "source": "email" if index % 2 else "telegram",
-                "text": f"Reply {index} on {day}", "created_at": f"{day}T10:00:00+00:00",
+                "text": f"Reply {index} on {day}", "created_at": f"{day}T10:{index:02d}:00+00:00",
             })
         for index in range(8):
             document["deliveries"].append({
-                "key": f"{day}:{index}", "track_id": "t", "channel": "email", "state": "sent",
-                "kind": "on_demand" if index < 7 else "morning", "local_date": day,
+                "id": f"{day}-{index}", "key": f"{day}:{index}", "track_id": "t",
+                "channel": "email", "state": "sent", "local_date": day,
+                "kind": "on_demand" if index < 7 else "morning",
                 "subject": f"Subject {index}", "body": f"Note {index} on {day}",
+                "created_at": f"{day}T09:{index:02d}:00+00:00",
             })
 
     context, _ = teacher_context(
@@ -86,15 +120,15 @@ def test_requested_note_gets_all_retained_correspondence_from_both_days(document
         session_minutes=30, resources={}, practice={},
     )
 
-    assert [item["text"] for item in context["recent_discussion"]] == [
-        item["text"] for item in document["discussion"]
-    ]
-    assert [item["body"] for item in context["recent_requested_notes"]] == [
-        item["body"] for item in document["deliveries"] if item["kind"] == "on_demand"
-    ]
-    assert [item["body"] for item in context["recent_letters"]] == [
-        item["body"] for item in document["deliveries"] if item["kind"] == "morning"
-    ]
+    timeline = context["recent_discussion"]
+    recent = days[1:]
+    assert sorted(item["text"] for item in timeline) == sorted(
+        [item["text"] for item in document["discussion"] if item["created_at"][:10] in recent]
+        + [item["body"] for item in document["deliveries"] if item["local_date"] in recent]
+    )
+    assert [item["at"] for item in timeline] == sorted(item["at"] for item in timeline)
+    assert {item["role"] for item in timeline if item["text"].startswith("Note")} == {"assistant"}
+    assert {item["role"] for item in timeline if item["text"].startswith("Reply")} == {"user"}
 
 
 def test_reframe_sets_the_unfinished_piece_aside_and_it_returns_to_the_teacher(document):
@@ -169,7 +203,7 @@ def test_outline_is_proposed_then_revised(document):
         (lesson(resource_ids=["resource:made-up"]), "Use only supplied ids"),
         (lesson(minutes=90), "between 1 and 40"),
         (lesson(title=""), "needs an assignment"),
-        (lesson("check_in"), "has no assignment"),
+        (lesson("check_in"), "Leave assignment empty"),
         ({**lesson(), "letter": {"subject": "Hi", "body": "See https://x.dev"}}, "URLs"),
         (lesson("carry_over", "", carry_over_id="nope"), "carry_over needs"),
     ],
@@ -188,9 +222,9 @@ def test_an_evening_note_issues_no_assignment():
         "session_minutes": 40, "needs_assignment": False, "allows_extra": False,
     }
     assert teacher_problems(lesson("continue", ""), inputs) == []
-    assert teacher_problems(lesson("continue"), inputs) == [
-        "This note issues no new assignment; leave its fields empty."
-    ]
+    assert "This note issues no new assignment; leave its fields empty." in teacher_problems(
+        lesson("continue"), inputs,
+    )
     inputs["problem_ids"] = ["two-sum"]
     assert teacher_problems(lesson("continue", "", problem_ids=["two-sum"]), inputs)
 

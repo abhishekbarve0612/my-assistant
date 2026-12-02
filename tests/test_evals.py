@@ -36,6 +36,7 @@ def test_every_planned_case_exists():
         "transcript",
         "modes",
         "rules",
+        "coach",
     } <= tags
 
 

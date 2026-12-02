@@ -378,6 +378,20 @@ export interface StudyDelivery {
   error: string | null;
   created_at: string;
   updated_at: string;
+  authorship?: StudyAuthorship | null;
+}
+
+export interface StudyAuthorship {
+  trace_id: string;
+  models: Record<string, string>;
+  sent_despite?: string[];
+}
+
+export interface StudyHeldNote {
+  requestId: string;
+  subject: string;
+  body: string;
+  failed: string[];
 }
 
 export interface StudyCoachData {

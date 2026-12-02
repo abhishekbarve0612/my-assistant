@@ -23,6 +23,7 @@ import {
   retryStudyDelivery,
   rotateStudyRecovery,
   setupStudyVault,
+  sendHeldStudyNote,
   sendStudyNoteNow,
   startStudyCoaching,
   unlockStudyVault,
@@ -38,6 +39,7 @@ import type {
   StudyDelivery,
   StudyDiscussionMessage,
   StudyEmailStatus,
+  StudyHeldNote,
   StudyPracticeList,
   StudySettings,
   StudySubscription,
@@ -70,6 +72,30 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "The request did not complete.";
 }
 
+type NoteFeedback = { trackId: string | null; text: string; held?: StudyHeldNote };
+
+function heldNoteOf(error: unknown): StudyHeldNote | undefined {
+  if (!(error instanceof ApiError) || error.code !== "output_rejected") return undefined;
+  const { held_request_id, subject, body, failed } = error.details;
+  if (typeof held_request_id !== "string" || typeof body !== "string") return undefined;
+  return {
+    requestId: held_request_id, subject: typeof subject === "string" ? subject : "", body,
+    failed: Array.isArray(failed) ? failed.map(String) : [],
+  };
+}
+
+function deliveryText(delivery: StudyDelivery): string {
+  if (delivery.state === "sent") return "A fresh study note was sent.";
+  if (delivery.state === "dispatching") return "Your note is being sent. Check Email and delivery for its status.";
+  return delivery.error ?? "Delivery could not be confirmed. Check Email and delivery.";
+}
+
+function authorshipText(models: Record<string, string>): string {
+  const writer = models.study_teacher;
+  const checker = models.study_note_review;
+  return [writer && `Written by ${writer}`, checker && `checked by ${checker}`].filter(Boolean).join(" · ");
+}
+
 export function StudyCoachView() {
   const [vault, setVault] = useState<StudyVaultStatus | null>(null);
   const [data, setData] = useState<StudyCoachData | null>(null);
@@ -80,7 +106,7 @@ export function StudyCoachView() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [noticeTone, setNoticeTone] = useState<"info" | "error">("info");
-  const [noteFeedback, setNoteFeedback] = useState<{ trackId: string | null; text: string } | null>(null);
+  const [noteFeedback, setNoteFeedback] = useState<NoteFeedback | null>(null);
   const [writingNote, setWritingNote] = useState(false);
   const pendingNotes = useRef(new Map<string, string>());
   const [recoveryKey, setRecoveryKey] = useState("");
@@ -317,13 +343,20 @@ export function StudyCoachView() {
                 try {
                   const delivery = await sendStudyNoteNow(trackId, discussionId, requestId);
                   if (delivery.state !== "dispatching") pendingNotes.current.delete(key);
-                  const text = delivery.state === "sent" ? "A fresh study note was sent."
-                    : delivery.state === "dispatching" ? "Your note is being sent. Check Email and delivery for its status."
-                    : delivery.error ?? "Delivery could not be confirmed. Check Email and delivery.";
-                  setNoteFeedback({ trackId, text });
+                  setNoteFeedback({ trackId, text: deliveryText(delivery) });
                 } catch (error) {
                   if (error instanceof ApiError && error.code !== "offline") pendingNotes.current.delete(key);
-                  setNoteFeedback({ trackId, text: messageOf(error) });
+                  setNoteFeedback({ trackId, text: messageOf(error), held: heldNoteOf(error) });
+                } finally {
+                  setWritingNote(false);
+                }
+              })}
+              onSendHeld={(held, trackId) => run(async () => {
+                setWritingNote(true);
+                try {
+                  setNoteFeedback({ trackId, text: deliveryText(await sendHeldStudyNote(held.requestId)) });
+                } catch (error) {
+                  setNoteFeedback({ trackId, text: messageOf(error), held });
                 } finally {
                   setWritingNote(false);
                 }
@@ -626,16 +659,17 @@ function coachMarkdown(text: string): string {
     (_match, _space, index, offset) => `${offset === 0 ? "" : index === "1" ? "\n\n" : "\n"}${index}. `);
 }
 
-function DiscussionSection({ messages, tracks, practiceLists, isNewDiscussion, emailConnected, remindersEnabled, noteFeedback, writingNote, busy, onNew, onSend, onStart, onSendNote, onAddSubscription, onAddPracticeList, onRemovePracticeList }: {
+function DiscussionSection({ messages, tracks, practiceLists, isNewDiscussion, emailConnected, remindersEnabled, noteFeedback, writingNote, busy, onNew, onSend, onStart, onSendNote, onSendHeld, onAddSubscription, onAddPracticeList, onRemovePracticeList }: {
   messages: StudyDiscussionMessage[]; tracks: StudyTrack[]; busy: boolean;
   practiceLists: StudyPracticeList[];
   isNewDiscussion: boolean; emailConnected: boolean; remindersEnabled: boolean;
-  noteFeedback: { trackId: string | null; text: string } | null;
+  noteFeedback: NoteFeedback | null;
   writingNote: boolean;
   onNew: () => void;
   onSend: (text: string, trackId?: string | null) => Promise<boolean>;
   onStart: (direction: { track_id: string } | { proposal_id: string }, selectTrack: (id: string) => void) => void;
   onSendNote: (trackId: string | null) => void;
+  onSendHeld: (held: StudyHeldNote, trackId: string | null) => void;
   onAddSubscription: (values: StudySubscriptionInput, requestId: string) => Promise<void>;
   onAddPracticeList: (input: StudyPracticeInput, trackId: string | undefined, requestId: string) => Promise<boolean>;
   onRemovePracticeList: (id: string) => void;
@@ -687,6 +721,20 @@ function DiscussionSection({ messages, tracks, practiceLists, isNewDiscussion, e
       if (emailSettings instanceof HTMLDetailsElement) emailSettings.open = true;
     }}>Connect Gmail to send a note.</a></p>}
     {noteFeedback?.trackId === noteTrackId && <p role="status">{noteFeedback.text}</p>}
+    {noteFeedback?.trackId === noteTrackId && noteFeedback.held && <div className="study-held-note">
+      <h3>The draft that was held back</h3>
+      {noteFeedback.held.failed.length > 0 && <ul aria-label="What the check found">
+        {noteFeedback.held.failed.map(reason => <li key={reason}>{reason}</li>)}
+      </ul>}
+      <article aria-label="Held draft">
+        {noteFeedback.held.subject && <strong>{noteFeedback.held.subject}</strong>}
+        <p>{noteFeedback.held.body}</p>
+      </article>
+      <div className="study-actions">
+        <Button busy={writingNote} disabled={busy} onClick={() => onSendHeld(noteFeedback.held!, noteTrackId)}>Send anyway</Button>
+        <Button variant="primary" disabled={busy || writingNote} onClick={() => onSendNote(noteTrackId)}>Try again</Button>
+      </div>
+    </div>}
     <p>Explain what you’re aiming for, what changed, or what feels unrealistic. You can set a new direction or ask for a short overview of what comes next.</p>
     {(active.length > 1 || (isNewDiscussion && active.length > 0)) &&
       <Field label="Discuss a track">
@@ -854,6 +902,8 @@ function EmailSection({ status, authUrl, deliveries, busy, onConnect, onDisconne
       <div><strong>{delivery.kind === "on_demand" ? "Requested note" : delivery.kind} · {delivery.channel}</strong><span>{delivery.local_date} · {delivery.state}</span>
         {delivery.kind === "on_demand" && delivery.subject && <span>{delivery.subject}</span>}</div>
       {delivery.state === "failed" && <Button disabled={busy} onClick={() => onRetry(delivery.id)}>Retry known failure</Button>}
+      {delivery.authorship && authorshipText(delivery.authorship.models) && <small>{authorshipText(delivery.authorship.models)}</small>}
+      {delivery.authorship?.sent_despite && <small>Sent despite: {delivery.authorship.sent_despite.join("; ")}</small>}
       {delivery.state === "unknown" && <p>This delivery may have reached its destination; it will not be retried automatically. Check the channel before sending again.</p>}
       {delivery.error && <p>{delivery.error}</p>}
     </li>)}</ul>}

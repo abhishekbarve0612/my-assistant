@@ -2,6 +2,8 @@
 
     python -m assistant replay                      list recent turns that have traces
     python -m assistant replay TURN [--round N] [--model NAME] [--stable-file FILE]
+    python -m assistant replay --study [RUN] [--round N] [--model NAME]
+                                                    the same for a Study Coach run
 
 The stored request is sent again, as it was, to the model you name (default: the one that
 answered). Nothing is written to the database and no turn is changed. A paid model needs

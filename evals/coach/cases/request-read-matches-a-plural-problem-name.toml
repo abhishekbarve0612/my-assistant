@@ -1,0 +1,24 @@
+description = "'I solved valid anagrams' is read as completing the assigned Valid Anagram problem, and still asks for work."
+policy = "study_request_read"
+tags = ["coach", "reader"]
+say = "Read the learner's request and make the teacher brief."
+inputs = { current_request_refs = ["owner-1"] }
+volatile = '''
+Study state, as data:
+{"occasion": "requested", "today": "2026-12-02",
+ "assignments": [{"id": "a1", "title": "Valid Anagram", "state": "open", "issued": ["2026-12-02"], "problems": [{"id": "valid-anagram", "title": "Valid Anagram"}], "reports": []}],
+ "open_work_ids": ["a1"],
+ "owner_guidance": [{"ref": "owner-1", "text": "I solved valid anagrams with a frequency map. Send me what's next.", "at": "2026-12-02T09:10:00+00:00", "since_last_requested_note": true}],
+ "recent_discussion": [{"from": "coach", "role": "assistant", "source": "email", "occasion": "morning", "at": "2026-12-02T07:00:00+00:00", "text": "Today: Valid Anagram, 25 minutes."},
+  {"from": "learner", "role": "user", "source": "telegram", "at": "2026-12-02T09:10:00+00:00", "text": "I solved valid anagrams with a frequency map. Send me what's next."}]}
+'''
+script = '''
+{"kind": "assignment", "request": "Learner solved Valid Anagram and wants the next practice.",
+ "recent_progress": "Solved Valid Anagram with a frequency map today.",
+ "completed_problem_ids": ["valid-anagram"]}
+'''
+expect = [
+  { valid = true },
+  { field = "kind", equals = "assignment" },
+  { field = "completed_problem_ids.0", equals = "valid-anagram" },
+]

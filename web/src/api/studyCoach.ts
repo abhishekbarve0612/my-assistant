@@ -115,6 +115,9 @@ export const sendStudyNoteNow = (trackId: string | null, discussionId: string | 
     track_id: trackId, discussion_id: discussionId, request_id: requestId,
   });
 
+export const sendHeldStudyNote = (requestId: string) =>
+  mutation<StudyDelivery>("POST", `/deliveries/held/${enc(requestId)}/send`);
+
 export const getStudyEmailStatus = (signal?: AbortSignal) =>
   request<StudyEmailStatus>("GET", `${root}/email`, undefined, signal);
 export const connectStudyEmail = () =>

@@ -7,6 +7,7 @@ import binascii
 import json
 import secrets
 import sqlite3
+import zlib
 from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
@@ -211,6 +212,7 @@ class EncryptedStudyVault:
         with self.db.write() as conn:
             self.keys.delete(owner_id)
             conn.execute("DELETE FROM study_vaults WHERE owner_id = ?", (owner_id,))
+            conn.execute("DELETE FROM study_traces WHERE owner_id = ?", (owner_id,))
 
     def read(self, owner_id: str) -> dict:
         with self.db.read() as conn:
@@ -237,6 +239,27 @@ class EncryptedStudyVault:
                 (_encode(encrypted[0]), _encode(encrypted[1]), self.now().isoformat(), owner_id),
             )
             return changed
+
+    def seal(self, owner_id: str, value: dict) -> tuple[str, str]:
+        """Encrypt a record kept outside the document, such as a coach trace."""
+        data_key = self.keys.get(owner_id)
+        if data_key is None:
+            raise VaultLocked("The study vault is locked. Use its recovery key to unlock it.")
+        raw = zlib.compress(json.dumps(value, ensure_ascii=False).encode("utf-8"), 6)
+        nonce, ciphertext = _encrypt(data_key, raw, _record_aad(owner_id))
+        return _encode(nonce), _encode(ciphertext)
+
+    def unseal(self, owner_id: str, nonce: str, ciphertext: str) -> dict:
+        data_key = self.keys.get(owner_id)
+        if data_key is None:
+            raise VaultLocked("The study vault is locked. Use its recovery key to unlock it.")
+        try:
+            raw = AESGCM(data_key).decrypt(
+                _decode(nonce), _decode(ciphertext), _record_aad(owner_id),
+            )
+            return json.loads(zlib.decompress(raw))
+        except (InvalidTag, zlib.error, json.JSONDecodeError, ValueError):
+            raise VaultCorrupt("A sealed study record could not be decoded.") from None
 
     @staticmethod
     def _require_confirmed(row: sqlite3.Row) -> None:
@@ -359,6 +382,10 @@ def _decode(value: str) -> bytes:
 
 def _data_aad(owner_id: str) -> bytes:
     return f"{_KEYRING_SERVICE}:data:{owner_id}".encode()
+
+
+def _record_aad(owner_id: str) -> bytes:
+    return f"{_KEYRING_SERVICE}:record:{owner_id}".encode()
 
 
 def _wrap_aad(owner_id: str) -> bytes:

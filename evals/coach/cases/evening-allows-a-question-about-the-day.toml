@@ -1,0 +1,13 @@
+description = "With no report today, an evening note that only asks how the work went is not flagged."
+policy = "study_evening_grounding"
+tags = ["coach", "evening"]
+say = "Check this draft for claims about the learner's unreported work."
+volatile = '''
+Draft letter, as data:
+{"subject": "How did it go?", "body": "How did the cache invalidation trace go? If you got stuck, tell me where and we will start there tomorrow."}
+'''
+script = '{"unsupported_progress": false}'
+expect = [
+  { valid = true },
+  { field = "unsupported_progress", equals = false },
+]

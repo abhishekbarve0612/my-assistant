@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 
 from assistant.agent.contracts import ModelMessage, ModelPort, is_live, model_for
@@ -24,12 +24,15 @@ from assistant.study_coach.teaching import (
     open_assignment,
     teacher_context,
 )
+from assistant.study_coach.traces import CoachTrace
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces.service import SettingsService
 
 POLICY = "study_teacher"
+RECENTLY_DONE_DAYS = 7
 log = logging.getLogger(__name__)
 REQUEST_STAGE_LABELS = {
+    "study_message_filter": "sorting your Telegram messages",
     "study_request_read": "understanding your request",
     "study_teacher": "drafting your email",
     "study_note_review": "reviewing your email",
@@ -128,11 +131,25 @@ async def teach(
         practice_candidates(coach.db, ctx, track or {}, curated)
         if occasion in {"morning", "requested"} else {}
     )
+    week_ago = (date.fromisoformat(local_date) - timedelta(days=RECENTLY_DONE_DAYS)).isoformat()
+    recently_done = {
+        problem.get("id")
+        for item in document["assignments"]
+        if item["track_id"] == track_id and item["state"] == "done" and any(
+            report["outcome"] == "done" and report["local_date"] >= week_ago
+            for report in item.get("reports", [])
+        )
+        for problem in item.get("problems", [])
+    }
+    practice = {key: item for key, item in practice.items() if key not in recently_done}
     schedule_changes = None
     if track_id:
         discussion, schedule_changes = history or coach.letter_history(
             ctx, track_id, local_date=local_date,
         )
+        discussion = await _study_messages(discussion, call)
+        if discussion is None:
+            return None
         document = {**document, "discussion": discussion}
     context, inputs = teacher_context(
         document, track, occasion=occasion, local_date=local_date,
@@ -143,9 +160,9 @@ async def teach(
         context["practice_pool"] = "owner practice lists" if lists else "optional DSA catalog"
         inputs["uses_owner_list"] = bool(lists)
     briefing = "reconnect" if occasion in {"reset", "weekly"} else occasion
-    brief = {}
+    brief, review = {}, None
     if occasion == "requested":
-        data, brief = await requested_lesson(
+        data, brief, review = await requested_lesson(
             call, context, inputs, practice, prompt("study_teacher_requested"),
         )
     else:
@@ -183,7 +200,10 @@ async def teach(
     links = [resources[key] for key in resource_ids if key in resources] + [
         {"title": item["title"], "url": item["url"]} for item in problems
     ]
-    return {"data": data, "links": links, "problems": problems, "requested_brief": brief}
+    return {
+        "data": data, "links": links, "problems": problems, "requested_brief": brief,
+        "review": review,
+    }
 
 
 async def write_requested_note(
@@ -210,6 +230,9 @@ async def write_requested_note(
             ),
         )
     session = StudySessions(coach.db, coach.clock).current(ctx)
+    trace = CoachTrace(
+        coach.db, coach.clock, coach.vault, ctx.owner_id, f"send-now:{request_id}", "requested",
+    )
 
     async def call(
         name: str, message: str, inputs: dict, volatile: str, *, reply_id: str | None = None,
@@ -231,7 +254,7 @@ async def write_requested_note(
         try:
             return await run_policy(
                 ctx, rules, request, model, budgets=BudgetService(coach.db, coach.clock),
-                study_session_id=session, request_id=budget_id, inputs=inputs,
+                study_session_id=session, request_id=budget_id, inputs=inputs, trace=trace,
             )
         except OutputRejected as exc:
             log.warning("Study Coach output rejected stage=%s details=%s", name, exc.details)
@@ -293,7 +316,30 @@ async def write_requested_note(
         "assignment": assignment,
         "problem_ids": data["assignment"]["problem_ids"],
         "track_revision": track["revision"] if track else None,
+        "review": lesson["review"],
+        "authorship": {"trace_id": trace.run_id, "models": trace.models},
     }
+
+
+async def _study_messages(discussion: list[dict], call: PolicyCall) -> list[dict] | None:
+    """Drop the learner's Telegram messages the light model reads as unrelated to study.
+
+    Telegram is their general assistant too, so private messages arrive with study ones."""
+    chat = [item for item in discussion if item.get("source") == "telegram"]
+    if not chat:
+        return discussion
+    result = await call(
+        "study_message_filter", "Choose the messages about the learner's study.",
+        {"ids": [item["id"] for item in chat]},
+        "Telegram messages, as data:\n" + json.dumps([
+            {"id": item["id"], "at": item["created_at"], "text": item["text"][:2_000]}
+            for item in chat
+        ], ensure_ascii=False),
+    )
+    if result is None:
+        return None
+    keep = set(result.data["study_ids"])
+    return [item for item in discussion if item.get("source") != "telegram" or item["id"] in keep]
 
 
 def _resources(document: dict, track: dict | None) -> dict[str, dict]:

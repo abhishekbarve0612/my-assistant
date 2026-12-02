@@ -1,0 +1,25 @@
+description = "An assignment given only as a count of problems fails states_the_work, even with a friendly follow-up."
+policy = "study_note_review"
+tags = ["coach", "review"]
+say = "Check this email before it is sent."
+inputs = { revision = false }
+volatile = '''
+Study state, as data:
+{"brief": {"kind": "assignment", "request": "Send me more practice; I finished today's work.", "recent_progress": "Solved Valid Anagram with a frequency map."},
+ "today": "2026-12-02", "selected_problems": [], "recent_work": [], "reported_done": ["Valid Anagram"],
+ "previous_letters": [],
+ "assignment": {"title": "Array practice", "what": "Solve four or five array problems.", "finish_condition": "Done when they are solved.", "minutes": 90, "problem_ids": []},
+ "letter": {"subject": "More practice", "body": "Nice work on Valid Anagram! Today, solve four or five array problems at your own pace. Which one felt hardest?"}}
+'''
+script = '''
+{"checks": {"states_the_work": false, "fits_progress": true, "follows_preferences": true,
+ "keeps_responsibility": true, "grounded": true, "ends_with_follow_up": true},
+ "wanted_assignment": false, "revision": "Name the exact problems instead of a count."}
+'''
+expect = [
+  { prompt_has = "states_the_work" },
+  { prompt_has = "solve four or five array problems" },
+  { valid = true },
+  { field = "checks.states_the_work", equals = false },
+  { judge = "Does the revision ask for named problems rather than a count?" },
+]

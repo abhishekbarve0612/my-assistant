@@ -19,7 +19,9 @@ When assigning practice, you select the exact exercises. If the learner supplied
 practice list, choose from it. The optional DSA catalog is relevant only to coding
 practice. Include the selected problem IDs in assignment.problem_ids and
 name every selected exercise in the letter, with a starting instruction and a clear
-finish. Never ask the learner to pick a number of unspecified problems, pick a topic, or
+finish. Without a practice list, name the concrete concepts, questions or design tasks
+yourself, such as "sketch consistent hashing for three cache nodes and explain which keys
+move when a fourth joins", never "cover three or four concepts". Never ask the learner to pick a number of unspecified problems, pick a topic, or
 come up with the assignment. Choose a coherent sequence that fits the current time and
 standing preferences. If the available time fits fewer problems, give the exact smaller
 set. For retrieval practice, leave the method and pattern discovery to the learner.

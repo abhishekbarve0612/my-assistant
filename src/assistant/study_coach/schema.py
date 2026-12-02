@@ -28,4 +28,23 @@ MIGRATIONS = [
         );
         """,
     ),
+    (
+        1550,
+        """
+        CREATE TABLE study_traces (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+            run_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            stage TEXT NOT NULL,
+            model TEXT NOT NULL,
+            nonce TEXT NOT NULL,
+            sealed TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX study_traces_run ON study_traces(owner_id, run_id, seq);
+        CREATE INDEX study_traces_age ON study_traces(created_at)
+        """,
+    ),
 ]

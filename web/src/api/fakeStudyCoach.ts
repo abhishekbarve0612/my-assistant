@@ -1,6 +1,7 @@
 import type {
   Job,
   StudyCoachData,
+  StudyDelivery,
   StudyDiscussionAction,
   StudyEmailStatus,
   StudyMilestone,
@@ -21,6 +22,8 @@ const weekdays: Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export class FakeStudyCoach {
   vault: StudyVaultStatus = { initialized: false, unlocked: false, recovery_confirmed: false };
   recoveryKey = "";
+  rejectNextNote: { subject: string; body: string; failed: string[] } | null = null;
+  heldNote: { requestId: string; trackId: string | null; subject: string; body: string; failed: string[] } | null = null;
   data: StudyCoachData = {
     version: 1,
     subscriptions: [],
@@ -177,6 +180,19 @@ export class FakeStudyCoach {
       if (track_id && !this.data.tracks.some(item => item.id === track_id)) {
         return error(404, "not_found", "That study track was not found.");
       }
+      if (this.rejectNextNote) {
+        const requestId = String(body?.request_id ?? "");
+        this.heldNote = { requestId, trackId: track_id, ...this.rejectNextNote };
+        this.rejectNextNote = null;
+        return json({
+          code: "output_rejected", retryable: true,
+          message: "The coach's checks still found a problem after one rewrite, so nothing was sent. Read the draft, then send it anyway or try again.",
+          details: {
+            held_request_id: requestId, subject: this.heldNote.subject, body: this.heldNote.body,
+            failed: this.heldNote.failed, revision: "",
+          },
+        }, 400);
+      }
       const delivery = {
         id: this.nextId("delivery"), track_id, channel: "email", kind: "on_demand",
         local_date: this.now().slice(0, 10), state: "sent", attempt: 1, subject: "A study note for you",
@@ -184,6 +200,22 @@ export class FakeStudyCoach {
         error: null, created_at: this.now(), updated_at: this.now(),
       } as const;
       this.data.deliveries.push(delivery);
+      return json(delivery);
+    }
+    if ((found = match(/^\/deliveries\/held\/([^/]+)\/send$/)) && method === "POST") {
+      const held = this.heldNote;
+      if (!held || held.requestId !== decodeURIComponent(found[1])) {
+        return error(404, "not_found", "That draft is no longer held. Request a fresh note.");
+      }
+      const delivery: StudyDelivery = {
+        id: this.nextId("delivery"), track_id: held.trackId, channel: "email", kind: "on_demand",
+        local_date: this.now().slice(0, 10), state: "sent", attempt: 1, subject: held.subject,
+        body: held.body, recipient: this.email.address, provider_ref: "demo", error: null,
+        created_at: this.now(), updated_at: this.now(),
+        authorship: { trace_id: `send-now:${held.requestId}`, models: { study_teacher: "demo" }, sent_despite: held.failed },
+      };
+      this.data.deliveries.push(delivery);
+      this.heldNote = null;
       return json(delivery);
     }
     if ((found = match(/^\/deliveries\/([^/]+)\/retry$/)) && method === "POST") {

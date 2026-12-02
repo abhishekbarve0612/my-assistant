@@ -44,13 +44,17 @@ def main(argv: list[str] | None = None) -> None:
     traces.add_argument("--last", type=int, default=20, help="how many turns (default 20)")
     traces.add_argument("--days", type=int, default=14, help="how far back (default 14 days)")
     replay_p = sub.add_parser(
-        "replay", help="send a stored chat call again to a model of your choice (no changes)"
+        "replay",
+        help="send a stored chat or Study Coach call again to a model of your choice (no changes)",
     )
     replay_p.add_argument("turn", nargs="?", help="a turn id; leave out to list recent turns")
     replay_p.add_argument("--round", type=int, default=0, help="which call of the turn")
     replay_p.add_argument("--model", default=None, help="a model id or provider:model")
     replay_p.add_argument("--stable-file", type=Path, help="use this text as the stable prompt")
     replay_p.add_argument("--allow-paid", action="store_true", help="allow a paid model")
+    replay_p.add_argument(
+        "--study", action="store_true", help="replay a Study Coach run (its id in place of turn)"
+    )
     models_p = sub.add_parser("models", help="check the configured models")
     models_p.add_argument("action", choices=["check"])
     models_p.add_argument("--model", action="append", help="a model to check (repeatable)")
@@ -98,7 +102,22 @@ def main(argv: list[str] | None = None) -> None:
         from assistant.agent import replay as replay_tool
 
         db, store = replay_tool.open_traces(settings)
-        if not args.turn:
+        if args.study:
+            from assistant.core.clock import SystemClock
+            from assistant.study_coach import traces as study_traces
+            from assistant.study_coach.service import StudyCoachService
+
+            with db.read() as conn:
+                owner = conn.execute("SELECT id FROM owners LIMIT 1").fetchone()
+            if owner is None:
+                parser.error("there is no owner in this data folder")
+            if not args.turn:
+                for row in study_traces.recent_runs(db, owner["id"]):
+                    print(f"{row['run_id']}  {row['at'][:16]}  {row['kind']}  {row['stages']}")
+                return
+            vault = StudyCoachService(db, SystemClock()).vault
+            store = study_traces.StudyTraceStore(db, vault, owner["id"])
+        elif not args.turn:
             for row in replay_tool.recent(db):
                 print(f"{row['turn_id']}  {row['at'][:16]}  {row['models']}  {row['asked'][:60]!r}")
             return

@@ -4,6 +4,7 @@ interprets and decides, these functions record and apply only typed, validated r
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import uuid
@@ -97,6 +98,20 @@ def evening_checkin(document: dict, track_id: str, local_date: str) -> dict | No
         ),
         None,
     )
+
+
+def evening_slot(document: dict, track_id: str, local_date: str) -> str:
+    """New work, a report or a learner message since the draft means a fresh evening draft."""
+    assignment_id, milestone = evening_work(document, track_id, local_date)
+    report = evening_checkin(document, track_id, local_date) or {}
+    latest_word = max((
+        item.get("created_at") or "" for item in document.get("discussion", [])
+        if item.get("track_id") == track_id and item["role"] == "user"
+    ), default="")
+    basis = "|".join((
+        assignment_id or (milestone or {}).get("id") or "", report.get("id", ""), latest_word,
+    ))
+    return f"{local_date}:evening:{hashlib.sha256(basis.encode()).hexdigest()[:12]}"
 
 
 def record_report(
@@ -288,7 +303,9 @@ def teacher_problems(data: dict, inputs: dict) -> list[str]:
             problems.append("A requested email cannot edit the outline or set aside earlier work.")
     if occasion in {"evening", "reset", "weekly"} and move not in {"continue", "skip"}:
         problems.append("Use continue to send this correspondence or skip to stay quiet.")
-    if move in {"continue", "check_in", "skip"} and any(assignment.values()):
+    if move in {"continue", "check_in", "skip"} and any(
+        value for key, value in assignment.items() if key != "topic"
+    ):
         problems.append(f"Leave assignment empty for move {move}.")
     if move != "carry_over" and assignment["carry_over_id"]:
         problems.append("Set carry_over_id only for move carry_over.")
@@ -322,8 +339,11 @@ def teacher_problems(data: dict, inputs: dict) -> list[str]:
         problems.append("Leave problem_ids empty when the note issues no assignment.")
     if not inputs.get("needs_assignment") and assignment["set_aside_ids"]:
         problems.append("Only the daily assignment can set earlier work aside.")
+    unused = set(inputs.get("problem_ids", [])) - inputs.get("completed_problem_ids", set())
+    for prior in inputs.get("dispatched_problem_sets", []):
+        unused -= prior
     if has_assignment and move != "carry_over":
-        if inputs.get("uses_owner_list") and not assignment["problem_ids"]:
+        if inputs.get("uses_owner_list") and unused and not assignment["problem_ids"]:
             problems.append(
                 "Select at least one exact problem ID from the learner's practice list."
             )
@@ -397,32 +417,17 @@ def save_teacher_result(
         return False
     proposed = data["assignment"]
     move = data["move"]
-    previous = open_assignment(document, track["id"])
-    set_aside = set(proposed["set_aside_ids"]) if occasion == "morning" else set()
-    for item in document["assignments"]:
-        if item["track_id"] == track["id"] and item["id"] in set_aside:
-            item.update(state="set_aside", updated_at=now, set_aside_on=local_date)
     assignment_id = None
     milestone = None
     if occasion == "evening":
         assignment_id, milestone = evening_work(document, track["id"], local_date)
-    if move == "carry_over":
-        carried = next(
-            item for item in document["assignments"] if item["id"] == proposed["carry_over_id"]
-        )
-        carried.update(state="assigned", updated_at=now, problems=problems)
-        carried["issued"].append(local_date)
-        assignment_id = carried["id"]
-    elif proposed["title"].strip() and move != "check_in":
-        kind = "extra" if occasion in {"evening", "requested"} else "daily"
-        if kind == "daily" and previous and previous["id"] not in set_aside:
-            previous.update(state="replaced", updated_at=now)
-        assignment = new_assignment(
-            document, track["id"], proposed, move=move, kind=kind, problems=problems,
-            local_date=local_date, now=now,
-            parent_id=previous["id"] if previous and move in {"reframe", "step_back"} else None,
-        )
-        assignment_id = assignment["id"]
+    draft = None
+    if move == "carry_over" or (proposed["title"].strip() and move != "check_in"):
+        draft = {
+            **proposed, "move": move, "problems": problems,
+            "kind": "extra" if occasion in {"evening", "requested"} else "daily",
+            "set_aside_ids": proposed["set_aside_ids"] if occasion == "morning" else [],
+        }
         milestone = None
     if occasion != "requested" and move != "skip":
         _update_outline(track, data["outline"])
@@ -437,7 +442,7 @@ def save_teacher_result(
             revision=track["revision"] + 1, updated_at=now,
             replan_key=uuid.uuid4().hex, replan_discussion_started=False,
         )
-    elif occasion == "morning" and assignment_id and track["status"] == "replan_needed":
+    elif occasion == "morning" and draft and track["status"] == "replan_needed":
         set_track_status(track, "active", now)
         track.update(updated_at=now, replan_discussion_started=False)
         document["settings"].update(engagement_paused=False, engagement_since=now)
@@ -447,8 +452,10 @@ def save_teacher_result(
         "occasion": occasion,
         "move": move,
         "assignment_id": assignment_id,
+        "assignment_draft": draft,
         "milestone": milestone,
         "grounded_evening": data.get("grounded_evening", False),
+        "authorship": data.get("authorship"),
         "model_authored": True,
         "subject": data["letter"]["subject"].strip(),
         "body": data["letter"]["body"].strip(),
@@ -486,6 +493,49 @@ def new_assignment(
     }
     document["assignments"] = [*document["assignments"], assignment][-ASSIGNMENT_LIMIT:]
     return assignment
+
+
+def apply_assignment_draft(document: dict, delivery: dict, now: str) -> None:
+    """Record a note's work once the learner can have received it."""
+    draft = delivery.pop("assignment_draft", None)
+    track = next((t for t in document["tracks"] if t["id"] == delivery["track_id"]), None)
+    if not draft or track is None:
+        return
+    track_id, local_date, move = track["id"], delivery["local_date"], draft["move"]
+    previous = open_assignment(document, track_id)
+    set_aside = set(draft.get("set_aside_ids", []))
+    for item in document["assignments"]:
+        if item["track_id"] == track_id and item["id"] in set_aside:
+            item.update(state="set_aside", updated_at=now, set_aside_on=local_date)
+    if move == "carry_over":
+        carried = next((
+            item for item in document["assignments"]
+            if item["track_id"] == track_id and item["id"] == draft["carry_over_id"]
+        ), None)
+        if carried:
+            carried.update(state="assigned", updated_at=now, problems=draft["problems"])
+            carried["issued"].append(local_date)
+            delivery["assignment_id"] = carried["id"]
+        return
+    if draft.get("kind") == "daily":
+        replaced = previous if previous and previous["id"] not in set_aside else None
+        parent = previous if move in {"reframe", "step_back"} else None
+        kind = "daily"
+    else:
+        replaced = next((
+            item for item in document["assignments"]
+            if item["track_id"] == track_id and item["id"] == draft.get("supersedes_id")
+            and item["state"] in OPEN_STATES
+        ), None) if track["revision"] == delivery.get("track_revision") else None
+        parent = replaced
+        kind = replaced["kind"] if replaced else "extra"
+    if replaced:
+        replaced.update(state="replaced", updated_at=now)
+    assignment = new_assignment(
+        document, track_id, draft, move=move, kind=kind, problems=draft["problems"],
+        local_date=local_date, now=now, parent_id=parent["id"] if parent else None,
+    )
+    delivery["assignment_id"] = assignment["id"]
 
 
 def letter_text(prepared: dict, app_url: str) -> str:
@@ -656,7 +706,7 @@ def teacher_context(
         if (item.get("local_date") or item.get("created_at", "")[:10]) >= yesterday
     ] + discussion[-8:]
     assignments_by_id = {item["id"]: item for item in history}
-    recent_letters = [item for item in scoped_deliveries if item["local_date"] >= yesterday][-12:]
+    recent_letters = [item for item in scoped_deliveries if item["local_date"] >= yesterday]
     for item in recent_letters:
         assigned = assignments_by_id.get(item.get("assignment_id")) or item.get("milestone")
         timeline.append({
@@ -750,6 +800,7 @@ def teacher_context(
         "notebook_updated_at": track.get("notebook_updated_at") if track else None,
         "recent_discussion": [
             {
+                "from": "learner" if item["role"] == "user" else "coach",
                 "role": item["role"], "text": item["text"][:4000],
                 "at": item.get("created_at"), "source": item.get("source", "study_discussion"),
                 **{key: item[key] for key in (

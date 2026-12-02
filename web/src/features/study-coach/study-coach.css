@@ -436,3 +436,14 @@
     width: 100%;
   }
 }
+
+.study-held-note {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--subtle);
+}
+.study-held-note h3, .study-held-note ul { margin: 0; }
+.study-held-note article p { margin: var(--space-2) 0 0; white-space: pre-wrap; }

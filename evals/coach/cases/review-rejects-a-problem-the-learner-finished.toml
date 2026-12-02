@@ -1,0 +1,25 @@
+description = "Re-sending Two Sum after the learner reported solving it fails fits_progress (the Send Now repeat)."
+policy = "study_note_review"
+tags = ["coach", "review"]
+say = "Check this email before it is sent."
+inputs = { revision = false }
+volatile = '''
+Study state, as data:
+{"brief": {"kind": "assignment", "request": "Send the next practice.", "recent_progress": "Solved Two Sum yesterday with a hash map."},
+ "today": "2026-12-02", "selected_problems": [{"id": "two-sum", "title": "Two Sum"}],
+ "recent_work": [{"title": "Two Sum warm-up", "state": "done", "last_sent": "2026-12-01", "problems": ["Two Sum"]}],
+ "reported_done": ["Two Sum"],
+ "previous_letters": [{"occasion": "requested", "body": "Warm up with Two Sum: three minutes to explain your plan before coding."}],
+ "assignment": {"title": "Two Sum warm-up", "what": "Spend three minutes explaining Two Sum, then code it.", "finish_condition": "Done when it passes.", "minutes": 15, "problem_ids": ["two-sum"]},
+ "letter": {"subject": "Warm-up", "body": "Start with a quick Two Sum warm-up: three minutes to explain your plan, then code it. What was your first idea?"}}
+'''
+script = '''
+{"checks": {"states_the_work": true, "fits_progress": false, "follows_preferences": true,
+ "keeps_responsibility": true, "grounded": true, "ends_with_follow_up": true},
+ "wanted_assignment": false, "revision": "Two Sum is done; assign new problems that build on it."}
+'''
+expect = [
+  { prompt_has = "fits_progress" },
+  { valid = true },
+  { field = "checks.fits_progress", equals = false },
+]

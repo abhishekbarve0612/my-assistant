@@ -17,6 +17,7 @@ from assistant.study_coach.subscriptions import (
     subscription_ready,
 )
 from assistant.study_coach.teaching import open_assignment
+from assistant.study_coach.traces import CoachTrace
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces.service import SettingsService
 
@@ -224,6 +225,10 @@ class StudyCoachChat:
                 budgets=self.budgets,
                 study_session_id=session,
                 request_id=f"study-coach:{discussion_id or 'initial'}:{request_id}",
+                trace=CoachTrace(
+                    self.service.db, self.service.clock, self.service.vault, ctx.owner_id,
+                    f"chat:{request_id}", "chat",
+                ),
                 inputs={
                     "can_save_reviewed_subscription": context["can_save_reviewed_subscription"],
                     "assignment_ids": [

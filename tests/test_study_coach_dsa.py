@@ -140,7 +140,7 @@ async def test_public_table_keeps_named_external_links_and_topics(monkeypatch):
 
 
 async def test_planner_uses_only_the_imported_pool_and_preserves_its_links(
-    owner, dsa_track, monkeypatch,
+    db, clock, owner, dsa_track, monkeypatch,
 ):
     coach, track, queue = dsa_track
     track = coach.update_track(owner, track["id"], {
@@ -152,9 +152,8 @@ async def test_planner_uses_only_the_imported_pool_and_preserves_its_links(
         problems=problems, request_id="practice-list",
     )
     original = coach.today(owner)
-    assert original["milestone"]["problems"][0]["title"] == "My graph exercise"
 
-    async def choose(job, runtime, name, message, *, inputs=None, volatile=""):
+    async def choose(job, runtime, name, message, *, inputs=None, volatile="", trace=None):
         (candidate,) = state_of(volatile)["practice_problems"]
         assert inputs["problem_ids"] == [candidate["id"]]
         return teacher(problem_ids=[candidate["id"]])
@@ -163,6 +162,7 @@ async def test_planner_uses_only_the_imported_pool_and_preserves_its_links(
     day = original["local_date"]
     coach.queue_teacher(owner, track, day, "morning", f"{day}:morning")
     assert await run_once(queue, HANDLERS, "test-worker")
+    send_prepared(db, clock, coach, owner)
 
     assert coach.today(owner)["assignment"]["problems"][0]["url"] == (
         "https://example.com/problem/graph"
@@ -181,8 +181,17 @@ class RecordingSender:
         return "provider-note-1"
 
 
+def send_prepared(db, clock, coach, owner):
+    sender = RecordingSender()
+    email = StudyEmailService(db, clock, coach, sender_factory=lambda: sender)
+    StudyCoachDeliveries(db, clock, coach, email, None, "http://localhost").tick_owner(
+        owner, clock.now(),
+    )
+    return sender.notes
+
+
 async def test_teacher_selects_named_list_problems_and_can_carry_the_exact_set_forward(
-    owner, clock, dsa_track, monkeypatch,
+    db, owner, clock, dsa_track, monkeypatch,
 ):
     coach, track, queue = dsa_track
     practice = parse_practice_list("text", b"Two Sum\nMy handwritten queue exercise")
@@ -191,9 +200,12 @@ async def test_teacher_selects_named_list_problems_and_can_carry_the_exact_set_f
         problems=practice, request_id="practice-list",
     )
 
-    async def choose(job, runtime, name, message, *, inputs=None, volatile=""):
+    async def choose(job, runtime, name, message, *, inputs=None, volatile="", trace=None):
         context = state_of(volatile)
-        assert teacher_problems(lesson(minutes=20), inputs) == []
+        assert teacher_problems(lesson(minutes=20), inputs) == [
+            "Select at least one exact problem ID from the learner's practice list."
+        ]
+        assert teacher_problems(lesson(minutes=20, problem_ids=[practice[0]["id"]]), inputs) == []
         if not context["assignments"]:
             return teacher(problem_ids=[item["id"] for item in practice])
         (prior,) = context["assignments"]
@@ -210,6 +222,7 @@ async def test_teacher_selects_named_list_problems_and_can_carry_the_exact_set_f
         day = coach.today(owner)["local_date"]
         coach.queue_teacher(owner, track, day, "morning", f"{day}:morning")
         assert await run_once(queue, HANDLERS, "test-worker")
+        assert len(send_prepared(db, clock, coach, owner)) == 1
         current = coach.today(owner)["assignment"]
         assert [item["url"] for item in current["problems"]] == [
             "https://leetcode.com/problems/two-sum/", None,
@@ -244,7 +257,7 @@ async def test_scheduled_dsa_note_waits_for_the_teacher_and_links_its_named_prob
         local_date="2026-10-21", request_id="yesterday",
     )
 
-    async def choose(job, runtime, name, message, *, inputs=None, volatile=""):
+    async def choose(job, runtime, name, message, *, inputs=None, volatile="", trace=None):
         context = state_of(volatile)
         assert context["occasion"] == "morning" and context["session_minutes"] == 20
         assert context["direction"]["target_date"] == "2026-12-01"

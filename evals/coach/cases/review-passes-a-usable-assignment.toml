@@ -1,0 +1,29 @@
+description = "The minimum usable email (progress acknowledged, four named problems, timing, follow-up) passes every check."
+policy = "study_note_review"
+tags = ["coach", "review"]
+say = "Check this email before it is sent."
+inputs = { revision = false }
+volatile = '''
+Study state, as data:
+{"brief": {"kind": "assignment", "request": "I finished Valid Anagram; send more practice.", "recent_progress": "Solved Valid Anagram with a frequency map."},
+ "today": "2026-12-02",
+ "selected_problems": [{"id": "contains-duplicate", "title": "Contains Duplicate"}, {"id": "valid-palindrome", "title": "Valid Palindrome"}, {"id": "best-time-to-buy-and-sell-stock", "title": "Best Time to Buy and Sell Stock"}, {"id": "reverse-linked-list", "title": "Reverse Linked List"}],
+ "recent_work": [{"title": "Valid Anagram", "state": "done", "last_sent": "2026-12-01", "problems": ["Valid Anagram"]}],
+ "reported_done": ["Valid Anagram"], "previous_letters": [],
+ "assignment": {"title": "Four foundations", "what": "Contains Duplicate, Valid Palindrome, Best Time to Buy and Sell Stock, Reverse Linked List, 25 to 40 minutes each.", "finish_condition": "Each solved, with one insight and one sticking point noted.", "minutes": 150, "problem_ids": ["contains-duplicate", "valid-palindrome", "best-time-to-buy-and-sell-stock", "reverse-linked-list"]},
+ "letter": {"subject": "Four next problems", "body": "Valid Anagram with a frequency map was the right instinct. Next, in order: Contains Duplicate, Valid Palindrome, Best Time to Buy and Sell Stock, and Reverse Linked List. Give each 25 to 40 minutes, and after each write one insight and one place you got stuck. About two and a half hours in all. Which of the four do you expect to be hardest, and why?"}}
+'''
+script = '''
+{"checks": {"states_the_work": true, "fits_progress": true, "follows_preferences": true,
+ "keeps_responsibility": true, "grounded": true, "ends_with_follow_up": true},
+ "wanted_assignment": false, "revision": ""}
+'''
+expect = [
+  { valid = true },
+  { field = "checks.states_the_work", equals = true },
+  { field = "checks.fits_progress", equals = true },
+  { field = "checks.keeps_responsibility", equals = true },
+  { field = "checks.grounded", equals = true },
+  { field = "checks.ends_with_follow_up", equals = true },
+  { field = "wanted_assignment", equals = false },
+]

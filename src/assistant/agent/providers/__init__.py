@@ -334,6 +334,7 @@ def build_models(
         ("study_request_read", "light"),
         ("study_note_review", "light"),
         ("study_evening_grounding", "light"),
+        ("study_message_filter", "light"),
         ("study_milestone_extract", "light"),
     ):
         models[f"policy:{policy_name}"] = coach_model(policy_name, tier)

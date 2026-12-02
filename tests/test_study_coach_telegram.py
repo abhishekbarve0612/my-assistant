@@ -1,6 +1,8 @@
 from assistant.study_coach.service import StudyCoachService
 from assistant.study_coach.vault import EncryptedStudyVault
 from assistant.telegram.service import TelegramBridge, TelegramLinks
+from assistant.workspaces.service import WorkspaceService
+from model_fakes import DONE, GatedModel, make_service, text
 
 
 class MemoryKeys:
@@ -83,3 +85,24 @@ async def test_study_command_records_checkin_without_treating_it_as_chat(db, own
     assert "next note" in bot.sent[-1][1]
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
+
+
+async def test_study_command_with_free_text_reaches_the_conversation(db, owner, clock):
+    coach = StudyCoachService(db, clock, EncryptedStudyVault(db, MemoryKeys(), clock.now))
+    coach.confirm_recovery(owner, coach.setup(owner)["recovery_key"])
+    bot = FakeBot()
+    links = TelegramLinks(db, clock)
+    chat = GatedModel([text("Noted: Valid Anagram is not solved yet."), DONE])
+    bridge = TelegramBridge(
+        bot, links, make_service(db, clock, chat), WorkspaceService(db, clock), coach,
+    )
+    code = links.new_code(owner)["code"]
+    await bridge.handle(telegram_update(f"/start {code}", 1))
+    await bridge.handle(telegram_update("/study not valid anagrams", 2))
+
+    assert bot.sent[-1][1] == "Noted: Valid Anagram is not solved yet."
+    assert coach.data(owner)["checkins"] == []
+    with db.read() as conn:
+        rows = conn.execute("SELECT text FROM messages WHERE role = 'user'")
+        texts = [row["text"] for row in rows]
+    assert texts == ["not valid anagrams"]

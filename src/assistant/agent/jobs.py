@@ -14,7 +14,7 @@ charge: the bookmark fallback, the demo note review, and the rule-made daily pla
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -23,6 +23,7 @@ from assistant.agent.contracts import (
     SERVER_TOOL_MAX_USES,
     ModelMessage,
     ModelPort,
+    ModelRequest,
     is_live,
     model_for,
 )
@@ -89,6 +90,7 @@ async def call_policy(
     volatile: str = "",
     research: bool = False,
     name_suffix: str = "",
+    trace: Callable[[str, str, ModelRequest, dict], None] | None = None,
 ) -> StructuredResult | None:
     """One structured call for a job, or None when no live model is configured.
 
@@ -126,6 +128,7 @@ async def call_policy(
         # Work nobody is waiting on goes through the batch API, at about half the price.
         batch_key=f"job:{job.id}:{call}" if job.payload.get("no_rush") else None,
         job_id=job.id,
+        trace=trace,
     )
 
 

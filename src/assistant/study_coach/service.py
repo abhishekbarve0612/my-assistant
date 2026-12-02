@@ -24,11 +24,11 @@ from assistant.study_coach.subscriptions import (
 )
 from assistant.study_coach.teaching import (
     OPEN_STATES,
+    apply_assignment_draft,
     apply_reading,
     apply_requests,
     delivery_work,
     morning_delivery,
-    new_assignment,
     open_assignment,
     outline_from_topics,
     record_report,
@@ -149,16 +149,15 @@ class StudyCoachService:
             zone = self._timezone(ctx.owner_id)
             day = datetime.fromisoformat(local_date).replace(tzinfo=zone)
             start, end = day - timedelta(days=1), day + timedelta(days=1)
-            # Preserve the actual Telegram exchange in order. The language model, not
-            # keyword matching, interprets acknowledgements and progress against this
-            # timeline. Include both sides so repeated coach messages are attributed to us.
+            # The learner's own Telegram words, in order, for the model to interpret. The
+            # general chat's replies there are not the coach's; its notes come from deliveries.
             with self.db.read() as conn:
                 rows = conn.execute(
                     """SELECT m.id, m.role, m.text, m.created_at FROM turns t
                        JOIN messages m ON m.turn_id = t.id AND m.owner_id = t.owner_id
                        WHERE t.owner_id = ? AND t.request_id GLOB 'telegram:[0-9]*'
                          AND m.created_at >= ? AND m.created_at < ?
-                         AND m.state = 'complete'
+                         AND m.state = 'complete' AND m.role = 'user'
                        ORDER BY m.created_at, m.ordinal""",
                     (ctx.owner_id, start.astimezone(UTC).isoformat(),
                      end.astimezone(UTC).isoformat()),
@@ -353,6 +352,26 @@ class StudyCoachService:
 
         return self._vault_call(lambda: self.vault.update(ctx.owner_id, update))["settings"]
 
+    def hold_note(self, ctx: OwnerContext, held: dict) -> None:
+        """Keep the one requested draft the reviewer would not pass, replacing any earlier."""
+        def hold(document: dict) -> dict:
+            document["held_note"] = held
+            return document
+
+        self._vault_call(lambda: self.vault.update(ctx.owner_id, hold))
+
+    def held_note(self, ctx: OwnerContext, request_id: str) -> dict | None:
+        held = self._vault_call(lambda: self.vault.read(ctx.owner_id)).get("held_note")
+        return held if held and held["request_id"] == request_id else None
+
+    def drop_held_note(self, ctx: OwnerContext, request_id: str) -> None:
+        def drop(document: dict) -> dict:
+            if (document.get("held_note") or {}).get("request_id") == request_id:
+                document["held_note"] = None
+            return document
+
+        self._vault_call(lambda: self.vault.update(ctx.owner_id, drop))
+
     def deliveries(self, ctx: OwnerContext) -> list[dict]:
         document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
         return [item for item in document.get("deliveries", []) if not item.get("erased")][-30:]
@@ -366,6 +385,7 @@ class StudyCoachService:
             existing = next((item for item in deliveries if item["key"] == record["key"]), None)
             if existing is not None:
                 if existing["state"] == "dispatching" and existing["updated_at"] < stale_before:
+                    apply_assignment_draft(document, existing, self.clock.now().isoformat())
                     existing.update(
                         state="unknown",
                         error="The worker stopped before confirming delivery; it was not retried.",
@@ -407,26 +427,8 @@ class StudyCoachService:
                 result["delivery"] = delivery
                 return document
             finished_at = self.clock.now().isoformat()
-            if state == "sent" and (draft := delivery.pop("assignment_draft", None)):
-                track_id = delivery["track_id"]
-                track = next((item for item in document["tracks"] if item["id"] == track_id), None)
-                if track:
-                    previous = next((
-                        item for item in document["assignments"]
-                        if item["track_id"] == track_id and item["id"] == draft.get("supersedes_id")
-                        and item["state"] in OPEN_STATES
-                    ), None)
-                    if previous and track["revision"] == delivery["track_revision"]:
-                        previous.update(state="replaced", updated_at=finished_at)
-                    else:
-                        previous = None
-                    assignment = new_assignment(
-                        document, track_id, draft, move=draft["move"],
-                        kind=previous["kind"] if previous else "extra",
-                        problems=draft["problems"], local_date=delivery["local_date"],
-                        now=finished_at, parent_id=previous["id"] if previous else None,
-                    )
-                    delivery["assignment_id"] = assignment["id"]
+            if state in {"sent", "unknown"}:
+                apply_assignment_draft(document, delivery, finished_at)
             delivery.update(
                 state=state,
                 error=_optional_text(error, 500),

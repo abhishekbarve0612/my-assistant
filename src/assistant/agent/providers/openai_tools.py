@@ -223,8 +223,7 @@ class OpenAIToolsModel:
             async with self._client.stream(
                 "POST", "chat/completions", json=self.body(request, mode)
             ) as response:
-                # Capture provider payloads for local debugging. Never log request headers
-                # (which contain API keys); this logs only response bodies and metadata.
+                # Log provider errors and metadata, never request headers or model output.
                 if response.status_code >= 400:
                     await response.aread()
                     log.warning(
@@ -291,9 +290,8 @@ class OpenAIToolsModel:
             if not structured:
                 yield ModelEvent("text_delta", {"text": rest})
         log.info(
-            "Model API completed provider=%s model=%s policy=%s finish=%s chars=%d response=%s",
-            self._label, self.entry.model, request.attribution.get("policy"), finish,
-            len(text), text[:12000],
+            "Model API completed provider=%s model=%s policy=%s finish=%s chars=%d",
+            self._label, self.entry.model, request.attribution.get("policy"), finish, len(text),
         )
         if structured:
             text = extract_json(text)

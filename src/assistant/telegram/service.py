@@ -257,8 +257,11 @@ class TelegramBridge:
         command = text.split(maxsplit=1)[0].split("@", 1)[0].lower()
         if command == "/study":
             answer = await asyncio.to_thread(self._study_checkin, owner, text, update["update_id"])
-            await self._send(chat_id, answer)
-            return
+            if answer is not None:
+                await self._send(chat_id, answer)
+                return
+            # Free text after /study goes to the chat, which the coach reads as dated history.
+            text = text.split(maxsplit=1)[1].strip()
         if chat_id in self._busy:
             await self._send(chat_id, BUSY)
             return
@@ -295,7 +298,7 @@ class TelegramBridge:
     async def _send(self, chat_id: int, text: str) -> None:
         await asyncio.to_thread(self.bot.send, chat_id, text)
 
-    def _study_checkin(self, owner_id: str, text: str, update_id: int) -> str:
+    def _study_checkin(self, owner_id: str, text: str, update_id: int) -> str | None:
         if self.study_coach is None:
             return "Study Coach is not available in this app."
         words = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) == 2 else ""
@@ -307,6 +310,8 @@ class TelegramBridge:
             ),
             None,
         )
+        if state is None and words:
+            return None
         if state is None:
             return "Use /study done, partial, not today, stuck, pause, or resume."
         note = words[len(state):].strip(" -:,.")

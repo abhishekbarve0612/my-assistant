@@ -46,6 +46,16 @@ still teach poorly.
 The runner writes no transcripts beyond the case outputs it prints; nothing from your own data
 folder is read, because each case starts from an empty one.
 
+## Study Coach cases
+
+`evals/coach/cases` holds the coach's reader, editor and evening check, each built from a
+note that went wrong. A live run sends them through the coach's own model route, so set
+`ASSISTANT_POLICY_MODELS` to the model you want to judge and compare runs:
+
+```sh
+uv run python -m evals.v1.run --live --budget-usd 0.20 --case review
+```
+
 ## Writing a case
 
 One TOML file per case in `cases/`. The shape is documented at the top of `run.py`. Tag cases

@@ -1,0 +1,23 @@
+description = "An apology that asks the learner what to do next, with no work, fails keeps_responsibility."
+policy = "study_note_review"
+tags = ["coach", "review"]
+say = "Check this email before it is sent."
+inputs = { revision = false }
+volatile = '''
+Study state, as data:
+{"brief": {"kind": "assignment", "request": "You repeated Two Sum. Send something new.", "recent_progress": "Solved Two Sum and Valid Anagram."},
+ "today": "2026-12-02", "selected_problems": [], "recent_work": [], "reported_done": ["Two Sum", "Valid Anagram"],
+ "previous_letters": [],
+ "assignment": {"title": "", "what": "", "finish_condition": "", "minutes": 0, "problem_ids": []},
+ "letter": {"subject": "Sorry about that", "body": "You're right, I repeated Two Sum. What would you like to practice next, and how much time do you have today?"}}
+'''
+script = '''
+{"checks": {"states_the_work": false, "fits_progress": true, "follows_preferences": true,
+ "keeps_responsibility": false, "grounded": true, "ends_with_follow_up": true},
+ "wanted_assignment": false, "revision": "Choose the next problems yourself and give them now."}
+'''
+expect = [
+  { prompt_has = "keeps_responsibility" },
+  { valid = true },
+  { field = "checks.keeps_responsibility", equals = false },
+]

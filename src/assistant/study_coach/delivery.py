@@ -23,13 +23,10 @@ from assistant.study_coach.email import (
     StudyMailUnknown,
 )
 from assistant.study_coach.letters import write_requested_note
+from assistant.study_coach.requested import REVIEW_LABELS
 from assistant.study_coach.selection import schedule_kind
 from assistant.study_coach.service import StudyCoachService
-from assistant.study_coach.teaching import (
-    evening_checkin,
-    evening_work,
-    letter_text,
-)
+from assistant.study_coach.teaching import evening_slot, evening_work, letter_text
 from assistant.telegram.service import TelegramBot, TelegramLinks
 
 log = logging.getLogger(__name__)
@@ -131,13 +128,20 @@ class StudyCoachDeliveries:
             ) if kind == "reset" else None
             if prepared is None:
                 prepared = _prepared(document, key, track)
+            earlier = next((item for item in document["deliveries"] if item["key"] == key), None)
+            delivery_key = key
+            if (
+                earlier and earlier["state"] == "failed" and earlier["channel"] == "email"
+                and settings["channels"]["telegram"]
+            ):
+                channel, delivery_key = "telegram", f"{key}:telegram"
             if prepared is None:
                 self.coach.queue_teacher(ctx, track, local_date, kind, key)
             elif prepared["move"] != "skip":
                 self._deliver(
                     ctx, channel, kind, local_date, {"track": track, "milestone": None},
                     letter_text(prepared, self.app_url), prepared["subject"], settings,
-                    contact_key=key,
+                    contact_key=delivery_key, authorship=prepared.get("authorship"),
                 )
             return
         document = self.coach.data(ctx)
@@ -192,25 +196,23 @@ class StudyCoachDeliveries:
             return
         if kind == "evening" and not any(evening_work(document, track["id"], local_date)):
             return
-        slot = f"{local_date}:{kind}"
+        slot = (
+            evening_slot(document, track["id"], local_date) if kind == "evening"
+            else f"{local_date}:{kind}"
+        )
         prepared = _prepared(document, slot, track)
         if prepared is None:
             self.coach.queue_teacher(ctx, track, local_date, kind, slot)
             return
         if prepared["move"] in {"skip", "check_in"}:
             return
-        if kind == "evening":
-            work = evening_work(document, track["id"], local_date)
-            report = evening_checkin(document, track["id"], local_date)
-            if (prepared["assignment_id"], prepared.get("milestone")) != work or (
-                report and report["created_at"] > prepared["created_at"]
-            ):
-                return
         self._deliver(
             ctx, channel, kind, local_date,
             {"track": plan["track"], "milestone": prepared.get("milestone")},
             letter_text(prepared, self.app_url), prepared["subject"], settings,
             assignment_id=prepared["assignment_id"],
+            assignment_draft=prepared.get("assignment_draft"),
+            authorship=prepared.get("authorship"),
         )
 
     def recent(self, ctx: OwnerContext) -> list[dict]:
@@ -277,15 +279,73 @@ class StudyCoachDeliveries:
             note = await write_requested_note(
                 self.coach, ctx, self.models, document, track, now, request_id, self.app_url,
             )
-            drafted_track = {"id": track_id, "revision": note["track_revision"]} if track else None
-            await asyncio.to_thread(
-                self._deliver, ctx, "email", "on_demand", now.date().isoformat(),
-                {"track": drafted_track, "milestone": None}, note["body"], note["subject"],
-                document["settings"], contact_key=key, fresh_note=True,
-                discussion_id=document.get("discussion_id"), assignment_draft=note["assignment"],
-                problem_ids=note["problem_ids"],
-            )
+            held = {
+                "request_id": request_id, "track_id": track_id,
+                "discussion_id": document.get("discussion_id"),
+                "local_date": now.date().isoformat(),
+                **{key: note[key] for key in (
+                    "subject", "body", "assignment", "problem_ids", "track_revision",
+                    "authorship",
+                )},
+            }
+            if not note["review"]["approved"]:
+                failed = [REVIEW_LABELS[name] for name in note["review"]["failed"]]
+                await asyncio.to_thread(self.coach.hold_note, ctx, {**held, "failed": failed})
+                raise DomainError(
+                    "output_rejected",
+                    "The coach's checks still found a problem after one rewrite, so nothing "
+                    "was sent. Read the draft, then send it anyway or try again.",
+                    retryable=True,
+                    details={
+                        "stage": "study_note_review", "held_request_id": request_id,
+                        "subject": note["subject"], "body": note["body"], "failed": failed,
+                        "revision": note["review"]["revision"],
+                    },
+                )
+            await asyncio.to_thread(self._send_requested, ctx, key, held, document["settings"])
             return self._requested_record(ctx, key)
+
+    async def send_held(self, ctx: OwnerContext, request_id: str) -> dict:
+        """Send a draft the reviewer would not pass, because the owner chose to."""
+        key = f"on-demand:{request_id}"
+        lock = self._requested_locks.setdefault(ctx.owner_id, asyncio.Lock())
+        async with lock:
+            document = self.coach.data(ctx)
+            existing = next((item for item in document["deliveries"] if item["key"] == key), None)
+            if existing:
+                return existing
+            held = self.coach.held_note(ctx, request_id)
+            if held is None:
+                raise DomainError(
+                    "not_found", "That draft is no longer held. Request a fresh note.",
+                )
+            if held["track_id"] is not None:
+                track = self.coach.track(ctx, held["track_id"])
+                if track["revision"] != held["track_revision"]:
+                    raise DomainError(
+                        "conflict", "Your study direction changed since this draft. Try again.",
+                    )
+            if self.email.status(ctx)["state"] != "connected":
+                raise DomainError("conflict", "Connect Gmail in Email and delivery first.")
+            held = {
+                **held,
+                "authorship": {**(held["authorship"] or {}), "sent_despite": held["failed"]},
+            }
+            await asyncio.to_thread(self._send_requested, ctx, key, held, document["settings"])
+            await asyncio.to_thread(self.coach.drop_held_note, ctx, request_id)
+            return self._requested_record(ctx, key)
+
+    def _send_requested(self, ctx: OwnerContext, key: str, note: dict, settings: dict) -> None:
+        track = (
+            {"id": note["track_id"], "revision": note["track_revision"]}
+            if note["track_id"] is not None else None
+        )
+        self._deliver(
+            ctx, "email", "on_demand", note["local_date"], {"track": track, "milestone": None},
+            note["body"], note["subject"], settings, contact_key=key, fresh_note=True,
+            discussion_id=note["discussion_id"], assignment_draft=note["assignment"],
+            problem_ids=note["problem_ids"], authorship=note["authorship"],
+        )
 
     def _requested_record(self, ctx: OwnerContext, key: str) -> dict:
         return next(item for item in self.coach.data(ctx)["deliveries"] if item["key"] == key)
@@ -317,7 +377,9 @@ class StudyCoachDeliveries:
                 or (previous["kind"] in {"morning", "evening"} and previous["kind"] != current)
             ):
                 raise DomainError("conflict", "This study note's delivery window has ended.")
-        if not previous.get("model_authored"):
+        if not previous.get("model_authored") or (
+            previous["kind"] == "evening" and not previous.get("grounded_evening")
+        ):
             raise DomainError(
                 "conflict", "This older note cannot be retried. Request a fresh note.",
             )
@@ -342,6 +404,7 @@ class StudyCoachDeliveries:
         assignment_id: str | None = None,
         assignment_draft: dict | None = None,
         problem_ids: list[str] | None = None,
+        authorship: dict | None = None,
     ) -> None:
         now = self.clock.now()
         key = contact_key or f"{local_date}:{channel}:{kind}"
@@ -357,6 +420,7 @@ class StudyCoachDeliveries:
             "assignment_id": assignment_id,
             **({"assignment_draft": assignment_draft} if assignment_draft else {}),
             **({"problem_ids": problem_ids} if problem_ids else {}),
+            **({"authorship": authorship} if authorship else {}),
             "model_authored": True,
             "grounded_evening": kind == "evening",
             "accept_reply": channel == "email",

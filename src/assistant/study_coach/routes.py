@@ -200,6 +200,11 @@ async def send_now(body: SendStudyNote, ctx: Owner, request: Request) -> dict:
     )
 
 
+@router.post("/deliveries/held/{request_id}/send")
+async def send_held_note(request_id: str, ctx: Owner, request: Request) -> dict:
+    return await study_deliveries(request).send_held(ctx, request_id)
+
+
 @router.post("/deliveries/{delivery_id}/retry")
 def retry_delivery(delivery_id: str, body: Mutation, ctx: Owner, request: Request) -> dict:
     return study_deliveries(request).retry(ctx, delivery_id, body.request_id)

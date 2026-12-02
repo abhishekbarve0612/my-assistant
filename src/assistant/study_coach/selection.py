@@ -76,7 +76,8 @@ def select_today(document: dict, day: date, contexts: dict | None = None) -> dic
             max(1, round(track["weekly_minutes"] / sum(v > 0 for v in availability.values()))),
         )
     pace = track.get("pace", "balanced")
-    successes = len({r["local_date"] for r in history[-6:] if r["state"] == "completed"})
+    previous = [r for r in history if r["local_date"] < local_date]
+    successes = len({r["local_date"] for r in previous[-6:] if r["state"] == "completed"})
     if pace == "sustainable":
         cap = 20 if max(successes, signal.get("practice_days", 0)) >= 3 else 12
     else:

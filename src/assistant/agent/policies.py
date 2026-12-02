@@ -180,7 +180,6 @@ _MEMORY_PASS = _object(
         },
         "summary": _object({"title": _text(80), "text": _text(800)}),
     },
-    required=["kind", "explicit"],
 )
 
 _MEMORY_WEEK = _object(
@@ -979,11 +978,20 @@ SCHEMAS: dict[str, dict] = {
     ),
     "study_note_review": _object(
         {
-            "decision": {"type": "string", "enum": ["approve", "revise", "revise_with_assignment"]},
+            "checks": _object({
+                name: {"type": "boolean"} for name in (
+                    "states_the_work", "fits_progress", "follows_preferences",
+                    "keeps_responsibility", "grounded", "ends_with_follow_up",
+                )
+            }),
+            "wanted_assignment": {"type": "boolean"},
             "revision": {"type": "string"},
         }
     ),
     "study_evening_grounding": _object({"unsupported_progress": {"type": "boolean"}}),
+    "study_message_filter": _object(
+        {"study_ids": {"type": "array", "maxItems": 200, "items": _text(64)}}
+    ),
     "study_teacher": _object(
         {
             "move": {
@@ -1104,6 +1112,7 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "study_request_read": ("study_request_read", "light", 1_900, "coach", False),
     "study_note_review": ("study_note_review", "light", 450, "coach", False),
     "study_evening_grounding": ("study_evening_grounding", "light", 250, "coach", False),
+    "study_message_filter": ("study_message_filter", "light", 600, "coach", False),
     "study_teacher": ("study_teacher", "conversation", 3_000, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
     # the writing calls are the conversation tier's.
@@ -1227,8 +1236,7 @@ def parse_output(policy_: Policy, text: str) -> dict:
         raise OutputRejected(policy_.name, ["not valid JSON"]) from None
     if policy_.name == "study_note_review" and isinstance(data, dict):
         # A provider in JSON-object mode can omit the empty approval feedback.
-        if data.get("decision") == "approve":
-            data.setdefault("revision", "")
+        data.setdefault("revision", "")
     problems = validate(data, policy_.output_schema)
     if problems:
         raise OutputRejected(policy_.name, problems)
@@ -1322,6 +1330,10 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 "Save requires a complete draft already shown to the owner. Prepare the "
                 "subscription for review if the details are available."
             )
+    elif name == "study_message_filter":
+        unknown = set(data["study_ids"]) - set(inputs.get("ids", []))
+        if unknown:
+            problems.append(f"Use only the given message ids, not {sorted(unknown)[:3]}.")
     elif name == "study_request_read":
         if not data["request"].strip():
             problems.append("Summarize the actual request.")

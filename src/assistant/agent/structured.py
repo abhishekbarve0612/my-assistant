@@ -66,11 +66,20 @@ async def run_policy(
     on_dispatch: Callable[[str | None], None] | None = None,
     batch_key: str | None = None,
     job_id: str | None = None,
+    trace: Callable[[str, str, ModelRequest, dict], None] | None = None,
 ) -> StructuredResult:
     """Raises DomainError for budget refusals, model failures, and rejected output.
 
     With `batch_key`, and a model that takes batches, the call goes through the provider's
-    batch API (agent/batches.py): this raises jobs.handlers.Deferred until the result is in."""
+    batch API (agent/batches.py): this raises jobs.handlers.Deferred until the result is in.
+
+    `trace` receives each request and its reply (stage, model, request, reply), the repair
+    round included, before anything is checked; it must not raise."""
+
+    def traced(stage: str, sent: ModelRequest, text: str, failure, usage) -> None:
+        if trace is not None:
+            trace(stage, model.model, sent, {"text": text, "failure": failure, "usage": usage})
+
     # Every call is traced against its owner, whichever caller built the request.
     request.attribution.setdefault("owner_id", ctx.owner_id)
     batches = Batches(budgets.db, budgets.clock) if batch_key and model.capabilities.batch else None
@@ -112,6 +121,7 @@ async def run_policy(
         text, usage, failure, content, charged = await _stream(
             ctx, model, request, budgets, reservation_id
         )
+    traced(policy.name, request, text, failure, usage)
     _raise_failure(failure)
     text = _answer(request, text, content)
     try:
@@ -150,6 +160,7 @@ async def run_policy(
         text, repair_usage, failure, content, repair_charged = await _stream(
             ctx, model, repair, budgets, repair_reservation
         )
+        traced(f"{policy.name}:repair", repair, text, failure, repair_usage)
         _raise_failure(failure)
         try:
             data = _checked(policy, _answer(repair, text, content), inputs or {})

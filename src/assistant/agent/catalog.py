@@ -143,39 +143,42 @@ def _price(value) -> Price | None:
     return Price(float(numbers["input"]), float(numbers["output"]), numbers["cached_input"])
 
 
-def _complete(fields: dict) -> ModelEntry | None:
+def _complete(fields: dict) -> ModelEntry:
+    for key in ("id", "label", "model"):
+        if not isinstance(value := fields.get(key), str) or not value.strip():
+            raise ValueError(f"{key} must be a non-empty string")
+    if fields.get("tier") not in ("free", "premium"):
+        raise ValueError("tier must be free or premium")
+    provider = fields.get("provider")
+    if not isinstance(provider, str) or provider not in PROVIDERS:
+        raise ValueError("provider is not recognized")
     try:
-        entry = ModelEntry(
-            id=fields["id"],
-            label=fields["label"],
-            tier=fields["tier"],
-            provider=fields["provider"],
-            model=fields["model"],
-            tools=bool(fields.get("tools", True)),
-            schema=bool(fields.get("schema", True)),
-            extra=dict(fields.get("extra") or {}),
-            price=_price(fields.get("price")),
-        )
-    except (KeyError, TypeError, ValueError):
-        return None
-    ok = (
-        all(isinstance(v, str) and v for v in (entry.id, entry.label, entry.model))
-        and entry.tier in ("free", "premium")
-        and entry.provider in PROVIDERS
-        and (
-            entry.provider not in GATEWAY_PROVIDERS
-            or not entry.free
-            or (
-                entry.price is not None
-                and entry.price.input == entry.price.output == 0
-                and entry.price.cached_input in (None, 0)
-            )
-        )
+        extra = dict(fields.get("extra") or {})
+    except (TypeError, ValueError) as exc:
+        raise ValueError("extra must be an object") from exc
+    price = _price(fields.get("price"))
+    if provider in GATEWAY_PROVIDERS and fields["tier"] == "free" and (
+        price is None or price.input != 0 or price.output != 0
+        or price.cached_input not in (None, 0)
+    ):
+        raise ValueError("a free gateway model requires explicit zero pricing")
+    return ModelEntry(
+        id=fields["id"],
+        label=fields["label"],
+        tier=fields["tier"],
+        provider=provider,
+        model=fields["model"],
+        tools=bool(fields.get("tools", True)),
+        schema=bool(fields.get("schema", True)),
+        extra=extra,
+        price=price,
     )
-    return entry if ok else None
 
 
-def parse_models(raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN) -> list[ModelEntry]:
+def parse_models(
+    raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN, *,
+    rejected: dict[str, str] | None = None,
+) -> list[ModelEntry]:
     """Applies an ASSISTANT_MODELS adjustment to the built-in list (see the module doc)."""
     if not raw or not raw.strip():
         return list(base)
@@ -193,7 +196,11 @@ def parse_models(raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN) -> lis
             continue
         if item.get("enabled") is False:
             by_id.pop(item["id"], None)
+            if rejected is not None:
+                rejected[item["id"]] = "the entry is disabled"
             continue
+        if item.get("provider") == "codeify":
+            item = {**item, "provider": "gateway"}
         known = by_id.get(item["id"])
         fields = dict(known.__dict__) if known else {}
         target_provider = item.get("provider", known.provider if known else None)
@@ -203,10 +210,15 @@ def parse_models(raw: str | None, base: tuple[ModelEntry, ...] = BUILTIN) -> lis
             # A different gateway model must not inherit prices or free-tier status.
             fields.update(tier="premium", price=None)
         fields.update({k: v for k, v in item.items() if k != "enabled"})
-        entry = _complete(fields)
-        if entry is None:
-            log.warning("ignoring ASSISTANT_MODELS entry %r: incomplete or invalid", item["id"])
+        try:
+            entry = _complete(fields)
+        except ValueError as exc:
+            log.warning("ignoring ASSISTANT_MODELS entry %r: %s", item["id"], exc)
+            if rejected is not None and item["id"] not in by_id:
+                rejected[item["id"]] = str(exc)
             continue
+        if rejected is not None:
+            rejected.pop(entry.id, None)
         by_id[entry.id] = entry
     return list(by_id.values())
 
@@ -256,6 +268,7 @@ class Catalog:
     ollama_max_ctx: int = 16384
     ollama_keep_alive: str = "30m"
     gateway_url: str | None = None
+    rejected: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.probe is None:
@@ -279,8 +292,9 @@ class Catalog:
             "oxyy": secret(settings.oxyy_api_key),
             "ollama": None,
         }
+        rejected: dict[str, str] = {}
         return cls(
-            parse_models(settings.models),
+            parse_models(settings.models, rejected=rejected),
             keys,
             settings.ollama_url,
             gateway_url=settings.gateway_url,
@@ -288,6 +302,7 @@ class Catalog:
             ollama_num_ctx=settings.ollama_num_ctx,
             ollama_max_ctx=settings.ollama_max_ctx,
             ollama_keep_alive=settings.ollama_keep_alive,
+            rejected=rejected,
         )
 
     def get(self, id_: str) -> ModelEntry | None:
@@ -299,6 +314,10 @@ class Catalog:
         found = self.get(name)
         if found is not None:
             return found
+        if name in self.rejected:
+            raise ValueError(f"{name}: {self.rejected[name]}")
+        if name.startswith("codeify:"):
+            name = f"gateway:{name.removeprefix('codeify:')}"
         # A raw spec for a model the catalog already lists resolves to that entry.
         spec = parse(name)
         for entry in self.entries:

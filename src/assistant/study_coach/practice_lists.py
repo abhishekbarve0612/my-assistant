@@ -306,22 +306,9 @@ def practice_lists_for(document: dict, track_id: str | None) -> list[dict]:
     ]
 
 
-def ordered_problems(document: dict, lists: list[dict], day: str) -> list[dict]:
-    if not lists:
-        return []
-    problems = {item["id"]: item for source in lists for item in source["problems"]}
-    track_id = lists[0]["track_id"]
-    last_offered = {}
-    for step in document["milestones"]:
-        date = step.get("generated_for")
-        if step["track_id"] == track_id and date and date < day:
-            for problem in step.get("problems", []):
-                key = problem.get("url") or problem["title"].casefold()
-                last_offered[key] = max(date, last_offered.get(key, ""))
-    return sorted(
-        problems.values(),
-        key=lambda item: (
-            last_offered.get(item["url"] or item["title"].casefold(), ""),
-            hashlib.sha256(f"{day}:{item['id']}".encode()).digest(),
-        ),
-    )
+def practice_entries(lists: list[dict]) -> list[dict]:
+    """Present the learner's entries in source order, with their list titles."""
+    return list({
+        item["id"]: {**item, "list_title": source["title"]}
+        for source in lists for item in source["problems"]
+    }.values())

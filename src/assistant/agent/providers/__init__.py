@@ -12,14 +12,14 @@ Live mode resolves each tier through the model catalog (agent/catalog.py):
                   during a drill or mock interview, where speed and cost matter
     policy:<name> ASSISTANT_POLICY_MODELS entries, for single policies
 
-Only the conversation tier changes at runtime. Everything else is read once at start.
+The conversation tier and Study Coach's gateway routing follow the model picker at runtime.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
-from assistant.agent.catalog import Catalog, ModelEntry
+from assistant.agent.catalog import GATEWAY_PROVIDERS, Catalog, ModelEntry
 from assistant.agent.contracts import Capabilities, ModelEvent, ModelPort, ModelRequest
 from assistant.agent.providers.demo import DemoModel
 from assistant.config import Settings
@@ -208,6 +208,25 @@ class ChoosableModel:
         return self.pinned().stream(request)
 
 
+class _StudyCoachModel:
+    def __init__(self, select: Callable[[], ModelPort]) -> None:
+        self.select = select
+
+    def pinned(self) -> ModelPort:
+        return self.select()
+
+    @property
+    def model(self) -> str:
+        return self.pinned().model
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return self.pinned().capabilities
+
+    def stream(self, request: ModelRequest):
+        return self.pinned().stream(request)
+
+
 def build_models(
     settings: Settings,
     db: Database | None = None,
@@ -254,6 +273,70 @@ def build_models(
         models[f"policy:{policy_name}"] = fixed(
             "background", name, f"ASSISTANT_POLICY_MODELS[{policy_name}]"
         )
+
+    def gateway_entry(name: str | None) -> ModelEntry | None:
+        if not name:
+            return None
+        try:
+            entry = catalog.resolve(name)
+        except ValueError:
+            return None
+        return entry if entry.provider in GATEWAY_PROVIDERS else None
+
+    discussion = gateway_entry(settings.policy_models.get("study_coach_chat"))
+    primary = gateway_entry(settings.primary_model)
+    teacher_policy = "study_teacher"
+    if (
+        teacher_policy not in settings.policy_models
+        and "study_requested_email" in settings.policy_models
+    ):
+        teacher_policy = "study_requested_email"
+    teacher = gateway_entry(settings.policy_models.get(teacher_policy))
+    light_defaults = (
+        gateway_entry(settings.light_model),
+        gateway_entry(settings.background_model),
+    )
+
+    def coach_model(policy_name: str, tier: str) -> ModelPort:
+        override_name = teacher_policy if policy_name == "study_teacher" else policy_name
+        fallback = models.get(f"policy:{override_name}", models[tier])
+        preferred = (gateway_entry(settings.policy_models.get(override_name)),)
+        if tier == "light":
+            preferred += light_defaults
+
+        def select() -> ModelPort:
+            # Coach calls share the discussion gateway. A direct chat pick or fallback
+            # must not send coaching context to a different provider.
+            gateway = discussion or gateway_entry(conversation.chosen()) or primary or teacher
+            if gateway is None:
+                if catalog.gateway_url:
+                    for name in (
+                        settings.policy_models.get("study_coach_chat"), settings.primary_model,
+                        settings.policy_models.get(teacher_policy), conversation.chosen(),
+                    ):
+                        if name in catalog.rejected:
+                            return UnconfiguredModel(tier, f"{name}: {catalog.rejected[name]}.")
+                    return UnconfiguredModel(
+                        tier, "Select a configured gateway model for Study Coach.",
+                    )
+                return conversation.pinned() if fallback is conversation else fallback
+            for entry in preferred:
+                if entry is not None and entry.provider == gateway.provider:
+                    return ports.get(entry, tier)
+            return ports.get(gateway, tier)
+
+        return _StudyCoachModel(select)
+
+    for policy_name, tier in (
+        ("study_coach_chat", "conversation"),
+        ("study_teacher", "conversation"),
+        ("study_reply_read", "light"),
+        ("study_request_read", "light"),
+        ("study_note_review", "light"),
+        ("study_evening_grounding", "light"),
+        ("study_milestone_extract", "light"),
+    ):
+        models[f"policy:{policy_name}"] = coach_model(policy_name, tier)
     return models
 
 

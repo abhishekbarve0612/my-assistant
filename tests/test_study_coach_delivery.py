@@ -20,11 +20,13 @@ from assistant.study_coach import email as email_module
 from assistant.study_coach import jobs
 from assistant.study_coach import service as service_module
 from assistant.study_coach.delivery import StudyCoachDeliveries
-from assistant.study_coach.email import StudyEmailService, study_mail_oauth
+from assistant.study_coach.email import StudyEmailService, StudyMailUnknown, study_mail_oauth
 from assistant.study_coach.selection import schedule_kind
 from assistant.study_coach.service import StudyCoachService
 from assistant.study_coach.vault import EncryptedStudyVault
-from model_fakes import DONE, GatedModel, text
+from assistant.telegram.service import TelegramBridge, TelegramLinks
+from assistant.workspaces.service import WorkspaceService
+from model_fakes import DONE, GatedModel, make_service, text
 from test_study_coach_teaching import lesson, teacher_problems
 
 
@@ -118,6 +120,12 @@ class StudyMailRecorder:
     def send(self, ctx, recipient, subject, body, *, delivery_id):
         self.messages.append(body)
         return delivery_id
+
+    def status(self, ctx):
+        return {"state": "connected"}
+
+    def poll_replies(self, ctx, **kwargs):
+        pass
 
 
 def email_deliveries(db, clock, coach, owner):
@@ -265,6 +273,421 @@ async def test_requested_email_uses_completed_work_and_leaves_reminders_alone(db
         owner, delivery_id=result["id"], message_id="fresh-note-reply", text="Done.",
     )
     assert coach.data(owner)["pending_replies"][0]["track_id"] == track["id"]
+
+
+async def test_fresh_email_reads_a_newly_fetched_reply_before_writing(
+    db, clock, owner, monkeypatch,
+):
+    coach = initialized_coach(db, clock, owner)
+    coach.jobs = JobService(db, clock)
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    coach.set_verified_email(owner, "self@example.com")
+    mail = StudyMailRecorder()
+    first = lesson(title="Trace the caching path", minutes=1)
+    first["letter"]["body"] = "Trace the caching path before looking at your notes."
+    second = lesson("continue", "")
+    second["letter"]["body"] = "Good work tracing that path. Hold on to the example."
+    teacher = GatedModel([text(json.dumps(first)), DONE], [text(json.dumps(second)), DONE])
+    report = {
+        "outcome": "done", "reason": "none", "reason_text": "", "requests": [],
+        "wants_conversation": False, "summary": "Finished tracing the caching path.",
+    }
+    reader = GatedModel([text(json.dumps(report)), DONE])
+    for model in (teacher, reader):
+        model.capabilities = replace(model.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost",
+        models={"conversation": teacher, "light": reader},
+    )
+    prior = await deliveries.prepare_and_send_now(owner, track_id, "last-night")
+    clock.advance(days=1)
+
+    def fetch_reply(ctx, **kwargs):
+        assert kwargs["requested"] and kwargs["track_id"] == track_id
+        coach.add_pending_reply(
+            ctx, delivery_id=prior["id"], message_id="new-mail-reply",
+            text="I finished the exercise.", requested=True,
+        )
+
+    monkeypatch.setattr(mail, "poll_replies", fetch_reply)
+    latest = await deliveries.prepare_and_send_now(owner, track_id, "this-morning")
+
+    assert reader.dispatches == 1
+    context = json.loads(teacher.requests[1].system_text("volatile").split("\n", 1)[1])
+    assignment, = context["assignments"]
+    assert assignment["id"] == prior["assignment_id"]
+    assert assignment["state"] == "done"
+    assert assignment["reports"][0]["outcome"] == "done"
+    assert coach.data(owner)["pending_replies"] == []
+    assert latest["body"].startswith(second["letter"]["body"])
+
+
+@pytest.mark.parametrize("notebook", ["", "Old impression: the diagram is still incomplete."])
+async def test_fresh_email_rebuilds_context_from_older_study_records(db, clock, owner, notebook):
+    coach = initialized_coach(db, clock, owner)
+    track = coach.data(owner)["tracks"][0]
+    today = coach.today(owner)["local_date"]
+    coach.set_verified_email(owner, "self@example.com")
+    first = prepare_teacher_letter(coach, owner, lesson(title="Trace the caching path"))
+    coach.record_report(
+        owner, track_id=track["id"], outcome="done", reason="none", reason_text="Diagram drawn.",
+        source="app", local_date=today, request_id="finish-first",
+    )
+    clock.advance(days=1)
+    shelved = prepare_teacher_letter(coach, owner, lesson(title="Explore cache expiry"))
+    clock.advance(days=1)
+    open_work = prepare_teacher_letter(
+        coach, owner, lesson("reframe", "Compare eviction policies", set_aside_ids=[shelved]),
+    )
+    coach.apply_changes(owner, track["id"], [{"kind": "pause", "explicit": True}], "pause")
+    clock.advance(days=1)
+    coach.update_track(owner, track["id"], {"status": "active"}, "resume")
+    coach.save_discussion(
+        owner, track_id=track["id"], user_text="Use examples in Java.",
+        assistant_text="Understood.", wording="model", request_id="original-preference",
+    )
+    next_discussion = coach.new_discussion(owner, "another-discussion")["discussion_id"]
+    for i in range(10):
+        coach.save_discussion(
+            owner, track_id=track["id"], user_text=f"Follow-up {i}",
+            assistant_text=f"Answer {i}", wording="model", request_id=f"turn-{i}",
+            discussion_id=next_discussion,
+        )
+        prepare_teacher_letter(
+            coach, owner, lesson(title=f"Optional note {i}", minutes=1), occasion="requested",
+        )
+        clock.advance(days=1)
+
+    def seed(document):
+        document["tracks"][0]["notebook"] = notebook
+        if notebook:
+            document["receipts"][:0] = [
+                {"id": "track.update:older-pause", "result": {
+                    "id": track["id"], "status": "paused",
+                    "updated_at": "2026-10-20T08:00:00+00:00",
+                }},
+                {"id": "direction.resume:older-resume", "result": {
+                    "id": track["id"], "status": "active",
+                    "updated_at": "2026-10-21T08:00:00+00:00",
+                }},
+            ]
+        return document
+
+    coach.vault.update(owner.owner_id, seed)
+    model = GatedModel([text(json.dumps(lesson("continue", ""))), DONE])
+    model.capabilities = replace(model.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, StudyMailRecorder(), None, "http://localhost",
+        models={"conversation": model},
+    )
+    result = await deliveries.prepare_and_send_now(owner, track["id"], "fresh")
+
+    assert result["state"] == "sent"
+    context = json.loads(model.requests[0].system_text("volatile").split("\n", 1)[1])
+    assert {item["id"] for item in context["assignments"]}.isdisjoint({first, shelved, open_work})
+    assert "Use examples in Java." not in str(context["recent_discussion"])
+    brief = context["study_history"]
+    finished, = [item for item in brief["completed"] if item["id"] == first]
+    assert finished["reported_on"] == today and finished["note"] == "Diagram drawn."
+    assert any(item["id"] == shelved for item in brief["set_aside"])
+    assert any(item["id"] == open_work for item in brief["open"])
+    expected = ["paused", "active"] * (2 if notebook else 1)
+    assert [event["status"] for event in brief["schedule"]["changes"]] == expected
+    assert brief["schedule"]["status"] == "active"
+    assert any(item["text"] == "Use examples in Java." for item in brief["earlier_owner_notes"])
+
+
+@pytest.mark.parametrize("alternative", [True, False])
+async def test_fresh_email_does_not_reassign_a_recent_problem_in_new_words(
+    db, clock, owner, alternative,
+):
+    coach = initialized_coach(db, clock, owner)
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    coach.apply_changes(owner, track_id, [{
+        "kind": "goal", "goal": "Practice DSA problems", "title": "DSA", "explicit": True,
+    }], "dsa-goal")
+    coach.set_verified_email(owner, "self@example.com")
+    problems = [("two-sum", "Two Sum")]
+    if alternative:
+        problems.append(("contains-duplicate", "Contains Duplicate"))
+    coach.add_practice_list(
+        owner, track_id=track_id, discussion_id=None, title="Practice",
+        problems=[
+            {"id": slug, "title": title, "url": f"https://leetcode.com/problems/{slug}/",
+             "difficulty": "Easy", "topics": "arrays"}
+            for slug, title in problems
+        ],
+        url=None, request_id="practice",
+    )
+    mail = StudyMailRecorder()
+    first = lesson(title="Three-minute recall", minutes=3, problem_ids=["two-sum"])
+    first["letter"]["body"] = "Write a plan for Two Sum and work for three minutes."
+    repeated = lesson(title="Short warm-up", minutes=3, problem_ids=["two-sum"])
+    repeated["letter"]["body"] = "Speak your approach to Two Sum and give it three minutes."
+    revised = (
+        lesson(title="Recall on a different problem", minutes=3, problem_ids=["contains-duplicate"])
+        if alternative else lesson("continue", "")
+    )
+    revised["letter"]["body"] = (
+        "Try Contains Duplicate and explain your first move."
+        if alternative else "What would tell you that your Two Sum plan is sound?"
+    )
+    if alternative:
+        revised["assignment"]["what"] = "Compare a frequency map with a set for membership."
+        revised["assignment"]["finish_condition"] = "Explain which one can stop earlier."
+    model = GatedModel(*([text(json.dumps(draft)), DONE] for draft in (first, repeated, revised)))
+    model.capabilities = replace(model.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": model},
+    )
+    await deliveries.prepare_and_send_now(owner, track_id, "earlier")
+    clock.advance(minutes=30)
+    new = await deliveries.prepare_and_send_now(owner, track_id, "fresh")
+
+    assert model.dispatches == 3
+    assert new["body"].startswith(revised["letter"]["body"])
+    assert "leetcode.com/problems/two-sum/" not in new["body"]
+    assert bool(new["assignment_id"]) == alternative
+
+
+async def test_fresh_email_uses_yesterdays_telegram_report_and_rejects_a_problem_swap(
+    db, clock, owner,
+):
+    coach = initialized_coach(db, clock, owner)
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    coach.apply_changes(owner, track_id, [{
+        "kind": "goal", "goal": "Practice DSA problems", "title": "DSA", "explicit": True,
+    }], "dsa-goal")
+    coach.set_verified_email(owner, "self@example.com")
+    coach.settings(owner, {"availability": {"thu": 60, "fri": 60}})
+    mail = StudyMailRecorder()
+    bot = FakeTelegram()
+    bridge = TelegramBridge(
+        bot, TelegramLinks(db, clock), make_service(db, clock, GatedModel()),
+        WorkspaceService(db, clock), coach,
+    )
+    anagram = lesson(title="Valid Anagram", minutes=3, problem_ids=["valid-anagram"])
+    anagram["letter"]["body"] = "Use a frequency map on Valid Anagram."
+    warmup = lesson(title="Two Sum warm-up", minutes=3, problem_ids=["two-sum"])
+    warmup["letter"]["body"] = (
+        "For today's warm-up, explain your plan for Two Sum before touching the code. "
+        "Spend three minutes on the problem, then write down an insight and one sticking point."
+    )
+    repeat = lesson(
+        title="Contains Duplicate warm-up", minutes=3, problem_ids=["contains-duplicate"],
+    )
+    repeat["letter"]["body"] = (
+        "Start with Contains Duplicate. Say your approach aloud, then give yourself a short "
+        "three-minute attempt. Jot down the part that clicked and what remains confusing."
+    )
+    next_note = lesson("continue", "")
+    next_note["letter"]["body"] = "What makes a frequency map a better fit here than sorting?"
+    model = GatedModel(*([text(json.dumps(draft)), DONE] for draft in (
+        anagram, warmup, repeat, next_note,
+    )))
+    model.capabilities = replace(model.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": model},
+    )
+    yesterday = await deliveries.prepare_and_send_now(owner, track_id, "yesterday")
+    await bridge.handle({"update_id": 300, "message": {
+        "chat": {"type": "private", "id": 42},
+        "text": "/study done Valid Anagram. The counts match in both directions.",
+    }})
+    for update_id, message in (
+        (301, "I solved Valid Anagrams with a frequency map."),
+        (302, "A private message unrelated to coaching."),
+    ):
+        await bridge.handle({"update_id": update_id, "message": {
+            "chat": {"type": "private", "id": 42}, "text": message,
+        }})
+    coach.save_discussion(
+        owner, track_id=track_id, user_text="The frequency map explanation clicked.",
+        assistant_text="Keep the invariant in mind.", wording="model", request_id="yesterday-chat",
+    )
+    clock.advance(days=1)
+    today = await deliveries.prepare_and_send_now(owner, track_id, "this-morning")
+    await bridge.handle({"update_id": 303, "message": {
+        "chat": {"type": "private", "id": 42}, "text": "/study done Two Sum",
+    }})
+    new = await deliveries.prepare_and_send_now(owner, track_id, "fresh")
+
+    assert new["body"].startswith(next_note["letter"]["body"])
+    assert len(mail.messages) == 3 and model.dispatches == 4
+    context = json.loads(model.requests[2].system_text("volatile").split("\n", 1)[1])
+    finished, two_sum = context["study_history"]["completed"]
+    assert finished["id"] == yesterday["assignment_id"]
+    assert two_sum["id"] == today["assignment_id"]
+    assert {item["id"] for item in context["practice_problems"]}.isdisjoint({
+        "valid-anagram", "two-sum",
+    })
+    assert finished["note"] == "Valid Anagram. The counts match in both directions"
+    assert any(item["source"] == "telegram" for item in context["study_history"]["checkins"])
+    assert any(
+        item["at"].startswith(yesterday["local_date"]) for item in context["recent_discussion"]
+    )
+    assert [
+        item["text"] for item in context["recent_discussion"] if item["source"] == "telegram"
+    ] == ["I solved Valid Anagrams with a frequency map."]
+    assert "A private message unrelated to coaching." not in str(context)
+
+
+async def test_plain_telegram_completion_is_saved_before_a_fresh_note(db, clock, owner):
+    coach = initialized_coach(db, clock, owner)
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    coach.apply_changes(owner, track_id, [{
+        "kind": "goal", "goal": "Practice DSA problems", "title": "DSA", "explicit": True,
+    }], "dsa-goal")
+    coach.set_verified_email(owner, "self@example.com")
+    track = coach.track(owner, track_id)
+    day = coach.today(owner)["local_date"]
+    work = lesson(title="Valid Anagram", minutes=3, problem_ids=["valid-anagram"])
+    coach.save_teacher_letter(
+        owner, track_id, work, revision=track["revision"], slot=f"{day}:morning",
+        occasion="morning", local_date=day, links=[],
+        problems=[{"id": "valid-anagram", "title": "Valid Anagram"}], request_id="morning",
+    )
+    bridge = TelegramBridge(
+        FakeTelegram(), TelegramLinks(db, clock), make_service(db, clock, GatedModel()),
+        WorkspaceService(db, clock), coach,
+    )
+    message = "I finished Valid Anagrams. I checked mismatched counts in both directions."
+    await bridge.handle({"update_id": 401, "message": {
+        "chat": {"type": "private", "id": 42}, "text": message,
+    }})
+    clock.advance(days=1)
+    reading = {
+        "outcome": "done", "reason": "none", "reason_text": "Checked mismatched counts.",
+        "summary": "Finished Valid Anagram.", "requests": [], "wants_conversation": False,
+    }
+    next_note = lesson("continue", "")
+    next_note["letter"]["body"] = "The count check you made catches a subtle edge case."
+    next_note["notebook"] = "Valid Anagram complete. Checked mismatched counts."
+    other = lesson("continue", "")
+    other["letter"]["body"] = "When does a set suffice instead of counting?"
+    teacher = GatedModel(
+        *([text(json.dumps(draft)), DONE] for draft in (reading, next_note, other)),
+    )
+    teacher.capabilities = replace(teacher.capabilities, live=True)
+    mail = StudyMailRecorder()
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": teacher},
+    )
+
+    await deliveries.prepare_and_send_now(owner, track_id, "first-fresh")
+    await deliveries.prepare_and_send_now(owner, track_id, "second-fresh")
+
+    assert teacher.dispatches == 3 and len(mail.messages) == 2
+    assert message in teacher.requests[0].system_text("volatile")
+    context = json.loads(teacher.requests[1].system_text("volatile").split("\n", 1)[1])
+    assert context["study_history"]["completed"][0]["problems"] == ["Valid Anagram"]
+    assert all(item["id"] != "valid-anagram" for item in context["practice_problems"])
+    assert any(item["source"] == "telegram" for item in context["study_history"]["checkins"])
+    assignment, = coach.data(owner)["assignments"]
+    assert assignment["state"] == "done" and len(assignment["reports"]) == 1
+    assert coach.track(owner, track_id)["notebook"] == next_note["notebook"]
+
+
+@pytest.mark.parametrize("revised_by_model", [True, False])
+@pytest.mark.parametrize("unknown_send", [False, True])
+async def test_distinct_fresh_requests_repair_repeated_prose_before_sending(
+    db, clock, owner, monkeypatch, revised_by_model, unknown_send,
+):
+    coach = initialized_coach(db, clock, owner)
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    coach.set_verified_email(owner, "self@example.com")
+    mail = StudyMailRecorder()
+    record_send = mail.send
+
+    def send(*args, **kwargs):
+        result = record_send(*args, **kwargs)
+        if unknown_send and len(mail.messages) == 1:
+            raise StudyMailUnknown("Gmail did not confirm delivery.")
+        return result
+
+    monkeypatch.setattr(mail, "send", send)
+    first = lesson("continue", "")
+    first["letter"]["body"] = "Try describing the caching path aloud."
+    revised = lesson("continue", "")
+    revised["letter"]["body"] = "Consider what changes if the cache is empty."
+    teacher = GatedModel(
+        [text(json.dumps(first)), DONE], [text(json.dumps(first)), DONE],
+        [text(json.dumps(revised if revised_by_model else first)), DONE],
+    )
+    teacher.capabilities = replace(teacher.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": teacher},
+    )
+    prior = await deliveries.prepare_and_send_now(owner, track_id, "last-night")
+    assert prior["state"] == ("unknown" if unknown_send else "sent")
+    clock.advance(days=1)
+    if not revised_by_model:
+        with pytest.raises(DomainError, match="couldn't prepare a usable note"):
+            await deliveries.prepare_and_send_now(owner, track_id, "this-morning")
+        assert len(mail.messages) == 1
+        assert teacher.dispatches == 3
+        return
+    await deliveries.prepare_and_send_now(owner, track_id, "this-morning")
+
+    assert len(mail.messages) == 2
+    assert mail.messages[0].startswith(first["letter"]["body"])
+    assert mail.messages[1].startswith(revised["letter"]["body"])
+    assert teacher.dispatches == 3
+
+
+@pytest.mark.parametrize("reconnect", [True, False])
+async def test_fresh_note_reports_a_failed_reply_refresh_without_sending(
+    db, clock, owner, monkeypatch, reconnect,
+):
+    coach = initialized_coach(db, clock, owner)
+    coach.set_verified_email(owner, "self@example.com")
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    mail = StudyMailRecorder()
+    teacher = GatedModel([text(json.dumps(lesson("continue", ""))), DONE])
+    teacher.capabilities = replace(teacher.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": teacher},
+    )
+
+    def unavailable(*args, **kwargs):
+        if reconnect:
+            monkeypatch.setattr(mail, "status", lambda ctx: {"state": "needs_reconnect"})
+        else:
+            raise OSError("Gmail is unavailable")
+
+    monkeypatch.setattr(mail, "poll_replies", unavailable)
+    expected = "Reconnect Gmail" if reconnect else "Couldn't check Gmail replies"
+    with pytest.raises(DomainError, match=expected):
+        await deliveries.prepare_and_send_now(owner, track_id, "fresh")
+    assert teacher.dispatches == 0
+    assert mail.messages == []
+
+
+async def test_fresh_note_with_a_changed_direction_is_not_sent_without_its_assignment(
+    db, clock, owner,
+):
+    coach = initialized_coach(db, clock, owner)
+    coach.set_verified_email(owner, "self@example.com")
+    track_id = coach.data(owner)["tracks"][0]["id"]
+    mail = StudyMailRecorder()
+
+    class EditingModel(GatedModel):
+        async def stream(self, request):
+            coach.apply_changes(owner, track_id, [
+                {"kind": "tone", "tone": "direct", "explicit": True},
+            ], "edit-during-draft")
+            async for event in super().stream(request):
+                yield event
+
+    teacher = EditingModel([text(json.dumps(lesson(minutes=1))), DONE])
+    teacher.capabilities = replace(teacher.capabilities, live=True)
+    deliveries = StudyCoachDeliveries(
+        db, clock, coach, mail, None, "http://localhost", models={"conversation": teacher},
+    )
+
+    with pytest.raises(DomainError, match="study direction changed"):
+        await deliveries.prepare_and_send_now(owner, track_id, "fresh")
+    assert mail.messages == []
 
 
 async def test_fresh_email_can_use_preparation_discussion_before_coaching_starts(db, clock, owner):

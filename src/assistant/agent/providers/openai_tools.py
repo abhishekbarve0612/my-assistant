@@ -20,6 +20,7 @@ some local models write inline (<think>...</think>) is never shown.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -40,6 +41,7 @@ LOCAL_STRUCTURED_FLOOR = 1500
 # Qwen3's soft switch: thinking costs local models most of their allowance and a minute of
 # waiting, so it is off unless the call asks for medium or high effort.
 NO_THINK = "/no_think"
+log = logging.getLogger(__name__)
 
 
 class OpenAIToolsModel:
@@ -56,6 +58,7 @@ class OpenAIToolsModel:
         self._label = PROVIDERS[entry.provider].name
         self._free = entry.free
         self._json_mode = "schema" if entry.schema else "object"
+        self._review_json_mode = self._json_mode
         # OpenAI's newer models only accept max_completion_tokens.
         self._max_key = "max_completion_tokens" if entry.provider == "openai" else "max_tokens"
         headers = {"X-Title": "Assistant"}
@@ -104,7 +107,9 @@ class OpenAIToolsModel:
 
     def body(self, request: ModelRequest, json_mode: str | None = None) -> dict:
         messages = self.messages(request)
-        if request.output_schema is not None and json_mode != "schema":
+        study_policy = request.attribution.get("policy", "").startswith("study_")
+        if request.output_schema is not None and (json_mode != "schema" or study_policy):
+            # Some gateways accept response_format without enforcing it.
             instruction = (
                 "Reply with only a JSON object that matches this JSON schema, and nothing "
                 f"else:\n{json.dumps(request.output_schema)}"
@@ -158,7 +163,7 @@ class OpenAIToolsModel:
                     "json_schema": {
                         "name": "result",
                         "schema": request.output_schema,
-                        "strict": False,
+                        "strict": request.attribution.get("policy") == "study_note_review",
                     },
                 }
             elif json_mode == "object":
@@ -191,14 +196,20 @@ class OpenAIToolsModel:
 
     async def _stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]:
         structured = request.output_schema is not None
-        modes = _JSON_MODES[_JSON_MODES.index(self._json_mode) :] if structured else (None,)
+        strict_review = request.attribution.get("policy") == "study_note_review"
+        preferred = self._review_json_mode if strict_review else self._json_mode
+        modes = _JSON_MODES[_JSON_MODES.index(preferred) :] if structured else (None,)
         for mode in modes:
             try:
                 async for event in self._attempt(request, mode):
                     yield event
                 return
             except _FormatRejected:
-                self._json_mode = _JSON_MODES[_JSON_MODES.index(mode) + 1]
+                fallback = _JSON_MODES[_JSON_MODES.index(mode) + 1]
+                if strict_review:
+                    self._review_json_mode = fallback
+                else:
+                    self._json_mode = fallback
         raise ProviderError("provider_error", "No JSON mode worked.", retryable=False)
 
     async def _attempt(self, request: ModelRequest, mode: str | None):
@@ -212,8 +223,21 @@ class OpenAIToolsModel:
             async with self._client.stream(
                 "POST", "chat/completions", json=self.body(request, mode)
             ) as response:
+                # Capture provider payloads for local debugging. Never log request headers
+                # (which contain API keys); this logs only response bodies and metadata.
                 if response.status_code >= 400:
                     await response.aread()
+                    log.warning(
+                        "Model API response provider=%s model=%s status=%s body=%s",
+                        self._label, self.entry.model, response.status_code,
+                        response.text[:12000],
+                    )
+                else:
+                    log.info(
+                        "Model API response provider=%s model=%s status=%s",
+                        self._label, self.entry.model, response.status_code,
+                    )
+                if response.status_code >= 400:
                     if (
                         response.status_code == 400
                         and mode in ("schema", "object")
@@ -229,6 +253,11 @@ class OpenAIToolsModel:
                         break
                     chunk = json.loads(data)
                     if chunk.get("error"):
+                        log.error(
+                            "Model API stream error provider=%s model=%s policy=%s response=%s",
+                            self._label, self.entry.model, request.attribution.get("policy"),
+                            json.dumps(chunk, ensure_ascii=False)[:12000],
+                        )
                         raise ProviderError(
                             "provider_error",
                             f"{self._label} returned an error mid-reply.",
@@ -261,6 +290,11 @@ class OpenAIToolsModel:
             text += rest
             if not structured:
                 yield ModelEvent("text_delta", {"text": rest})
+        log.info(
+            "Model API completed provider=%s model=%s policy=%s finish=%s chars=%d response=%s",
+            self._label, self.entry.model, request.attribution.get("policy"), finish,
+            len(text), text[:12000],
+        )
         if structured:
             text = extract_json(text)
             yield ModelEvent("text_delta", {"text": text})

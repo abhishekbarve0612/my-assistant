@@ -4,9 +4,10 @@ interprets and decides, these functions record and apply only typed, validated r
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 OPEN_STATES = {"assigned", "partial", "not_done"}
@@ -15,6 +16,7 @@ OUTLINE_LIMIT = 30
 INBOX_LIMIT = 20
 PREPARED_LIMIT = 20
 ASSIGNMENT_LIMIT = 300
+STATUS_HISTORY_LIMIT = 8
 _URL = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
 
 
@@ -63,9 +65,14 @@ def delivery_work(document: dict, delivery: dict) -> tuple[str | None, dict | No
 
 
 def evening_work(document: dict, track_id: str, local_date: str) -> tuple[str | None, dict | None]:
-    morning = morning_delivery(document, track_id, local_date)
-    if morning:
-        return morning.get("assignment_id"), morning.get("milestone")
+    delivered = next((
+        item for item in reversed(document["deliveries"])
+        if item["track_id"] == track_id and item["local_date"] == local_date
+        and item["kind"] in {"morning", "on_demand"} and item["state"] == "sent"
+        and (item.get("assignment_id") or item.get("milestone"))
+    ), None)
+    if delivered:
+        return delivered.get("assignment_id"), delivered.get("milestone")
     # The owner can complete work from the app even if the morning letter never went out.
     report = next(
         (
@@ -133,12 +140,22 @@ def record_report(
         "state": state,
         "outcome": outcome,
         "reason": reason,
+        "source": source,
         "note": note,
         "adjustment": None,
         "created_at": now,
     }
     document["checkins"].append(entry)
     return entry
+
+
+def set_track_status(track: dict, status: str, now: str) -> None:
+    previous = track["status"]
+    if previous == status:
+        return
+    change = {"previous_status": previous, "status": status, "at": now}
+    track["status_history"] = [*track.get("status_history", []), change][-STATUS_HISTORY_LIMIT:]
+    track["status"] = status
 
 
 def apply_requests(document: dict, track: dict, requests: list[dict], now: str) -> list[dict]:
@@ -151,9 +168,9 @@ def apply_requests(document: dict, track: dict, requests: list[dict], now: str) 
             continue
         kind = request["kind"]
         if kind == "pause" and track["status"] in {"active", "replan_needed"}:
-            track["status"] = "paused"
+            set_track_status(track, "paused", now)
         elif kind == "resume" and track["status"] in {"paused", "replan_needed"}:
-            track["status"] = "active"
+            set_track_status(track, "active", now)
             track.pop("awaiting_start", None)
             document["settings"].update(engagement_paused=False, engagement_since=now)
         elif kind == "deadline" and _valid_date(request.get("date")):
@@ -242,13 +259,43 @@ def remember(track: dict, note: dict) -> None:
 
 def teacher_problems(data: dict, inputs: dict) -> list[str]:
     problems = []
-    assignment = data["assignment"]
+    # Fill omitted bookkeeping fields after schema validation. Older complete outputs
+    # and smaller responses go through the same state and ID checks.
+    assignment = data.setdefault("assignment", {})
+    for key in ("title", "what", "finish_condition", "topic", "carry_over_id"):
+        assignment.setdefault(key, "")
+    assignment.setdefault("minutes", 0)
+    for key in ("resource_ids", "problem_ids", "set_aside_ids"):
+        assignment.setdefault(key, [])
+    outline = data.setdefault("outline", {})
+    for key in ("add", "drop", "mark"):
+        outline.setdefault(key, [])
+    data.setdefault("notebook", "")
+
     move = data["move"]
+    occasion = inputs.get("occasion")
     has_assignment = bool(assignment["title"].strip())
+    limit = inputs.get("assignment_limit", inputs.get("session_minutes", 0))
+    if occasion == "requested":
+        if inputs.get("request_kind") == "assignment":
+            if move not in {"new", "reframe", "step_back"} or not has_assignment:
+                problems.append(
+                    "The request needs a usable assignment now. Pick work and give it in the email."
+                )
+        elif inputs.get("request_kind") == "note" and move != "continue":
+            problems.append("Deliver the requested note using continue without an assignment.")
+        if any(outline.values()) or assignment["set_aside_ids"]:
+            problems.append("A requested email cannot edit the outline or set aside earlier work.")
+    if occasion in {"evening", "reset", "weekly"} and move not in {"continue", "skip"}:
+        problems.append("Use continue to send this correspondence or skip to stay quiet.")
+    if move in {"continue", "check_in", "skip"} and any(assignment.values()):
+        problems.append(f"Leave assignment empty for move {move}.")
+    if move != "carry_over" and assignment["carry_over_id"]:
+        problems.append("Set carry_over_id only for move carry_over.")
+    if move == "skip" and occasion != "requested":
+        data["letter"] = {"subject": "", "body": ""}
+        return problems
     deferring = move == "continue" and inputs.get("allows_defer")
-    limit = inputs.get("session_minutes", 0)
-    if inputs.get("allows_extra"):
-        limit = max(limit, 1)  # An explicitly requested note can offer a one-minute extra.
     if move == "carry_over":
         if assignment["carry_over_id"] not in inputs.get("open_ids", []):
             problems.append("carry_over needs carry_over_id from open_assignment_id.")
@@ -262,18 +309,24 @@ def teacher_problems(data: dict, inputs: dict) -> list[str]:
             "title", "what", "finish_condition", "minutes", "resource_ids", "problem_ids",
         )):
             problems.append("Carry-over uses the saved assignment; only set carry_over_id.")
-    elif move == "check_in":
-        if has_assignment:
-            problems.append("A check_in letter has no assignment; leave its fields empty.")
-    elif inputs.get("needs_assignment") and not has_assignment and not deferring:
+    elif (
+        move != "check_in" and inputs.get("needs_assignment")
+        and not has_assignment and not deferring
+    ):
         problems.append("This morning note needs an assignment, or choose check_in.")
     elif has_assignment and not (inputs.get("needs_assignment") or inputs.get("allows_extra")):
         problems.append("This note issues no new assignment; leave its fields empty.")
+    if move in {"new", "reframe", "step_back"} and not has_assignment:
+        problems.append("Provide an assignment title, or choose a move that issues no work.")
     if not has_assignment and move != "carry_over" and assignment["problem_ids"]:
         problems.append("Leave problem_ids empty when the note issues no assignment.")
     if not inputs.get("needs_assignment") and assignment["set_aside_ids"]:
         problems.append("Only the daily assignment can set earlier work aside.")
     if has_assignment and move != "carry_over":
+        if inputs.get("uses_owner_list") and not assignment["problem_ids"]:
+            problems.append(
+                "Select at least one exact problem ID from the learner's practice list."
+            )
         if not assignment["what"].strip() or not assignment["finish_condition"].strip():
             problems.append("Give the assignment what to do and a finish condition.")
         if not 1 <= assignment["minutes"] <= limit:
@@ -287,10 +340,32 @@ def teacher_problems(data: dict, inputs: dict) -> list[str]:
         unknown = set(assignment[key]) - set(inputs.get(allowed, []))
         if unknown or len(assignment[key]) != len(set(assignment[key])):
             problems.append(f"Use only supplied ids in {key}, with no repeats.")
-    letter = data["letter"]
-    if not letter["subject"].strip() or len(letter["subject"].splitlines()) != 1:
+    picks = set(assignment["problem_ids"])
+    if picks & inputs.get("completed_problem_ids", set()):
+        problems.append("Advance beyond the exercises the learner just reported completing.")
+    if picks and any(picks <= prior for prior in inputs.get("dispatched_problem_sets", [])):
+        problems.append("These exercises already went out today. Choose the actual next work.")
+    letter = data.get("letter", {})
+    body = letter.get("body", "").strip()
+    if not body:
+        problems.append("Write the message the learner should read in letter.body.")
+    else:
+        try:
+            lines = body.splitlines()
+            json_body = (
+                "\n".join(lines[1:-1])
+                if len(lines) >= 3 and lines[0] in {"```json", "```"} and lines[-1] == "```"
+                else body
+            )
+            encoded = json.loads(json_body)
+        except ValueError:
+            encoded = None
+        if isinstance(encoded, (dict, list)):
+            problems.append("Write learner-facing prose in letter.body, without the JSON envelope.")
+    subject = letter.get("subject", "")
+    if not subject.strip() or len(subject.splitlines()) != 1:
         problems.append("Write a non-empty subject on one line.")
-    if _URL.search(letter["body"]) or _URL.search(letter["subject"]):
+    if _URL.search(body) or _URL.search(subject):
         problems.append("Leave URLs out of the letter; the app appends resource links.")
     return problems
 
@@ -311,6 +386,7 @@ def save_teacher_result(
     prepared = document["prepared"].get(slot) or {}
     if track["revision"] != revision or (
         prepared.get("track_id") == track["id"] and prepared.get("revision") == revision
+        and prepared.get("model_authored")
     ):
         return False
     if occasion in {"morning", "evening"} and any(
@@ -325,7 +401,7 @@ def save_teacher_result(
     set_aside = set(proposed["set_aside_ids"]) if occasion == "morning" else set()
     for item in document["assignments"]:
         if item["track_id"] == track["id"] and item["id"] in set_aside:
-            item.update(state="set_aside", updated_at=now)
+            item.update(state="set_aside", updated_at=now, set_aside_on=local_date)
     assignment_id = None
     milestone = None
     if occasion == "evening":
@@ -341,39 +417,29 @@ def save_teacher_result(
         kind = "extra" if occasion in {"evening", "requested"} else "daily"
         if kind == "daily" and previous and previous["id"] not in set_aside:
             previous.update(state="replaced", updated_at=now)
-        assignment_id = uuid.uuid4().hex
+        assignment = new_assignment(
+            document, track["id"], proposed, move=move, kind=kind, problems=problems,
+            local_date=local_date, now=now,
+            parent_id=previous["id"] if previous and move in {"reframe", "step_back"} else None,
+        )
+        assignment_id = assignment["id"]
         milestone = None
-        document["assignments"].append({
-            "id": assignment_id,
-            "track_id": track["id"],
-            "kind": kind,
-            "move": move,
-            "parent_id": previous["id"] if previous and move in {"reframe", "step_back"} else None,
-            "topic": proposed["topic"],
-            "title": proposed["title"].strip(),
-            "what": proposed["what"].strip(),
-            "finish_condition": proposed["finish_condition"].strip(),
-            "minutes": proposed["minutes"],
-            "resource_ids": list(proposed["resource_ids"]),
-            "problems": problems,
-            "state": "assigned",
-            "reports": [],
-            "issued": [local_date],
-            "created_at": now,
-            "updated_at": now,
-        })
-        document["assignments"] = document["assignments"][-ASSIGNMENT_LIMIT:]
-    _update_outline(track, data["outline"])
-    if data["notebook"].strip():
+    if occasion != "requested" and move != "skip":
+        _update_outline(track, data["outline"])
+    if occasion != "requested" and move != "skip" and data["notebook"].strip():
         track["notebook"] = data["notebook"].strip()
-    track["inbox"] = []
+        track["notebook_updated_at"] = now
+    if move != "skip":
+        track["inbox"] = []
     if move == "check_in" and occasion == "morning":
+        set_track_status(track, "replan_needed", now)
         track.update(
-            status="replan_needed", revision=track["revision"] + 1, updated_at=now,
+            revision=track["revision"] + 1, updated_at=now,
             replan_key=uuid.uuid4().hex, replan_discussion_started=False,
         )
     elif occasion == "morning" and assignment_id and track["status"] == "replan_needed":
-        track.update(status="active", updated_at=now, replan_discussion_started=False)
+        set_track_status(track, "active", now)
+        track.update(updated_at=now, replan_discussion_started=False)
         document["settings"].update(engagement_paused=False, engagement_since=now)
     document["prepared"][slot] = {
         "track_id": track["id"],
@@ -383,6 +449,7 @@ def save_teacher_result(
         "assignment_id": assignment_id,
         "milestone": milestone,
         "grounded_evening": data.get("grounded_evening", False),
+        "model_authored": True,
         "subject": data["letter"]["subject"].strip(),
         "body": data["letter"]["body"].strip(),
         "links": links,
@@ -394,11 +461,37 @@ def save_teacher_result(
     return True
 
 
+def new_assignment(
+    document: dict, track_id: str, proposed: dict, *, move: str, kind: str,
+    problems: list[dict], local_date: str, now: str, parent_id: str | None = None,
+) -> dict:
+    assignment = {
+        "id": uuid.uuid4().hex,
+        "track_id": track_id,
+        "kind": kind,
+        "move": move,
+        "parent_id": parent_id,
+        "topic": proposed["topic"],
+        "title": proposed["title"].strip(),
+        "what": proposed["what"].strip(),
+        "finish_condition": proposed["finish_condition"].strip(),
+        "minutes": proposed["minutes"],
+        "resource_ids": list(proposed["resource_ids"]),
+        "problems": problems,
+        "state": "assigned",
+        "reports": [],
+        "issued": [local_date],
+        "created_at": now,
+        "updated_at": now,
+    }
+    document["assignments"] = [*document["assignments"], assignment][-ASSIGNMENT_LIMIT:]
+    return assignment
+
+
 def letter_text(prepared: dict, app_url: str) -> str:
     parts = [prepared["body"]]
     parts.extend(
-        f"{link['title']}\n{link['url']}" if link["url"] else link["title"]
-        for link in prepared["links"]
+        f"{link['title']}\n{link['url']}" for link in prepared["links"] if link["url"]
     )
     parts.append(f"Open Study Coach\n{app_url}")
     return "\n\n".join(parts)
@@ -412,6 +505,125 @@ def outline_from_topics(topics: list) -> list[dict]:
     return outline[:OUTLINE_LIMIT]
 
 
+def track_status_history(document: dict, track: dict) -> list[dict]:
+    recorded = track.get("status_history", [])
+    cutoff = recorded[0]["at"] if recorded else None
+    observations = []
+    previous = None
+    for receipt in document["receipts"]:
+        operation = receipt["id"].partition(":")[0]
+        if operation not in {
+            "track.create", "track.update", "direction.start",
+            "direction.apply", "direction.resume",
+        }:
+            continue
+        snapshot = receipt["result"]
+        if snapshot.get("id") != track["id"]:
+            continue
+        status, at = snapshot.get("status"), snapshot.get("updated_at")
+        if not status or not at or (cutoff and at >= cutoff):
+            continue
+        if status != previous and (previous is not None or status != "active"):
+            observations.append({
+                "previous_status": previous, "status": status, "at": at,
+                "observed_in_snapshot": True,
+            })
+        previous = status
+    return (observations + recorded)[-STATUS_HISTORY_LIMIT:]
+
+
+def _study_history(
+    document: dict, track: dict | None, history: list[dict], discussion: list[dict],
+    current: dict | None, local_date: str, schedule_changes: list[dict],
+) -> dict:
+    """Rebuild a dated brief from retained records before asking the teacher to write."""
+    track_id = track["id"] if track else None
+    checkins = sorted(
+        (
+            row for row in document["checkins"]
+            if row["track_id"] == track_id and row["local_date"] <= local_date
+        ),
+        key=lambda row: row["local_date"],
+    )
+    milestone_titles = {
+        row["id"]: row.get("title") for row in document["milestones"]
+        if row.get("track_id") == track_id
+    }
+    assignment_titles = {row["id"]: row["title"] for row in history}
+    assignments_by_id = {row["id"]: row for row in history}
+    yesterday = (date.fromisoformat(local_date) - timedelta(days=1)).isoformat()
+    completed = {}
+    for row in checkins:
+        milestone_id = row.get("milestone_id")
+        if row.get("state") == "completed" and milestone_id in milestone_titles:
+            completed[milestone_id] = {
+                "id": milestone_id, "title": milestone_titles[milestone_id],
+                "reported_on": row["local_date"], "note": row.get("note"),
+            }
+    open_work = []
+    open_daily = None
+    set_aside = []
+    for row in history:
+        state = row["state"]
+        details = {
+            "id": row["id"], "title": row["title"], "state": state,
+            "last_assigned_on": (row.get("issued") or [None])[-1],
+        }
+        reports = [
+            detail for detail in row.get("reports", []) if detail["local_date"] <= local_date
+        ]
+        if reports:
+            details["last_report"] = {
+                key: reports[-1].get(key) for key in ("local_date", "outcome", "reason", "note")
+            }
+        if state == "done":
+            done = next((detail for detail in reversed(reports) if detail["outcome"] == "done"), {})
+            completed[row["id"]] = {
+                **details, "reported_on": done.get("local_date"), "note": done.get("note"),
+                "problems": [problem["title"] for problem in row.get("problems", [])],
+            }
+        elif state in OPEN_STATES and row is not current:
+            open_work.append(details)
+        if state == "set_aside" or row.get("set_aside_on"):
+            set_aside.append({**details, "set_aside_on": row.get("set_aside_on")})
+        if row is current:
+            open_daily = details
+    earlier = [row for row in discussion[:-8] if row["role"] == "user"]
+    return {
+        "as_of": local_date,
+        "schedule": {
+            "status": track["status"],
+            "scheduled_from": track.get("scheduled_from"),
+            "changes": schedule_changes,
+        } if track else None,
+        "completed": sorted(completed.values(), key=lambda row: row["reported_on"] or "")[-6:],
+        "open": ([open_daily] if open_daily else []) + open_work[-3:],
+        "set_aside": set_aside[-5:],
+        "checkins": [
+            {
+                key: row.get(key) for key in (
+                    "local_date", "assignment_id", "milestone_id",
+                    "state", "outcome", "reason", "note", "source", "created_at",
+                )
+            } | {
+                "work_title": assignment_titles.get(row.get("assignment_id"))
+                or milestone_titles.get(row.get("milestone_id")),
+                "problems": [
+                    problem["title"] for problem in assignments_by_id.get(
+                        row.get("assignment_id"), {},
+                    ).get("problems", [])
+                ],
+            }
+            for row in [row for row in checkins[:-6] if row["local_date"] >= yesterday]
+            + checkins[-6:]
+        ],
+        "earlier_owner_notes": [
+            {"at": row.get("created_at"), "text": row["text"][:800]}
+            for row in earlier[:3] + earlier[3:][-8:]
+        ],
+    }
+
+
 def teacher_context(
     document: dict,
     track: dict | None,
@@ -421,20 +633,45 @@ def teacher_context(
     session_minutes: int,
     resources: dict[str, dict],
     practice: dict[str, dict],
+    schedule_changes: list[dict] | None = None,
 ) -> tuple[dict, dict]:
     track_id = track["id"] if track else None
     history = [item for item in document["assignments"] if item["track_id"] == track_id]
     current = open_assignment(document, track_id) if track else None
     current_minutes = current["minutes"] if current else 0
-    allows_extra = occasion == "requested" and track is not None
-    letters = [
+    follows_request = occasion == "requested"
+    scoped_deliveries = [
         item for item in document["deliveries"]
-        if item["track_id"] == track_id and item["state"] == "sent" and item["channel"] == "email"
+        if item["track_id"] == track_id
+        and (track_id is not None or item.get("discussion_id") == document.get("discussion_id"))
+        and item["state"] in {"sent", "unknown", "dispatching"}
     ]
     discussion = [
-        item for item in document.get("discussion", []) if item.get("track_id") == track_id
+        item for item in document["discussion"] if item.get("track_id") == track_id
         and (track_id or item.get("discussion_id") == document.get("discussion_id"))
     ]
+    yesterday = (date.fromisoformat(local_date) - timedelta(days=1)).isoformat()
+    timeline = [
+        item for item in discussion[:-8]
+        if (item.get("local_date") or item.get("created_at", "")[:10]) >= yesterday
+    ] + discussion[-8:]
+    assignments_by_id = {item["id"]: item for item in history}
+    recent_letters = [item for item in scoped_deliveries if item["local_date"] >= yesterday][-12:]
+    for item in recent_letters:
+        assigned = assignments_by_id.get(item.get("assignment_id")) or item.get("milestone")
+        timeline.append({
+            "role": "assistant", "source": item["channel"], "occasion": item["kind"],
+            "delivery_state": item["state"], "delivery_id": item["id"],
+            "created_at": item.get("sent_at") or item.get("created_at"),
+            "assignment_id": item.get("assignment_id"),
+            "assigned_work": ({
+                "title": assigned.get("title"), "what": assigned.get("what"),
+                "finish_condition": assigned.get("finish_condition"),
+                "problems": [problem.get("title") for problem in assigned.get("problems", [])],
+            } if assigned else None),
+            "text": item.get("body", ""),
+        })
+    timeline.sort(key=lambda item: item.get("created_at") or "")
     recovery = document["settings"]["recovery"]
     context = {
         "occasion": occasion,
@@ -443,7 +680,7 @@ def teacher_context(
         "direction": {
             key: track.get(key) for key in (
                 "title", "goal", "pace", "tone", "target_date", "weekly_minutes",
-                "study_preferences", "status",
+                "study_preferences", "status", "updated_at",
             )
         } if track else None,
         "direction_draft": next(
@@ -452,6 +689,14 @@ def teacher_context(
             None,
         ) if not track else None,
         "session_minutes": session_minutes,
+        "daily_availability": document["settings"]["availability"] if track else None,
+        "explicit_time_cap": (track or {}).get("next_session"),
+        "study_history": _study_history(
+            document, track, history, discussion, current, local_date,
+            schedule_changes if schedule_changes is not None else (track or {}).get(
+                "status_history", [],
+            ),
+        ),
         "outline": track.get("outline", []) if track else [],
         "open_assignment_id": current["id"] if current else None,
         "assignments": [
@@ -469,18 +714,50 @@ def teacher_context(
             }
             for item in history[-10:]
         ],
+        "assignment_activity": [
+            {
+                "id": item["id"],
+                "issued_on": sorted(set(item.get("issued") or [])),
+                "confirmed_deliveries": sum(
+                    delivery.get("assignment_id") == item["id"] and delivery["state"] == "sent"
+                    for delivery in scoped_deliveries
+                ),
+                "learner_reports": [
+                    {key: report.get(key) for key in ("local_date", "outcome", "reason")}
+                    for report in item.get("reports", [])[-6:]
+                ],
+            }
+            for item in history[-6:]
+        ],
         "set_aside": [
             {"id": item["id"], "title": item["title"], "topic": item["topic"]}
             for item in history if item["state"] == "set_aside"
         ][-5:],
         "readings": track.get("inbox", []) if track else [],
         "unread_replies": [
-            item["text"] for item in document["pending_replies"] if item["track_id"] == track_id
+            {
+                "text": item["text"],
+                "at": item.get("sent_at"),
+                "reply_to": item["delivery_id"],
+                "assignment_id": next((
+                    record.get("assignment_id") for record in scoped_deliveries
+                    if record["id"] == item["delivery_id"]
+                ), None),
+            }
+            for item in document["pending_replies"] if item["track_id"] == track_id
         ][-3:],
         "notebook": track.get("notebook", "") if track else "",
-        "recent_letters": [item["body"][:1500] for item in letters[-3:]],
+        "notebook_updated_at": track.get("notebook_updated_at") if track else None,
         "recent_discussion": [
-            {"role": item["role"], "text": item["text"][:800]} for item in discussion[-8:]
+            {
+                "role": item["role"], "text": item["text"][:4000],
+                "at": item.get("created_at"), "source": item.get("source", "study_discussion"),
+                **{key: item[key] for key in (
+                    "occasion", "delivery_state", "delivery_id", "reply_to", "assignment_id",
+                    "assigned_work",
+                ) if key in item},
+            }
+            for item in timeline
         ],
         "candidate_material": [
             {key: item.get(key) for key in ("title", "finish_condition", "why_now", "minutes")}
@@ -492,7 +769,8 @@ def teacher_context(
         "practice_problems": [
             {
                 key: item[key] for key in (
-                    "id", "title", "difficulty", "topics", "last_practiced", "practice_sessions",
+                    "id", "title", "difficulty", "topics", "list_title",
+                    "last_practiced", "practice_sessions",
                 ) if key in item
             }
             for item in practice.values()
@@ -502,16 +780,48 @@ def teacher_context(
             if item.casefold() not in {value.casefold() for value in recovery["excluded"]}
         ] if recovery["enabled"] else [],
     }
+    if occasion == "requested":
+        last_requested = max((
+            item.get("sent_at") or item.get("created_at") or ""
+            for item in scoped_deliveries if item["kind"] == "on_demand"
+            and item["state"] == "sent"
+        ), default="")
+        owner_turns = [item for item in discussion if item["role"] == "user"]
+        context["owner_guidance"] = [
+            {
+                "ref": f"owner-{index}", "text": item["text"][:1600],
+                "at": item.get("created_at") or "",
+                "since_last_requested_note": (item.get("created_at") or "") >= last_requested,
+            }
+            for index, item in enumerate(owner_turns[:6] + owner_turns[6:][-18:], start=1)
+        ]
+        for item in context["unread_replies"]:
+            context["owner_guidance"].append({
+                "ref": f"reply-{len(context['owner_guidance']) + 1}", "text": item["text"],
+                "at": item["at"], "since_last_requested_note": (item["at"] or "") >= last_requested,
+            })
+        context["open_work_ids"] = [
+            item["id"] for item in history[-10:] if item["state"] in OPEN_STATES
+        ]
+        context["recent_outbound_work"] = [
+            {
+                "date": item["local_date"],
+                "state": item["state"],
+                "assignment_id": item.get("assignment_id"),
+                "problem_ids": item.get("problem_ids") or [
+                    problem["id"]
+                    for problem in (
+                        assignments_by_id.get(item.get("assignment_id"))
+                        or item.get("milestone") or {}
+                    ).get("problems", [])
+                    if problem.get("id")
+                ],
+            }
+            for item in recent_letters
+        ]
     if track and occasion == "evening":
         assignment_id, milestone = evening_work(document, track_id, local_date)
         report = evening_checkin(document, track_id, local_date)
-        morning_minutes = next(
-            (item["minutes"] for item in history if item["id"] == assignment_id),
-            (milestone or {}).get("suggested_minutes", 0),
-        )
-        session_minutes = max(0, session_minutes - morning_minutes)
-        allows_extra = bool(report and session_minutes)
-        context["session_minutes"] = session_minutes
         context["evening_check_in"] = {
             "assignment_id": assignment_id,
             "report": {
@@ -530,7 +840,9 @@ def teacher_context(
         "open_assignment_minutes": current_minutes,
         "session_minutes": session_minutes,
         "needs_assignment": occasion == "morning" and track is not None,
-        "allows_extra": allows_extra,
+        "allows_extra": follows_request,
+        "occasion": occasion,
+        "assignment_limit": session_minutes or (240 if follows_request else 0),
         "allows_defer": (
             occasion == "morning" and track is not None and track["status"] == "active"
             and (session_minutes == 0 or current_minutes > session_minutes)

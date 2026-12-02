@@ -122,7 +122,8 @@ _STUDY_REPORT = _object(
             ],
         },
         "reason_text": _text(200, 0),
-    }
+    },
+    required=["outcome"],
 )
 # Absent typed values are "" or 0, since the schema subset has no null or union types.
 _STUDY_REQUEST = _object(
@@ -145,7 +146,8 @@ _STUDY_REQUEST = _object(
         "weekday": {
             "type": "string", "enum": ["", "mon", "tue", "wed", "thu", "fri", "sat", "sun"],
         },
-    }
+    },
+    required=["kind", "explicit"],
 )
 _MEMORY_PASS = _object(
     {
@@ -177,7 +179,8 @@ _MEMORY_PASS = _object(
             "items": _object({"id": _text(64), "outcome": _text(300, 0)}),
         },
         "summary": _object({"title": _text(80), "text": _text(800)}),
-    }
+    },
+    required=["kind", "explicit"],
 )
 
 _MEMORY_WEEK = _object(
@@ -942,11 +945,13 @@ SCHEMAS: dict[str, dict] = {
                     required=["title", "goal", "pace", "target_date", "weekly_minutes"],
                 ),
             },
-            "report": _STUDY_REPORT,
+            "report": _object({
+                **_STUDY_REPORT["properties"], "assignment_id": _text(64, 0),
+            }, required=["outcome"]),
             "changes": {"type": "array", "maxItems": 6, "items": _STUDY_REQUEST},
             "reply": _text(4000),
         },
-        required=["decision", "subscription", "directions", "reply"],
+        required=["decision", "reply"],
     ),
     "study_reply_read": _object(
         {
@@ -954,6 +959,28 @@ SCHEMAS: dict[str, dict] = {
             "requests": {"type": "array", "maxItems": 6, "items": _STUDY_REQUEST},
             "wants_conversation": {"type": "boolean"},
             "summary": _text(200, 0),
+        },
+        required=["outcome"],
+    ),
+    "study_request_read": _object(
+        {
+            "kind": {"type": "string", "enum": ["assignment", "note"]},
+            "request": _text(550),
+            "standing_guidance": {"type": "array", "maxItems": 15, "items": _text(300)},
+            "recent_progress": _text(700),
+            "completed_problem_ids": {"type": "array", "maxItems": 16, "items": _text(160)},
+            "supersedes_id": _text(64),
+            "supersedes_ref": _text(24),
+            "time_limit": {"type": "integer", "minimum": 1, "maximum": 240},
+            "time_limit_ref": _text(24),
+            "note_request_ref": _text(24),
+        },
+        required=["kind", "request"],
+    ),
+    "study_note_review": _object(
+        {
+            "decision": {"type": "string", "enum": ["approve", "revise", "revise_with_assignment"]},
+            "revision": {"type": "string"},
         }
     ),
     "study_evening_grounding": _object({"unsupported_progress": {"type": "boolean"}}),
@@ -961,7 +988,9 @@ SCHEMAS: dict[str, dict] = {
         {
             "move": {
                 "type": "string",
-                "enum": ["new", "continue", "carry_over", "reframe", "step_back", "check_in"],
+                "enum": [
+                    "new", "continue", "carry_over", "reframe", "step_back", "check_in", "skip",
+                ],
             },
             "assignment": _object(
                 {
@@ -974,7 +1003,8 @@ SCHEMAS: dict[str, dict] = {
                     "resource_ids": {"type": "array", "maxItems": 3, "items": _text(180)},
                     "problem_ids": {"type": "array", "maxItems": 6, "items": _text(160)},
                     "set_aside_ids": {"type": "array", "maxItems": 5, "items": _text(64)},
-                }
+                },
+                required=[],
             ),
             "outline": _object(
                 {
@@ -991,11 +1021,13 @@ SCHEMAS: dict[str, dict] = {
                             },
                         }),
                     },
-                }
+                },
+                required=[],
             ),
             "notebook": _text(800, 0),
             "letter": _object({"subject": _text(150), "body": _text(6000)}),
-        }
+        },
+        required=["move"],
     ),
 }
 for _schema in SCHEMAS.values():
@@ -1069,6 +1101,8 @@ _SPECS: dict[str, tuple[str, Tier, int, str, bool]] = {
     "study_milestone_extract": ("study_milestone_extract", "light", 2_500, "tutor", False),
     "study_coach_chat": ("study_coach_chat", "conversation", 2_000, "coach", False),
     "study_reply_read": ("study_reply_read", "light", 800, "coach", False),
+    "study_request_read": ("study_request_read", "light", 1_900, "coach", False),
+    "study_note_review": ("study_note_review", "light", 450, "coach", False),
     "study_evening_grounding": ("study_evening_grounding", "light", 250, "coach", False),
     "study_teacher": ("study_teacher", "conversation", 3_000, "coach", False),
     # Notes from sources (notes/engine.py): points are read on the light tier and cached;
@@ -1119,9 +1153,9 @@ def policy(name: str, settings: dict | None = None, mode: str | None = None) -> 
     behavior, tier, max_tokens, role, personal = _SPECS[name]
     conversation = name in CONVERSATION_POLICIES
     parts = [prompt("base")]
-    if conversation:
+    if conversation and name not in {"study_coach_chat", "study_teacher"}:
         parts.append(prompt("code_narration"))
-    if conversation and name != "interviewer":
+    if conversation and name not in {"interviewer", "study_coach_chat", "study_teacher"}:
         # One assistant across roles: who it is and how it talks (agent quality review).
         parts.append(prompt("companion"))
     chosen = modes.mode_of(name, mode)
@@ -1182,10 +1216,19 @@ def parse_output(policy_: Policy, text: str) -> dict:
     """Parse and schema-check a structured result. Raises OutputRejected."""
     if policy_.output_schema is None:
         raise ValueError(f"{policy_.name} has no structured output")
+    if policy_.name.startswith("study_"):
+        # Some providers wrap JSON in one Markdown fence in prompt-only mode.
+        lines = text.strip().splitlines()
+        if len(lines) >= 3 and lines[0] in {"```json", "```"} and lines[-1] == "```":
+            text = "\n".join(lines[1:-1])
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
         raise OutputRejected(policy_.name, ["not valid JSON"]) from None
+    if policy_.name == "study_note_review" and isinstance(data, dict):
+        # A provider in JSON-object mode can omit the empty approval feedback.
+        if data.get("decision") == "approve":
+            data.setdefault("revision", "")
     problems = validate(data, policy_.output_schema)
     if problems:
         raise OutputRejected(policy_.name, problems)
@@ -1216,6 +1259,13 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
     """
     problems: list[str] = []
     name = policy_.name
+    if name in {"study_coach_chat", "study_reply_read"}:
+        report = data if name == "study_reply_read" else data.get("report")
+        if report is not None:
+            report.setdefault("reason", "none")
+            report.setdefault("reason_text", "")
+        for change in data.get("requests", []) + data.get("changes", []):
+            change.setdefault("detail", "")
     if name == "debrief":
         from assistant.debrief.writer import problems as debrief_problems
 
@@ -1257,14 +1307,29 @@ def check_output(policy_: Policy, data: dict, inputs: dict) -> dict:
                 except ValueError:
                     problems.append(f"items[{i}] target_date is not a YYYY-MM-DD date")
     elif name == "study_coach_chat":
+        data.setdefault("directions", [])
+        data.setdefault("subscription", {})
         if not data["reply"].strip():
             problems.append("Write a reply that responds to the owner's latest message.")
+        if (assignment_id := (data.get("report") or {}).get("assignment_id")) and (
+            assignment_id not in inputs.get("assignment_ids", [])
+        ):
+            problems.append("Use an assignment ID from the supplied study records or omit it.")
         if data["decision"] == "direction" and not data["directions"]:
             problems.append("Put the proposed study direction in the directions array.")
         if data["decision"] == "save" and not inputs.get("can_save_reviewed_subscription"):
             problems.append(
                 "Save requires a complete draft already shown to the owner. Prepare the "
                 "subscription for review if the details are available."
+            )
+    elif name == "study_request_read":
+        if not data["request"].strip():
+            problems.append("Summarize the actual request.")
+        if data["kind"] == "note" and data.get("note_request_ref") not in inputs.get(
+            "current_request_refs", [],
+        ):
+            problems.append(
+                "A note without work requires a current owner request. Otherwise use assignment."
             )
     elif name == "study_teacher":
         from assistant.study_coach.teaching import teacher_problems

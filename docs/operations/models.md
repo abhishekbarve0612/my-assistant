@@ -52,8 +52,11 @@ model. The native adapter sets, per call:
 ## Custom model gateway
 
 Use `provider: "gateway"` for an endpoint that supports OpenAI-compatible Chat Completions.
+Codeify model entries can use `provider: "codeify"` and share the same settings.
 Set both `ASSISTANT_GATEWAY_URL` to its API base URL and `ASSISTANT_GATEWAY_API_KEY` to the
 key from that same service. The app uses the full model identifier supplied by the gateway.
+`ASSISTANT_BASE_URL` is an alias for `ASSISTANT_GATEWAY_URL`. If both are present, use
+`ASSISTANT_GATEWAY_URL` as the explicit override. Set the gateway key in `ASSISTANT_GATEWAY_API_KEY`.
 
 ```dotenv
 ASSISTANT_GATEWAY_URL=https://your-gateway.example/v1

@@ -75,28 +75,9 @@ _CATALOG = (
     ("jump-game", "Jump Game", "Medium", "greedy, dynamic programming"),
 )
 
-_DSA = re.compile(
-    r"\b(?:dsa|leet\s*code|data structures?|coding interviews?|algorithmic problem.solving|"
-    r"binary search|dynamic programming|linked lists?|backtracking|binary trees?|hash maps?|"
-    r"sliding windows?|two pointers|depth.first search|breadth.first search|bfs|dfs)\b",
-    re.IGNORECASE,
-)
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _URL = re.compile(r"[a-z][a-z0-9+.-]*://|\bwww\.|\bleetcode\.(?:com|cn)/", re.IGNORECASE)
 _CATALOG_DETAILS = {row[0]: row[1:] for row in _CATALOG}
-
-
-def is_dsa_direction(track: dict) -> bool:
-    return bool(_DSA.search(f"{track['title']} {track['goal']}"))
-
-
-def is_legacy_auto_proposal(step: dict) -> bool:
-    return (
-        step["state"] == "proposed"
-        and not step.get("source_id")
-        and not step.get("generated_for")
-        and bool(step.get("why_now"))
-    )
 
 
 def catalog_details(slug: str) -> tuple[str, str, str] | None:
@@ -106,7 +87,7 @@ def catalog_details(slug: str) -> tuple[str, str, str] | None:
 def practice_candidates(
     db: Database, ctx: OwnerContext, track: dict, curated: list[dict] | None = None,
 ) -> dict[str, dict]:
-    candidates = {item["id"]: dict(item) for item in curated[:60]} if curated else {
+    candidates = {item["id"]: dict(item) for item in curated[:120]} if curated else {
         slug: {"id": slug, "title": title, "difficulty": difficulty, "topics": topics}
         for slug, title, difficulty, topics in _CATALOG
     }

@@ -29,15 +29,18 @@ def should_replan(document: dict, today: str, since: str, last_practiced: str = 
 def next_contact(document: dict, track: dict, today: str) -> tuple[str | None, bool]:
     """Return the next reset/weekly slot and whether the reconnection period has ended."""
     prefix = f"replan:{track['id']}:{track['replan_key']}:"
-    contacts = sorted(
-        (item for item in document["deliveries"] if item["key"].startswith(prefix)),
-        key=lambda item: item["local_date"],
-    )
+    contacts = [
+        item for item in document["deliveries"] if item["key"].startswith(prefix)
+    ] + [
+        item for key, item in document["prepared"].items()
+        if key.startswith(prefix) and item["move"] == "skip"
+    ]
+    contacts.sort(key=lambda item: item["local_date"])
     if not contacts:
         return "reset", False
     if track.get("replan_discussion_started"):
         return None, False
-    if len(contacts) >= 5 and contacts[-1]["state"] != "dispatching":
+    if len(contacts) >= 5 and contacts[-1].get("state") != "dispatching":
         return None, True
     if date.fromisoformat(today) < date.fromisoformat(contacts[-1]["local_date"]) + timedelta(
         days=7

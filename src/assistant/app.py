@@ -491,7 +491,10 @@ def create_app(settings: Settings, clock: Clock | None = None) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
     @app.exception_handler(DomainError)
-    async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
+    async def domain_error(request: Request, exc: DomainError) -> JSONResponse:
+        if request.url.path == "/api/v1/study-coach/deliveries/send-now":
+            logger = logging.getLogger("assistant.api.responses")
+            logger.error("API response method=%s path=%s status=%s body=%s", request.method, request.url.path, STATUS_BY_CODE.get(exc.code, 400), exc.to_json())
         return JSONResponse(exc.to_json(), status_code=STATUS_BY_CODE.get(exc.code, 400))
 
     api = APIRouter(prefix="/api/v1")

@@ -23,14 +23,18 @@ from assistant.study_coach.subscriptions import (
     subscription_ready,
 )
 from assistant.study_coach.teaching import (
+    OPEN_STATES,
     apply_reading,
     apply_requests,
     delivery_work,
     morning_delivery,
+    new_assignment,
     open_assignment,
     outline_from_topics,
     record_report,
     save_teacher_result,
+    set_track_status,
+    track_status_history,
 )
 from assistant.study_coach.vault import (
     EncryptedStudyVault,
@@ -131,6 +135,50 @@ class StudyCoachService:
     def track(self, ctx: OwnerContext, track_id: str) -> dict:
         document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
         return _track(document, track_id)
+
+    def letter_history(
+        self, ctx: OwnerContext, track_id: str, *, local_date: str | None = None,
+    ) -> tuple[list[dict], list[dict]]:
+        """Return this track's retained discussions and dated schedule changes for a letter."""
+        document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
+        track = _track(document, track_id)
+        discussion = [
+            item for item in document["discussion"] if item.get("track_id") == track_id
+        ]
+        if local_date:
+            zone = self._timezone(ctx.owner_id)
+            day = datetime.fromisoformat(local_date).replace(tzinfo=zone)
+            start, end = day - timedelta(days=1), day + timedelta(days=1)
+            # Preserve the actual Telegram exchange in order. The language model, not
+            # keyword matching, interprets acknowledgements and progress against this
+            # timeline. Include both sides so repeated coach messages are attributed to us.
+            with self.db.read() as conn:
+                rows = conn.execute(
+                    """SELECT m.id, m.role, m.text, m.created_at FROM turns t
+                       JOIN messages m ON m.turn_id = t.id AND m.owner_id = t.owner_id
+                       WHERE t.owner_id = ? AND t.request_id GLOB 'telegram:[0-9]*'
+                         AND m.created_at >= ? AND m.created_at < ?
+                         AND m.state = 'complete'
+                       ORDER BY m.created_at, m.ordinal""",
+                    (ctx.owner_id, start.astimezone(UTC).isoformat(),
+                     end.astimezone(UTC).isoformat()),
+                ).fetchall()
+            existing_ids = {item.get("id") for item in discussion}
+            for row in rows:
+                if row["id"] in existing_ids:
+                    continue
+                discussion.append(dict(
+                    role=row["role"], text=row["text"], created_at=row["created_at"],
+                    track_id=track_id, source="telegram", id=row["id"],
+                ))
+            discussion.sort(key=lambda item: datetime.fromisoformat(item["created_at"]))
+            discussion = [
+                {**item, "local_date": datetime.fromisoformat(item["created_at"]).astimezone(
+                    zone,
+                ).date().isoformat()}
+                for item in discussion
+            ]
+        return discussion, track_status_history(document, track)
 
     def discussion(self, ctx: OwnerContext) -> list[dict]:
         document = self._vault_call(lambda: self.vault.read(ctx.owner_id))
@@ -324,6 +372,9 @@ class StudyCoachService:
                         updated_at=self.clock.now().isoformat(),
                     )
                 return document
+            if _already_delivered_slot(document, record):
+                return document
+            _check_requested_work(document, record)
             document["deliveries"].append(record)
             document["deliveries"] = document["deliveries"][-120:]
             claimed = record
@@ -355,11 +406,32 @@ class StudyCoachService:
             if delivery["state"] not in {"dispatching", "unknown"}:
                 result["delivery"] = delivery
                 return document
+            finished_at = self.clock.now().isoformat()
+            if state == "sent" and (draft := delivery.pop("assignment_draft", None)):
+                track_id = delivery["track_id"]
+                track = next((item for item in document["tracks"] if item["id"] == track_id), None)
+                if track:
+                    previous = next((
+                        item for item in document["assignments"]
+                        if item["track_id"] == track_id and item["id"] == draft.get("supersedes_id")
+                        and item["state"] in OPEN_STATES
+                    ), None)
+                    if previous and track["revision"] == delivery["track_revision"]:
+                        previous.update(state="replaced", updated_at=finished_at)
+                    else:
+                        previous = None
+                    assignment = new_assignment(
+                        document, track_id, draft, move=draft["move"],
+                        kind=previous["kind"] if previous else "extra",
+                        problems=draft["problems"], local_date=delivery["local_date"],
+                        now=finished_at, parent_id=previous["id"] if previous else None,
+                    )
+                    delivery["assignment_id"] = assignment["id"]
             delivery.update(
                 state=state,
                 error=_optional_text(error, 500),
                 provider_ref=_optional_text(provider_ref, 200),
-                updated_at=self.clock.now().isoformat(),
+                updated_at=finished_at,
             )
             result["delivery"] = delivery
             return document
@@ -367,10 +439,7 @@ class StudyCoachService:
         self._vault_call(lambda: self.vault.update(ctx.owner_id, finish))
         return result["delivery"]
 
-    def retry_delivery(
-        self, ctx: OwnerContext, delivery_id: str, *,
-        revised_evening: tuple[str, str, str | None, dict | None] | None = None,
-    ) -> dict:
+    def retry_delivery(self, ctx: OwnerContext, delivery_id: str) -> dict:
         result: dict = {}
 
         def retry(document: dict) -> dict:
@@ -385,12 +454,11 @@ class StudyCoachService:
                     "conflict",
                     "Only a confirmed failure can be retried; an unknown send is never retried.",
                 )
-            if revised_evening:
-                body, subject, assignment_id, milestone = revised_evening
-                delivery.update(
-                    body=body, subject=subject, assignment_id=assignment_id, milestone=milestone,
-                    grounded_evening=True,
+            if _already_delivered_slot(document, delivery):
+                raise DomainError(
+                    "conflict", "This study note already went out on another channel.",
                 )
+            _check_requested_work(document, delivery)
             delivery.update(
                 state="dispatching",
                 attempt=delivery.get("attempt", 1) + 1,
@@ -612,11 +680,9 @@ class StudyCoachService:
             track = _track(document, track_id)
             if track["status"] not in {"paused", "replan_needed"}:
                 raise DomainError("conflict", "This study direction is not waiting to start.")
-            track.update(
-                status="active",
-                revision=track["revision"] + 1,
-                updated_at=self.clock.now().isoformat(),
-            )
+            now = self.clock.now().isoformat()
+            set_track_status(track, "active", now)
+            track.update(revision=track["revision"] + 1, updated_at=now)
             self._start_schedule(document, track, local_now)
             return track
 
@@ -695,9 +761,12 @@ class StudyCoachService:
                 self._stale_candidates(document, track_id)
                 if "title" in cleaned and cleaned["title"] != track["title"]:
                     cleaned.setdefault("subscription_ids", [])
+            now = self.clock.now().isoformat()
+            if "status" in cleaned:
+                set_track_status(track, cleaned["status"], now)
             track.update(cleaned)
             track["revision"] += 1
-            track["updated_at"] = self.clock.now().isoformat()
+            track["updated_at"] = now
             if cleaned.get("status") == "active":
                 track.pop("awaiting_start", None)
                 if local_now is not None:
@@ -1112,6 +1181,12 @@ class StudyCoachService:
         day = now.astimezone(self._timezone(ctx.owner_id)).date()
         plan = self._select_day(ctx, document, day)
         current = open_assignment(document, plan["track"]["id"]) if plan["track"] else None
+        if plan["track"] and current is None:
+            current = next((
+                item for item in reversed(document["assignments"])
+                if item["track_id"] == plan["track"]["id"] and item["kind"] == "extra"
+                and item["state"] in OPEN_STATES and day.isoformat() in item["issued"]
+            ), None)
         plan["assignment"] = {
             key: current[key]
             for key in ("id", "title", "what", "finish_condition", "minutes", "problems")
@@ -1193,14 +1268,16 @@ class StudyCoachService:
                     )
                 ):
                     return document
-                track.update(status="replan_needed", updated_at=now, revision=track["revision"] + 1)
+                set_track_status(track, "replan_needed", now)
+                track.update(updated_at=now, revision=track["revision"] + 1)
                 track["replan_key"] = uuid.uuid4().hex
                 track["replan_discussion_started"] = False
             if any(item["track_id"] == track["id"] for item in document["pending_replies"]):
                 return document
             kind, finished = next_contact(document, track, today)
             if finished:
-                track.update(status="paused", updated_at=now)
+                set_track_status(track, "paused", now)
+                track["updated_at"] = now
                 document["settings"]["engagement_paused"] = True
             elif kind:
                 result = track, kind
@@ -1220,12 +1297,24 @@ class StudyCoachService:
         source: str,
         local_date: str,
         request_id: str,
+        assignment_id: str | None = None,
     ) -> dict | None:
         now = self.clock.now().isoformat()
 
         def record(document: dict) -> dict:
             track = _track(document, track_id)
             assignment = open_assignment(document, track_id)
+            if assignment_id:
+                assignment = next((
+                    item for item in document["assignments"]
+                    if item["track_id"] == track_id and item["id"] == assignment_id
+                ), None)
+            if source in {"app", "telegram"} and assignment is None:
+                assignment = next((
+                    item for item in reversed(document["assignments"])
+                    if item["track_id"] == track_id and item["state"] in OPEN_STATES
+                    and local_date in item["issued"]
+                ), None)
             morning = morning_delivery(document, track_id, local_date) if not assignment else None
             milestone = (morning or {}).get("milestone") or {}
             entry = record_report(
@@ -1302,7 +1391,8 @@ class StudyCoachService:
             return {"added": True}
 
         added = self._once(ctx, "correspondence.pending", message_id, add)["added"]
-        if added:
+        # The dashboard reads replies found during its refresh before writing the new note.
+        if added and not requested:
             self.queue_reply_reads(ctx)
         return added
 
@@ -1336,7 +1426,7 @@ class StudyCoachService:
             track = next((t for t in document["tracks"] if t["id"] == pending["track_id"]), None)
             if delivery is None or track is None:
                 return {"applied": False}
-            _append_email_discussion(document, pending["text"], now.isoformat(), delivery)
+            _append_email_discussion(document, pending["text"], pending["sent_at"], delivery)
             if track["status"] == "completed":
                 return {"applied": False}
             sent_day = (
@@ -1392,7 +1482,7 @@ class StudyCoachService:
                 "occasion": occasion,
                 "slot": slot,
             },
-            f"study-teacher:{track['id']}:{track['revision']}:{slot}",
+            f"study-teacher:{track['id']}:{track['revision']}:{local_date}:{slot}",
         )
 
     def save_teacher_letter(
@@ -1417,9 +1507,9 @@ class StudyCoachService:
             settings = document["settings"]
             if local_now is not None and (
                 local_date != local_now.date().isoformat()
-                or occasion != schedule_kind(
+                or (occasion in {"morning", "evening"} and occasion != schedule_kind(
                     local_now.time(), settings["morning_time"], settings["evening_time"],
-                )
+                ))
             ):
                 return {"saved": False}
             track = next((t for t in document["tracks"] if t["id"] == track_id), None)
@@ -1506,6 +1596,42 @@ class StudyCoachService:
             raise DomainError("study_vault", str(exc)) from exc
 
 
+def _already_delivered_slot(document: dict, record: dict) -> bool:
+    return record["kind"] in {"morning", "evening"} and any(
+        item["kind"] == record["kind"] and item["local_date"] == record["local_date"]
+        and item["id"] != record["id"] and item["state"] in {"sent", "unknown", "dispatching"}
+        for item in document["deliveries"]
+    )
+
+
+def _check_requested_work(document: dict, record: dict) -> None:
+    """Prevent concurrent or repeated requests from sending the same curated problem set."""
+    picks = set(record.get("problem_ids", []))
+    if record["kind"] != "on_demand" or not picks:
+        return
+    assignments = {item["id"]: item for item in document["assignments"]}
+    for sent in document["deliveries"]:
+        if (
+            sent["id"] == record["id"] or sent["track_id"] != record["track_id"]
+            or sent["local_date"] != record["local_date"]
+            or sent["state"] not in {"sent", "unknown", "dispatching"}
+            or (
+                record["track_id"] is None
+                and sent.get("discussion_id") != record.get("discussion_id")
+            )
+        ):
+            continue
+        assigned = assignments.get(sent.get("assignment_id")) or sent.get("milestone") or {}
+        previous = set(sent.get("problem_ids", [])) or {
+            item.get("id") for item in assigned.get("problems", [])
+        }
+        if picks <= previous:
+            raise DomainError(
+                "conflict", "Those problems were already included in a study note today.",
+            )
+
+
+
 def _current_discussion(document: dict) -> list[dict]:
     discussion_id = document.get("discussion_id")
     return [
@@ -1520,6 +1646,9 @@ def _append_email_discussion(document: dict, text: str, now: str, delivery: dict
         "role": "user",
         "text": text[:1000],
         "created_at": now,
+        "source": "email",
+        "reply_to": delivery["id"],
+        "assignment_id": delivery.get("assignment_id"),
         "track_id": track_id,
         "discussion_id": (
             document.get("discussion_id") if track_id else delivery.get("discussion_id")

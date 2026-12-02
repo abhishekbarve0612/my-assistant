@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from assistant.agent.catalog import Catalog, ModelEntry, Price, parse_models
 from assistant.agent.contracts import ModelMessage, ModelRequest, ToolDefinition, model_for
 from assistant.agent.costs import charge_from_usage, upper_bound_microusd
-from assistant.agent.providers import Ports, build_models
+from assistant.agent.providers import ModelChoices, Ports, UnconfiguredModel, build_models
+from assistant.agent.providers.openai_tools import OpenAIToolsModel
 from assistant.app import create_app
 from assistant.config import Settings
 from assistant.core.contracts import DomainError
@@ -314,6 +315,121 @@ def test_oxyy_is_explicit_for_each_stage_and_demo_never_builds_it():
     assert not models["conversation"].capabilities.batch
     demo = build_models(settings.model_copy(update={"provider_mode": "demo"}))
     assert not demo["conversation"].capabilities.live
+
+
+@pytest.mark.parametrize("provider", ["oxyy", "gateway", "codeify"])
+async def test_study_coach_uses_the_configured_gateway_with_an_older_direct_chat_pick(
+    provider, db, clock, owner, monkeypatch,
+):
+    base_url = "https://coach-gateway.example/custom/v1"
+    config_prefix = "gateway" if provider == "codeify" else provider
+    provider_settings = {f"{config_prefix}_api_key": "gateway-test"}
+    if provider == "codeify":
+        monkeypatch.setenv("ASSISTANT_BASE_URL", base_url)
+    else:
+        provider_settings[f"{config_prefix}_url"] = base_url
+    models_json = json.dumps([
+        {"id": "coach-chat", "label": "Coach", "tier": "premium", "provider": provider,
+         "model": "coach-model", "price": {"input": 2, "output": 8}},
+        {"id": "coach-reader", "label": "Reader", "tier": "premium", "provider": provider,
+         "model": "reader-model", "price": {"input": 1, "output": 2}},
+    ])
+    settings = Settings(
+        _env_file=None, provider_mode="live", models=models_json, primary_model="coach-chat",
+        background_model="gpt-5-nano", light_model="coach-reader", openai_api_key="direct-test",
+        policy_models={"study_teacher": "gpt-5-nano", "study_reply_read": "gpt-5-nano"},
+        **provider_settings,
+    )
+    ModelChoices(db, clock).set(owner, "gpt-5-nano")
+    calls = []
+
+    def handler(request):
+        calls.append((
+            str(request.url), request.headers.get("Authorization"),
+            json.loads(request.content)["model"],
+        ))
+        return httpx2.Response(
+            200, text=sse({"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})
+        )
+
+    mock_gateway(monkeypatch, handler)
+    models = build_models(settings, db, clock=clock)
+    request = ModelRequest(system=[], messages=[], max_output_tokens=300)
+    ports = set()
+    try:
+        for tier, policy_name in (
+            ("conversation", "study_coach_chat"),
+            ("conversation", "study_teacher"),
+            ("light", "study_reply_read"),
+            ("light", "study_evening_grounding"),
+            ("light", "study_milestone_extract"),
+        ):
+            port = model_for(models, tier, policy_name)
+            assert isinstance(port, OpenAIToolsModel)
+            ports.add(port)
+            events = [event async for event in port.stream(request)]
+            assert events[-1].type == "completed"
+        assert model_for(models, "conversation").model == "openai:gpt-5-nano"
+    finally:
+        for port in ports:
+            await port.aclose()
+    assert calls == [
+        (f"{base_url}/chat/completions", "Bearer gateway-test", name)
+        for name in ["coach-model", "coach-model", "reader-model", "reader-model", "reader-model"]
+    ]
+
+
+async def test_rejected_gateway_selection_does_not_send_study_context_to_openai(
+    db, clock, owner, caplog,
+):
+    settings = Settings(
+        _env_file=None, provider_mode="live", primary_model="gateway-coach",
+        gateway_url="https://gateway.example/v1", gateway_api_key="gateway-test",
+        openai_api_key="direct-test",
+        models=json.dumps([{
+            "id": "gateway-coach", "label": "Coach", "provider": "gateway", "tier": "premium",
+        }]),
+    )
+    ModelChoices(db, clock).set(owner, "gpt-5-nano")
+    models = build_models(settings, db, clock=clock)
+    port = model_for(models, "conversation", "study_teacher")
+
+    assert isinstance(port, UnconfiguredModel)
+    events = [event async for event in port.stream(
+        ModelRequest(system=[], messages=[], max_output_tokens=300),
+    )]
+    assert events[0].payload["not_dispatched"] is True
+    assert "gateway-coach" in events[0].payload["message"]
+    assert "model must be a non-empty string" in events[0].payload["message"]
+    assert "model must be a non-empty string" in caplog.text
+
+
+def test_study_coach_follows_a_gateway_chat_pick_after_startup(db, clock, owner):
+    settings = configured(provider_mode="live", primary_model="gpt-5-nano")
+    models = build_models(settings, db, clock=clock)
+    assert model_for(models, "conversation", "study_teacher").model == "openai:gpt-5-nano"
+
+    ModelChoices(db, clock).set(owner, "oxyy-chat")
+
+    assert model_for(models, "conversation", "study_teacher").model == "oxyy:gpt-5-nano"
+    assert model_for(models, "light", "study_reply_read").model == "oxyy:gpt-5-nano"
+    assert model_for(models, "light").model == "openai:gpt-5-nano"
+
+
+async def test_study_coach_reports_unavailable_gateway_without_switching_to_direct_openai():
+    settings = configured(
+        provider_mode="live", primary_model="oxyy-chat", fallback_model="gpt-5-nano",
+    ).model_copy(update={"oxyy_api_key": None})
+    models = build_models(settings)
+    port = model_for(models, "conversation", "study_teacher")
+    request = ModelRequest(system=[], messages=[], max_output_tokens=300)
+
+    assert isinstance(port, UnconfiguredModel)
+    events = [event async for event in port.stream(request)]
+
+    assert len(events) == 1 and events[0].type == "failed"
+    assert events[0].payload["not_dispatched"] is True
+    assert "OXYY_API_KEY" in events[0].payload["message"]
 
 
 @pytest.mark.parametrize("override", [None, "https://gateway.example/v1/"])

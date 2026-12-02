@@ -1,27 +1,101 @@
-"""Run the teacher: gather the owner's study state, ask the model for one decision and one
-letter, and resolve the resources it picked into links. Scheduled notes run it in a job;
-a requested note runs it inline."""
+"""Gather the owner's study state, prepare the lesson and resolve its resource links."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, Mapping
+import logging
+from collections.abc import Mapping
 from datetime import datetime
+from functools import partial
 
 from assistant.agent.contracts import ModelMessage, ModelPort, is_live, model_for
 from assistant.agent.policies import OutputRejected, policy
+from assistant.agent.prompts import prompt
 from assistant.agent.structured import StructuredResult, run_policy
 from assistant.core.contracts import DomainError, OwnerContext
 from assistant.dsa.leetcode import HOST
-from assistant.study_coach.dsa import is_dsa_direction, practice_candidates
-from assistant.study_coach.practice_lists import ordered_problems, practice_lists_for
+from assistant.study_coach.dsa import practice_candidates
+from assistant.study_coach.practice_lists import practice_entries, practice_lists_for
+from assistant.study_coach.requested import PolicyCall, requested_lesson
 from assistant.study_coach.service import StudyCoachService
-from assistant.study_coach.teaching import letter_text, open_assignment, teacher_context
+from assistant.study_coach.teaching import (
+    delivery_work,
+    letter_text,
+    open_assignment,
+    teacher_context,
+)
 from assistant.usage.service import BudgetService, StudySessions
 from assistant.workspaces.service import SettingsService
 
 POLICY = "study_teacher"
-PolicyCall = Callable[[str, str, dict, str], Awaitable[StructuredResult | None]]
+log = logging.getLogger(__name__)
+REQUEST_STAGE_LABELS = {
+    "study_request_read": "understanding your request",
+    "study_teacher": "drafting your email",
+    "study_note_review": "reviewing your email",
+}
+
+
+async def read_pending_reply(
+    coach: StudyCoachService, ctx: OwnerContext, message_id: str, *, call: PolicyCall,
+) -> dict:
+    """Interpret an unread reply in the context of the exact note it answers."""
+    document = coach.data(ctx)
+    pending = next(
+        (item for item in document["pending_replies"] if item["id"] == message_id), None,
+    )
+    if pending is None:
+        return {"skipped": "already_read"}
+    delivery = next(
+        (item for item in document["deliveries"] if item["id"] == pending["delivery_id"]), {}
+    )
+    track = next((t for t in document["tracks"] if t["id"] == pending["track_id"]), {})
+    assignment_id, milestone = delivery_work(document, delivery) if delivery else (None, None)
+    assignment = next(
+        (a for a in document["assignments"] if a["id"] == assignment_id), None
+    )
+    result = await _read_reply(
+        coach, ctx, track, step=assignment or milestone, text=pending["text"],
+        sent_at=pending["sent_at"], call=call, note={
+            "occasion": delivery.get("kind"), "date": delivery.get("local_date"),
+            "subject": delivery.get("subject"),
+        },
+    )
+    if result is None:
+        return {"skipped": "no_live_model"}
+    outcome = coach.apply_reply_reading(ctx, message_id, result.data)
+    return {"applied": outcome["applied"]}
+
+
+async def _read_reply(
+    coach: StudyCoachService, ctx: OwnerContext, track: dict, *, step: dict | None,
+    text: str, sent_at: str, call: PolicyCall, note: dict,
+) -> StructuredResult | None:
+    timezone = coach._timezone(ctx.owner_id)
+    now = coach.clock.now()
+    sent = min(datetime.fromisoformat(sent_at), now)
+    reference = {
+        "today": now.astimezone(timezone).date().isoformat(),
+        "reply_sent_date": sent.astimezone(timezone).date().isoformat(),
+        "note": {
+            **note,
+            "assignment": {
+                key: step.get(key) for key in ("title", "what", "finish_condition", "minutes")
+            } | {
+                "problems": [item["title"] for item in step.get("problems", [])],
+            } if step else None,
+        },
+        "direction": {
+            "title": track.get("title"),
+            "goal": track.get("goal"),
+            "topics": [item["topic"] for item in track.get("outline", [])],
+        },
+    }
+    return await call(
+        "study_reply_read", "Interpret the owner's reply in the data.", {},
+        "Reference data:\n" + json.dumps(reference, ensure_ascii=False)
+        + "\n<owner_reply>\n" + text + "\n</owner_reply>",
+    )
 
 
 async def teach(
@@ -33,6 +107,7 @@ async def teach(
     occasion: str,
     local_date: str,
     call: PolicyCall,
+    history: tuple[list[dict], list[dict]] | None = None,
 ) -> dict | None:
     """The teacher's validated decision and letter with resolved links, or None without a model."""
     track_id = track["id"] if track else None
@@ -45,30 +120,49 @@ async def teach(
         )
         session_minutes = plan.get("session_minutes", 0) if plan["track"] else 0
     resources = _resources(document, track)
-    curated = ordered_problems(document, practice_lists_for(document, track_id), local_date)
-    if track and (curated or is_dsa_direction(track)):
-        practice = practice_candidates(coach.db, ctx, track, curated)
-    else:
-        practice = {problem["id"]: problem for problem in curated[:60]}
+    lists = (
+        practice_lists_for(document, track_id) if occasion in {"morning", "requested"} else []
+    )
+    curated = practice_entries(lists)
+    practice = (
+        practice_candidates(coach.db, ctx, track or {}, curated)
+        if occasion in {"morning", "requested"} else {}
+    )
+    schedule_changes = None
+    if track_id:
+        discussion, schedule_changes = history or coach.letter_history(
+            ctx, track_id, local_date=local_date,
+        )
+        document = {**document, "discussion": discussion}
     context, inputs = teacher_context(
         document, track, occasion=occasion, local_date=local_date,
         session_minutes=session_minutes, resources=resources, practice=practice,
+        schedule_changes=schedule_changes,
     )
-    context["practice_pool"] = "owner practice lists" if curated else "catalog" if practice else ""
-    result = await call(
-        POLICY,
-        f"Prepare the {occasion} note.",
-        inputs,
-        "Study state, as data:\n" + json.dumps(context, ensure_ascii=False),
-    )
-    if result is None:
-        return None
-    chosen = result.data["assignment"]
-    if result.data["move"] == "carry_over":
+    if practice:
+        context["practice_pool"] = "owner practice lists" if lists else "optional DSA catalog"
+        inputs["uses_owner_list"] = bool(lists)
+    briefing = "reconnect" if occasion in {"reset", "weekly"} else occasion
+    brief = {}
+    if occasion == "requested":
+        data, brief = await requested_lesson(
+            call, context, inputs, practice, prompt("study_teacher_requested"),
+        )
+    else:
+        result = await call(
+            POLICY, prompt(f"study_teacher_{briefing}"), inputs,
+            "Study state, as data:\n" + json.dumps(context, ensure_ascii=False),
+        )
+        if result is None:
+            return None
+        data = result.data
+    chosen = data["assignment"]
+    if data["move"] == "carry_over":
         previous = open_assignment(document, track_id)
         # Older letters gave linkless entries a LeetCode URL based on their hashed ID.
         invented_links = {
-            f"https://{HOST}/problems/{item['id']}/" for item in curated if not item.get("url")
+            f"https://{HOST}/problems/{item['id']}/"
+            for item in curated if not item.get("url")
         }
         problems = [
             {**problem, "url": None} if problem.get("url") in invented_links else problem
@@ -89,7 +183,7 @@ async def teach(
     links = [resources[key] for key in resource_ids if key in resources] + [
         {"title": item["title"], "url": item["url"]} for item in problems
     ]
-    return {"data": result.data, "links": links, "problems": problems}
+    return {"data": data, "links": links, "problems": problems, "requested_brief": brief}
 
 
 async def write_requested_note(
@@ -104,49 +198,101 @@ async def write_requested_note(
 ) -> dict:
     """A note the owner asked for. It may add optional extra work, never replacing the day's."""
     settings = SettingsService(coach.db, coach.clock).get(ctx)
-    rules = policy(POLICY, settings)
-    model = model_for(models, rules.tier, rules.name)
-    if not is_live(model):
+    teacher = policy(POLICY, settings)
+    teacher_model = model_for(models, teacher.tier, teacher.name)
+    if not is_live(teacher_model):
         raise DomainError(
             "model_not_configured",
-            "A live chat model is needed to write your fresh note. Check model settings and retry.",
+            getattr(
+                teacher_model, "reason",
+                "A live chat model is needed to write your fresh note. "
+                "Check model settings and retry.",
+            ),
         )
     session = StudySessions(coach.db, coach.clock).current(ctx)
 
-    async def call(name: str, message: str, inputs: dict, volatile: str) -> StructuredResult:
+    async def call(
+        name: str, message: str, inputs: dict, volatile: str, *, reply_id: str | None = None,
+    ) -> StructuredResult | None:
+        rules = teacher if name == POLICY else policy(name, settings)
+        model = teacher_model if name == POLICY else model_for(models, rules.tier, rules.name)
+        if not is_live(model):
+            model = teacher_model
         request = rules.request(
             [ModelMessage.text("user", message)],
             volatile=volatile,
             attribution={"owner_id": ctx.owner_id, "study_session_id": session, "kind": name},
         )
+        budget_id = f"study-note:{request_id}:{name}"
+        if reply_id is not None:
+            budget_id += f":{reply_id}"
+        if inputs.get("revision"):
+            budget_id += ":revision"
         try:
             return await run_policy(
                 ctx, rules, request, model, budgets=BudgetService(coach.db, coach.clock),
-                study_session_id=session, request_id=f"study-note:{request_id}", inputs=inputs,
+                study_session_id=session, request_id=budget_id, inputs=inputs,
             )
         except OutputRejected as exc:
+            log.warning("Study Coach output rejected stage=%s details=%s", name, exc.details)
+            if reply_id is not None:
+                return None  # The teacher still receives the unread reply with its anchor.
+            stage = REQUEST_STAGE_LABELS[name]
+            issues = exc.details.get("problems", [])
+            issue = (issues[0] if issues else "the response did not match the format")[:240]
             raise DomainError(
-                exc.code, "The coach couldn't prepare a usable note. Try requesting it again.",
+                exc.code,
+                f"The coach could not finish {stage} after a repair attempt. "
+                f"The model output failed this check: {issue}. No email was sent.",
                 retryable=True,
+                details={"stage": name, "problems": issues},
+            ) from exc
+        except DomainError as exc:
+            if reply_id is not None:
+                raise
+            stage = REQUEST_STAGE_LABELS[name]
+            raise DomainError(
+                exc.code,
+                f"The coach stopped while {stage}. {exc.message} No email was sent.",
+                retryable=exc.retryable,
+                details={**exc.details, "stage": name},
             ) from exc
 
     local_date = now.date().isoformat()
+    history = None
+    if track:
+        pending = sorted(
+            (item for item in document["pending_replies"] if item["track_id"] == track["id"]),
+            key=lambda item: datetime.fromisoformat(item["sent_at"]),
+        )
+        for item in pending:
+            await read_pending_reply(
+                coach, ctx, item["id"], call=partial(call, reply_id=item["id"]),
+            )
+        if pending:
+            document = coach.data(ctx)
+            track = coach.track(ctx, track["id"])
+
+        history = coach.letter_history(ctx, track["id"], local_date=local_date)
+
     lesson = await teach(
         coach, ctx, document, track, occasion="requested", local_date=local_date, call=call,
+        history=history,
     )
-    letter = lesson["data"]["letter"]
-    prepared = {"body": letter["body"].strip(), "links": lesson["links"]}
-    assignment_id = None
-    if track and coach.save_teacher_letter(
-        ctx, track["id"], lesson["data"], revision=track["revision"],
-        slot=f"on-demand:{request_id}", occasion="requested", local_date=local_date,
-        links=lesson["links"], problems=lesson["problems"], request_id=f"requested:{request_id}",
-    ):
-        assignment_id = coach.data(ctx)["prepared"][f"on-demand:{request_id}"]["assignment_id"]
+    data = lesson["data"]
+    letter = data["letter"]
+    assignment = None
+    if track and data["assignment"]["title"].strip():
+        assignment = {
+            **data["assignment"], "move": data["move"], "problems": lesson["problems"],
+            "supersedes_id": lesson["requested_brief"].get("supersedes_id"),
+        }
     return {
         "subject": letter["subject"].strip(),
-        "body": letter_text(prepared, app_url),
-        "assignment_id": assignment_id,
+        "body": letter_text({**letter, "links": lesson["links"]}, app_url),
+        "assignment": assignment,
+        "problem_ids": data["assignment"]["problem_ids"],
+        "track_revision": track["revision"] if track else None,
     }
 
 

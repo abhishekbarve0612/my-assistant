@@ -117,7 +117,9 @@ class Settings(BaseSettings):
     # How long a local model stays loaded after its last call.
     ollama_keep_alive: str = "30m"
     # The generic Chat Completions gateway uses its own endpoint and credential.
-    gateway_url: str | None = None
+    gateway_url: str | None = Field(
+        default=None, validation_alias=AliasChoices("ASSISTANT_GATEWAY_URL", "ASSISTANT_BASE_URL"),
+    )
     oxyy_url: str = "https://api.oxyy.ai/v1"
     # Telegram: a bot token from @BotFather. The app then chats and sends reminders there.
     telegram_bot_token: SecretStr | None = None

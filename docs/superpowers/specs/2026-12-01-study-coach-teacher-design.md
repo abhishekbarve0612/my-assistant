@@ -8,6 +8,22 @@ else in that document (privacy, Gmail consent and verification, outbox idempoten
 encryption boundary) still governs. Review that triggered it:
 `notes/2026-12-01-study-coach-mail-review.md`.
 
+### Follow-up after the December 2 delivery incident
+
+Send Now uses a separate workflow. It gathers dated learner instructions, assignment
+activity, replies, and earlier correspondence. A model reads what the owner wants, the
+teacher prepares the work, and a separate model reviews the draft before it can reach the
+outbox. The review can request one revision. An explicit request for work needs an
+assignment in the message itself, with concrete choices from the supplied practice list.
+A correction to earlier work can replace that assignment once delivery is confirmed.
+
+Scheduled correspondence still uses the occasion-specific teacher instructions. An
+automatic check-in can stay quiet when it has nothing useful to add. If generation fails
+validation, no raw output or template is sent. Each scheduled slot uses one channel.
+The existing rules for deciding what to teach, interpreting real missed sessions, and
+preserving the owner's preferences still govern. This update supersedes the earlier
+one-call design for requests and the template fallback in §6.5.
+
 ## 1. Intent
 
 The Study Coach should act like a personal teacher who has agreed a goal with a student, not like

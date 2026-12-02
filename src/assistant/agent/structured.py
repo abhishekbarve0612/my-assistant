@@ -14,6 +14,7 @@ else gets one repair round, where the model sees the problems and returns correc
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -41,6 +42,7 @@ REPAIR = (
     "That JSON was rejected for these reasons:\n{problems}\n"
     "Return the whole corrected JSON object only, keeping everything that was right."
 )
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -119,12 +121,21 @@ async def run_policy(
             raise
         # One repair round: the model sees its answer and what was wrong with it.
         problems = "\n".join(f"- {p}" for p in exc.details.get("problems", []))
+        study_policy = policy.name.startswith("study_")
+        if study_policy:
+            log.warning(
+                "Study Coach repairing output stage=%s request=%s details=%s",
+                policy.name, request_id, exc.details,
+            )
         repair = replace(
             request,
             messages=[
                 *request.messages,
-                ModelMessage.text("assistant", text),
-                ModelMessage.text("user", REPAIR.format(problems=problems)),
+                *([ModelMessage.text("assistant", text)] if text.strip() else []),
+                ModelMessage.text("user", REPAIR.format(problems=problems) + (
+                    "\nRedo the original task. Return its output fields, "
+                    "never the input study records." if study_policy else ""
+                )),
             ],
         )
         repair_reservation = None
@@ -143,6 +154,8 @@ async def run_policy(
         try:
             data = _checked(policy, _answer(repair, text, content), inputs or {})
         except OutputRejected:
+            if study_policy:
+                raise  # Report what is still invalid after the repair.
             raise exc from None  # the first answer's problems say more than the repair's
         usage = repair_usage
         if charged is not None or repair_charged is not None:

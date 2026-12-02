@@ -8,7 +8,7 @@ from assistant.agent.contracts import ModelMessage, is_live, model_for
 from assistant.agent.policies import OutputRejected, policy
 from assistant.agent.structured import run_policy
 from assistant.core.contracts import DomainError, OwnerContext
-from assistant.study_coach.practice_lists import ordered_problems, practice_lists_for
+from assistant.study_coach.practice_lists import practice_entries, practice_lists_for
 from assistant.study_coach.service import StudyCoachService
 from assistant.study_coach.subscriptions import (
     latest_subscription,
@@ -66,15 +66,21 @@ class StudyCoachChat:
         can_approve = subscription_ready(pending)
         can_draft = selected["status"] != "completed" if selected else not tracks
         current = open_assignment(document, selected_id) if selected else None
+        assignments = [
+            item for item in document["assignments"] if item["track_id"] == selected_id
+        ][-10:] if selected else []
         practice_lists = practice_lists_for(document, selected_id)
-        problems = ordered_problems(
-            document, practice_lists, self.budgets.clock.now().date().isoformat(),
-        )
         context = {
             "direction": selected,
             "current_assignment": {
-                key: current[key] for key in ("title", "what", "finish_condition", "minutes")
+                key: current[key] for key in ("id", "title", "what", "finish_condition", "minutes")
             } if current else None,
+            "recent_assignments": [
+                {
+                    key: item[key] for key in ("id", "title", "what", "state", "minutes", "issued")
+                } | {"problems": [problem["title"] for problem in item.get("problems", [])]}
+                for item in assignments
+            ],
             "checkins": [r for r in document["checkins"] if r["track_id"] == selected_id][-8:],
             "can_draft_direction": can_draft,
             "direction_draft": (
@@ -88,7 +94,7 @@ class StudyCoachChat:
             context["practice_lists"] = [
                 {key: item[key] for key in ("title", "problem_count")} for item in practice_lists
             ]
-            context["practice_candidates"] = problems[:60]
+            context["practice_candidates"] = practice_entries(practice_lists)[:120]
         result = await self._discuss(
             ctx, question, request_id, discussion_id, subscription_messages, context,
         )
@@ -154,7 +160,7 @@ class StudyCoachChat:
                 ctx, track_id=track_id, outcome=report["outcome"], reason=report["reason"],
                 reason_text=report["reason_text"], source="app",
                 local_date=self.service.clock.now().astimezone(zone).date().isoformat(),
-                request_id=f"chat:{request_id}",
+                request_id=f"chat:{request_id}", assignment_id=report.get("assignment_id"),
             )
         # A new goal from chat goes through a revised draft the owner starts, not a direct edit.
         changes = [item for item in result.get("changes") or [] if item["kind"] != "goal"]
@@ -220,6 +226,10 @@ class StudyCoachChat:
                 request_id=f"study-coach:{discussion_id or 'initial'}:{request_id}",
                 inputs={
                     "can_save_reviewed_subscription": context["can_save_reviewed_subscription"],
+                    "assignment_ids": [
+                        item["id"] for item in context["recent_assignments"]
+                    ] + ([context["current_assignment"]["id"]]
+                         if context["current_assignment"] else []),
                 },
             )
         except OutputRejected as exc:

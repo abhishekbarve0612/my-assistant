@@ -6,6 +6,7 @@ from assistant.study_coach.teaching import (
     save_teacher_result,
     teacher_context,
     teacher_problems,
+    track_status_history,
 )
 from assistant.study_coach.vault import empty_document
 
@@ -63,6 +64,37 @@ def test_carry_over_reissues_the_same_assignment_without_stacking(document):
     assert [item["id"] for item in document["assignments"]] == [first["id"]]
     assert open_assignment(document, "t")["issued"] == ["2026-10-22", "2026-10-23"]
     assert document["prepared"]["2026-10-23:morning"]["assignment_id"] == first["id"]
+
+
+def test_requested_note_gets_all_retained_correspondence_from_both_days(document):
+    days = ["2026-10-21", "2026-10-22"]
+    for day in days:
+        for index in range(14):
+            document["discussion"].append({
+                "role": "user", "track_id": "t", "source": "email" if index % 2 else "telegram",
+                "text": f"Reply {index} on {day}", "created_at": f"{day}T10:00:00+00:00",
+            })
+        for index in range(8):
+            document["deliveries"].append({
+                "key": f"{day}:{index}", "track_id": "t", "channel": "email", "state": "sent",
+                "kind": "on_demand" if index < 7 else "morning", "local_date": day,
+                "subject": f"Subject {index}", "body": f"Note {index} on {day}",
+            })
+
+    context, _ = teacher_context(
+        document, document["tracks"][0], occasion="requested", local_date=days[-1],
+        session_minutes=30, resources={}, practice={},
+    )
+
+    assert [item["text"] for item in context["recent_discussion"]] == [
+        item["text"] for item in document["discussion"]
+    ]
+    assert [item["body"] for item in context["recent_requested_notes"]] == [
+        item["body"] for item in document["deliveries"] if item["kind"] == "on_demand"
+    ]
+    assert [item["body"] for item in context["recent_letters"]] == [
+        item["body"] for item in document["deliveries"] if item["kind"] == "morning"
+    ]
 
 
 def test_reframe_sets_the_unfinished_piece_aside_and_it_returns_to_the_teacher(document):
@@ -183,3 +215,37 @@ def test_carry_over_must_fit_the_current_session(document):
     assert teacher_problems(lesson("continue", ""), inputs) == []
     assert save(document, lesson("continue", ""), day="2026-10-23")
     assert track["status"] == "active" and current["issued"] == ["2026-10-22"]
+
+
+def test_history_recovers_legacy_study_records_from_the_selected_track(document):
+    document["milestones"] = [
+        {"id": "m", "track_id": "t", "title": "Trace a cache miss", "state": "reported_complete"},
+        {
+            "id": "other", "track_id": "another-track", "title": "Unrelated private work",
+            "state": "reported_complete",
+        },
+    ]
+    document["checkins"] = [
+        {"track_id": "t", "local_date": "2026-10-21", "milestone_id": "m", "state": "completed"},
+        {
+            "track_id": "another-track", "local_date": "2026-10-22",
+            "milestone_id": "other", "state": "completed",
+        },
+    ]
+    document["receipts"] = [
+        {"id": "track.update:old-pause", "result": {
+            "id": "t", "status": "paused", "updated_at": "2026-10-20T08:00:00+00:00",
+        }},
+        {"id": "direction.resume:old-resume", "result": {
+            "id": "t", "status": "active", "updated_at": "2026-10-21T08:00:00+00:00",
+        }},
+    ]
+    context, _ = teacher_context(
+        document, document["tracks"][0], occasion="requested", local_date="2026-10-23",
+        session_minutes=30, resources={}, practice={},
+        schedule_changes=track_status_history(document, document["tracks"][0]),
+    )
+    history = context["study_history"]
+    assert [item["title"] for item in history["completed"]] == ["Trace a cache miss"]
+    assert [event["status"] for event in history["schedule"]["changes"]] == ["paused", "active"]
+    assert "Unrelated private work" not in str(history)
